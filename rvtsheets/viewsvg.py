@@ -29,7 +29,10 @@ def bounds(prims, model_only=True):
 def _inside(p, box):
     (u0, v0), (u1, v1) = box
     pts = p.get('pts') or [q for l in p.get('loops') or [] for q in l] + [q for sg in p.get('segs') or [] for q in sg] or ([p['origin']] if p.get('origin') else [])
-    return any(u0 <= q[0] <= u1 and v0 <= q[1] <= v1 for q in pts) if pts else True
+    if not pts: return True
+    P = np.asarray([q[:2] for q in pts], float)                    # bbox overlap: lines crossing the box with both ends outside (datums) stay
+    lo = P.min(0); hi = P.max(0)
+    return lo[0] <= u1 and hi[0] >= u0 and lo[1] <= v1 and hi[1] >= v0
 
 
 def body(prims, scale, tx, layer_order=('symbolic_fill', 'cut_fill', 'projection', 'cut', 'symbolic', 'annotation_fill'), clip=None):
@@ -84,4 +87,4 @@ def text_svg(p, tx, scale):
     first = {0: asc, 1: asc - ((n - 1) * lh + asc) / 2, 2: -(n - 1) * lh}.get(p.get('valign') or 0, asc)
     tsp = ''.join('<tspan x="0" dy="%.3f">%s</tspan>' % ((first if i == 0 else lh), html.escape(l)) for i, l in enumerate(lines))
     wt = ' font-weight="bold"' if p.get('bold') else ''
-    return '<text transform="translate(%.3f %.3f) rotate(%.3f)" font-family="%s, sans-serif" font-size="%.3f" text-anchor="%s"%s data-e="%s">%s</text>' % (x, y, ang, html.escape(p.get('font') or 'Arial'), size_mm, ha, wt, p.get('elem'), tsp)
+    return '<text xml:space="preserve" transform="translate(%.3f %.3f) rotate(%.3f)" font-family="%s, sans-serif" font-size="%.3f" text-anchor="%s"%s data-e="%s">%s</text>' % (x, y, ang, html.escape(p.get('font') or 'Arial'), size_mm, ha, wt, p.get('elem'), tsp)

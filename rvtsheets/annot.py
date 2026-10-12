@@ -91,6 +91,34 @@ class Tags:
         p = (self.d.fe.params().get(eid) or {}).get('params') or {}
         return p
 
+    def symbol_params(self, sym, depth=0):
+        """type parameters by built-in id, following derived symbols to their master type (m_masterId; c4-geometry's finding,
+        rvt_params.symbol_params does the same plus family captions but scans every record per call - too slow per tag)"""
+        c = self.__dict__.setdefault('_symp', {})
+        if sym in c: return c[sym]
+        out = self.raw_params(sym)
+        r = self.f.rec(sym)
+        mid = self.f.eid(r['fields'].get('m_masterId')) if r else None
+        if mid not in (None, INVALID, sym) and depth < 3:
+            for k, v in self.symbol_params(mid, depth + 1).items(): out.setdefault(k, v)
+        c[sym] = out
+        return out
+
+    def raw_params(self, eid):
+        """{built-in param id (negative int): value} straight from the element's m_pParamValueSet* (the named reader params
+        mislabel some ids, e.g. room Name/Number/Comments; reported in NEEDS-FROM-READER.md)"""
+        out = {}
+        r = self.f.rec(eid)
+        if not r: return out
+        for k in ('m_pParamValueSetAString', 'm_pParamValueSetDouble', 'm_pParamValueSetInt', 'm_pParamValueSetElementId'):
+            o = ob(r['fields'].get(k)) or {}
+            for e in o.get('m_paramSet') or []:
+                pid = e.get('m_paramId')
+                if isinstance(pid, int):
+                    if pid >= 2 ** 31: pid -= 2 ** 32
+                    out[pid] = e.get('m_value')
+        return out
+
     def tag(self, eid, O, Mv, scale, res):
         from . import gfx
         from .sheet import SheetComposer
@@ -105,7 +133,7 @@ class Tags:
             off = fl.get('m_tagOffset')
             if off and pos: pos = (np.asarray(pos, float) + np.asarray(off, float)).tolist()
         if pos is None: return []
-        vals = dict(self.params_of(tagged))
+        vals = dict(self.params_of(tagged)); raw = self.raw_params(tagged)
         # type parameters of the tagged element (Type Mark, Type Name...)
         tr = self.f.rec(tagged)
         if tr:
@@ -113,6 +141,7 @@ class Tags:
             sym = self.f.eid(ii.get('m_symbolId')) if ii else None
             if sym not in (None, INVALID):
                 for k, v in self.params_of(sym).items(): vals.setdefault(k, v)
+                for k, v in self.symbol_params(sym).items(): raw.setdefault(k, v)
         o = ((np.asarray(pos, float) - O) @ Mv.T)
         R = np.eye(3) * scale; R = Mv @ R                                   # symbol x/y (paper) -> view axes (plan: identity)
         R = np.eye(3) * scale
@@ -131,7 +160,8 @@ class Tags:
             parts = []
             for prm in lab.get('params') or []:
                 nm = prm.get('name') or ''
-                v = vals.get(nm)
+                v = raw.get(prm.get('param')) if isinstance(prm.get('param'), int) and prm.get('param') < 0 else None
+                if v is None: v = vals.get(nm)
                 if v is None: v = ''                                   # Revit shows an empty label when the value is missing (sample text only in the family editor)
                 if isinstance(v, float):
                     if any(w in nm for w in ('Length', 'Width', 'Height', 'Elevation', 'Offset', 'Thickness', 'Depth', 'Perimeter')): v = units.fmt_length(v, {'m_bUseDefault': 1}, units.length_format(self.f))

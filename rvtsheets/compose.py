@@ -18,6 +18,12 @@ def crop_rect_uv(v):
     return uv[:, 0].min(), uv[:, 1].min(), uv[:, 0].max(), uv[:, 1].max()
 
 
+def datum_ids(d):
+    """elements drawn on the datum layer (levels/grids: line + head symbol + head text)"""
+    if '_datums' not in d: d['_datums'] = {p.get('elem') for p in d['prims'] if p.get('layer') == 'datum'}
+    return d['_datums']
+
+
 def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
     sc = SheetComposer(dec, doc)
     doc = sc.doc
@@ -43,13 +49,22 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
         ox, oy = vp['offset'][0], vp['offset'][1]
         tx = lambda u, w: s.P((ox + u * f, oy + w * f))
         cr = crop_rect_uv(v)
-        clip = ''
+        clip = clip2 = ''
         if cr:
             a = tx(cr[0], cr[3]); b = tx(cr[2], cr[1])
             s.raw('<clipPath id="vp%d"><rect x="%.3f" y="%.3f" width="%.3f" height="%.3f"/></clipPath>' % (k, a[0], a[1], b[0] - a[0], b[1] - a[1]))
-            clip = ' clip-path="url(#vp%d)"' % k
+            # datums (levels, grids) and their heads extend past the crop region (Revit: drawn to their extents, heads outside the crop)
+            g = 15.0
+            s.raw('<clipPath id="vpd%d"><rect x="%.3f" y="%.3f" width="%.3f" height="%.3f"/></clipPath>' % (k, a[0] - g, a[1] - g, b[0] - a[0] + 2 * g, b[1] - a[1] + 2 * g))
+            clip = ' clip-path="url(#vp%d)"' % k; clip2 = ' clip-path="url(#vpd%d)"' % k
+        sc = v.get('scale') or 100
         s.raw('<g data-view="%s"%s>' % (v['id'], clip))
-        for e in viewsvg.body(d['prims'], v.get('scale') or 100, tx): s.raw(e)
+        for e in viewsvg.body([p for p in d['prims'] if p.get('elem') not in datum_ids(d)], sc, tx): s.raw(e)
         s.raw('</g>')
+        dp = [p for p in d['prims'] if p.get('elem') in datum_ids(d)]
+        if dp:
+            s.raw('<g data-view="%s" data-datums="1"%s>' % (v['id'], clip2))
+            for e in viewsvg.body(dp, sc, tx): s.raw(e)
+            s.raw('</g>')
         log('  %s %-30s %d prims %s' % (v['id'], v['name'], len(d['prims']), d['stats'].get('seconds')))
     return s.tostring()

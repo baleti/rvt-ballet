@@ -68,7 +68,7 @@ class SVG:
         wt = ' font-weight="bold"' if p.get('bold') else ''
         it = ' font-style="italic"' if p.get('italic') else ''
         tsp = ''.join('<tspan x="%.3f" dy="%.3f">%s</tspan>' % (dx, (first if i == 0 else lh), html.escape(l)) for i, l in enumerate(lines))
-        self.parts.append('<text transform="translate(%.3f %.3f) rotate(%.3f)" font-family="%s" font-size="%.3f" text-anchor="%s"%s%s fill="#000"%s>%s</text>' % (x, y, ang, html.escape(fam), size_mm, ha, wt, it, da, tsp))
+        self.parts.append('<text xml:space="preserve" transform="translate(%.3f %.3f) rotate(%.3f)" font-family="%s" font-size="%.3f" text-anchor="%s"%s%s fill="#000"%s>%s</text>' % (x, y, ang, html.escape(fam), size_mm, ha, wt, it, da, tsp))
 
     def rect(self, x0, y0, x1, y1, stroke='#999', w=0.25, dash='2,1'):
         a = self.P((x0, y1)); b = self.P((x1, y0))

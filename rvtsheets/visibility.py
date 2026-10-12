@@ -162,6 +162,9 @@ class Visibility:
         vol = self.volume(v)
         out = {}; why = {}
         for eid, e in self.info.info.items():
+            if not e['has_header'] and e['cls'] in ('Level', 'Grid') and not e['type']:
+                # some datums (2020 Residential level 'first floor') have no element header: category from the class, shown by default
+                e = dict(e, cat={'Level': -2000240, 'Grid': -2000220}[e['cls']], vflags=1, has_header=True)
             if e['type'] or not e['has_header']: continue
             if e['owner'] not in (INVALID, vid): continue
             if v['kind'] in OWNED_ONLY_KINDS and e['owner'] != vid: continue

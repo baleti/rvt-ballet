@@ -53,6 +53,17 @@ class Datums:
             if e.get('m_freeEnd3d') is not None and (e.get('m_freeEnd3d') or e.get('m_bubbleEnd3d')):
                 lo, hi = e['m_freeEnd3d'], e['m_bubbleEnd3d']
             p0 = o + ax * lo; p1 = o + ax * hi
+            if r['class'] == 'Level' and not e and v.get('kind') == 'section':
+                # no per-view extents: Revit draws the level across the crop region plus about 1/2" of paper on each side
+                # (2020 Residential building section DXF: 67.97 ft for a 63.59 ft crop at 1:48), head at the +x end
+                from .compose import crop_rect_uv
+                cr = crop_rect_uv(v)
+                if cr:
+                    m = 0.5 / 12 * (v.get('scale') or 100)
+                    d2 = ((p1 - p0) @ Mv.T)[:2]; L = np.linalg.norm(d2)
+                    if L > 1e-9 and abs(d2[1]) < 1e-6 * L:
+                        u0 = ((p0 - O) @ Mv.T)[0]; k = (p1 - p0) / ((p1 - O) @ Mv.T - (p0 - O) @ Mv.T)[0]
+                        p0, p1 = p0 + k * (cr[0] - m - u0), p0 + k * (cr[2] + m - u0)
             if r['class'] == 'Level':
                 # level line: horizontal in the view at the level elevation; endpoints projected
                 pass

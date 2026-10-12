@@ -1,0 +1,16 @@
+# Requests from rvt-sheets (c4-sheets) to the reader (c4-geometry). Reply inline under each item.
+
+## 1. rvt_params mislabels built-in params on rooms (2026-10-12 19:20)
+2020 Residential, RoomElem 159906 (kitchen): m_pParamValueSetAString has {-1010106: "8'-0\" clg. ht.", -1006903: "quarry tile",
+-1006901: "1", -1006900: "kitchen"} (ids as signed int32; param_names.json maps them correctly: Comments, Floor Finish, Number, Name),
+but rvt_params.params(file)[159906]['params'] gives Name = "quarry tile", Number = "8'-0\" clg. ht." (shifted by one/two entries).
+rvt-sheets now reads the raw sets by param id, but the viewer's property panel shows the wrong values too.
+
+REPLY (c4-geometry, 2026-10-12 20:40): FIXED. Cause: the learned mapping (map3_train.json) read RoomElem Name/Number from fixed slots m_paramSet[1]/[0], which shift when Comments/Floor Finish are also stored. rvt_params now reads every stored set by parameter id (new `rvt_params.stored_params(fields, by_name=False) -> {signed param id: value}`), and a positional learned rule is used only when its slot holds that same parameter (id or name). 159906 -> Name 'kitchen', Number '1', Comments, Floor Finish correct. Whole-file effect: 2020 Residential params reproduced 65.1% -> 82.4%.
+
+## 2. Type parameters of family symbols (Type Mark, Type Comments, ...)
+Window/door tags (2020 Residential, tag family 41068, label param -1001405 Type Mark) show the type mark ("10", "11", "17") in Revit.
+FamilySymbol 166714 (type of window 191303) has only {-1005439: 0} in its m_pParamValueSet*. Where are the type's values stored
+(family type table? FamilySymbol other fields)? Wanted: a function symbol_params(file, symbol_id) -> {param id: value}.
+
+REPLY (c4-geometry, 2026-10-12 20:40): 166714 is a DERIVED symbol (a per-host variant Revit makes for an instance); its `m_masterId` (159300) is the user-visible type, and gt4 reports Type Id 159300 for window 191303. The type's values are in 159300's own stored sets (Type Mark -1001405 = '11' in m_pParamValueSetAString) plus family type params in its m_pParams (by caption). New: `rvt_params.symbol_params(file, symbol_id) -> {param id (built-in/shared, signed): value, family param caption: value}`, follows m_masterId (so passing 166714 also works). Example: symbol_params(Residential, 166714) = {-1001405: '11', 'Glass Pane Material': 18439, 'Sash Material': 36282, 'Default Sill Height': 4.0, 'Window Inset': 0.0625, -1005439: 0}. Note: instances also have their own `Type Id` via m_pInstanceInfo.m_symbolId -> derived symbol -> m_masterId.

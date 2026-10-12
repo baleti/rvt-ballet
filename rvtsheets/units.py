@@ -29,7 +29,11 @@ def fmt_length(ft, opt, project=None):
         f_ = int(inches // 12 + 1e-9); i = inches - f_ * 12
         fr = Fraction(i).limit_denominator(256); whole = int(fr); rem = fr - whole
         istr = ('%d' % whole) if rem == 0 else ('%d %s' % (whole, rem) if whole else '%s' % rem)
-        s = '%d\' - %s"' % (f_, istr)
+        # Revit: 'suppress 0 feet' = m_bSuppressLeadingZeros, 'suppress 0 inches' = m_bSuppressTrailingZeros, 'suppress spaces'
+        sep = '-' if opt.get('m_bSuppressSpaces') else ' - '
+        if f_ == 0 and opt.get('m_bSuppressLeadingZeros'): s = '%s"' % istr
+        elif i == 0 and opt.get('m_bSuppressTrailingZeros') and f_ > 0: s = "%d'" % f_
+        else: s = '%d\'%s%s"' % (f_, sep, istr)
     elif du == 5:
         inches = _round(ft * 12, acc * 12); fr = Fraction(inches).limit_denominator(256); whole = int(fr); rem = fr - whole
         s = ('%d' % whole if rem == 0 else '%d %s' % (whole, rem)) + '"'
