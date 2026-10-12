@@ -1,0 +1,8 @@
+#!/bin/sh
+# rvt-sheets serve FILE.rvt [--port N]  -> sheets/views browser at http://127.0.0.1:N/sheets/
+here=$(dirname "$(readlink -f "$0")")
+cmd=$1; shift
+case "$cmd" in
+  serve) exec "$here/.venv/bin/python" -m rvtsheets.server "$@" ;;
+  *) echo "usage: rvt-sheets serve FILE.rvt [--port N]"; exit 1 ;;
+esac

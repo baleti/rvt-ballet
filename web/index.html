@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>rvt-sheets</title>
+<style>
+body{margin:0;font:13px sans-serif;display:flex;height:100vh;background:#e8e8e8}
+#side{width:280px;overflow:auto;background:#fafafa;border-right:1px solid #ccc;padding:6px}
+#side h3{margin:8px 0 4px;font-size:12px;color:#555;text-transform:uppercase}
+#side div.it{padding:2px 4px;cursor:pointer;border-radius:3px}#side div.it:hover{background:#e0e8f4}#side div.sel{background:#c8daf4}
+#stage{flex:1;overflow:hidden;position:relative;cursor:grab}
+#paper{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 2px 12px #0004;background:#fff}
+#status{position:absolute;right:8px;bottom:6px;color:#444;background:#fffc;padding:2px 6px;border-radius:3px}
+</style></head>
+<body><div id="side"></div><div id="stage"><div id="paper"></div><div id="status"></div></div>
+<script>
+// model id from the hash: #<mid>[/sheet|view/<id>]   (mounted under /sheets/ in the viewer, or standalone)
+const base = location.pathname.replace(/\/$/, '');
+let [mid, kind, id] = location.hash.slice(1).split('/'); mid = mid || 'local';
+const side = document.getElementById('side'), paper = document.getElementById('paper'), stage = document.getElementById('stage'), status = document.getElementById('status');
+let z = 1, tx = 20, ty = 20;
+function apply(){ paper.style.transform = `translate(${tx}px,${ty}px) scale(${z})`; }
+stage.onwheel = e => { e.preventDefault(); const k = Math.exp(-e.deltaY * 0.0015), r = stage.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  tx = mx - (mx - tx) * k; ty = my - (my - ty) * k; z *= k; apply(); };
+let drag = null; stage.onmousedown = e => drag = [e.clientX - tx, e.clientY - ty]; onmouseup = () => drag = null;
+onmousemove = e => { if (drag) { tx = e.clientX - drag[0]; ty = e.clientY - drag[1]; apply(); } };
+async function show(k, i, label){
+  status.textContent = 'drawing ' + label + ' ...'; location.hash = `${mid}/${k}/${i}`;
+  document.querySelectorAll('.it').forEach(d => d.classList.toggle('sel', d.dataset.k == k && d.dataset.i == i));
+  const t = performance.now(); const r = await fetch(`${base}/api/${mid}/${k}/${i}.svg`); paper.innerHTML = await r.text();
+  const svg = paper.querySelector('svg'); const w = stage.clientWidth - 40, h = stage.clientHeight - 40;
+  const vb = svg.viewBox.baseVal; const s = Math.min(w / vb.width, h / vb.height); svg.setAttribute('width', vb.width * s); svg.setAttribute('height', vb.height * s);
+  z = 1; tx = 20; ty = 20; apply(); status.textContent = label + ' (' + Math.round(performance.now() - t) + ' ms)';
+}
+// clicking an element: tell an embedding viewer (window.parent / opener) which element it is
+paper.onclick = e => { const el = e.target.closest('[data-e]'); if (el) { const m = {type: 'rvt-sheets-select', mid, elementId: +el.dataset.e}; status.textContent = 'element ' + m.elementId; (window.opener || window.parent).postMessage(m, '*'); } };
+(async () => {
+  const d = await (await fetch(`${base}/api/${mid}/doc.json`)).json();
+  document.title = d.file + ' - rvt-sheets';
+  side.innerHTML = `<b>${d.file}</b><h3>Sheets</h3>` + d.sheets.map(s => `<div class=it data-k=sheet data-i=${s.id}>${s.number} - ${s.name}</div>`).join('')
+    + `<h3>Views</h3>` + d.views.map(v => `<div class=it data-k=view data-i=${v.id}>[${v.kind}] ${v.name} 1:${v.scale}</div>`).join('');
+  side.querySelectorAll('.it').forEach(el => el.onclick = () => show(el.dataset.k, el.dataset.i, el.textContent));
+  if (kind && id) show(kind, id, kind + ' ' + id); else if (d.sheets.length) show('sheet', d.sheets[0].id, d.sheets[0].number);
+})();
+</script></body></html>
