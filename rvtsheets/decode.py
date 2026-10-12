@@ -72,7 +72,8 @@ class Decoder:
         for r in self.f.recs('GStyleElem'):
             fl = r['fields']; g = path(fl, 'm_pGStyle') or {}
             cid = self.E(fl.get('m_categoryId')); kind = {1: 'proj', 2: 'cut'}.get(fl.get('m_gstyleType'), 'type%s' % fl.get('m_gstyleType'))
-            st = {'gstyle': r['id'], 'pen': g.get('m_penNumber'), 'color': color(g.get('m_color')), 'pattern': self.E(g.get('m_linePatternId')),
+            pen = g.get('m_penNumber'); pen = -1 if pen in (None, 0xFFFFFFFF, 0xFFFFFFFFFFFFFFFF) else pen
+            st = {'gstyle': r['id'], 'pen': pen, 'color': color(g.get('m_color')), 'pattern': self.E(g.get('m_linePatternId')),
                   'material': self.E(g.get('m_materialElemId')), 'screen': g.get('m_isScreenSized')}
             styles[r['id']] = dict(st, cat=cid, kind=kind)
             cats.setdefault(cid, {'name': '?', 'parent': INVALID})[kind] = st
@@ -222,7 +223,8 @@ class Decoder:
         r = self.f.rec(viewer_id, 'Viewer') or self.f.rec(viewer_id)
         if not r: return None
         fl = r['fields']; bs = fl.get('m_boundedSpace') or {}
-        out = {'viewer': viewer_id, 'origin': bs.get('m_orig'), 'basis': bs.get('m_basis'), 'bounds': bs.get('m_boundOffset'), 'active': bs.get('m_boundActive'), 'on': bs.get('m_isOn'),
+        out = {'viewer': viewer_id, 'origin': bs.get('m_orig'), 'basis': bs.get('m_basis'), 'bounds': bs.get('m_boundOffset'), 'active': bs.get('m_boundActive'),
+               'crop_active': any(any(a) for a in (bs.get('m_boundActive') or [])[:2]), 'far_clip_active': any((bs.get('m_boundActive') or [[], [], []])[2][:1]), 'on': bs.get('m_isOn'),
                'annotation_crop_active': fl.get('m_bAnnotationCropActive'), 'annotation_offsets': path(fl, 'm_pAnnotationCropOffsets', 'm_leftRightTopBottomOffsets'),
                'shape': fl.get('m_nonRectangularCropAreaCurvesLoops') or [], 'reflected': fl.get('m_bReflected'), 'proj_method': fl.get('m_projMethodType'),
                'target': fl.get('m_targetPos'), 'axis': fl.get('m_axisDir'), 'proj_dist': fl.get('m_projDist'), 'sketch': self.E(fl.get('m_sketchId'))}
@@ -248,7 +250,7 @@ class Decoder:
         # view range (plan views)
         vr = path(fl, 'm_pPlanViewRange2')
         if vr:
-            v['range'] = {'offsets': vr.get('m_offsets'), 'levels': [E(x) for x in vr.get('m_levelIds') or []],
+            v['range'] = {'offsets': vr.get('m_offsets') or vr.get('m_viewDepthPlaneOffsets'), 'levels': [E(x) for x in vr.get('m_levelIds') or vr.get('m_viewDepthPlaneLevelIds') or []],
                           'cut': fl.get('m_cutPlaneElev'), 'top': fl.get('m_topClipElev'), 'bottom': fl.get('m_bottomClipElev'), 'depth': fl.get('m_levelBelowElev'),
                           'underlay_top': fl.get('m_underlayTop'), 'underlay_bottom': fl.get('m_underlayBottom'), 'underlay_level': E(fl.get('m_idUnderlayLevel')),
                           'plan_view_type': fl.get('m_planViewType')}
@@ -268,7 +270,6 @@ class Decoder:
         v['filters'] = [{'filter': E(path(s, 'm_filterElemId')), 'visible': bool(path(s, 'm_bVisibilityFlag')), 'overrides': self.ogs(path(s, 'm_pOverrideGraphicSettings')),
                          'enabled': path(s, 'm_bEnabled', default=None)} for s in path(fl, 'm_oFilterOverrides', 'm_oaSettings') or []]
         ah = path(fl, 'm_oAdHocOverrides') or {}
-        v['element_overrides_raw'] = {'map': ah.get('m_elementMap'), 'settings': [self.ogs(s) for s in ah.get('m_oaSettings') or []]}
         v['element_overrides'] = self._adhoc(ah)
         v['hidden_elements'] = sorted(set([E(x) for x in fl.get('m_explicitlyHiddenElements') or []] + [E(x) for x in path(fl, 'm_oHiddenElementsViewSettings', 'm_hiddenElements') or []]))
         v['draw_order'] = path(fl, 'm_pDetailDrawOrderMgr', 'm_aDrawOrder')
@@ -279,7 +280,7 @@ class Decoder:
     def _adhoc(self, ah):
         """element overrides: m_elementMap pairs element -> index into m_oaSettings (?)"""
         out = {}
-        sets = [self.ogs(s) for s in ah.get('m_oaSettings') or []]
+        sets = [self.ogs(path(s, 'm_pOverrideGraphicSettings') or s) for s in ah.get('m_oaSettings') or []]
         for p in ah.get('m_elementMap') or []:
             if isinstance(p, dict) and 'first' in p:
                 k = self.E(p['first']); s = p['second']
@@ -316,7 +317,7 @@ class Decoder:
         E = self.E
         sheets = {vid: v for vid, v in views.items() if v.get('kind') == 'sheet'}
         for s in sheets.values(): s.update(viewports=[], schedules=[], titleblocks=[], owned=[])
-        for r in self.f.recs('Viewport'):
+        for r in self.f.recs('Viewport', 'GCSViewport'):
             fl = r['fields']; own = E(fl.get('m_ownerDBViewId'))
             if own in sheets:
                 sheets[own]['viewports'].append({'id': r['id'], 'view': E(fl.get('m_dbViewId')), 'offset': fl.get('m_offset'), 'scale': fl.get('m_scale'),
