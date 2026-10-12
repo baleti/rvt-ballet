@@ -11,6 +11,8 @@ from .hlr import DepthBuffer
 from .style import Resolver
 from .visibility import Visibility
 from . import patterns
+from .visibility import CAT_TYPES
+from . import gfx
 
 FEATURE_ANGLE = math.radians(20)
 NO_SOLID_CLASSES = {'RoomElem', 'AreaElem', 'ZoneElement'}
@@ -113,18 +115,27 @@ class ViewDrawer:
         res = Resolver(self.doc, ev, scale)
         elems = self.vis.elements(vid)
         prims = []; solids = []      # per element: (eid, cat, tris_uvw, gs)
+        datum_ids = []
         for k, eid in enumerate(elems):
             if max_elems and k >= max_elems: break
             info = self.vis.info.info[eid]
-            if info['owner'] == vid: self.stats['owned_skipped'] += 1; continue      # annotations: stage 5
+            if info['cls'] in ('Grid', 'Level'): datum_ids.append(eid); continue
+            if info['owner'] == vid and info['cls'] == 'TextNote':
+                tp = self.text_note(eid, O, Mv, scale)
+                if tp: prims.append(tp); self.stats['text_notes'] += 1
+                continue
             if info['cls'] in NO_SOLID_CLASSES: self.stats['spatial_skipped'] += 1; continue     # rooms/spaces/areas: drawn through their sub-categories (interior fill, reference), stage 5
             try: pieces = W.walk_record(eid)
             except Exception as ex: self.stats['walk_error'] += 1; continue
             cid = info['cat']; ov = res.overrides(eid, cid)
+            anno = CAT_TYPES.get(cid) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(cid) or {}).get('parent')) == 'Annotation'
+            for tx_ in pieces['texts']:
+                q = dict(tx_); q['origin'] = ((np.asarray(q['origin'], float) - O) @ Mv.T)[:2].tolist(); q['layer'] = 'text'
+                prims.append(q)
             for c in pieces['curves']:
                 pts = (np.asarray(c['pts'], float) - O) @ Mv.T
                 if cut_w is not None and not is_section and (pts[:, 2] > cut_w + 1e-6).all() and False: continue
-                st = res.line(c.get('gs'), cid, 'proj', eid, ov=ov)
+                st = res.line(c.get('gs'), cid, 'proj', eid, ov=ov, annotation=anno)
                 prims.append({'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': 'symbolic'})
             for fl in pieces['fills']:
                 loops = [((np.asarray(l, float) - O) @ Mv.T)[:, :2].tolist() for l in fl.get('loops') or [] if l]
@@ -135,6 +146,12 @@ class ViewDrawer:
                 tris, fid = T
                 uvw = (tris - O) @ Mv.T
                 solids.append((eid, cid, uvw, fid, s.get('gs'), ov))
+        if datum_ids:
+            from .datums import Datums
+            from .sheet import SheetComposer
+            imp = SheetComposer.imperial(type('X', (), {'doc': self.doc, 'IMPERIAL': SheetComposer.IMPERIAL})())
+            try: prims += Datums(self).draw(vid, v, datum_ids, O, Mv, scale, res, imp)
+            except Exception as ex: self.stats['datum_error'] += 1; print('datum error', repr(ex))
         self.stats['solids'] += len(solids)
         if not solids and not prims: return {'prims': prims, 'stats': dict(self.stats)}
         # depth range clip
@@ -183,6 +200,23 @@ class ViewDrawer:
             prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': st, 'elem': eid, 'layer': 'projection'})
         self.stats['seconds'] = round(time.time() - t0, 1)
         return {'prims': prims, 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
+
+    def text_note(self, eid, O, Mv, scale):
+        """TextNote record -> text prim in view coordinates (origin model, sizes paper -> model by the view scale)"""
+        r = self.f.rec(eid, 'TextNote')
+        if not r: return None
+        fl = r['fields']
+        raw = (fl.get('m_oSavedRtfData') or {}).get('obj', {}).get('m_arrRtfStream')
+        txt = gfx.rtf_text(raw) if raw is not None else ''
+        tt = self.doc['text_types'].get(self.f.eid(fl.get('m_attrId'))) or {}
+        font = self.doc['fonts'].get(tt.get('font')) or {}
+        fl_ = fl.get('m_flags') or 0
+        org = ((np.asarray(fl['m_orig'], float) - O) @ Mv.T)[:2].tolist()
+        x = (Mv @ np.asarray(fl.get('m_baseVec') or [1, 0, 0], float))[:2].tolist()
+        from .sheet import SheetComposer
+        return {'t': 'text', 'text': txt, 'origin': org, 'x': x, 'size': (font.get('size') or 0.0078) * scale, 'font': font.get('name') or 'Arial',
+                'bold': tt.get('bold'), 'italic': tt.get('italic'), 'halign': SheetComposer._halign(fl_), 'valign': SheetComposer._valign(fl_), 'anchor': True,
+                'elem': eid, 'layer': 'text', 'width': (fl.get('m_lineWidth') or 0) * scale}
 
     def materials(self):
         if getattr(self, '_mat', None) is None:

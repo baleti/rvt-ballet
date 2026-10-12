@@ -34,6 +34,8 @@ def body(prims, scale, tx, layer_order=('symbolic_fill', 'cut_fill', 'projection
             closed = [l for l in p['loops'] if len(l) > 3 and np.allclose(l[0], l[-1], atol=1e-6)]
             if closed and p.get('fill'): out.append('<path d="%s" fill="%s" fill-rule="evenodd" stroke="none"%s/>' % (' '.join(D(l) + ' Z' for l in closed), _rgb(p['fill']), e))
             out.append('<path d="%s" %s%s/>' % (' '.join(D(s) for s in p['segs']), stroke(p['style']), e))
+        elif p['t'] == 'text' and p.get('text') and p.get('origin') is not None:
+            out.append(text_svg(p, tx, scale))
         elif p['t'] == 'fill':
             c = color(p['color']) if isinstance(p.get('color'), int) else p.get('color')
             out.append('<path d="%s" fill="%s" fill-rule="evenodd" stroke="none"%s/>' % (' '.join(D(l) + ' Z' for l in p['loops']), _rgb(c) if c else '#888', e))
@@ -49,3 +51,21 @@ def view_svg(drawing, scale, margin_mm=5):
     tx = lambda u, v: ((u - u0) * k + margin_mm, (v1 - v) * k + margin_mm)
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="%.1fmm" height="%.1fmm" viewBox="0 0 %.3f %.3f"><rect width="100%%" height="100%%" fill="#fff"/>\n' % (W, H, W, H)
             + '\n'.join(body(drawing['prims'], scale, tx)) + '\n</svg>\n')
+
+
+def text_svg(p, tx, scale):
+    """text prim in view coordinates (size in model feet) -> svg text"""
+    import math
+    from .decode import FT_MM
+    x, y = tx(*p['origin'][:2])
+    size_mm = (p.get('size') or 0.01) * FT_MM / scale
+    ang = -math.degrees(math.atan2(p['x'][1], p['x'][0])) if p.get('x') else 0.0
+    if 85 < abs(ang) < 95 or ang < -95 or ang > 95:
+        pass
+    lines = p['text'].split('\n'); lh = size_mm * 1.6
+    ha = {0: 'start', 1: 'middle', 2: 'end'}.get(p.get('halign') or 0, 'start')
+    asc = size_mm * 0.9; n = len(lines)
+    first = {0: asc, 1: asc - ((n - 1) * lh + asc) / 2, 2: -(n - 1) * lh}.get(p.get('valign') or 0, asc)
+    tsp = ''.join('<tspan x="0" dy="%.3f">%s</tspan>' % ((first if i == 0 else lh), html.escape(l)) for i, l in enumerate(lines))
+    wt = ' font-weight="bold"' if p.get('bold') else ''
+    return '<text transform="translate(%.3f %.3f) rotate(%.3f)" font-family="%s, sans-serif" font-size="%.3f" text-anchor="%s"%s data-e="%s">%s</text>' % (x, y, ang, html.escape(p.get('font') or 'Arial'), size_mm, ha, wt, p.get('elem'), tsp)
