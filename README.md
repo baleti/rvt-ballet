@@ -15,6 +15,11 @@ Other examples:
     ~/src/rvt-sheets/rvt-sheets serve ~/rvt-research/corpus/2020/18_rst_basic_sample_project.rvt --port 8811
     ~/src/rvt-sheets/rvt-sheets serve ~/rvt-research/corpus/2024/43_Snowdon_Towers_Sample_Structural.rvt --port 8812
 
+Caching: every rendered sheet/view is stored in ~/.cache/rvt-sheets/<key>/ (key = file content hash + reader version + rvtsheets version).
+The first open of a sheet renders it (seconds; e.g. Residential A-2 10.7 s), every later open - also after restarting the server - is served
+from disk (A-2: 0.002 s) and the model is not even decoded when the requested drawings are cached. To prepare a demo, open each sheet once.
+There is no `warm` (bulk pre-render) command yet.
+
 The page shows a progress card (stage + percentage) while the reader parses the file (seconds for small files, a few minutes for the
 first open of a 50 MB model; later opens use the reader's cache), then the sheet list (or the view list for files without sheets) and the
 first sheet. Click any sheet or view; mouse wheel zooms, drag pans. Drawn SVGs are cached in ~/.cache/rvt-sheets/.
