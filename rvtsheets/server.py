@@ -42,7 +42,7 @@ class Model:
         sheets = [{'id': s['id'], 'number': s.get('sheetNumber'), 'name': s.get('name'),
                    'views': [vp['view'] for vp in s['viewports'] if vp['view'] in doc['views']]} for s in doc['sheets'].values()]
         views = [{'id': v['id'], 'name': v['name'], 'kind': v['kind'], 'scale': v.get('scale')} for v in doc['views'].values()
-                 if not v.get('template') and v.get('kind') in ('plan', 'section', 'drafting', 'legend') and v.get('name')]
+                 if not v.get('template') and v.get('kind') in ('plan', 'section', 'drafting', 'legend', '3d') and v.get('name')]
         return {'file': os.path.basename(self.path), 'sheets': sorted(sheets, key=lambda s: str(s['number'])), 'views': sorted(views, key=lambda v: (v['kind'], v['name']))}
 
     def svg(self, kind, eid):

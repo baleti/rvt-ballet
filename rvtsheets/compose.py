@@ -28,7 +28,7 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
     for k, item in enumerate(dr['viewports']):
         vp = item['vp']; v = doc['views'].get(vp['view'])
         for p in item.get('title') or []: s.prim(p)
-        if v['kind'] not in ('plan', 'section', 'drafting', 'legend'):
+        if v['kind'] not in ('plan', 'section', 'drafting', 'legend', '3d'):
             o = vp['offset']; s.text({'text': '[%s view not drawn yet: %s]' % (v['kind'], v['name']), 'origin': [o[0], o[1], 0], 'size': 2.5 / FT_MM}); continue
         try: d = vd.draw(v['id'])
         except Exception as ex:
