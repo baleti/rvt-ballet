@@ -38,6 +38,10 @@ class SVG:
             self.parts.append('<path d="%s" fill="%s" fill-rule="evenodd" stroke="none"%s/>' % (d, _rgb(c), da))
         elif t == 'text':
             self.text(p, da)
+        elif t == 'image' and p.get('uri'):
+            cx, cy = p['center']; w, h = p['w'], p['h']
+            a = self.P((cx - w / 2, cy + h / 2))
+            self.parts.append('<image x="%.3f" y="%.3f" width="%.3f" height="%.3f" href="%s" preserveAspectRatio="none"%s/>' % (a[0], a[1], w * FT_MM, h * FT_MM, p['uri'], da))
 
     def text(self, p, da=''):
         if not p.get('text') or p.get('origin') is None: return

@@ -32,7 +32,8 @@ for vid, cls, name, files in rows[:mx]:
             if not v or v['kind'] not in ('plan', 'section', 'drafting', 'legend', '3d'): r['skip'] = 'kind %s' % (v or {}).get('kind'); res.append(r); continue
             svg = view_svg(vd.draw(vid), v.get('scale') or 100, margin_mm=0)
         sfn = os.path.join(out, '%d.svg' % vid); open(sfn, 'w').write(svg)
-        if vid and ('%d.png' % vid) in files:
+        import shutil
+        if vid and ('%d.png' % vid) in files and shutil.which('rsvg-convert'):
             rv = CI.load(os.path.join(exp, '%d.png' % vid)); ou = CI.load(sfn, rv.shape[1])
             m, ou2 = CI.compare(ou, rv, register=True)
             r.update({k: round(v, 4) if isinstance(v, float) else v for k, v in m.items()})

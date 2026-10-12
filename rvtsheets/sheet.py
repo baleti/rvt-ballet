@@ -1,6 +1,7 @@
 """Stage 2: compose a sheet: title block (symbol saved graphics + static texts + labels with the sheet's parameter values) and viewports.
 Output: a 'drawing' dict {size:[w,h] ft, prims:[...]} in sheet feet coordinates, styles resolved (stroke mm, rgb, dash mm)."""
 import datetime
+import numpy as np
 from . import gfx
 from .decode import Decoder, color, FT_MM, SOLID_LINE
 from .reader import ob, path, INVALID
@@ -57,7 +58,8 @@ class SheetComposer:
         pi = self.project_info()
         if pid in pi: return str(pi[pid])
         if pid == P_SCALE: return self.sheet_scale_text(sheet)
-        if pid == P_DATESTAMP: return datetime.date.today().strftime('%m/%d/%y')
+        if pid == P_DATESTAMP:
+            n = datetime.datetime.now(); return '%d/%d/%d %d:%02d:%02d %s' % (n.month, n.day, n.year, (n.hour % 12) or 12, n.minute, n.second, 'AM' if n.hour < 12 else 'PM')
         return None
 
     def sheet_scale_text(self, sheet):
@@ -109,13 +111,21 @@ class SheetComposer:
 
     def _place(self, p, R, o, eid):
         q = dict(p, elem=eid)
+        if q['t'] == 'image':
+            im = self.image(q['symbol'])
+            if not im: return []
+            M_ = np.asarray(q.get('R') or np.eye(3), float); oo = np.asarray(q.get('o') or [0, 0, 0], float)
+            if R is not None: oo = gfx.transform_pts([oo.tolist()], R, o)[0]
+            sx, sy = q.get('scale') or [1, 1]
+            q.update(uri=im[0], center=list(oo)[:2], w=im[1] * sx, h=im[2] * sy)
+            return [q]
         if R is None: return [q]
         T = lambda pts: gfx.transform_pts(pts, R, o)
         if q.get('pts'): q['pts'] = T(q['pts'])
         if q.get('loops'): q['loops'] = [T(l) for l in q['loops'] if l]
         if q['t'] == 'text' and q.get('origin') is not None:
             q['origin'] = T([q['origin']])[0]
-            import numpy as np
+            pass
             M = np.asarray(R, float)
             if q.get('x') is not None: q['x'] = (M @ np.asarray(q['x'], float)).tolist()
             if q.get('y') is not None: q['y'] = (M @ np.asarray(q['y'], float)).tolist()
@@ -160,8 +170,35 @@ class SheetComposer:
         vals = {'View Name': name, 'Title on Sheet': name, 'Detail Number': vp.get('detail_number') or '', 'View Scale': self.scale_text(v.get('scale') or 100),
                 'Scale': self.scale_text(v.get('scale') or 100), 'Sheet Number': '', 'Sheet Name': ''}
         o = vp.get('label_origin') or vp['offset']
-        return self.symbol_prims(t['title_family'], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [o[0], o[1], 0], vals, vp['id'],
-                                 stretch_line=vp.get('label_length') if t.get('show_extension_line') else None)
+        out = self.symbol_prims(t['title_family'], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [o[0], o[1], 0], vals, vp['id'])
+        if t.get('show_extension_line') and vp.get('label_length'):
+            # the extension line is drawn by Revit, not by the title family: from the label origin over m_labelLength, in the viewport type's
+            # sub-category style (?)
+            out.append({'t': 'line', 'pts': [[o[0], o[1], 0], [o[0] + vp['label_length'], o[1], 0]], 'gs': self.cat_gstyle(t.get('cat')), 'cond': [], 'elem': vp['id']})
+        return out
+
+    def image(self, sid):
+        """ImageSymbol -> (data uri, width ft, height ft); the PNG blob is found among the embedded images by its pixel size (?)"""
+        if not hasattr(self, '_imgs'): self._imgs = {}
+        if sid in self._imgs: return self._imgs[sid]
+        res = None
+        r = self.f.rec(sid, 'ImageSymbol')
+        if r:
+            fl = r['fields']; dpi = fl.get('m_dpi') or 72; w = fl.get('m_widthInFeet') or 0; h = fl.get('m_heightInFeet') or 0
+            try:
+                import rvt_materials as M, base64
+                if not hasattr(self, '_emb'): self._emb = M.embedded_images(self.f.fn)
+                W = round(w * 12 * dpi); H = round(h * 12 * dpi)
+                for e in self._emb:
+                    if abs(e['width'] - W) <= 1 and abs(e['height'] - H) <= 1:
+                        res = ('data:image/png;base64,' + base64.b64encode(M.embedded_image_bytes(self.f.fn, e)).decode(), w, h); break
+            except Exception: pass
+        self._imgs[sid] = res
+        return res
+
+    def cat_gstyle(self, cid):
+        c = self.doc['categories'].get(cid) or self.doc['categories'].get(str(cid)) or {}
+        return (c.get('proj') or {}).get('gstyle')
 
     # ---------------------------------------------------------------- viewports (content comes from the view builders, stage 3+)
     def viewports(self, sheet, view_drawer=None):

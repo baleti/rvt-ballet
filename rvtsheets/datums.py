@@ -70,8 +70,9 @@ class Datums:
             name = fl.get('m_text') or ''
             vals = {'Name': name, 'Elevation': fmt_elev(float(o[2]), imperial)}
             ends = []
-            at2 = tf.get('m_bubbleAtEnd2', 1)
-            ends = [(uv1, uv1 - uv0)] if at2 else [(uv0, uv0 - uv1)]
+            # bubble at end 1 (envelope low end, verified against Revit's S101 export); per-view ExtentElem m_endBubbleOverrides bit 0 adds end 2
+            ends = [(uv0, uv0 - uv1)]
+            if (e.get('m_endBubbleOverrides') or 0) & 1: ends.append((uv1, uv1 - uv0))
             if r['class'] == 'Level': ends = [(uv1, uv1 - uv0)]
             sym = self.f.eid(tf.get('m_familyTagId'))
             for pt, d in ends:
