@@ -105,6 +105,11 @@ class Decoder:
             for k, v in allp['fields'].items():
                 if isinstance(v, list) and v and all(self.E(x) in {p['id'] for p in ph} for x in v): order = [self.E(x) for x in v]
         if order: ph.sort(key=lambda p: order.index(p['id']) if p['id'] in order else 1e9)
+        self.phase_overrides = {}
+        if allp:
+            for x in allp['fields'].get('m_arrPhasingOverrides') or []:
+                o = ob(x) or {}
+                self.phase_overrides[o.get('m_elementOnPhaseStatus')] = self.ogs(o.get('m_oOverrideGraphicSettings')) or {}
         pf = [{'id': r['id'], 'name': r['fields'].get('m_name'), 'default': r['fields'].get('m_bDefault'), 'presentation': r['fields'].get('m_phaseStatusPresentation')}
               for r in self.f.recs('PhaseFilterElem')]
         return ph, pf
@@ -383,7 +388,7 @@ class Decoder:
             for t in s['titleblocks']:
                 if t['symbol'] not in tbs: tbs[t['symbol']] = self.titleblock_symbol(t['symbol'])
         return {'file': self.f.fn, 'idbits': self.f.idbits, 'pens': self.pens(), 'line_patterns': self.line_patterns(), 'fill_patterns': self.fill_patterns(),
-                'categories': cats, 'gstyles': styles, 'fonts': self.fonts(), 'text_types': self.text_types(), 'phases': ph, 'phase_filters': pf,
+                'categories': cats, 'gstyles': styles, 'phase_overrides': getattr(self, 'phase_overrides', {}), 'fonts': self.fonts(), 'text_types': self.text_types(), 'phases': ph, 'phase_filters': pf,
                 'filters': self.filters(), 'view_types': self.view_types(), 'viewport_types': self.viewport_types(), 'views': views,
                 'sheets': {k: {kk: vv for kk, vv in v.items() if kk in ('id', 'name', 'sheetNumber', 'viewports', 'schedules', 'titleblocks', 'owned')} for k, v in sheets.items()},
                 'titleblock_symbols': tbs}

@@ -46,11 +46,11 @@ class Resolver:
         if st is None and kind == 'cut': return self.cat_style(cid, 'proj')
         return st or {}
 
-    def overrides(self, eid, cid, filters_matched=()):
-        """merged OverrideGraphicSettings dict for an element"""
+    def overrides(self, eid, cid, filters_matched=(), phase_ov=None):
+        """merged OverrideGraphicSettings dict for an element: category < phase status (when the phase filter says 'overridden') < filters < element"""
         out = {}
         c = self._cat(cid)
-        for src in (self.cat_ov.get(c.get('parent')) if c.get('parent', INVALID) != INVALID else None, self.cat_ov.get(cid)):
+        for src in (self.cat_ov.get(c.get('parent')) if c.get('parent', INVALID) != INVALID else None, self.cat_ov.get(cid), phase_ov):
             if src: out.update(src)
         for fo in reversed(list(filters_matched)):                  # earlier filters win
             if fo: out.update(fo)

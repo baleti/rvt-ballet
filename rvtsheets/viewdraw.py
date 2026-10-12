@@ -11,7 +11,7 @@ from .hlr import DepthBuffer
 from .style import Resolver
 from .visibility import Visibility
 from . import patterns
-from .visibility import CAT_TYPES
+from .visibility import CAT_TYPES, PHASE_IDX
 from . import gfx
 
 FEATURE_ANGLE = math.radians(20)
@@ -148,7 +148,12 @@ class ViewDrawer:
             cid = info['cat']
             fvis, fovs = self.fe.view_filters(ev, eid, cid, (self.doc['categories'].get(cid) or {}).get('parent', INVALID)) if ev.get('filters') else (True, [])
             if not fvis: self.stats['hidden_by_filter'] += 1; continue
-            ov = res.overrides(eid, cid, fovs)
+            st_ = elems.get(eid) if isinstance(elems, dict) else None
+            pov = None
+            if st_ in PHASE_IDX and self.vis.pfilters.get(ev.get('phase_filter')):
+                if self.vis.pfilters[ev['phase_filter']]['presentation'][PHASE_IDX[st_]] == 2:
+                    pov = self.doc.get('phase_overrides', {}).get(PHASE_IDX[st_])
+            ov = res.overrides(eid, cid, fovs, pov)
             anno = CAT_TYPES.get(cid) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(cid) or {}).get('parent')) == 'Annotation'
             for tx_ in pieces['texts']:
                 q = dict(tx_); q['origin'] = ((np.asarray(q['origin'], float) - O) @ Mv.T)[:2].tolist(); q['layer'] = 'text'
