@@ -112,10 +112,10 @@ class Schedules:
                         'halign': halign, 'valign': 1, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
         if d['show_title']:
             h = d['title_h']; text(d['title'], x0, y, W, h, d['fonts']['m_titleTextTypeId']); y -= h
-        hb = max(d['body_h'], d['fonts']['m_bodyTextTypeId'][0] * 2.2)
+        hb = d['body_h'] or d['fonts']['m_bodyTextTypeId'][0] * 2.2
         top_grid = y
         if d['show_headers']:
-            h = max(hb, d['fonts']['m_headerTextTypeId'][0] * 2.2); x = x0
+            h = hb; x = x0
             for f in d['fields']: text(f['heading'], x, y, f['width'], h, d['fonts']['m_headerTextTypeId']); x += f['width']
             line((x0, y), (x0 + W, y)); y -= h; line((x0, y), (x0 + W, y))
         n = len(rows)

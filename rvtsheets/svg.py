@@ -2,6 +2,7 @@
 import html, math
 from .decode import FT_MM, color
 
+LINE_PITCH = 1.22      # baseline-to-baseline distance in em (measured on the 2026 rosetta sheet export)
 EM = 1 / 0.72          # Revit 'Text Size' -> font em size (RTF \fs of 229 notes = 1.388 x type size)
 FONT_MAP = {'Arial': 'Arial, Liberation Sans, Helvetica, sans-serif', 'Arial Narrow': "'Arial Narrow', 'Liberation Sans Narrow', sans-serif"}
 
@@ -52,7 +53,7 @@ class SVG:
         if p.get('x'): ang = -math.degrees(math.atan2(p['x'][1], p['x'][0]))
         lines = p['text'].split('\n')
         ha = {0: 'start', 1: 'middle', 2: 'end'}.get(p.get('halign') or 0, 'start')
-        lh = size_mm * 1.6
+        lh = size_mm * LINE_PITCH
         if p.get('anchor'):
             # notes/labels: origin is the anchor point on the alignment side; vertical: top / middle / bottom of the text block
             dx = 0.0
