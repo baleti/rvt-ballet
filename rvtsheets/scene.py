@@ -49,7 +49,10 @@ class Walker:
             n = np.linalg.norm(d); d = d / n if n else d
             dv = float(np.dot(d, ctx.dir))
             if comp == 10:   r = dv > 1 - 1e-3                             # (?) view direction equals d
-            elif comp == 0:  r = abs(dv) < 1e-3                            # (?) view direction perpendicular to d
+            elif comp == 0:
+                # (?) view direction perpendicular to d; in 2D family content (drafting views: detail components, symbols) these are the
+                # family's reference planes/lines, never shown in the project (2020 Residential 'at grade' vs Revit's export)
+                r = abs(dv) < 1e-3
             elif comp == 8:  r = abs(dv) > 1 - 1e-3                        # (?) view direction parallel to d (either sign)
             elif comp in (6, 7):
                 cut = self.is_cut(x, d, R, o) if cls == 'GConditionCut' else (ctx.cut_n is not None and _par(d, ctx.cut_n))
@@ -110,6 +113,11 @@ class Walker:
             return
         T = lambda pts: (np.asarray(pts, float) @ R.T + o).tolist()
         if cls == 'Geometry':
+            faces = [ob(fc) or {} for fc in x.get('m_pFaces') or []]
+            if faces and all(fo.get('m_pGFilling') is not None for fo in faces):
+                # filled region inside a family / detail component: planar faces carrying a fill (pattern, colour, placer)
+                self._fills_from_faces(x, faces, R, o, g, eid, out)
+                return
             if x.get('m_pFaces'): out['solids'].append({'geo': x, 'R': R, 'o': o, 'gs': g, 'elem': eid, 'flags': gi.get('m_flags')})
             return
         if cls == 'GInstance':
@@ -135,6 +143,21 @@ class Walker:
                 if p.get('x') is not None: p['x'] = (R @ np.asarray(p['x'], float)).tolist()
                 if p.get('y') is not None: p['y'] = (R @ np.asarray(p['y'], float)).tolist()
             {'line': out['curves'], 'fill': out['fills'], 'text': out['texts']}.get(p['t'], out['curves']).append(p)
+
+    def _fills_from_faces(self, geo, faces, R, o, g, eid, out):
+        try:
+            import rvt_brep
+            loops_by_h = {fr['handle']: fr['loops'] for fr in rvt_brep.planar_faces(geo)}
+        except Exception: return
+        hs = [fc.get('handle') for fc in geo.get('m_pFaces') or []]
+        for h, fo in zip(hs, faces):
+            gf = ob(fo.get('m_pGFilling')) or {}
+            loops = loops_by_h.get(h)
+            if not loops: continue
+            T = [(np.asarray(l, float) @ R.T + o).tolist() for l in loops if len(l) > 2]
+            pl = gf.get('m_placer') or {}
+            out['fills'].append({'t': 'fill', 'loops': T, 'pattern': self.f.eid(gf.get('m_patternId')), 'color': gf.get('m_fillColor'),
+                                 'placer': pl, 'R': R.tolist(), 'gs': g, 'elem': eid, 'fill_flags': gf.get('m_flags')})
 
     def _colstack_restore(self, eid):
         rec = self.f.graphics(eid)

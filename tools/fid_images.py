@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rvtsheets.decode import Decoder
 from rvtsheets.viewdraw import ViewDrawer
 from rvtsheets.viewsvg import view_svg
-from rvtsheets.compose import sheet_svg
+from rvtsheets.compose import sheet_svg, crop_rect_uv
 import compare_img as CI
 
 fn, exp, out = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -30,7 +30,7 @@ for vid, cls, name, files in rows[:mx]:
         else:
             v = doc['views'].get(vid)
             if not v or v['kind'] not in ('plan', 'section', 'drafting', 'legend', '3d'): r['skip'] = 'kind %s' % (v or {}).get('kind'); res.append(r); continue
-            svg = view_svg(vd.draw(vid), v.get('scale') or 100, margin_mm=0)
+            svg = view_svg(vd.draw(vid), v.get('scale') or 100, margin_mm=0, crop=crop_rect_uv(v))
         sfn = os.path.join(out, '%d.svg' % vid); open(sfn, 'w').write(svg)
         import shutil
         if vid and ('%d.png' % vid) in files and shutil.which('rsvg-convert'):

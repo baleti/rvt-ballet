@@ -43,7 +43,12 @@ def body(prims, scale, tx, layer_order=('symbolic_fill', 'cut_fill', 'projection
         dash = ' stroke-dasharray="%s"' % ','.join('%.2f' % d for d in st['dash']) if st.get('dash') else ''
         return 'fill="none" stroke="%s" stroke-width="%.3f"%s stroke-linecap="round" stroke-linejoin="round"' % (_rgb(st['rgb']), max(st['w'], 0.05), dash)
     order = {k: i for i, k in enumerate(layer_order)}
-    for p in sorted(prims, key=lambda p: order.get(p.get('layer'), 99)):
+    order['mask'] = -1
+    if any('order' in p for p in prims):
+        # detail draw order (views with m_aDrawOrder): model content first, then each detail element (its masking fills, hatches, lines)
+        key = lambda p: (p.get('order', -2), order.get(p.get('layer'), 99))
+    else: key = lambda p: order.get(p.get('layer'), 99)
+    for p in sorted(prims, key=key):
         if clip is not None and not _inside(p, clip): continue
         e = ' data-e="%s"' % p.get('elem')
         if p['t'] == 'line': out.append('<path d="%s" %s%s/>' % (D(p['pts']), stroke(p['style']), e))
@@ -60,10 +65,15 @@ def body(prims, scale, tx, layer_order=('symbolic_fill', 'cut_fill', 'projection
     return out
 
 
-def view_svg(drawing, scale, margin_mm=5):
+def view_svg(drawing, scale, margin_mm=5, crop=None):
+    """crop: (u0, v0, u1, v1) of an active crop region - the drawing is bounded by it (Revit's own view export does the same)"""
     b = bounds(drawing['prims'])
     if b is None: return '<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm"/>'
     (u0, v0), (u1, v1) = b
+    if crop is not None:
+        cu0, cv0, cu1, cv1 = crop
+        if max(u0, cu0) < min(u1, cu1) and max(v0, cv0) < min(v1, cv1):
+            u0, v0, u1, v1 = max(u0, cu0), max(v0, cv0), min(u1, cu1), min(v1, cv1)
     k = FT_MM / scale
     W = (u1 - u0) * k + 2 * margin_mm; H = (v1 - v0) * k + 2 * margin_mm
     tx = lambda u, v: ((u - u0) * k + margin_mm, (v1 - v) * k + margin_mm)

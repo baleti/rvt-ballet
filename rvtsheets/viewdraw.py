@@ -129,6 +129,7 @@ class ViewDrawer:
         res = Resolver(self.doc, ev, scale)
         elems = self.vis.elements(vid)
         prims = []; solids = []      # per element: (eid, cat, tris_uvw, gs)
+        topo = []                    # topography surfaces (meshes, no solids): poche in sections
         datum_ids = []
         for k, eid in enumerate(elems):
             if max_elems and k >= max_elems: break
@@ -164,7 +165,11 @@ class ViewDrawer:
                 if self.vis.pfilters[ev['phase_filter']]['presentation'][PHASE_IDX[st_]] == 2:
                     pov = self.doc.get('phase_overrides', {}).get(PHASE_IDX[st_])
             ov = res.overrides(eid, cid, fovs, pov)
+            if info['cls'] in ('SiteSurface', 'TopographySurface'): topo.append((eid, cid, ov))
             anno = CAT_TYPES.get(cid) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(cid) or {}).get('parent')) == 'Annotation'
+            if anno and info['cls'] == 'FamilyInstance':
+                try: prims += self.tags.instance_labels(eid, O, Mv)
+                except Exception: self.stats['label_error'] += 1
             for tx_ in pieces['texts']:
                 q = dict(tx_); q['origin'] = ((np.asarray(q['origin'], float) - O) @ Mv.T)[:2].tolist(); q['layer'] = 'text'
                 prims.append(q)
@@ -176,14 +181,34 @@ class ViewDrawer:
                 prims.append({'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': 'symbolic'})
             for fl in pieces['fills']:
                 loops = [((np.asarray(l, float) - O) @ Mv.T)[:, :2].tolist() for l in fl.get('loops') or [] if l]
-                if loops: prims.append({'t': 'fill', 'loops': loops, 'color': fl.get('color'), 'pattern': fl.get('pattern'), 'elem': eid, 'layer': 'symbolic_fill'})
+                if not loops: continue
+                pid = fl.get('pattern'); pat = self.doc['fill_patterns'].get(pid) if pid not in (None, -1) else None
+                col = fl.get('color')
+                if isinstance(col, int) and col >= 1 << 24: col = [0, 0, 0]          # 0x1000000: no explicit colour (black)
+                if pat is not None and not pat.get('solid'):
+                    reg = patterns.region(loops)
+                    if reg is None: continue
+                    rot = 0.0
+                    pl = fl.get('placer') or {}
+                    if pl.get('m_dir') and fl.get('R'):
+                        dv = Mv @ (np.asarray(fl['R'], float) @ np.array([pl['m_dir'][0], pl['m_dir'][1], 0.0]))
+                        if np.hypot(dv[0], dv[1]) > 1e-9: rot = math.atan2(dv[1], dv[0])
+                    prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale, view_rot=rot), 'style': {'w': 0.1, 'rgb': col if isinstance(col, list) else [0, 0, 0], 'dash': None},
+                                  'elem': eid, 'layer': 'symbolic_fill'})
+                elif 'placer' in fl:
+                    # solid / pattern-less fill inside a detail or annotation family: a masking region (white) that hides what is drawn
+                    # before it in the view's draw order (2020 Residential 'at grade' vs Revit's DXF: lines cut where components overlap)
+                    prims.append({'t': 'fill', 'loops': loops, 'color': [255, 255, 255], 'elem': eid, 'layer': 'mask'})
+                else:
+                    prims.append({'t': 'fill', 'loops': loops, 'color': col if 'placer' in fl else fl.get('color'), 'pattern': pid, 'elem': eid, 'layer': 'symbolic_fill'})
             for s in pieces['solids']:
                 if not self.drawable_gs(s.get('gs')): self.stats['hidden_internal_solids'] += 1; continue
                 T = self._tess(s)
                 if T is None or not len(T[0]): continue
-                tris, fid = T
+                tris, fid = T[0], T[1]
                 uvw = (tris - O) @ Mv.T
-                solids.append((eid, cid, uvw, fid, s.get('gs'), ov))
+                m = self.solid_material(T[2] if len(T) > 2 else None)
+                solids.append((eid, cid, uvw, fid, s.get('gs'), dict(ov, _mat=m) if m is not None else ov))
         if datum_ids:
             from .datums import Datums
             from .sheet import SheetComposer
@@ -236,6 +261,10 @@ class ViewDrawer:
                         else: prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale), 'style': {'w': 0.1, 'rgb': fill['color'], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
                 prims.append(prim)
                 self.stats['cut_elements'] += 1
+        if cut_w is not None and topo and is_section:
+            for eid, cid, ov in topo:
+                try: caps += self.topo_poche(eid, cid, ov, O, Mv, cut_w, scale, res, prims)
+                except Exception: self.stats['topo_error'] += 1
         prims = self.merge_cut_outlines(prims)
         # cut caps (the cut faces at the cut plane) hide what lies below them
         for loops2 in caps:
@@ -262,6 +291,12 @@ class ViewDrawer:
             if not vis: continue
             st = res.line(gs, cid, 'proj', eid, ov=ov)
             prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': st, 'elem': eid, 'layer': 'projection'})
+        dord = v.get('draw_order') or []
+        if dord:
+            rank = {e: i for i, e in enumerate(dord)}; top = len(dord)
+            for p in prims:
+                if p.get('layer') in ('cut', 'cut_fill', 'projection'): continue        # model content stays below detail items
+                p['order'] = rank.get(p.get('elem'), top if p.get('layer') in ('text', 'annotation', 'annotation_fill', 'datum') else -1)
         self.stats['seconds'] = round(time.time() - t0, 1)
         return {'prims': prims, 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
 
@@ -330,19 +365,22 @@ class ViewDrawer:
             except Exception: self._mat = {}
         return self._mat
 
+    HOST_CATS = {-2000011, -2000032, -2000035, -2000038, -2000040}       # walls, floors, roofs, ceilings, ? (compound structures)
+
     def cut_fill(self, eid, cid, gs, ov, detail):
         """cut pattern of an element: override > coarse fill of the type (coarse detail, host objects) > material of the cut body > category material"""
         if ov.get('cut_fg_visible') is False: return None
         if ov.get('cut_fg_pattern') is not None: return {'pattern': ov['cut_fg_pattern'], 'color': ov.get('cut_fg_color') or [0, 0, 0]}
         info = self.vis.info.info.get(eid) or {}
-        if detail == 1:
+        if detail == 1 and cid in self.HOST_CATS:            # coarse: host objects show their type's coarse fill (or nothing); families keep material patterns
             t = self.type_params(eid)
             if t is not None:
                 pid = t.get(-1002106)
                 if pid not in (None, -1): return {'pattern': pid, 'color': self._rgb(t.get(-1002110)) or [0, 0, 0]}
                 return None
         st = self.doc['gstyles'].get(gs) or {}
-        mid = st.get('material', -1)
+        mid = ov.get('_mat')                                  # material of the cut body's faces (compound layers, families)
+        if mid in (None, -1): mid = st.get('material', -1)
         if mid in (None, -1): mid = ((self.doc['categories'].get(cid) or {}).get('proj') or {}).get('material', -1)
         m = self.materials().get(mid) if mid not in (None, -1) else None
         cp = (m or {}).get('cut_pattern') or {}
@@ -353,6 +391,54 @@ class ViewDrawer:
     def _rgb(v):
         from .decode import color
         return color(v) if isinstance(v, int) else v
+
+    def topo_poche(self, eid, cid, ov, O, Mv, cut_w, scale, res, prims):
+        """topography cut by a section: the surface mesh (reader polymesh) meets the cut plane in a profile; Revit fills below it down to
+        the poche base with the site material's cut pattern (SiteSettings poche base not decoded: 30 ft below the lowest profile point,
+        the viewport crop cuts it). Returns the poche loops (added to the hidden-line caps)."""
+        import rvt_elemmesh as E
+        if getattr(self, '_edoc', None) is None: self._edoc = E.Doc(self.f.fn)
+        m = E.element_mesh(self._edoc, eid)
+        T = np.asarray(m.get('tris') or [], float).reshape(-1, 3, 3)
+        if not len(T): return []
+        uvw = (T - O) @ Mv.T
+        segs = _plane_section(uvw, np.array([0, 0, 1.0]), cut_w)
+        if not segs: return []
+        loops = []
+        st = res.line(None, cid, 'cut', eid, ov=ov)
+        mats = self.materials()
+        mid = next((k for k, v in mats.items() if 'earth' in str(v.get('name', '')).lower()), None)
+        cp = (mats.get(mid) or {}).get('cut_pattern') or {}
+        for pl in self._loops(segs, 1e-5):
+            P = np.asarray(pl, float)[:, :2]
+            if len(P) < 2: continue
+            if P[0, 0] > P[-1, 0]: P = P[::-1]
+            base = P[:, 1].min() - 30.0
+            loop = P.tolist() + [[P[-1, 0], base], [P[0, 0], base], P[0].tolist()]
+            loops.append(loop)
+            prims.append({'t': 'line', 'pts': P.tolist(), 'style': st, 'elem': eid, 'layer': 'cut'})
+            pat = self.doc['fill_patterns'].get(cp.get('id')) if cp.get('id') is not None else None
+            if pat:
+                reg = patterns.region([loop])
+                if reg is not None and not pat.get('solid'):
+                    prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale), 'style': {'w': 0.1, 'rgb': cp.get('color') or [0, 0, 0], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
+        self.stats['topo_poche'] += len(loops)
+        return [loops]
+
+    def solid_material(self, frs):
+        """most common face material of a solid: per-triangle render style ids (rvt_mesh 'frs'), a MaterialElem or a graphics style with a material"""
+        if not frs: return None
+        mats = self.materials(); c = collections.Counter()
+        for rs in frs:
+            if rs is None: continue
+            try: rs = int(rs)
+            except Exception: continue
+            if rs >= 2 ** 31: continue
+            if rs in mats: c[rs] += 1
+            else:
+                m = (self.doc['gstyles'].get(rs) or {}).get('material')
+                if m not in (None, -1): c[m] += 1
+        return c.most_common(1)[0][0] if c else None
 
     def type_params(self, eid):
         """paramset of the element's type (walls, floors, roofs, ceilings): {param id: value}, None if no host type"""
@@ -375,9 +461,9 @@ class ViewDrawer:
         try: t = rvt_mesh.tessellate_geometry(s['geo'])
         except Exception: self.stats['tess_error'] += 1; return None
         tris = np.asarray(t['tris'], float).reshape(-1, 3, 3)
-        if not len(tris): return tris, []
+        if not len(tris): return tris, [], []
         tris = tris @ np.asarray(s['R'], float).T + np.asarray(s['o'], float)
-        return tris, t.get('fidx')
+        return tris, t.get('fidx'), t.get('frs')
 
     @staticmethod
     def _loops(segs, tol=1e-6):

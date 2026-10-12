@@ -48,3 +48,19 @@ Single-view details: rst Level 2 DXF P .911 R .972, Level 1 R .653 (area-reinfor
 Fixes driven by the exports: grid bubble end + offset, viewport title extension line drawn by Revit (not the family), title block images (logo PNG
 found by pixel size), schedules (columns/headings/rows, title block revision schedules), sheet-owned text, text em = text size / 0.72,
 line pitch 1.22 em, rebar unobscured, masses hidden.
+
+## 2026-10-12 evening (c4-sheets, new session)
+- `rvt-sheets warm` (parallel, memory-capped systemd scope, <= 4 workers, --remote-host, --refresh), READY.json, `/api/{mid}/cache.json`, page: cached
+  badges, neighbour prefetch (server draws page requests before prefetches), arrow keys, sheet index with thumbnails, present mode. Cache key no
+  longer includes the reader version (reader edits by c4-geometry made the demo cache cold). Residential 2020: 29 drawings warmed in 150 s (2 workers,
+  3 GB cap), cached sheet served in 1-3 ms; tools/smoke.sh = headless demo check (standalone + viewer demo command).
+- Fidelity fixes from Revit's exports (2020 Residential A-2 / building section / at grade): room tags (name + finish + comments read by param id;
+  the reader's room param names were shifted, fixed by c4-geometry), window/door type marks (derived symbol -> m_masterId), dimension/elevation
+  'suppress 0 feet' (4 1/2", 0"), viewport titles keep letter spacing (xml:space), header-less levels shown, level lines across the crop + 1/2"
+  with heads outside the crop (datums no longer clipped by the viewport crop), material cut patterns from the bodies' face materials (rvt_mesh frs)
+  and families at coarse detail (concrete footings), topography poche in sections (earth pattern under the cut profile), generic annotation /
+  keynote labels from family params (all 27 keynote texts of 'at grade' match Revit), filled regions inside detail components (face GFilling:
+  concrete, plywood, gypsum, earth hatches), masking regions + detail draw order, standalone views bounded by their crop.
+- Known gaps found: family reference lines inside detail components are drawn (Break Line masks' outlines, diagonal reference lines) - not
+  separable by node conditions/flags yet; instance-parameter-driven family geometry (break line sizes) uses the symbol default; level head fills;
+  section/callout heads in plans; surface patterns in projection (roof shingles, concrete walls beyond); far-side elements in sections.

@@ -7,5 +7,6 @@ from rvtsheets.viewsvg import view_svg
 dec = Decoder(sys.argv[1]); doc = dec.doc(); vid = int(sys.argv[2])
 vd = ViewDrawer(dec, doc); t = time.time(); dr = vd.draw(vid)
 v = doc['views'][vid]
-open(sys.argv[3], 'w').write(view_svg(dr, v.get('scale') or 100))
+from rvtsheets.compose import crop_rect_uv
+open(sys.argv[3], 'w').write(view_svg(dr, v.get('scale') or 100, crop=crop_rect_uv(v)))
 print(v['name'], v['kind'], 'scale', v.get('scale'), 'prims', len(dr['prims']), dr['stats'], dr.get('conds_unknown'), '%.1fs' % (time.time() - t))

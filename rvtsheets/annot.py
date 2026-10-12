@@ -104,6 +104,68 @@ class Tags:
         c[sym] = out
         return out
 
+    def fam_values(self, rec, key='m_pParams'):
+        """family parameter values {family param element id: value} from m_pParams / m_pInstParams entries"""
+        out = {}
+        for e in (ob(rec['fields'].get(key)) or {}).get('m_params') or []:
+            pid = e.get('m_paramId')
+            if not isinstance(pid, int): continue
+            if e.get('m_str'): v = e['m_str']
+            elif e.get('m_elemId') not in (None, 4294967295, -1) and isinstance(e.get('m_elemId'), int): v = e['m_elemId']
+            elif e.get('m_value'): v = e['m_value']
+            elif e.get('m_int'): v = e['m_int']
+            else: v = ''
+            out[pid] = v
+        return out
+
+    def instance_labels(self, eid, O, Mv):
+        """labels of an annotation family instance (generic annotations, keynote symbols): symbol labels placed with the instance
+        transform; values from the instance's m_pInstParams over the symbol's m_pParams (family params, by id) and built-in params"""
+        from . import gfx
+        from .sheet import SheetComposer
+        r = self.f.rec(eid)
+        if not r: return []
+        ii = ob(r['fields'].get('m_pInstanceInfo')) or {}
+        sid = self.f.eid(ii.get('m_symbolId')); trf = ii.get('m_Trf') or {}
+        if sid in (None, INVALID) or not trf.get('m_3x3'): return []
+        sym = self.d.dec.titleblock_symbol(sid)
+        if not sym or not sym.get('labels'): return []
+        vals = {}
+        chain = [sid]; srec = self.f.rec(sid)
+        while srec and len(chain) < 4:
+            m = self.f.eid(srec['fields'].get('m_masterId'))
+            if m in (None, INVALID) or m in chain: break
+            chain.append(m); srec = self.f.rec(m)
+        for c in reversed(chain):
+            cr = self.f.rec(c)
+            if cr: vals.update(self.fam_values(cr))
+        vals.update({k: v for k, v in self.fam_values(r, 'm_pInstParams').items() if v != '' or k not in vals})
+        for k, v in self.symbol_params(sid).items(): vals.setdefault(k, v)
+        for k, v in self.raw_params(eid).items(): vals[k] = v
+        M = np.asarray(trf['m_3x3'], float); o = np.asarray(trf.get('m_or') or [0, 0, 0], float)
+        k = float(np.linalg.norm(M[:, 0])) or 1.0
+        out = []
+        for lab in sym['labels']:
+            parts = []
+            for prm in lab.get('params') or []:
+                v = vals.get(prm.get('param'))
+                if v is None: v = ''
+                if isinstance(v, float): v = '%g' % v
+                parts.append((prm.get('prefix') or '') + str(v) + (prm.get('suffix') or ''))
+            txt = ' '.join(parts).strip()
+            if not txt: continue
+            tt = self.doc['text_types'].get(lab['type']) or {}
+            font = self.doc['fonts'].get(tt.get('font')) or {}
+            pw = gfx.transform_pts([lab['origin']], M, o)[0]
+            org = ((np.asarray(pw, float) - O) @ Mv.T)[:2]
+            xd = (Mv @ (M @ np.asarray(lab.get('base') or [1, 0, 0], float)))[:2]
+            if np.linalg.norm(xd) < 1e-9: xd = np.array([1.0, 0.0])
+            if xd[0] < -1e-6: xd = -xd                                    # mirrored instances keep readable text
+            out.append({'t': 'text', 'text': txt, 'origin': org.tolist(), 'x': (xd / np.linalg.norm(xd)).tolist(), 'size': (font.get('size') or 0.0078) * k,
+                        'font': font.get('name') or 'Arial', 'bold': tt.get('bold'), 'halign': SheetComposer._halign(lab['flags'] or 0),
+                        'valign': SheetComposer._valign(lab['flags'] or 0), 'anchor': True, 'elem': eid, 'layer': 'text'})
+        return out
+
     def raw_params(self, eid):
         """{built-in param id (negative int): value} straight from the element's m_pParamValueSet* (the named reader params
         mislabel some ids, e.g. room Name/Number/Comments; reported in NEEDS-FROM-READER.md)"""

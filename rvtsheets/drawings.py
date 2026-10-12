@@ -92,4 +92,5 @@ def render(m, kind, eid):
         return sheet_svg(dec, eid, doc, drawer, log=lambda *a: None)
     from .viewsvg import view_svg
     v = doc['views'][eid]
-    return view_svg(drawer.draw(eid), v.get('scale') or 100)
+    from .compose import crop_rect_uv
+    return view_svg(drawer.draw(eid), v.get('scale') or 100, crop=crop_rect_uv(v))
