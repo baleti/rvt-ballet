@@ -1,0 +1,94 @@
+"""compare_dxf.py FILE.rvt VIEWID REVIT.dxf [--register] -> linework agreement of our view drawing vs Revit's DXF export of the same view.
+Both sides are reduced to 2D segments (DXF: LINE/LWPOLYLINE/POLYLINE/ARC/CIRCLE/SPLINE flattened, INSERTs exploded; units feet or inches
+detected from $INSUNITS); samples every 1/4 of a paper mm; a sample matches when the other side has ink within tol (paper mm).
+Reports precision (our samples near Revit) / recall (Revit samples near ours) overall and per DXF layer, plus the registration offset."""
+import sys, os, math, json, collections
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from scipy.spatial import cKDTree
+
+
+def dxf_segments(fn):
+    import ezdxf
+    from ezdxf import path as zpath
+    doc = ezdxf.readfile(fn)
+    u = doc.header.get('$INSUNITS', 0)
+    k = {1: 1 / 12, 2: 1.0, 4: 1 / 304.8, 5: 1 / 30.48, 6: 1 / 0.3048}.get(u, 1.0)
+    out = []
+    def emit(e, layer):
+        try:
+            p = zpath.make_path(e)
+            pts = np.array([[v.x, v.y] for v in p.flattening(0.01 / k)])
+            if len(pts) >= 2: out.append((layer, pts * k))
+        except Exception: pass
+    def walk(ents):
+        for e in ents:
+            t = e.dxftype()
+            if t == 'INSERT':
+                try: walk(e.virtual_entities())
+                except Exception: pass
+            elif t in ('LINE', 'LWPOLYLINE', 'POLYLINE', 'ARC', 'CIRCLE', 'ELLIPSE', 'SPLINE'): emit(e, e.dxf.layer)
+            elif t == 'HATCH': pass
+    walk(doc.modelspace())
+    return out, k
+
+
+def sample(polys, step):
+    pts = []; lab = []
+    for layer, P in polys:
+        for a, b in zip(P[:-1], P[1:]):
+            L = np.linalg.norm(b - a); n = max(1, int(L / step))
+            t = (np.arange(n) + 0.5) / n
+            pts.append(a + (b - a) * t[:, None]); lab += [layer] * n
+    return (np.concatenate(pts) if pts else np.zeros((0, 2))), lab
+
+
+def our_segments(fn, vid):
+    from rvtsheets.decode import Decoder
+    from rvtsheets.viewdraw import ViewDrawer
+    dec = Decoder(fn); doc = dec.doc(); vd = ViewDrawer(dec, doc); dr = vd.draw(vid)
+    v = doc['views'][vid]
+    O = np.asarray(v['origin'], float); X = np.asarray(v['right'], float); Y = np.asarray(v['up'], float)
+    polys = []
+    for p in dr['prims']:
+        L = p.get('layer') or p['t']
+        if p['t'] == 'line': polys.append((L, np.asarray(p['pts'], float)[:, :2]))
+        elif p['t'] in ('segs',): polys += [(L, np.asarray(s, float)[:, :2]) for s in p['segs']]
+        elif p['t'] == 'cut': polys += [(L, np.asarray(s, float)[:, :2]) for s in p['segs']]
+    return polys, v, O, X, Y
+
+
+def main():
+    fn, vid, dxf = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+    ours, v, O, X, Y = our_segments(fn, vid)
+    rv, k = dxf_segments(dxf)
+    scale = v.get('scale') or 100
+    step = 0.25 / 304.8 * scale; tol = float(os.environ.get('TOL_MM', '0.5')) / 304.8 * scale
+    A, la = sample(ours, step)
+    # Revit DXF of a view is in model coordinates (x, y world for plans); express in view u, v
+    B3, lb = sample(rv, step)
+    if v['kind'] == 'plan':
+        B = np.stack([(B3[:, 0] - O[0]) * X[0] + (B3[:, 1] - O[1]) * X[1], (B3[:, 0] - O[0]) * Y[0] + (B3[:, 1] - O[1]) * Y[1]], 1)
+    else: B = B3
+    off = np.zeros(2)
+    if '--register' in sys.argv and len(A) and len(B):
+        off = np.median(B, 0) - np.median(A, 0)
+        for _ in range(5):
+            d, i = cKDTree(B).query(A + off); m = d < 20 * tol
+            if m.sum() < 10: break
+            off += np.median(B[i[m]] - (A[m] + off), 0)
+    ta = cKDTree(A + off) if len(A) else None; tb = cKDTree(B) if len(B) else None
+    da = tb.query(A + off)[0] if tb is not None and len(A) else np.array([])
+    db = ta.query(B)[0] if ta is not None and len(B) else np.array([])
+    res = {'view': vid, 'name': v['name'], 'scale': scale, 'ours_mm': len(A) * 0.25, 'revit_mm': len(B) * 0.25,
+           'precision': float((da <= tol).mean()) if len(da) else 0, 'recall': float((db <= tol).mean()) if len(db) else 0, 'offset_ft': off.tolist()}
+    per = collections.defaultdict(lambda: [0, 0])
+    for l, d in zip(lb, db): per[l][0] += 1; per[l][1] += d <= tol
+    res['recall_by_revit_layer'] = {l: [n, round(m / n, 3)] for l, (n, m) in sorted(per.items(), key=lambda kv: -kv[1][0])[:25]}
+    perA = collections.defaultdict(lambda: [0, 0])
+    for l, d in zip(la, da): perA[l][0] += 1; perA[l][1] += d <= tol
+    res['precision_by_our_layer'] = {l: [n, round(m / n, 3)] for l, (n, m) in perA.items()}
+    print(json.dumps(res, indent=1))
+
+
+if __name__ == '__main__': main()
