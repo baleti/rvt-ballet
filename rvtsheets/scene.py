@@ -30,6 +30,8 @@ class Walker:
     def __init__(self, f, ctx, max_depth=4):
         self.f = f; self.ctx = ctx; self.max_depth = max_depth
         self.unknown_conds = {}
+        self.annotation_scale = False          # annotation instance transforms already carry the view scale (verified: m_3x3 = 4*I in a 1:4 drafting view)
+        self.is_annotation = lambda eid: False
 
     # ------------------------------------------------------------------ conditions
     def cond_ok(self, c, R, o):
@@ -70,7 +72,16 @@ class Walker:
     def walk_record(self, eid, R=None, o=None, depth=0, out=None, inherited_gs=None, seen=None):
         out = out if out is not None else {'curves': [], 'solids': [], 'texts': [], 'fills': [], 'instances': []}
         rec = self.f.graphics(eid)
-        if not rec or rec.get('class') != 'GElement': return out
+        if not rec or rec.get('class') != 'GElement':
+            # no graphics of its own (detail components, annotation symbols): the symbol's graphics through the instance transform
+            r = self.f.rec(eid, 'FamilyInstance') if depth == 0 else None
+            ii = ob((r or {}).get('fields', {}).get('m_pInstanceInfo')) if r else None
+            if ii and ii.get('m_Trf'):
+                M = np.asarray(ii['m_Trf']['m_3x3'], float); oo = np.asarray(ii['m_Trf']['m_or'], float)
+                if self.annotation_scale and self.is_annotation(eid): M = M * self.ctx.scale
+                R0 = I3 if R is None else np.asarray(R, float); o0 = np.zeros(3) if o is None else np.asarray(o, float)
+                return self.walk_record(self.f.eid(ii.get('m_symbolId')), R0 @ M, R0 @ oo + o0, depth + 1, out, inherited_gs, seen)
+            return out
         R = I3 if R is None else np.asarray(R, float); o = np.zeros(3) if o is None else np.asarray(o, float)
         col = gfx.Collector(self.f); col.handles = {}; col._index(rec['fields'])
         self._col = col

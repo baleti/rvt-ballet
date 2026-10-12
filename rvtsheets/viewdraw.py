@@ -114,6 +114,10 @@ class ViewDrawer:
         cut_w = wc
         ctx = ViewCtx(Z, detail=ev.get('detail_level') or 2, cut_origin=(O + Z * wc) if wc is not None else None, cut_normal=Z if wc is not None else None, kind=v['kind'], scale=scale)
         W = Walker(self.f, ctx)
+        def _is_anno(e):
+            c = self.vis.info.info.get(e, {}).get('cat')
+            return CAT_TYPES.get(c) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(c) or {}).get('parent')) == 'Annotation'
+        W.is_annotation = _is_anno
         res = Resolver(self.doc, ev, scale)
         elems = self.vis.elements(vid)
         prims = []; solids = []      # per element: (eid, cat, tris_uvw, gs)
