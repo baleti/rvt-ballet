@@ -79,3 +79,65 @@ class Annotations:
             out.append({'t': 'text', 'text': txt, 'origin': (pos + np.array([-d_txt[1], d_txt[0]]) * size * 0.3).tolist(), 'x': d_txt.tolist(), 'size': size,
                         'font': font.get('name') or 'Arial', 'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
+
+
+class Tags:
+    """IndependentTag / RoomTag / SpaceTag / AreaTag: tag family symbol (saved graphics + labels) at the head position, paper size x scale,
+    labels filled with the tagged element's parameter values (instance, then type)."""
+    def __init__(self, drawer):
+        self.d = drawer; self.f = drawer.f; self.doc = drawer.doc
+
+    def params_of(self, eid):
+        p = (self.d.fe.params().get(eid) or {}).get('params') or {}
+        return p
+
+    def tag(self, eid, O, Mv, scale, res):
+        from . import gfx
+        from .sheet import SheetComposer
+        r = self.f.rec(eid, ('IndependentTag', 'RoomTag', 'SpaceTag', 'AreaTag'))
+        if not r: return []
+        fl = r['fields']
+        sid = self.f.eid(fl.get('m_symbolId'))
+        if r['class'] == 'IndependentTag':
+            pos = fl.get('m_absHeadPos'); tagged = self.f.eid(path(fl, 'm_taggedElementId', 'm_linkInstOrHostId'))
+        else:
+            pos = fl.get('m_point'); tagged = self.f.eid(path(fl, 'm_taggedRoomElemId', 'm_linkInstOrHostId'))
+            off = fl.get('m_tagOffset')
+            if off and pos: pos = (np.asarray(pos, float) + np.asarray(off, float)).tolist()
+        if pos is None: return []
+        vals = dict(self.params_of(tagged))
+        # type parameters of the tagged element (Type Mark, Type Name...)
+        tr = self.f.rec(tagged)
+        if tr:
+            ii = ob(tr['fields'].get('m_pInstanceInfo')) or {}
+            sym = self.f.eid(ii.get('m_symbolId')) if ii else None
+            if sym not in (None, INVALID):
+                for k, v in self.params_of(sym).items(): vals.setdefault(k, v)
+        o = ((np.asarray(pos, float) - O) @ Mv.T)
+        R = np.eye(3) * scale; R = Mv @ R                                   # symbol x/y (paper) -> view axes (plan: identity)
+        R = np.eye(3) * scale
+        out = []
+        g = self.f.graphics(sid)
+        if g and g.get('class') == 'GElement':
+            col = gfx.Collector(self.f)
+            for p in col.collect(g):
+                if p['t'] == 'line':
+                    pts = gfx.transform_pts(p['pts'], R, o)
+                    out.append({'t': 'line', 'pts': [q[:2] for q in pts], 'style': res.line(p.get('gs'), None, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation'})
+                elif p['t'] == 'fill' and p.get('loops'):
+                    out.append({'t': 'fill', 'loops': [[q[:2] for q in gfx.transform_pts(l, R, o)] for l in p['loops']], 'color': p.get('color'), 'elem': eid, 'layer': 'symbolic_fill'})
+        sym = self.d.dec.titleblock_symbol(sid)
+        for lab in (sym or {}).get('labels', []):
+            parts = []
+            for prm in lab.get('params') or []:
+                v = vals.get(prm.get('name'))
+                if v is None: v = prm.get('sample') or ''
+                if isinstance(v, float): v = units.fmt_length(v, {'m_bUseDefault': 1}, units.length_format(self.f)) if 'Area' not in (prm.get('name') or '') else '%d SF' % round(v)
+                parts.append((prm.get('prefix') or '') + str(v) + (prm.get('suffix') or ''))
+            tt = self.doc['text_types'].get(lab['type']) or {}
+            font = self.doc['fonts'].get(tt.get('font')) or {}
+            org = gfx.transform_pts([lab['origin']], R, o)[0]
+            out.append({'t': 'text', 'text': ' '.join(parts), 'origin': org[:2], 'x': [1.0, 0.0], 'size': (font.get('size') or 0.0078) * scale,
+                        'font': font.get('name') or 'Arial', 'bold': tt.get('bold'), 'halign': SheetComposer._halign(lab['flags'] or 0), 'valign': SheetComposer._valign(lab['flags'] or 0),
+                        'anchor': True, 'elem': eid, 'layer': 'text'})
+        return out

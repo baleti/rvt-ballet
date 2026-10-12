@@ -116,6 +116,8 @@ class ViewDrawer:
         W = Walker(self.f, ctx)
         from .annot import Annotations
         self.ann = Annotations(self)
+        from .annot import Tags
+        self.tags = Tags(self)
         def _is_anno(e):
             c = self.vis.info.info.get(e, {}).get('cat')
             return CAT_TYPES.get(c) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(c) or {}).get('parent')) == 'Annotation'
@@ -131,6 +133,10 @@ class ViewDrawer:
             if info['cls'] == 'LinearDimString':
                 try: prims += self.ann.dimension(eid, O, Mv, scale, res); self.stats['dimensions'] += 1
                 except Exception as ex: self.stats['dimension_error'] += 1
+                continue
+            if info['cls'] in ('IndependentTag', 'RoomTag', 'SpaceTag', 'AreaTag'):
+                try: prims += self.tags.tag(eid, O, Mv, scale, res); self.stats['tags'] += 1
+                except Exception as ex: self.stats['tag_error'] += 1
                 continue
             if info['owner'] == vid and info['cls'] == 'TextNote':
                 tp = self.text_note(eid, O, Mv, scale)
