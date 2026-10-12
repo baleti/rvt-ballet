@@ -7,7 +7,9 @@ Routes (relative to the mount point):
   GET  /api/{mid}/doc.json       sheets (number, name, viewports) and drawable views (id, name, kind, scale); 202 while loading
   GET  /api/{mid}/sheet/{id}.svg full sheet (title block, viewports, titles)
   GET  /api/{mid}/view/{id}.svg  one view at its scale
-SVGs are cached in ~/.cache/rvt-sheets/<key>/ keyed by file path/size/mtime and the rvtsheets code stamp."""
+Artefacts are cached persistently by rvtsheets.cache (content hash of the file + reader version + rvtsheets version); cached SVGs are served
+from disk with ETag (and immutable Cache-Control when requested with ?v=<key>), without decoding the model.
+  GET  /api/{mid}/thumb/{sheet|view}/{id}.png  320 px thumbnail of a cached drawing"""
 import os, sys, json, hashlib, asyncio, glob, functools, threading, time, traceback
 from concurrent.futures import ThreadPoolExecutor
 from aiohttp import web
@@ -26,17 +28,21 @@ def code_stamp():
 
 
 class Model:
+    """one .rvt: persistent artefact cache (rvtsheets.cache) + lazy decoder; when doc.json and the requested SVGs are cached nothing is decoded"""
     def __init__(self, path):
+        from .cache import Cache
         self.path = path; self._dec = None; self._doc = None; self._drawer = None
-        st = os.stat(path); self.size = st.st_size
-        self.key = hashlib.md5(('%s|%d|%d|%s' % (path, st.st_size, int(st.st_mtime), code_stamp())).encode()).hexdigest()[:16]
-        self.dir = os.path.join(CACHE, self.key); os.makedirs(self.dir, exist_ok=True)
-        self.state = 'idle'; self.stage = ''; self.t0 = None; self.error = None; self.lock = threading.Lock(); self._summary = None
+        self.size = os.stat(path).st_size
+        self.cache = Cache(path); self.key = self.cache.key; self.dir = self.cache.dir
+        self.state = 'idle'; self.stage = ''; self.t0 = None; self.error = None; self.lock = threading.Lock()
+        self._summary = self.cache.doc()
+        if self._summary is not None: self.state = 'ready'; self.stage = 'ready (cached)'; self.t0 = self.t_ready = time.time()
         self.expected = self._expected_seconds()
+        self.decode_lock = threading.Lock()
 
     def _expected_seconds(self):
         """reader decode time estimate (first open; later opens hit the reader cache): ~1.5 s per MB, measured on the corpus"""
-        try: return float(open(os.path.join(self.dir, 'load_seconds')).read())
+        try: return float(self.cache.read('load_seconds'))
         except Exception: return max(5.0, self.size / 1e6 * 1.5)
 
     def start(self):
@@ -45,17 +51,24 @@ class Model:
             self.state = 'loading'; self.t0 = time.time()
         threading.Thread(target=self._load, daemon=True).start()
 
+    def decoder(self):
+        """decode on demand (cache miss): reader records -> doc -> drawer"""
+        with self.decode_lock:
+            if self._doc is None:
+                self.stage = 'reading the .rvt (records, graphics index)'
+                from .decode import Decoder
+                from .viewdraw import ViewDrawer
+                self._dec = Decoder(self.path)
+                self.stage = 'decoding views, sheets, styles'
+                self._doc = self._dec.doc(); self._drawer = ViewDrawer(self._dec, self._doc)
+        return self._dec, self._doc
+
     def _load(self):
         try:
-            self.stage = 'reading the .rvt (records, graphics index)'
-            from .decode import Decoder
-            from .viewdraw import ViewDrawer
-            self._dec = Decoder(self.path)
-            self.stage = 'decoding views, sheets, styles'
-            self._doc = self._dec.doc()
-            self._drawer = ViewDrawer(self._dec, self._doc)
+            self.decoder()
             self._summary = self._make_summary()
-            open(os.path.join(self.dir, 'load_seconds'), 'w').write('%.1f' % (time.time() - self.t0))
+            self.cache.write('doc.json', json.dumps(self._summary))
+            self.cache.write('load_seconds', '%.1f' % (time.time() - self.t0))
             self.t_ready = time.time(); self.state = 'ready'; self.stage = 'ready'
         except Exception as ex:
             self.error = '%s: %s' % (type(ex).__name__, ex); self.trace = traceback.format_exc(); self.state = 'error'
@@ -65,33 +78,43 @@ class Model:
         self.start()
         pct = 100 if self.state == 'ready' else min(95, int(100 * (time.time() - (self.t0 or time.time())) / max(self.expected, 1)))
         return {'state': self.state, 'stage': self.stage, 'percent': pct, 'error': self.error, 'file': os.path.basename(self.path),
-                'elapsed': round((getattr(self, 't_ready', None) or time.time()) - (self.t0 or time.time()), 1)}
+                'elapsed': round((getattr(self, 't_ready', None) or time.time()) - (self.t0 or time.time()), 1), 'key': self.key}
 
     def _make_summary(self):
         doc = self._doc
         sheets = [{'id': s['id'], 'number': s.get('sheetNumber'), 'name': s.get('name'),
                    'views': [vp['view'] for vp in s['viewports'] if vp['view'] in doc['views']]} for s in doc['sheets'].values()]
-        views = [{'id': v['id'], 'name': v['name'], 'kind': v['kind'], 'scale': v.get('scale')} for v in doc['views'].values()
-                 if not v.get('template') and v.get('kind') in DRAWABLE and v.get('name') and not v.get('error')]
+        views = [{'id': v['id'], 'name': v['name'], 'kind': v['kind'], 'scale': v.get('scale') if v['kind'] != '3d' or v.get('scale', 0) > 1 else None}
+                 for v in doc['views'].values() if not v.get('template') and v.get('kind') in DRAWABLE and v.get('name') and not v.get('error')]
         return {'file': os.path.basename(self.path), 'sheets': sorted(sheets, key=lambda s: str(s['number'])),
                 'views': sorted(views, key=lambda v: (v['kind'], v['name']))}
 
     def summary(self):
-        return self._summary
+        s = dict(self._summary); s['key'] = self.key
+        s['sheets'] = [dict(x, cached=self.cache.has('sheet_%d.svg' % x['id'])) for x in s['sheets']]
+        s['views'] = [dict(x, cached=self.cache.has('view_%d.svg' % x['id'])) for x in s['views']]
+        return s
+
+    def is_cached(self, kind, eid): return self.cache.has('%s_%d.svg' % (kind, eid))
 
     def svg(self, kind, eid):
-        fn = os.path.join(self.dir, '%s_%d.svg' % (kind, eid))
-        if os.path.exists(fn): return open(fn).read()
-        dec, doc = self._dec, self._doc
-        if kind == 'sheet':
-            from .compose import sheet_svg
-            s = sheet_svg(dec, eid, doc, self._drawer, log=lambda *a: None)
-        else:
-            from .viewsvg import view_svg
-            v = doc['views'][eid]
-            s = view_svg(self._drawer.draw(eid), v.get('scale') or 100)
-        open(fn + '.tmp', 'w').write(s); os.replace(fn + '.tmp', fn)
+        name = '%s_%d.svg' % (kind, eid)
+        if self.cache.has(name): return self.cache.read(name)
+        s = render(self, kind, eid)
+        self.cache.write(name, s)
         return s
+
+
+def render(m, kind, eid):
+    """draw one artefact with a model's decoder (used by the server and by warm)"""
+    dec, doc = m.decoder() if hasattr(m, 'decoder') else m
+    drawer = m._drawer
+    if kind == 'sheet':
+        from .compose import sheet_svg
+        return sheet_svg(dec, eid, doc, drawer, log=lambda *a: None)
+    from .viewsvg import view_svg
+    v = doc['views'][eid]
+    return view_svg(drawer.draw(eid), v.get('scale') or 100)
 
 
 def error_svg(msg):
@@ -123,12 +146,23 @@ def make_app(resolver):
         return web.json_response(m.summary())
 
     async def drawing(req, kind):
-        m = model(req.match_info['mid'])
+        m = model(req.match_info['mid']); eid = int(req.match_info['id'])
         if m.status()['state'] != 'ready': return web.Response(text=error_svg('model not loaded yet'), content_type='image/svg+xml', status=202)
-        try: s = await run(m.svg, kind, int(req.match_info['id']))
+        etag = '"%s-%s-%d"' % (m.key, kind, eid)
+        if m.is_cached(kind, eid):
+            if req.headers.get('If-None-Match') == etag: return web.Response(status=304, headers={'ETag': etag})
+            hdr = {'ETag': etag, 'X-Rvt-Cache': 'hit', 'Cache-Control': 'public, max-age=31536000, immutable' if req.query.get('v') == m.key else 'no-cache'}
+            return web.FileResponse(m.cache.fn('%s_%d.svg' % (kind, eid)), headers=dict(hdr, **{'Content-Type': 'image/svg+xml'}))
+        try: s = await run(m.svg, kind, eid); hdr = {'ETag': etag, 'X-Rvt-Cache': 'miss'}
         except Exception as ex:
-            traceback.print_exc(); s = error_svg('%s %s: %s: %s' % (kind, req.match_info['id'], type(ex).__name__, ex))
-        return web.Response(text=s, content_type='image/svg+xml')
+            traceback.print_exc(); s = error_svg('%s %s: %s: %s' % (kind, eid, type(ex).__name__, ex)); hdr = {}
+        return web.Response(text=s, content_type='image/svg+xml', headers=hdr)
+
+    async def thumb(req):
+        m = model(req.match_info['mid']); kind = req.match_info['kind']; eid = int(req.match_info['id'])
+        fn = await asyncio.get_running_loop().run_in_executor(None, m.cache.thumb, kind, eid)
+        if not fn: raise web.HTTPNotFound()
+        return web.FileResponse(fn, headers={'Cache-Control': 'public, max-age=31536000, immutable' if req.query.get('v') == m.key else 'no-cache'})
 
     app = web.Application()
     app.router.add_get('/', index)
@@ -136,6 +170,7 @@ def make_app(resolver):
     app.router.add_get('/api/{mid}/doc.json', doc)
     app.router.add_get('/api/{mid}/sheet/{id}.svg', lambda r: drawing(r, 'sheet'))
     app.router.add_get('/api/{mid}/view/{id}.svg', lambda r: drawing(r, 'view'))
+    app.router.add_get('/api/{mid}/thumb/{kind}/{id}.png', thumb)
     app.router.add_static('/static/', WEB, follow_symlinks=False)
     app['preload'] = lambda mid: model(mid).start()
     return app

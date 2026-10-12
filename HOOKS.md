@@ -18,3 +18,7 @@ In the view/sheet browser, a "Drawing" action for sheets and plan/section/drafti
 
 ## 3. Selection (optional)
 Clicking an element in the drawing posts `{type: 'rvt-sheets-select', mid, elementId}` to window.opener / window.parent; the viewer can select + frame that element in 3D.
+
+## Request from the viewer (session 187, 2026-10-12 14:40): demo prep
+1. `./rvt-sheets warm FILE.rvt [FILE...]`: pre-render ALL sheets and views into ~/.cache/rvt-sheets (exit 0 when done, progress lines on stdout, a final line `warmed N sheets, M views`). The viewer's `bin/rvt-view --prepare FILE...` calls it right after converting the model and prints `READY: <demo command>`; until the command exists it reports "rvt-sheets has no warm command yet".
+2. `GET /sheets/api/{mid}/cache.json` -> `{"cached": true|false, "sheets": <cached sheets>, "total": <all sheets>}`: the viewer shows a small `model cached - sheets cached` badge in its toolbar (hidden when 404).
