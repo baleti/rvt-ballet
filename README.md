@@ -15,10 +15,24 @@ Other examples:
     ~/src/rvt-sheets/rvt-sheets serve ~/rvt-research/corpus/2020/18_rst_basic_sample_project.rvt --port 8811
     ~/src/rvt-sheets/rvt-sheets serve ~/rvt-research/corpus/2024/43_Snowdon_Towers_Sample_Structural.rvt --port 8812
 
-Caching: every rendered sheet/view is stored in ~/.cache/rvt-sheets/<key>/ (key = file content hash + reader version + rvtsheets version).
-The first open of a sheet renders it (seconds; e.g. Residential A-2 10.7 s), every later open - also after restarting the server - is served
-from disk (A-2: 0.002 s) and the model is not even decoded when the requested drawings are cached. To prepare a demo, open each sheet once.
-There is no `warm` (bulk pre-render) command yet.
+Caching: every rendered sheet/view is stored in ~/.cache/rvt-sheets/<key>/ (key = file content hash + rvtsheets drawing-code version;
+the reader version is recorded but not in the key, so the cache survives reader edits). The first open of a sheet renders it (seconds;
+e.g. Residential A-2 10.7 s), every later open - also after restarting the server - is served from disk (A-2: 0.002 s) and the model is
+not even decoded when the requested drawings are cached.
+
+Demo prep (pre-render every sheet and view; the viewer's `bin/rvt-view --prepare FILE` calls this):
+
+    ~/src/rvt-sheets/rvt-sheets warm FILE.rvt [FILE...] [--mem 3G] [--workers N] [--refresh] [--remote-host]
+
+Parallel workers (<= 4, as many as fit in --mem; the whole job runs in a systemd scope with that memory cap, nice 19), one progress line per
+drawing, final line `warmed N sheets, M views`. --remote-host runs it on remote-host via h1run and pulls the cache back (big files). --refresh redraws
+(after reader changes). Results: ~/.cache/rvt-sheets/READY.json (per file: counts, failures, demo command). Re-run warm after changing
+rvtsheets drawing code (the key changes; warm deletes the old cache directory of the same file). `tools/smoke.sh FILE` = headless demo check,
+`tools/timing.py FILE...` = first-render vs cached table.
+
+Page keys: left/right (or PageUp/PageDown/space) previous/next drawing, f fit, i sheet index with thumbnails, p present mode (full screen,
+no side bar), Esc. Green dots = cached; the 'cached' badge shows when a drawing came from the cache. The page prefetches the neighbouring
+drawings in the background (the server draws page requests before prefetches).
 
 The page shows a progress card (stage + percentage) while the reader parses the file (seconds for small files, a few minutes for the
 first open of a 50 MB model; later opens use the reader's cache), then the sheet list (or the view list for files without sheets) and the

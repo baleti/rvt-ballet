@@ -2,8 +2,10 @@
   doc.json            sheet/view summary (+ which artefacts exist)
   sheet_<id>.svg      full sheets           view_<id>.svg   views
   thumb_<kind>_<id>.png  320 px thumbnails  meta.json       file, key parts, timings
-key = sha1(file content sha1 | reader version | rvtsheets version | SETTINGS_VERSION): any change of the file, the reader (~/rvt-research
-rvt*.py, g103_get.py, json tables) or this package's code gives a new directory (old ones can be deleted freely).
+key = sha1(file content sha1 | rvtsheets drawing-code version | SETTINGS_VERSION): any change of the file or of this package's drawing code
+gives a new directory (old ones can be deleted freely; warm prunes them). The reader version (~/rvt-research rvt*.py, g103_get.py, json
+tables) is recorded in meta.json but is NOT part of the key: the reader is edited many times a day by another session and a demo cache must
+survive that; `rvt-sheets warm --refresh` redraws with the current reader.
 ~/.cache/rvt-sheets/READY.json lists prepared files (warm)."""
 import os, json, glob, hashlib, time, subprocess, shutil
 
@@ -21,8 +23,12 @@ def _hash_files(files):
     return h.hexdigest()[:12]
 
 
+NOT_DRAWING = {'server.py', 'warm.py', 'cache.py', 'drawings.py', '__init__.py'}     # serving code: changing it keeps the cache
+
+
 def code_version():
-    return _hash_files(glob.glob(os.path.join(HERE, '*.py')) + glob.glob(os.path.join(HERE, 'data', '*.json')))
+    return _hash_files([f for f in glob.glob(os.path.join(HERE, '*.py')) if os.path.basename(f) not in NOT_DRAWING]
+                       + glob.glob(os.path.join(HERE, 'data', '*.json')))
 
 
 def reader_version():
@@ -47,11 +53,14 @@ def file_hash(path):
 
 
 class Cache:
-    def __init__(self, path):
+    def __init__(self, path, key=None):
+        """key: reuse a known cache directory (warm workers keep their parent's key even if the code changes meanwhile)"""
         self.path = os.path.abspath(path)
-        self.parts = {'file': file_hash(self.path), 'reader': reader_version(), 'code': code_version(), 'settings': SETTINGS_VERSION}
-        self.key = hashlib.sha1(json.dumps(self.parts, sort_keys=True).encode()).hexdigest()[:16]
+        self.parts = {'file': file_hash(self.path), 'code': code_version(), 'settings': SETTINGS_VERSION}
+        self.key = key or hashlib.sha1(json.dumps(self.parts, sort_keys=True).encode()).hexdigest()[:16]
+        self.parts['reader'] = reader_version()
         self.dir = os.path.join(ROOT, self.key); os.makedirs(self.dir, exist_ok=True)
+        if not self.has('meta.json'): self.write('meta.json', json.dumps({'path': self.path, 'parts': self.parts, 'created': time.strftime('%Y-%m-%d %H:%M:%S')}))
 
     def fn(self, name): return os.path.join(self.dir, name)
     def has(self, name): return os.path.exists(self.fn(name))
@@ -77,11 +86,12 @@ class Cache:
         except Exception: return None
 
 
-def mark_ready(cache, summary, seconds, port=8810):
+def mark_ready(cache, summary, seconds, port=8810, failed=0):
     fn = os.path.join(ROOT, 'READY.json')
     try: ready = json.load(open(fn))
     except Exception: ready = {}
     ready[cache.path] = {'key': cache.key, 'parts': cache.parts, 'sheets': len(summary['sheets']), 'views': len(summary['views']),
-                         'warm_seconds': round(seconds, 1), 'prepared': time.strftime('%Y-%m-%d %H:%M:%S'),
-                         'demo': '%s serve %s --port %d' % (os.path.join(os.path.dirname(HERE), 'rvt-sheets'), cache.path, port)}
+                         'failed': failed, 'warm_seconds': round(seconds, 1), 'prepared': time.strftime('%Y-%m-%d %H:%M:%S'),
+                         'demo': '%s %s --sheets' % (os.path.expanduser('~/src/rvt-viewer/bin/rvt-view'), cache.path),
+                         'standalone': '%s serve %s --port %d' % (os.path.join(os.path.dirname(HERE), 'rvt-sheets'), cache.path, port)}
     tmp = fn + '.%d' % os.getpid(); json.dump(ready, open(tmp, 'w'), indent=1); os.replace(tmp, fn)

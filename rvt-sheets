@@ -1,8 +1,10 @@
 #!/bin/sh
 # rvt-sheets serve FILE.rvt [--port N]  -> sheets/views browser at http://127.0.0.1:N/sheets/
+# rvt-sheets warm FILE... [--workers N] [--mem 3G] [--remote-host]  -> pre-render every sheet and view into the cache
 here=$(dirname "$(readlink -f "$0")")
 cmd=$1; shift
 case "$cmd" in
   serve) exec "$here/.venv/bin/python" -m rvtsheets.server "$@" ;;
-  *) echo "usage: rvt-sheets serve FILE.rvt [--port N]"; exit 1 ;;
+  warm) PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}" exec "$here/.venv/bin/python" -m rvtsheets.warm "$@" ;;
+  *) echo "usage: rvt-sheets serve FILE.rvt [--port N] | rvt-sheets warm FILE... [--workers N] [--mem 3G] [--remote-host]"; exit 1 ;;
 esac

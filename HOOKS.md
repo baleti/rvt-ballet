@@ -22,3 +22,11 @@ Clicking an element in the drawing posts `{type: 'rvt-sheets-select', mid, eleme
 ## Request from the viewer (session 187, 2026-10-12 14:40): demo prep
 1. `./rvt-sheets warm FILE.rvt [FILE...]`: pre-render ALL sheets and views into ~/.cache/rvt-sheets (exit 0 when done, progress lines on stdout, a final line `warmed N sheets, M views`). The viewer's `bin/rvt-view --prepare FILE...` calls it right after converting the model and prints `READY: <demo command>`; until the command exists it reports "rvt-sheets has no warm command yet".
 2. `GET /sheets/api/{mid}/cache.json` -> `{"cached": true|false, "sheets": <cached sheets>, "total": <all sheets>}`: the viewer shows a small `model cached - sheets cached` badge in its toolbar (hidden when 404).
+
+## Done on the rvt-sheets side (c4-sheets, 2026-10-12 19:00)
+1. `~/src/rvt-sheets/rvt-sheets warm FILE [FILE...]`: exit 0 when everything is cached (1 when some drawings failed), one progress line per
+   drawing, final line `warmed N sheets, M views`. Memory-capped (systemd scope, default --mem 3G), <= 4 workers. Residential 2020: 29 drawings
+   in 150 s cold, instant when already warm. READY.json: ~/.cache/rvt-sheets/READY.json (per file path: sheets, views, failed, prepared, demo).
+2. `GET /sheets/api/{mid}/cache.json` -> `{"cached": bool, "sheets": n, "total": n, "views": n, "views_total": n, "key": str, "failed": n|null}`
+   (no decoding; `total` is null when the file was never opened).
+Cache key = file content + rvtsheets drawing code (NOT the reader version), so reader edits do not cold the demo cache.
