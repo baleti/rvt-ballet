@@ -6,6 +6,7 @@ from .reader import ob, path, INVALID
 
 CAT_TYPES = {int(k): v for k, v in json.load(open(os.path.join(os.path.dirname(__file__), 'data', 'category_types.json'))).items()}
 NEVER_CLASSES = {'GStyleElem', 'PipeSegment', 'Alignment', 'ReferencePoint', 'FormElem'}     # styles / data / constraint elements: never drawn in a view
+PLAN_MARKERS = {'InteriorElev', 'InteriorElevArrow'}
 OWNED_ONLY_KINDS = {'drafting', 'anon_drafting', 'legend', 'rendering', 'schedule', 'graphical_column_schedule', 'sheet'}
 MARKER_CLASSES = {'Section', 'InteriorElevArrow', 'InteriorElev', 'CalloutTag'}
 DATUM_CLASSES = {'Grid', 'Level', 'RefPlane'}
@@ -54,6 +55,38 @@ class Visibility:
             fl = r['fields']
             if fl.get('m_bPrimary') or fl.get('m_isPrimary') or fl.get('m_primary'): out.add(r['id'])
         return out
+
+    def marker_in_plan(self, eid, e, v):
+        """elevation/section markers in plan views (?): an arrow/section head is drawn unless Viewer.m_viewerFlags bit 0 is set and while the
+        view scale is not coarser than its view's 'Hide at scales coarser than' (param -1006613); an elevation body (InteriorElev) when any arrow is"""
+        f = self.dec.f
+        if e['cls'] == 'InteriorElev':
+            arrows = self._arrows().get(eid, [])
+            return any(self.marker_in_plan(a, self.info.info.get(a, {'cls': 'InteriorElevArrow'}), v) for a in arrows) if arrows else None
+        r = f.rec(eid)
+        if not r: return None
+        fl = r['fields']
+        if (fl.get('m_viewerFlags') or 0) & 1: return False
+        tv = self.doc['views'].get(f.eid(fl.get('m_dbViewId')))
+        if tv:
+            lim = (tv.get('params') or {}).get('-1006613')
+            if lim and (v.get('scale') or 0) > int(lim): return False
+            c = tv.get('crop') or {}
+            if c.get('crop_active') and c.get('basis') and v.get('range'):
+                # vertical extent of the target view's crop region must reach the plan's cut plane (?)
+                import numpy as np
+                o = np.asarray(c['origin'], float); B = np.asarray(c['basis'], float); b = c['bounds']
+                zs = [float((o + B[0] * x + B[1] * y)[2]) for x in b[0] for y in b[1]]
+                cut = v['range'].get('cut')
+                if cut is not None and not (min(zs) - 1e-6 <= cut <= max(zs) + 1e-6): return False
+        return True
+
+    def _arrows(self):
+        if getattr(self, '_arr', None) is None:
+            self._arr = {}
+            for r in self.dec.f.recs('InteriorElevArrow'):
+                self._arr.setdefault(self.dec.f.eid(r['fields'].get('m_parentId')), []).append(r['id'])
+        return self._arr
 
     def phase_status(self, e, view_phase):
         """-> 'existing'|'new'|'demolished'|'temporary'|'past'|'future'|None (element not phased)"""
@@ -142,6 +175,12 @@ class Visibility:
             if e['cls'] in ('Grid', 'RefPlane') and v['kind'] == '3d': why[eid] = 'datum_in_3d'; continue
             if eid in hidden_el: why[eid] = 'hidden_element'; continue
             c = e['cat']
+            if v['kind'] == 'plan' and e['cls'] in PLAN_MARKERS:
+                ok = self.marker_in_plan(eid, e, v)
+                if ok is not None:
+                    if ok and c not in hid: out[eid] = None
+                    else: why[eid] = 'marker_rule'
+                    continue
             if c == INVALID: why[eid] = 'no_category'; continue
             if not (e['vflags'] or 0) & 1: why[eid] = 'view_flags'; continue
             par = (self.cats.get(c) or {}).get('parent', INVALID)

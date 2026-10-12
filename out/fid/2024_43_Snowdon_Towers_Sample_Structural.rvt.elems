@@ -1,0 +1,65 @@
+    4969 section    South                                    gt  1487 pred  1490  P 0.993 R 0.995
+  124186 plan       L1                                       gt   275 pred   276  P 0.967 R 0.971
+  124194 plan       L2                                       gt   338 pred   339  P 0.968 R 0.970
+  201892 section    West                                     gt  1493 pred  1498  P 0.991 R 0.995
+  201907 section    East                                     gt  1490 pred  1495  P 0.991 R 0.995
+  201922 section    North                                    gt  1492 pred  1495  P 0.993 R 0.995
+  579516 plan       L1_43_High                               gt   332 pred   465  P 0.699 R 0.979
+  579975 section    Longitudinal                             gt   411 pred   414  P 0.971 R 0.978
+  581543 plan       L2                                       gt   224 pred   226  P 0.947 R 0.955
+  581553 plan       L3                                       gt   333 pred   339  P 0.959 R 0.976
+  581563 plan       L4                                       gt   340 pred   340  P 0.976 R 0.976
+  581573 plan       L5                                       gt   349 pred   361  P 0.945 R 0.977
+  582085 plan       Parking                                  gt   252 pred   341  P 0.710 R 0.960
+  582397 section    Cross Section                            gt   220 pred   227  P 0.938 R 0.968
+  582458 plan       L1_43_High                               gt   221 pred   326  P 0.632 R 0.932
+  582468 plan       L2                                       gt   103 pred    91  P 0.901 R 0.796
+  582478 plan       L3                                       gt   118 pred   102  P 0.892 R 0.771
+  582488 plan       L4                                       gt   111 pred    94  P 0.915 R 0.775
+  582498 plan       L5                                       gt   113 pred   104  P 0.817 R 0.752
+  582508 plan       Parking                                  gt   102 pred    96  P 0.906 R 0.853
+  582518 plan       R2                                       gt    87 pred    65  P 0.862 R 0.644
+  594716 plan       L3                                       gt   517 pred   514  P 0.984 R 0.979
+  594726 plan       L4                                       gt   513 pred   509  P 0.984 R 0.977
+  594736 plan       L5                                       gt   526 pred   533  P 0.964 R 0.977
+  594746 plan       Parking                                  gt   117 pred   119  P 0.924 R 0.940
+  594756 plan       R2                                       gt   474 pred   471  P 0.983 R 0.977
+  600158 3d         Structure Only                           gt  1482 pred  1448  P 0.995 R 0.972
+  621471 plan       M1 TOS                                   gt   135 pred   135  P 0.933 R 0.933
+  622446 plan       M1                                       gt   197 pred   197  P 0.959 R 0.959
+  627226 plan       L3 TOS                                   gt   341 pred   344  P 0.968 R 0.977
+  642796 plan       R2                                       gt   311 pred   309  P 0.974 R 0.968
+  643500 plan       L2 TOS                                   gt   227 pred   228  P 0.961 R 0.965
+  650878 section    Sawtooth Parallel                        gt   151 pred   169  P 0.840 R 0.940
+  670962 section    Sawtooth Perpendicular                   gt   361 pred   386  P 0.917 R 0.981
+  701727 plan       R2 TOS                                   gt   375 pred   376  P 0.976 R 0.979
+  704941 section    Sawtooth Parallel1                       gt    86 pred   112  P 0.696 R 0.907
+  720395 plan       Parapet 2                                gt   135 pred   136  P 0.934 R 0.941
+  756118 3d         Structure Only Roof                      gt   331 pred   332  P 0.970 R 0.973
+  756129 3d         Structure Only L3                        gt   310 pred   302  P 1.000 R 0.974
+  756235 3d         Structure Only L4                        gt   319 pred   311  P 1.000 R 0.975
+  756593 3d         Structure Only L2_M1                     gt   211 pred   201  P 1.000 R 0.953
+  757090 3d         Structure Only L1                        gt   167 pred   163  P 0.969 R 0.946
+  761608 plan       L4 TOS                                   gt   333 pred   333  P 0.976 R 0.976
+  769647 section    East Perpendicular                       gt    64 pred    74  P 0.757 R 0.875
+  773839 3d         Structure Only L0 Parking                gt   165 pred   156  P 1.000 R 0.945
+  774358 plan       L5 TOS                                   gt   340 pred   356  P 0.935 R 0.979
+  783735 3d         Structure Foundations                    gt   103 pred   108  P 0.944 R 0.990
+  783844 3d         Structure Walls                          gt    71 pred    76  P 0.921 R 0.986
+  783871 3d         Structure Columns                        gt    87 pred    92  P 0.935 R 0.989
+  783882 3d         Structure Framing                        gt  1046 pred  1051  P 0.994 R 0.999
+  783925 3d         Structure Slabs                          gt    40 pred    45  P 0.867 R 0.975
+  843511 plan       Top of Footing                           gt   300 pred   300  P 0.957 R 0.957
+  876061 plan       Parapet 2                                gt   153 pred   154  P 0.948 R 0.954
+  900694 drafting   Drilled Pier at Continious Footing       gt    46 pred    46  P 0.978 R 0.978
+  909827 drafting   Not Used                                 gt     5 pred     4  P 1.000 R 0.800
+  910139 drafting   Beam to Beam Connection                  gt    26 pred    26  P 0.962 R 0.962
+  916437 drafting   Beam to Column Connection                gt    31 pred    33  P 0.909 R 0.968
+  923315 3d         CoverSheet                               gt  1448 pred  1448  P 0.995 R 0.995
+  923363 drafting   How to use this project 1                gt    23 pred    22  P 1.000 R 0.957
+  924506 drafting   How to use this project 2                gt    30 pred    29  P 1.000 R 0.967
+section    precision 0.9749 recall 0.9890  (tp 7175 fp 185 fn 80)
+plan       precision 0.9225 recall 0.9544  (tp 7914 fp 665 fn 378)
+3d         precision 0.9897 recall 0.9817  (tp 5674 fp 59 fn 106)
+drafting   precision 0.9688 recall 0.9627  (tp 155 fp 5 fn 6)
+ALL        precision 0.9581 recall 0.9735  (tp 20918 fp 914 fn 570)

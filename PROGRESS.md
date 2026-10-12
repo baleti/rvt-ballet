@@ -6,3 +6,26 @@
 - Stage 1 settings validated vs Revit (tools/check_settings.py; 2020 rst_basic + 2026 rosetta): view name/scale/template/detail level/discipline/phase/phase filter, view range (offset order cut,top,bottom,depth,underlay; 2026 renamed fields), crop box (Viewer.m_boundedSpace bounds=[max,min], active = m_boundActive x/y), hidden categories (IckyExcludedCategoriesSet), category/filter/element overrides, filters + categories, viewports (sheet xy = m_offset + scale * view uv; empty view = 0.2x0.15 ft placeholder box), title blocks, sheets, object-style pens/colours, line patterns: all 100% except 2 internal views.
 - Element visibility (tools/check_elements.py) vs FilteredElementCollector(doc, viewId): 2020 rst_basic P .959 R .984, Commercial P .82 R .98, Residential P .85 R .95. Rules learnt: header vflags bit0, category types (data/category_types.json), owner view, phase filter table (presentation idx 2..5 = Existing/Demolished/New/Temporary; 0 hide/1 by category/2 overridden), section near plane always + far plane when active, plan range incl. underlay, 3D section box (ModelClipBox.m_viewer3dId -> Viewer3d -> view), datum/marker rules.
 - Stage 2/3 first drawings: title block from symbol saved graphics + labels (FamilySymbol.m_tagNoteData with sheet/project params), plan + section content from saved graphics walked with view conditions (GConditionDir comp 10/0/8, GConditionCut 6/7, detail level, Selected=false), solids tessellated by the reader, cut at the cut plane, projected feature edges with numba z-buffer HLR, model pens per scale. screenshots/2026-10-12_residential_A-2_v1.png. Not yet: fill patterns, annotations, viewport titles, drafting/3D/legend/schedule views, Revit image comparison (viewexport queued at the oracle).
+
+## Fidelity 2026-10-12 14:00 - element sets vs Revit (FilteredElementCollector(doc, viewId)), tools/check_elements.py, rows = all non-schedule views of each oracle file
+| file | views | plan P/R | section P/R | 3d P/R | drafting P/R | ALL P/R |
+|---|---|---|---|---|---|---|
+| 2020_18_rst_basic_sample_project.rvt | 39 | 0.906/0.969 | 0.934/0.991 | 0.975/0.982 | 1.000/0.999 | 0.959/0.984 |
+| 2020_19_Commercial_Sample_Project.rvt | 24 | 0.850/0.956 | 0.724/0.983 | 0.983/0.996 |  | 0.818/0.978 |
+| 2020_20_Residential_Sample_Project.rvt | 25 | 0.792/0.911 | 0.843/0.956 | 0.898/0.987 | 1.000/0.978 | 0.851/0.955 |
+| 2024_43_Snowdon_Towers_Sample_Structural.rvt | 60 | 0.922/0.954 | 0.975/0.989 | 0.990/0.982 | 0.969/0.963 | 0.958/0.974 |
+| 2026_view_a_viewport_move_base.rte | 13 | 0.901/0.890 | 1.000/0.875 |  |  | 0.927/0.886 |
+| 2026_view_b_scale_base.rte | 13 | 0.901/0.890 | 1.000/0.875 |  |  | 0.927/0.886 |
+| 2026_view_c_crop_base.rte | 13 | 0.901/0.890 | 1.000/0.875 |  |  | 0.927/0.886 |
+| 2026_view_d_range_base.rte | 13 | 0.901/0.890 | 1.000/0.875 |  |  | 0.927/0.886 |
+| 2026_view_e_category_base.rte | 13 | 0.901/0.890 | 1.000/0.875 |  |  | 0.927/0.886 |
+| 2026_view_f_filter_base.rte | 13 | 0.901/0.890 | 1.000/0.875 |  |  | 0.927/0.886 |
+| 2026_view_g_element_base.rte | 13 | 0.901/0.890 | 1.000/0.875 |  |  | 0.927/0.886 |
+| 2026_view_h_template_base.rte | 13 | 0.901/0.890 | 1.000/0.875 |  |  | 0.927/0.886 |
+| 2026_view_i_detail_base.rte | 13 | 0.901/0.890 | 1.000/0.875 |  |  | 0.927/0.886 |
+| 2026_view_j_phasefilter_base.rte | 13 | 0.901/0.890 | 1.000/0.875 |  |  | 0.927/0.886 |
+| 2026_view_l_section_schedule_base.rte | 13 | 0.901/0.890 | 1.000/0.875 |  |  | 0.927/0.886 |
+| 2026_view_sheet_base.rte | 14 | 0.838/0.882 | 0.875/0.875 | 0.333/0.111 |  | 0.835/0.821 |
+Settings (tools/check_settings.py): every decoded field 100% on 2020 rst_basic + all 2026 rosettas (except 2 internal browser views). Rosetta a-g: each base/var change appears exactly once in the decoded model (tools/rosetta_diff.py). Open: elevation markers in Snowdon plans (included by the marker rule, absent from Revit's lists: +248 FP), datum extents in sections, Commercial sections P 0.72.
+Image similarity: pending Revit exports (viewexport queued at the oracle; tools/compare_img.py ready: SSIM + ink precision/recall + chamfer).
+- Constraint 2026-10-12: long CPU jobs go to remote-host via ~/.local/share/offload/h1run (see memory offload-remote-host).

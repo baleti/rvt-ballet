@@ -1,0 +1,37 @@
+view.found                             44     43   97.7%  49168
+view.name                              43     42   97.7%  (266, '???', 'Project View')
+view.template                          43     43  100.0%  
+view.scale                             43     43  100.0%  
+view.phase                             36     36  100.0%  
+view.phase_filter                      37     37  100.0%  
+view.view_template                     43     43  100.0%  
+view.crop_active (m_boundActive x/y)     38     38  100.0%  
+view.crop_xy (bounds=[max,min])        38     38  100.0%  
+vg.category_hidden (in excluded set)   1800   1800  100.0%  
+view.detail_level                      19     19  100.0%  
+view.discipline                        19     19  100.0%  
+range.offset                           55     55  100.0%  
+range.level                            55     55  100.0%  
+vg.category_overrides                   8      8  100.0%  
+filters.count                           1      1  100.0%  
+filters.order+id                        1      1  100.0%  
+filters.visible                         1      1  100.0%  
+filters.overrides                       1      1  100.0%  
+filter.found                            1      1  100.0%  
+filter.name                             1      1  100.0%  
+filter.categories                       1      1  100.0%  
+viewport.found                          1      1  100.0%  
+viewport.sheet                          1      1  100.0%  
+viewport.view                           1      1  100.0%  
+viewport.center = offset + outline centre      1      1  100.0%  
+viewport.scale                          1      1  100.0%  
+titleblock.found                        1      1  100.0%  
+sheet.found                             1      1  100.0%  
+sheet.number                            1      1  100.0%  
+gstyle.found                         1676   1676  100.0%  
+category.found                        787    787  100.0%  
+category.proj_weight                  787    787  100.0%  
+category.color                        787    787  100.0%  
+category.cut_weight                   288    288  100.0%  
+line_pattern.found                     19     19  100.0%  
+line_pattern.segments                  19     19  100.0%  

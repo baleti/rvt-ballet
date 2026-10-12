@@ -1,0 +1,18 @@
+     356 plan       Level 1                                  gt     9 pred     1  P 0.000 R 0.000
+     362 plan       Level 1                                  gt     9 pred     1  P 0.000 R 0.000
+    2307 section    East                                     gt     8 pred     8  P 0.875 R 0.875
+    2344 section    South                                    gt     8 pred     8  P 0.875 R 0.875
+    2356 section    West                                     gt     8 pred     8  P 0.875 R 0.875
+    2368 section    North                                    gt     8 pred     8  P 0.875 R 0.875
+    2608 plan       Level 2                                  gt     9 pred     1  P 0.000 R 0.000
+    2614 plan       Level 2                                  gt     9 pred     1  P 0.000 R 0.000
+    4664 plan       Site                                     gt    11 pred     3  P 0.667 R 0.182
+    5856 plan       T.O. Fnd. Wall                           gt     9 pred     0  P 0.000 R 0.000
+    5878 plan       T.O. Slab                                gt     9 pred     0  P 0.000 R 0.000
+    5914 plan       T.O. Footing                             gt     9 pred     0  P 0.000 R 0.000
+  303690 plan       RV1 plan                                 gt     2 pred     1  P 1.000 R 0.500
+  303702 3d         RV 3D                                    gt     9 pred     3  P 0.333 R 0.111
+plan       precision 0.3750 recall 0.0395  (tp 3 fp 5 fn 73)
+section    precision 0.8750 recall 0.8750  (tp 28 fp 4 fn 4)
+3d         precision 0.3333 recall 0.1111  (tp 1 fp 2 fn 8)
+ALL        precision 0.7442 recall 0.2735  (tp 32 fp 11 fn 85)

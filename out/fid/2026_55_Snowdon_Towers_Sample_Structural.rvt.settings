@@ -1,0 +1,37 @@
+view.found                            117    116   99.1%  90363
+view.name                             116    115   99.1%  (248, '???', 'Project View')
+view.template                         116    116  100.0%  
+view.scale                            116    116  100.0%  
+view.phase                             78     78  100.0%  
+view.phase_filter                      79     79  100.0%  
+view.view_template                    116    116  100.0%  
+view.crop_active (m_boundActive x/y)     96     96  100.0%  
+view.crop_xy (bounds=[max,min])        96     96  100.0%  
+vg.category_hidden (in excluded set)  11198  11198  100.0%  
+view.detail_level                      79     79  100.0%  
+view.discipline                        79     79  100.0%  
+vg.category_overrides                  78     78  100.0%  
+range.offset                          195    195  100.0%  
+range.level                           195    195  100.0%  
+filters.count                          54     54  100.0%  
+filters.order+id                      316     76   24.1%  (124186, 1, 779461, 580900) | (124186, 2, 778600, 580901) | (124186, 4, 869764, 778589) | (124186, 5, 869840, 778600)
+filters.visible                       316    234   74.1%  (579975, 580900) | (579975, 769661) | (581543, 580901) | (581543, 604759)
+filters.overrides                     316    142   44.9%  (124186, 580900, {}, {'proj_color': [255, 0, 0]}) | (124186, 580901, {}, {'halftone': True}) | (124186, 869840, {'halftone': True}, {}) | (124186, 871269, {'proj_color': [255, 0, 0]}, {})
+filter.found                           36     36  100.0%  
+filter.name                            36     36  100.0%  
+filter.categories                      36     34   94.4%  (578184, [-2000240, -2000221, -2000220], [-2000240, -2000220]) | (787114, [-2008234, -2008161, -2008160, -2008124, -2008123], [-2008234, -2008161, -2008160, -2008124, -2008123
+viewport.found                         16     16  100.0%  
+viewport.sheet                         16     16  100.0%  
+viewport.view                          16     16  100.0%  
+viewport.center = offset + outline centre     16     16  100.0%  
+viewport.scale                         16     16  100.0%  
+titleblock.found                       12     12  100.0%  
+sheet.found                            12     12  100.0%  
+sheet.number                           12     12  100.0%  
+gstyle.found                         1711   1711  100.0%  
+category.found                        815    815  100.0%  
+category.proj_weight                  815    815  100.0%  
+category.cut_weight                   291    291  100.0%  
+category.color                        815    815  100.0%  
+line_pattern.found                     56     56  100.0%  
+line_pattern.segments                  56     56  100.0%  
