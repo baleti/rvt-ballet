@@ -10,6 +10,7 @@ from .scene import Walker, ViewCtx
 from .hlr import DepthBuffer
 from .style import Resolver
 from .visibility import Visibility
+from . import patterns
 
 FEATURE_ANGLE = math.radians(20)
 NO_SOLID_CLASSES = {'RoomElem', 'AreaElem', 'ZoneElement'}
@@ -160,7 +161,16 @@ class ViewDrawer:
                 if not segs: continue
                 st = res.line(gs, cid, 'cut', eid, ov=ov)
                 loops = self._loops(segs)
-                prims.append({'t': 'cut', 'loops': [[p[:2] for p in l] for l in loops], 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in segs], 'style': st, 'elem': eid, 'cat': cid, 'layer': 'cut'})
+                loops2 = [[p[:2] for p in l] for l in loops]
+                prim = {'t': 'cut', 'loops': loops2, 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in segs], 'style': st, 'elem': eid, 'cat': cid, 'layer': 'cut'}
+                fill = self.cut_fill(eid, cid, gs, ov, ev.get('detail_level') or 2)
+                if fill:
+                    reg = patterns.region([l for l in loops2 if len(l) > 3 and np.allclose(l[0], l[-1], atol=1e-6)])
+                    pat = self.doc['fill_patterns'].get(fill['pattern'])
+                    if reg is not None and pat:
+                        if pat.get('solid'): prim['fill'] = fill['color']
+                        else: prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale), 'style': {'w': 0.1, 'rgb': fill['color'], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
+                prims.append(prim)
                 self.stats['cut_elements'] += 1
         # projected edges with hidden-line removal
         eps = px * 2.0
@@ -173,6 +183,54 @@ class ViewDrawer:
             prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': st, 'elem': eid, 'layer': 'projection'})
         self.stats['seconds'] = round(time.time() - t0, 1)
         return {'prims': prims, 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
+
+    def materials(self):
+        if getattr(self, '_mat', None) is None:
+            try:
+                import rvt_materials
+                self._mat = rvt_materials.material_table(self.f.fn)
+            except Exception: self._mat = {}
+        return self._mat
+
+    def cut_fill(self, eid, cid, gs, ov, detail):
+        """cut pattern of an element: override > coarse fill of the type (coarse detail, host objects) > material of the cut body > category material"""
+        if ov.get('cut_fg_visible') is False: return None
+        if ov.get('cut_fg_pattern') is not None: return {'pattern': ov['cut_fg_pattern'], 'color': ov.get('cut_fg_color') or [0, 0, 0]}
+        info = self.vis.info.info.get(eid) or {}
+        if detail == 1:
+            t = self.type_params(eid)
+            if t is not None:
+                pid = t.get(-1002106)
+                if pid not in (None, -1): return {'pattern': pid, 'color': self._rgb(t.get(-1002110)) or [0, 0, 0]}
+                return None
+        st = self.doc['gstyles'].get(gs) or {}
+        mid = st.get('material', -1)
+        if mid in (None, -1): mid = ((self.doc['categories'].get(cid) or {}).get('proj') or {}).get('material', -1)
+        m = self.materials().get(mid) if mid not in (None, -1) else None
+        cp = (m or {}).get('cut_pattern') or {}
+        if cp.get('id') is not None: return {'pattern': cp['id'], 'color': cp.get('color') or [0, 0, 0]}
+        return None
+
+    @staticmethod
+    def _rgb(v):
+        from .decode import color
+        return color(v) if isinstance(v, int) else v
+
+    def type_params(self, eid):
+        """paramset of the element's type (walls, floors, roofs, ceilings): {param id: value}, None if no host type"""
+        r = self.f.rec(eid)
+        if not r: return None
+        fl = r['fields']
+        tid = None
+        for k in ('m_WallAttributesId', 'm_floorAttributesId', 'm_FloorAttributesId', 'm_roofAttributesId', 'm_ceilingAttributesId', 'm_typeId', 'm_symbolId'):
+            if k in fl: tid = self.f.eid(fl[k]); break
+        if tid in (None, -1): return None
+        t = self.f.rec(tid)
+        if not t: return None
+        from .decode import Decoder
+        return Decoder._paramset(self, t['fields'])
+
+    E = property(lambda s: s.f.eid)
 
     def _tess(self, s):
         import rvt_mesh

@@ -32,7 +32,7 @@ def body(prims, scale, tx, layer_order=('symbolic_fill', 'cut_fill', 'projection
         elif p['t'] == 'segs': out.append('<path d="%s" %s%s/>' % (' '.join(D(s) for s in p['segs']), stroke(p['style']), e))
         elif p['t'] == 'cut':
             closed = [l for l in p['loops'] if len(l) > 3 and np.allclose(l[0], l[-1], atol=1e-6)]
-            if closed: out.append('<path d="%s" fill="%s" fill-rule="evenodd" stroke="none"%s/>' % (' '.join(D(l) + ' Z' for l in closed), p.get('fill') or '#ddd', e))
+            if closed and p.get('fill'): out.append('<path d="%s" fill="%s" fill-rule="evenodd" stroke="none"%s/>' % (' '.join(D(l) + ' Z' for l in closed), _rgb(p['fill']), e))
             out.append('<path d="%s" %s%s/>' % (' '.join(D(s) for s in p['segs']), stroke(p['style']), e))
         elif p['t'] == 'fill':
             c = color(p['color']) if isinstance(p.get('color'), int) else p.get('color')

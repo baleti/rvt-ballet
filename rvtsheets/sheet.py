@@ -63,7 +63,7 @@ class SheetComposer:
     def sheet_scale_text(self, sheet):
         sc = sorted({round(1 / v['scale']) for v in sheet['viewports'] if v.get('scale')})
         if not sc: return ''
-        return '1 : %d' % sc[0] if len(sc) == 1 else 'As indicated'
+        return self.scale_text(sc[0]) if len(sc) == 1 else 'As indicated'
 
     # ---------------------------------------------------------------- title block
     def titleblock(self, tb, sheet):
@@ -121,13 +121,55 @@ class SheetComposer:
             if q.get('y') is not None: q['y'] = (M @ np.asarray(q['y'], float)).tolist()
         return [q]
 
+    # ---------------------------------------------------------------- viewport titles
+    IMPERIAL = {1: '12" = 1\'-0"', 2: '6" = 1\'-0"', 4: '3" = 1\'-0"', 8: '1 1/2" = 1\'-0"', 12: '1" = 1\'-0"', 16: '3/4" = 1\'-0"', 24: '1/2" = 1\'-0"',
+                32: '3/8" = 1\'-0"', 48: '1/4" = 1\'-0"', 64: '3/16" = 1\'-0"', 96: '1/8" = 1\'-0"', 128: '3/32" = 1\'-0"', 192: '1/16" = 1\'-0"',
+                384: '1/32" = 1\'-0"', 120: '1" = 10\'-0"', 240: '1" = 20\'-0"', 360: '1" = 30\'-0"', 480: '1" = 40\'-0"', 600: '1" = 50\'-0"', 720: '1" = 60\'-0"'}
+
+    def imperial(self):
+        """(?) project length units: imperial when every view scale is a typical architectural imperial scale"""
+        if getattr(self, '_imp', None) is None:
+            sc = {v.get('scale') for v in self.doc['views'].values() if v.get('scale') and not v.get('template')}
+            self._imp = bool(sc) and all(x in self.IMPERIAL for x in sc) and any(x in (48, 96, 24, 192) for x in sc)
+        return self._imp
+
+    def scale_text(self, scale):
+        if self.imperial() and scale in self.IMPERIAL: return self.IMPERIAL[scale]
+        return '1 : %d' % scale
+
+    def symbol_prims(self, sid, R, o, values, eid, stretch_line=None):
+        """symbol saved graphics + its labels with values {param name: text}"""
+        out = []
+        g = self.f.graphics(sid)
+        if g and g.get('class') == 'GElement':
+            col = gfx.Collector(self.f)
+            for p in col.collect(g):
+                if stretch_line and p['t'] == 'line' and len(p['pts']) == 2 and abs(p['pts'][0][1]) < 1e-6 and abs(p['pts'][1][1]) < 1e-6:
+                    p = dict(p, pts=[[min(p['pts'][0][0], p['pts'][1][0]), 0, 0], [stretch_line, 0, 0]])
+                out += self._place(p, R, o, eid)
+        sym = self.dec.titleblock_symbol(sid)
+        for lab in (sym or {}).get('labels', []):
+            parts = [(prm.get('prefix') or '') + str(values.get(prm.get('name'), prm.get('sample') or '')) + (prm.get('suffix') or '') for prm in lab.get('params') or []]
+            out += self._place(self._note_prim(lab, ' '.join(parts)), R, o, eid)
+        return out
+
+    def viewport_title(self, vp, v):
+        t = self.doc['viewport_types'].get(vp['type']) or {}
+        if not t.get('show_label') or t.get('title_family') in (None, INVALID): return []
+        name = v.get('description') or v['name']
+        vals = {'View Name': name, 'Title on Sheet': name, 'Detail Number': vp.get('detail_number') or '', 'View Scale': self.scale_text(v.get('scale') or 100),
+                'Scale': self.scale_text(v.get('scale') or 100), 'Sheet Number': '', 'Sheet Name': ''}
+        o = vp.get('label_origin') or vp['offset']
+        return self.symbol_prims(t['title_family'], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [o[0], o[1], 0], vals, vp['id'],
+                                 stretch_line=vp.get('label_length') if t.get('show_extension_line') else None)
+
     # ---------------------------------------------------------------- viewports (content comes from the view builders, stage 3+)
     def viewports(self, sheet, view_drawer=None):
         out = []
         for vp in sheet['viewports']:
             v = self.doc['views'].get(vp['view']) or self.doc['views'].get(str(vp['view']))
             if not v or v.get('kind') in ('schedule',) or not vp.get('scale'): continue
-            item = {'t': 'viewport', 'vp': vp, 'view': {'id': v['id'], 'name': v['name'], 'kind': v['kind'], 'scale': v.get('scale')}}
+            item = {'t': 'viewport', 'vp': vp, 'view': {'id': v['id'], 'name': v['name'], 'kind': v['kind'], 'scale': v.get('scale')}, 'title': self.viewport_title(vp, v)}
             if view_drawer: item['content'] = view_drawer(v, vp)
             out.append(item)
         return out
