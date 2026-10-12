@@ -1,0 +1,202 @@
+"""Stage 3/4: draw the model content of a plan / section / elevation view as 2D primitives in VIEW coordinates
+(u, v = model feet along the view's right / up vectors from the view origin).
+Pipeline per element: visibility -> saved graphics walked for this view (scene.Walker) -> solids tessellated (reader rvt_mesh) ->
+clipped to the view depth range -> cut regions at the cut plane + projected feature edges with hidden-line removal (hlr.DepthBuffer)
+-> symbolic 2D curves projected -> styles resolved (style.Resolver)."""
+import math, collections, time
+import numpy as np
+from .reader import INVALID
+from .scene import Walker, ViewCtx
+from .hlr import DepthBuffer
+from .style import Resolver
+from .visibility import Visibility
+
+FEATURE_ANGLE = math.radians(20)
+NO_SOLID_CLASSES = {'RoomElem', 'AreaElem', 'ZoneElement'}
+
+
+def _clip_tris_halfspace(T, n, d):
+    """keep the part of triangles T (k,3,3) with x.n <= d"""
+    if not len(T): return T
+    s = T @ n - d                                  # (k,3)
+    inside = s <= 1e-9
+    allin = inside.all(1); none = ~inside.any(1)
+    out = [T[allin]]
+    part = ~allin & ~none
+    for t, ss, ins in zip(T[part], s[part], inside[part]):
+        poly = []
+        for i in range(3):
+            a, b = t[i], t[(i + 1) % 3]; sa, sb = ss[i], ss[(i + 1) % 3]
+            if sa <= 1e-9: poly.append(a)
+            if (sa <= 1e-9) != (sb <= 1e-9):
+                poly.append(a + (b - a) * (sa / (sa - sb)))
+        for i in range(1, len(poly) - 1): out.append(np.array([[poly[0], poly[i], poly[i + 1]]]))
+    return np.concatenate([o for o in out if len(o)]) if any(len(o) for o in out) else T[:0]
+
+
+def _plane_section(T, n, d):
+    """segments where triangles T cross the plane x.n = d"""
+    s = T @ n - d
+    segs = []
+    for t, ss in zip(T, s):
+        if (ss > 0).all() or (ss < 0).all(): continue
+        pts = []
+        for i in range(3):
+            a, b = t[i], t[(i + 1) % 3]; sa, sb = ss[i], ss[(i + 1) % 3]
+            if sa == 0: pts.append(a)
+            elif (sa < 0) != (sb < 0) and sb != 0: pts.append(a + (b - a) * (sa / (sa - sb)))
+        if len(pts) >= 2 and np.linalg.norm(pts[0] - pts[1]) > 1e-9: segs.append((pts[0], pts[1]))
+    return segs
+
+
+def _feature_edges(T, fid=None):
+    """edges between triangles of different faces (B-rep edges), boundary edges, and sharp edges"""
+    key = lambda p: tuple(np.round(p, 6))
+    E = {}
+    for i, t in enumerate(T):
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            ka, kb = key(t[a]), key(t[b])
+            k = (ka, kb) if ka < kb else (kb, ka)
+            E.setdefault(k, []).append(i)
+    N = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); nl = np.linalg.norm(N, axis=1); nl[nl == 0] = 1; N = N / nl[:, None]
+    out = []
+    cosmax = math.cos(FEATURE_ANGLE)
+    for (ka, kb), ts in E.items():
+        if len(ts) == 1: out.append((ka, kb)); continue
+        if len(ts) == 2:
+            i, j = ts
+            if fid is not None and fid[i] != fid[j]: out.append((ka, kb)); continue
+            if fid is None and abs(float(N[i] @ N[j])) < cosmax: out.append((ka, kb))
+    return np.array(out, float).reshape(-1, 2, 3)
+
+
+class ViewDrawer:
+    def __init__(self, dec, doc, vis=None):
+        self.dec = dec; self.doc = doc; self.f = dec.f
+        self.vis = vis or Visibility(dec, doc)
+        self.stats = collections.Counter()
+
+    def frame(self, v):
+        O = np.asarray(v['origin'], float); X = np.asarray(v['right'], float); Y = np.asarray(v['up'], float); Z = np.asarray(v['dir'], float)
+        return O, X, Y, Z
+
+    def planes(self, v, O, Z):
+        """cut plane depth (w) and far depth in view coordinates; None when absent"""
+        kind = v['kind']; crop = v.get('crop') or {}
+        if kind == 'plan' and v.get('range'):
+            r = v['range']
+            wc = r['cut'] - O[2] if Z[2] > 0 else O[2] - r['cut']
+            far = min(r['depth'], r['bottom'])
+            wf = far - O[2] if Z[2] > 0 else O[2] - far
+            return wc, wf, Z * (1 if Z[2] > 0 else 1)
+        if kind == 'section' and crop.get('basis'):
+            B = np.asarray(crop['basis'], float); co = np.asarray(crop['origin'], float); b = crop['bounds']
+            near = co + B[2] * b[2][1]; farp = co + B[2] * b[2][0]
+            wc = float((near - O) @ Z)
+            wf = float((farp - O) @ Z) if (crop.get('active') or [[1, 1]] * 3)[2][0] else -1e9
+            return wc, wf, Z
+        return None, -1e9, Z
+
+    def draw(self, vid, px_mm=0.25, max_elems=None):
+        t0 = time.time()
+        v = self.doc['views'].get(vid) or self.doc['views'].get(str(vid))
+        ev = self.vis.effective(v)
+        scale = v.get('scale') or 100
+        O, X, Y, Z = self.frame(v)
+        Mv = np.stack([X, Y, Z])                                     # world -> view rows
+        wc, wf, _ = self.planes(v, O, Z)
+        is_section = v['kind'] == 'section' and v.get('class') == 'DBViewSection'
+        cut_w = wc
+        ctx = ViewCtx(Z, detail=ev.get('detail_level') or 2, cut_origin=(O + Z * wc) if wc is not None else None, cut_normal=Z if wc is not None else None, kind=v['kind'], scale=scale)
+        W = Walker(self.f, ctx)
+        res = Resolver(self.doc, ev, scale)
+        elems = self.vis.elements(vid)
+        prims = []; solids = []      # per element: (eid, cat, tris_uvw, gs)
+        for k, eid in enumerate(elems):
+            if max_elems and k >= max_elems: break
+            info = self.vis.info.info[eid]
+            if info['owner'] == vid: self.stats['owned_skipped'] += 1; continue      # annotations: stage 5
+            if info['cls'] in NO_SOLID_CLASSES: self.stats['spatial_skipped'] += 1; continue     # rooms/spaces/areas: drawn through their sub-categories (interior fill, reference), stage 5
+            try: pieces = W.walk_record(eid)
+            except Exception as ex: self.stats['walk_error'] += 1; continue
+            cid = info['cat']; ov = res.overrides(eid, cid)
+            for c in pieces['curves']:
+                pts = (np.asarray(c['pts'], float) - O) @ Mv.T
+                if cut_w is not None and not is_section and (pts[:, 2] > cut_w + 1e-6).all() and False: continue
+                st = res.line(c.get('gs'), cid, 'proj', eid, ov=ov)
+                prims.append({'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': 'symbolic'})
+            for fl in pieces['fills']:
+                loops = [((np.asarray(l, float) - O) @ Mv.T)[:, :2].tolist() for l in fl.get('loops') or [] if l]
+                if loops: prims.append({'t': 'fill', 'loops': loops, 'color': fl.get('color'), 'pattern': fl.get('pattern'), 'elem': eid, 'layer': 'symbolic_fill'})
+            for s in pieces['solids']:
+                T = self._tess(s)
+                if T is None or not len(T[0]): continue
+                tris, fid = T
+                uvw = (tris - O) @ Mv.T
+                solids.append((eid, cid, uvw, fid, s.get('gs'), ov))
+        self.stats['solids'] += len(solids)
+        if not solids and not prims: return {'prims': prims, 'stats': dict(self.stats)}
+        # depth range clip
+        allp = []
+        clipped = []
+        for eid, cid, uvw, fid, gs, ov in solids:
+            T = uvw
+            idx = np.arange(len(T))
+            if cut_w is not None:
+                keep_full = (T[:, :, 2] <= cut_w + 1e-9).all(1)
+                T2 = _clip_tris_halfspace(T, np.array([0, 0, 1.0]), cut_w)
+            else: T2 = T
+            if wf is not None and wf > -1e8: T2 = _clip_tris_halfspace(T2, np.array([0, 0, -1.0]), -wf)
+            if len(T2): clipped.append((eid, cid, T2, uvw, fid, gs, ov)); allp.append(T2.reshape(-1, 3))
+        if not allp: return {'prims': prims, 'stats': dict(self.stats)}
+        P = np.concatenate(allp)
+        px = px_mm / 304.8 * scale                                    # pixel size in model feet
+        db = DepthBuffer(P[:, 0].min(), P[:, 1].min(), P[:, 0].max(), P[:, 1].max(), px)
+        for c in clipped: db.add(c[2])
+        # cut regions
+        if cut_w is not None:
+            for eid, cid, T2, uvw, fid, gs, ov in clipped:
+                segs = _plane_section(uvw, np.array([0, 0, 1.0]), cut_w)
+                if not segs: continue
+                st = res.line(gs, cid, 'cut', eid, ov=ov)
+                loops = self._loops(segs)
+                prims.append({'t': 'cut', 'loops': [[p[:2] for p in l] for l in loops], 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in segs], 'style': st, 'elem': eid, 'cat': cid, 'layer': 'cut'})
+                self.stats['cut_elements'] += 1
+        # projected edges with hidden-line removal
+        eps = px * 2.0
+        for eid, cid, T2, uvw, fid, gs, ov in clipped:
+            E = _feature_edges(T2, None)
+            if cut_w is not None: E = E[~((np.abs(E[:, 0, 2] - cut_w) < 1e-6) & (np.abs(E[:, 1, 2] - cut_w) < 1e-6))]       # edges ON the cut plane belong to the cut outline
+            vis = db.visible_parts(E, eps)
+            if not vis: continue
+            st = res.line(gs, cid, 'proj', eid, ov=ov)
+            prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': st, 'elem': eid, 'layer': 'projection'})
+        self.stats['seconds'] = round(time.time() - t0, 1)
+        return {'prims': prims, 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
+
+    def _tess(self, s):
+        import rvt_mesh
+        try: t = rvt_mesh.tessellate_geometry(s['geo'])
+        except Exception: self.stats['tess_error'] += 1; return None
+        tris = np.asarray(t['tris'], float).reshape(-1, 3, 3)
+        if not len(tris): return tris, []
+        tris = tris @ np.asarray(s['R'], float).T + np.asarray(s['o'], float)
+        return tris, t.get('fidx')
+
+    @staticmethod
+    def _loops(segs, tol=1e-6):
+        """chain cut segments into polylines (closed where possible)"""
+        key = lambda p: (round(p[0] / tol), round(p[1] / tol))
+        adj = collections.defaultdict(list)
+        for i, (a, b) in enumerate(segs): adj[key(a)].append((i, 0)); adj[key(b)].append((i, 1))
+        used = [False] * len(segs); loops = []
+        for i in range(len(segs)):
+            if used[i]: continue
+            used[i] = True; a, b = segs[i]; line = [a.tolist(), b.tolist()]; cur = b
+            for _ in range(len(segs)):
+                nxt = [(j, e) for j, e in adj[key(cur)] if not used[j]]
+                if not nxt: break
+                j, e = nxt[0]; used[j] = True
+                cur = segs[j][1 - e]; line.append(cur.tolist())
+            loops.append(line)
+        return loops

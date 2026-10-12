@@ -1,0 +1,132 @@
+"""Walk an element's saved graphics (channel 103) for ONE view: evaluate the node conditions for that view (direction, detail level,
+cut plane), follow symbol instances with their transforms, and return world-space pieces:
+  curves: [{'pts': [[x,y,z],...], 'gs': gstyle id, 'closed': bool, 'filled': bool}]
+  solids: [{'geo': Geometry node dict, 'R': 3x3, 'o': origin, 'gs': gstyle id}]
+  texts / fills (2D symbolic content) like gfx.Collector.
+Condition semantics are hypotheses (see COND_RULES) checked against Revit's exports of the same views."""
+import math
+import numpy as np
+from .reader import ob
+from . import gfx
+
+I3 = np.eye(3)
+
+
+class ViewCtx:
+    """what the conditions need to know about the view"""
+    def __init__(self, view_dir, detail=2, cut_origin=None, cut_normal=None, kind='plan', scale=100):
+        self.dir = np.asarray(view_dir, float); self.dir /= np.linalg.norm(self.dir) or 1
+        self.detail = detail or 2
+        self.cut_o = None if cut_origin is None else np.asarray(cut_origin, float)
+        self.cut_n = None if cut_normal is None else np.asarray(cut_normal, float)
+        self.kind = kind; self.scale = scale
+
+
+def _par(a, b, tol=1e-3):
+    return abs(abs(float(np.dot(a, b))) - 1.0) < tol
+
+
+class Walker:
+    def __init__(self, f, ctx, max_depth=4):
+        self.f = f; self.ctx = ctx; self.max_depth = max_depth
+        self.unknown_conds = {}
+
+    # ------------------------------------------------------------------ conditions
+    def cond_ok(self, c, R, o):
+        cls = self.f.tagname(c.get('ptr')); x = c.get('obj') or {}
+        comp = x.get('m_comp'); neg = bool(x.get('m_negateDirCondition'))
+        ctx = self.ctx
+        if cls == 'GConditionInt':
+            p = x.get('m_param'); v = x.get('m_value')
+            if p == 3:                                   # detail level 1 coarse / 2 medium / 3 fine
+                return (ctx.detail == v) if comp == 3 else (ctx.detail != v) if comp == 0 else True
+            return True                                  # other int params (selection / highlight states): drawn
+        if cls == 'GConditionSelected': return False         # drawn only while the element is selected (camera frusta, grips)
+        if cls in ('GConditionDir', 'GConditionCut'):
+            d = np.asarray(R, float) @ np.asarray(x['m_dir'], float)      # condition direction in world
+            n = np.linalg.norm(d); d = d / n if n else d
+            dv = float(np.dot(d, ctx.dir))
+            if comp == 10:   r = dv > 1 - 1e-3                             # (?) view direction equals d
+            elif comp == 0:  r = abs(dv) < 1e-3                            # (?) view direction perpendicular to d
+            elif comp == 8:  r = abs(dv) > 1 - 1e-3                        # (?) view direction parallel to d (either sign)
+            elif comp in (6, 7):
+                cut = self.is_cut(x, d, R, o) if cls == 'GConditionCut' else (ctx.cut_n is not None and _par(d, ctx.cut_n))
+                r = cut if comp == 6 else not cut
+            else:
+                self.unknown_conds[(cls, comp)] = self.unknown_conds.get((cls, comp), 0) + 1; r = True
+            return (not r) if neg else r
+        self.unknown_conds[(cls, comp)] = self.unknown_conds.get((cls, comp), 0) + 1
+        return True
+
+    def is_cut(self, x, d, R, o):
+        """GConditionCut: the view's cut plane (normal parallel to d) lies inside [rangeLo, rangeHi] measured along the
+        condition direction from the node's local origin"""
+        ctx = self.ctx
+        if ctx.cut_n is None or not _par(d, ctx.cut_n): return False
+        h = float(np.dot(ctx.cut_o - np.asarray(o, float), d))
+        return x.get('m_rangeLo', -1e9) - 1e-9 <= h <= x.get('m_rangeHi', 1e9) + 1e-9
+
+    # ------------------------------------------------------------------ walk
+    def walk_record(self, eid, R=None, o=None, depth=0, out=None, inherited_gs=None, seen=None):
+        out = out if out is not None else {'curves': [], 'solids': [], 'texts': [], 'fills': [], 'instances': []}
+        rec = self.f.graphics(eid)
+        if not rec or rec.get('class') != 'GElement': return out
+        R = I3 if R is None else np.asarray(R, float); o = np.zeros(3) if o is None else np.asarray(o, float)
+        col = gfx.Collector(self.f); col.handles = {}; col._index(rec['fields'])
+        self._col = col
+        self.node({'obj': rec['fields'], 'ptr': None}, R, o, depth, out, inherited_gs, eid)
+        return out
+
+    def node(self, n, R, o, depth, out, gs, eid):
+        n = self._col.deref(n)
+        if not isinstance(n, dict): return
+        x = n.get('obj')
+        if not isinstance(x, dict): return
+        cls = self.f.tagname(n.get('ptr')) if n.get('ptr') is not None else 'GElement'
+        gi = x.get('m_GInfo') or {}
+        g = gi.get('m_categoryId'); g = self.f.eid(g) if g is not None else -1
+        if g == -1: g = gs
+        conds = x.get('m_oConditions') or []
+        if conds:
+            # conditions of the same kind are alternatives (OR), different kinds must all hold (AND)  (?)
+            groups = {}
+            for c in conds:
+                k = (c.get('ptr'), (c.get('obj') or {}).get('m_comp'), (c.get('obj') or {}).get('m_param'))
+                groups.setdefault(k, []).append(c)
+            if not all(any(self.cond_ok(c, R, o) for c in g) for g in groups.values()): return
+        if cls in ('GElement', 'GFilter', 'GGroup', 'GNode') or (x.get('m_subNodes') is not None and cls not in ('Geometry',)):
+            for s in x.get('m_subNodes') or []: self.node(s, R, o, depth, out, g, eid)
+            return
+        T = lambda pts: (np.asarray(pts, float) @ R.T + o).tolist()
+        if cls == 'Geometry':
+            if x.get('m_pFaces'): out['solids'].append({'geo': x, 'R': R, 'o': o, 'gs': g, 'elem': eid, 'flags': gi.get('m_flags')})
+            return
+        if cls == 'GInstance':
+            ii = ob(x.get('m_instanceInfo')) or {}
+            t = ii.get('m_Trf') or {}
+            sid = self.f.eid(ii.get('m_symbolId'))
+            if depth >= self.max_depth or not t: return
+            M = np.asarray(t['m_3x3'], float); oo = np.asarray(t['m_or'], float)
+            out['instances'].append(sid)
+            if self.f.rec(sid, 'FamilyInstance'): return               # nested hosted instances are separate elements
+            self.walk_record(sid, R @ M, R @ oo + o, depth + 1, out, g)
+            self._col = self._colstack_restore(eid)
+            return
+        # 2D / curve leaves: reuse the generic collector on this single node
+        sub = gfx.Collector(self.f); sub.handles = self._col.handles
+        sub.node(n, [], g)
+        for p in sub.prims:
+            p['elem'] = eid
+            if p.get('pts'): p['pts'] = T(p['pts'])
+            if p.get('loops'): p['loops'] = [T(l) for l in p['loops'] if l]
+            if p['t'] == 'text' and p.get('origin') is not None:
+                p['origin'] = T([p['origin']])[0]
+                if p.get('x') is not None: p['x'] = (R @ np.asarray(p['x'], float)).tolist()
+                if p.get('y') is not None: p['y'] = (R @ np.asarray(p['y'], float)).tolist()
+            {'line': out['curves'], 'fill': out['fills'], 'text': out['texts']}.get(p['t'], out['curves']).append(p)
+
+    def _colstack_restore(self, eid):
+        rec = self.f.graphics(eid)
+        col = gfx.Collector(self.f); col.handles = {}
+        if rec: col._index(rec['fields'])
+        return col
