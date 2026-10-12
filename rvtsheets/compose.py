@@ -1,0 +1,48 @@
+"""Full sheet: title block + every viewport's view drawing (placed with the viewport transform, clipped to the crop region) -> SVG"""
+import numpy as np
+from .decode import FT_MM
+from .sheet import SheetComposer
+from .svg import SVG
+from .viewdraw import ViewDrawer
+from . import viewsvg
+
+
+def crop_rect_uv(v):
+    """crop region of a view in view coordinates (u0, v0, u1, v1), None when the crop is off"""
+    c = v.get('crop') or {}
+    if not c.get('crop_active') or not c.get('basis'): return None
+    O = np.asarray(v['origin'], float); X = np.asarray(v['right'], float); Y = np.asarray(v['up'], float)
+    co = np.asarray(c['origin'], float); B = np.asarray(c['basis'], float); b = c['bounds']
+    pts = [co + B[0] * x + B[1] * y for x in (b[0][0], b[0][1]) for y in (b[1][0], b[1][1])]
+    uv = np.array([[(p - O) @ X, (p - O) @ Y] for p in pts])
+    return uv[:, 0].min(), uv[:, 1].min(), uv[:, 0].max(), uv[:, 1].max()
+
+
+def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
+    sc = SheetComposer(dec, doc)
+    doc = sc.doc
+    vd = drawer or ViewDrawer(dec, doc)
+    dr = sc.compose(sheet_id)
+    s = SVG(dr['extent'], sc.sty)
+    for p in dr['prims']: s.prim(p)
+    for k, item in enumerate(dr['viewports']):
+        vp = item['vp']; v = doc['views'].get(vp['view'])
+        if v['kind'] not in ('plan', 'section'):
+            o = vp['offset']; s.text({'text': '[%s view not drawn yet: %s]' % (v['kind'], v['name']), 'origin': [o[0], o[1], 0], 'size': 2.5 / FT_MM}); continue
+        try: d = vd.draw(v['id'])
+        except Exception as ex:
+            log('view %s failed: %r' % (v['id'], ex)); continue
+        f = vp['scale'] or 1.0 / (v.get('scale') or 100)
+        ox, oy = vp['offset'][0], vp['offset'][1]
+        tx = lambda u, w: s.P((ox + u * f, oy + w * f))
+        cr = crop_rect_uv(v)
+        clip = ''
+        if cr:
+            a = tx(cr[0], cr[3]); b = tx(cr[2], cr[1])
+            s.raw('<clipPath id="vp%d"><rect x="%.3f" y="%.3f" width="%.3f" height="%.3f"/></clipPath>' % (k, a[0], a[1], b[0] - a[0], b[1] - a[1]))
+            clip = ' clip-path="url(#vp%d)"' % k
+        s.raw('<g data-view="%s"%s>' % (v['id'], clip))
+        for e in viewsvg.body(d['prims'], v.get('scale') or 100, tx): s.raw(e)
+        s.raw('</g>')
+        log('  %s %-30s %d prims %s' % (v['id'], v['name'], len(d['prims']), d['stats'].get('seconds')))
+    return s.tostring()

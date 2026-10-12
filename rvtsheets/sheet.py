@@ -141,7 +141,9 @@ class SheetComposer:
             sym = self.doc['titleblock_symbols'].get(tb['symbol']) or self.doc['titleblock_symbols'].get(str(tb['symbol']))
             if sym and sym.get('outline'):
                 (x0, y0, _), (x1, y1, _) = sym['outline']
-                size = [x0, y0, x1, y1]
+                R = path(tb['transform'], 'm_3x3') if tb.get('transform') else None; o = path(tb['transform'], 'm_or') if tb.get('transform') else None
+                c = gfx.transform_pts([[x0, y0, 0], [x1, y1, 0]], R, o) if R is not None else [[x0, y0], [x1, y1]]
+                size = [min(c[0][0], c[1][0]), min(c[0][1], c[1][1]), max(c[0][0], c[1][0]), max(c[0][1], c[1][1])]
         if size is None: size = [0, 0, 841 / FT_MM, 594 / FT_MM]
         return {'sheet': {'id': sheet['id'], 'number': sheet.get('sheetNumber'), 'name': sheet.get('name')}, 'extent': size, 'prims': prims,
                 'viewports': self.viewports(sheet, view_drawer)}
