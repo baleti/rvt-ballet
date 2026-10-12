@@ -30,3 +30,21 @@ Settings (tools/check_settings.py): every decoded field 100% on 2020 rst_basic +
 Image similarity: pending Revit exports (viewexport queued at the oracle; tools/compare_img.py ready: SSIM + ink precision/recall + chamfer).
 - Constraint 2026-10-12: long CPU jobs go to remote-host via ~/.local/share/offload/h1run (see memory offload-remote-host).
 - 14:10 Drawing coverage now: plans, sections/elevations, drafting, legends, orthographic 3D; text notes, linear dimensions (project units), tags (labels uncalibrated), grids/levels with heads, detail components/annotation symbols (instance transforms carry the view scale), filled regions, fill patterns (coarse fill, material cut), view filters evaluated on element params, element/category/phase overrides, wall-join cleanup, cut caps in HLR. Server: rvtsheets.server (mountable aiohttp sub-app, ./rvt-sheets serve FILE), HOOKS.md has the mount snippet for 187. Rosetta h/i/j/l decode exactly (template link + template-written view settings, detail level, phase filter, section + schedule instance).
+
+## Fidelity vs Revit's own exports (2026-10-12 15:00) - tools/fid_images.py (+ fid_png_local.py), oracle viewexport PNG (3000 px FitToPage) + DXF per view
+Sheets: SSIM (grey, gaussian 1.5 px) and ink precision/recall at 3 px after ink-bbox registration. Views: DXF linework precision/recall at 0.5 paper mm
+(DXF frame = world coordinates for plans, view plane for sections; registration by FFT cross-correlation). View PNG metrics are not meaningful yet
+(Revit fits the view's annotation extents; our view extents differ) and are not reported.
+| file | class | n | SSIM | ink P | ink R | DXF P | DXF R |
+|---|---|---|---|---|---|---|---|
+| 2020 rst_basic | sheets | 8 | 0.819 | 0.921 | 0.543 | | |
+| 2020 rst_basic | plans | 8 | | | | 0.703 | 0.816 |
+| 2020 rst_basic | sections/elevations | 12 | | | | 0.437 | 0.768 |
+| 2020 rst_basic | drafting | 5 | | | | 0.995 | 0.997 |
+| 2020 rst_basic | 3D | 12 | | | | 0.337 | 0.284 (3D DXF frame not handled) |
+| 2026 rosetta e (category override) | sheet V-100 | 1 | 0.950 | 0.941 | 0.767 | | |
+| 2026 rosetta e | plan 'VR plan' | 1 | 0.977 | 0.954 | 0.988 | 0.914 | 0.984 |
+Single-view details: rst Level 2 DXF P .911 R .972, Level 1 R .653 (area-reinforcement bars drawn bar by bar by Revit: not decoded yet).
+Fixes driven by the exports: grid bubble end + offset, viewport title extension line drawn by Revit (not the family), title block images (logo PNG
+found by pixel size), schedules (columns/headings/rows, title block revision schedules), sheet-owned text, text em = text size / 0.72,
+line pitch 1.22 em, rebar unobscured, masses hidden.
