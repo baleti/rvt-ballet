@@ -7,9 +7,11 @@ body{margin:0;font:13px sans-serif;display:flex;height:100vh;background:#e8e8e8}
 #side div.it{padding:2px 4px;cursor:pointer;border-radius:3px}#side div.it:hover{background:#e0e8f4}#side div.sel{background:#c8daf4}
 #stage{flex:1;overflow:hidden;position:relative;cursor:grab}
 #paper{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 2px 12px #0004;background:#fff}
+#card{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);background:#fff;padding:18px 24px;border-radius:6px;box-shadow:0 2px 12px #0003;min-width:360px}
+#bar{height:8px;background:#ddd;border-radius:4px;margin-top:10px}#bar div{height:8px;background:#3a7bd5;border-radius:4px;width:0}
 #status{position:absolute;right:8px;bottom:6px;color:#444;background:#fffc;padding:2px 6px;border-radius:3px}
 </style></head>
-<body><div id="side"></div><div id="stage"><div id="paper"></div><div id="status"></div></div>
+<body><div id="side"></div><div id="stage"><div id="paper"></div><div id="card"><b id="ctitle">Opening model...</b><div id="cstage"></div><div id="bar"><div></div></div></div><div id="status"></div></div>
 <script>
 // model id from the hash: #<mid>[/sheet|view/<id>]   (mounted under /sheets/ in the viewer, or standalone)
 const base = location.pathname.replace(/\/$/, '');
@@ -22,7 +24,7 @@ stage.onwheel = e => { e.preventDefault(); const k = Math.exp(-e.deltaY * 0.0015
 let drag = null; stage.onmousedown = e => drag = [e.clientX - tx, e.clientY - ty]; onmouseup = () => drag = null;
 onmousemove = e => { if (drag) { tx = e.clientX - drag[0]; ty = e.clientY - drag[1]; apply(); } };
 async function show(k, i, label){
-  status.textContent = 'drawing ' + label + ' ...'; location.hash = `${mid}/${k}/${i}`;
+  status.textContent = 'drawing ' + label + ' ... (first draw of a view can take a while)'; paper.innerHTML = ''; location.hash = `${mid}/${k}/${i}`;
   document.querySelectorAll('.it').forEach(d => d.classList.toggle('sel', d.dataset.k == k && d.dataset.i == i));
   const t = performance.now(); const r = await fetch(`${base}/api/${mid}/${k}/${i}.svg`); paper.innerHTML = await r.text();
   const svg = paper.querySelector('svg'); const w = stage.clientWidth - 40, h = stage.clientHeight - 40;
@@ -31,12 +33,28 @@ async function show(k, i, label){
 }
 // clicking an element: tell an embedding viewer (window.parent / opener) which element it is
 paper.onclick = e => { const el = e.target.closest('[data-e]'); if (el) { const m = {type: 'rvt-sheets-select', mid, elementId: +el.dataset.e}; status.textContent = 'element ' + m.elementId; (window.opener || window.parent).postMessage(m, '*'); } };
+const card = document.getElementById('card');
+async function waitReady(){
+  for (;;) {
+    let st; try { st = await (await fetch(`${base}/api/${mid}/status`)).json(); } catch (e) { st = {state: 'loading', stage: 'waiting for the server', percent: 0}; }
+    document.getElementById('ctitle').textContent = (st.file || 'model') + (st.state === 'error' ? ': failed' : '');
+    document.getElementById('cstage').textContent = st.state === 'error' ? st.error : `${st.stage || 'starting'} - ${st.percent}% (${st.elapsed || 0}s)`;
+    document.querySelector('#bar div').style.width = (st.percent || 0) + '%';
+    if (st.state === 'ready' || st.state === 'error') return st;
+    await new Promise(r => setTimeout(r, 700));
+  }
+}
 (async () => {
+  const st = await waitReady(); if (st.state === 'error') return;
+  card.style.display = 'none';
   const d = await (await fetch(`${base}/api/${mid}/doc.json`)).json();
   document.title = d.file + ' - rvt-sheets';
-  side.innerHTML = `<b>${d.file}</b><h3>Sheets</h3>` + d.sheets.map(s => `<div class=it data-k=sheet data-i=${s.id}>${s.number} - ${s.name}</div>`).join('')
-    + `<h3>Views</h3>` + d.views.map(v => `<div class=it data-k=view data-i=${v.id}>[${v.kind}] ${v.name} 1:${v.scale}</div>`).join('');
+  side.innerHTML = `<b>${d.file}</b><h3>Sheets (${d.sheets.length})</h3>` + (d.sheets.length ? d.sheets.map(s => `<div class=it data-k=sheet data-i=${s.id}>${s.number} - ${s.name}</div>`).join('') : '<i>no sheets in this file</i>')
+    + `<h3>Views (${d.views.length})</h3>` + d.views.map(v => `<div class=it data-k=view data-i=${v.id}>[${v.kind}] ${v.name} 1:${v.scale}</div>`).join('');
   side.querySelectorAll('.it').forEach(el => el.onclick = () => show(el.dataset.k, el.dataset.i, el.textContent));
-  if (kind && id) show(kind, id, kind + ' ' + id); else if (d.sheets.length) show('sheet', d.sheets[0].id, d.sheets[0].number);
+  if (kind && id) show(kind, id, kind + ' ' + id);
+  else if (d.sheets.length) show('sheet', d.sheets[0].id, d.sheets[0].number + ' - ' + d.sheets[0].name);
+  else if (d.views.length) { const v = d.views.find(v => v.kind === 'plan') || d.views[0]; show('view', v.id, v.name); }
+  else status.textContent = 'nothing drawable in this file';
 })();
 </script></body></html>

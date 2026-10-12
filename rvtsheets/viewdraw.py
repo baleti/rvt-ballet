@@ -15,7 +15,7 @@ from .visibility import CAT_TYPES, PHASE_IDX
 from . import gfx
 
 FEATURE_ANGLE = math.radians(20)
-NO_SOLID_CLASSES = {'RoomElem', 'AreaElem', 'ZoneElement'}
+NO_SOLID_CLASSES = {'RoomElem', 'AreaElem', 'ZoneElement', 'MassLevelData'}
 
 
 def _clip_tris_halfspace(T, n, d):
