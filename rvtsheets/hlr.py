@@ -44,15 +44,13 @@ def _visible(segs, n_samp, u0, v0, px, zb, eps, out):
             w = segs[s, 0, 2] + t * (segs[s, 1, 2] - segs[s, 0, 2])
             xx = int((u - u0) / px); yy = int((v - v0) / px)
             vis = True
-            # a 3x3 neighbourhood minimum keeps edges lying ON a face (the face's own w) visible
-            best = -1e30
+            # nearest surface over a 3x3 neighbourhood: an edge running exactly under a nearer surface's outline (e.g. under a cut
+            # outline) is hidden; an edge on its own face is not (its face has the same depth, within eps)
             for dy in range(-1, 2):
                 for dx in range(-1, 2):
                     X = xx + dx; Y = yy + dy
                     if X < 0 or Y < 0 or X >= W or Y >= H: continue
-                    pass
-            if 0 <= xx < W and 0 <= yy < H:
-                if zb[yy, xx] > w + eps: vis = False
+                    if zb[Y, X] > w + eps: vis = False
             out[s, k] = vis
 
 

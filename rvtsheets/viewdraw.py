@@ -78,6 +78,8 @@ class ViewDrawer:
         self.dec = dec; self.doc = doc; self.f = dec.f
         self.vis = vis or Visibility(dec, doc)
         self.stats = collections.Counter()
+        from .filters import FilterEval
+        self.fe = FilterEval(dec, doc)
 
     def frame(self, v):
         O = np.asarray(v['origin'], float); X = np.asarray(v['right'], float); Y = np.asarray(v['up'], float); Z = np.asarray(v['dir'], float)
@@ -127,12 +129,16 @@ class ViewDrawer:
             if info['cls'] in NO_SOLID_CLASSES: self.stats['spatial_skipped'] += 1; continue     # rooms/spaces/areas: drawn through their sub-categories (interior fill, reference), stage 5
             try: pieces = W.walk_record(eid)
             except Exception as ex: self.stats['walk_error'] += 1; continue
-            cid = info['cat']; ov = res.overrides(eid, cid)
+            cid = info['cat']
+            fvis, fovs = self.fe.view_filters(ev, eid, cid, (self.doc['categories'].get(cid) or {}).get('parent', INVALID)) if ev.get('filters') else (True, [])
+            if not fvis: self.stats['hidden_by_filter'] += 1; continue
+            ov = res.overrides(eid, cid, fovs)
             anno = CAT_TYPES.get(cid) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(cid) or {}).get('parent')) == 'Annotation'
             for tx_ in pieces['texts']:
                 q = dict(tx_); q['origin'] = ((np.asarray(q['origin'], float) - O) @ Mv.T)[:2].tolist(); q['layer'] = 'text'
                 prims.append(q)
             for c in pieces['curves']:
+                if not self.drawable_gs(c.get('gs')): continue
                 pts = (np.asarray(c['pts'], float) - O) @ Mv.T
                 if cut_w is not None and not is_section and (pts[:, 2] > cut_w + 1e-6).all() and False: continue
                 st = res.line(c.get('gs'), cid, 'proj', eid, ov=ov, annotation=anno)
@@ -141,6 +147,7 @@ class ViewDrawer:
                 loops = [((np.asarray(l, float) - O) @ Mv.T)[:, :2].tolist() for l in fl.get('loops') or [] if l]
                 if loops: prims.append({'t': 'fill', 'loops': loops, 'color': fl.get('color'), 'pattern': fl.get('pattern'), 'elem': eid, 'layer': 'symbolic_fill'})
             for s in pieces['solids']:
+                if not self.drawable_gs(s.get('gs')): self.stats['hidden_internal_solids'] += 1; continue
                 T = self._tess(s)
                 if T is None or not len(T[0]): continue
                 tris, fid = T
@@ -171,6 +178,7 @@ class ViewDrawer:
         px = px_mm / 304.8 * scale                                    # pixel size in model feet
         db = DepthBuffer(P[:, 0].min(), P[:, 1].min(), P[:, 0].max(), P[:, 1].max(), px)
         for c in clipped: db.add(c[2])
+        caps = []
         # cut regions
         if cut_w is not None:
             for eid, cid, T2, uvw, fid, gs, ov in clipped:
@@ -179,8 +187,16 @@ class ViewDrawer:
                 st = res.line(gs, cid, 'cut', eid, ov=ov)
                 loops = self._loops(segs)
                 loops2 = [[p[:2] for p in l] for l in loops]
+                closed2 = [l for l in loops2 if len(l) > 3 and np.allclose(l[0], l[-1], atol=1e-6)]
+                if closed2:                     # open fragments next to closed loops come from faces touching the plane: drop them
+                    loops2 = closed2
+                    segs = [(np.array(a), np.array(b)) for l in loops2 for a, b in zip(l, l[1:])]
+                caps.append(loops2)
                 prim = {'t': 'cut', 'loops': loops2, 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in segs], 'style': st, 'elem': eid, 'cat': cid, 'layer': 'cut'}
                 fill = self.cut_fill(eid, cid, gs, ov, ev.get('detail_level') or 2)
+                if fill and ov.get('halftone'):
+                    from .style import HALFTONE_MIX
+                    fill = dict(fill, color=[int(round(a + (255 - a) * HALFTONE_MIX)) for a in fill['color']])
                 if fill:
                     reg = patterns.region([l for l in loops2 if len(l) > 3 and np.allclose(l[0], l[-1], atol=1e-6)])
                     pat = self.doc['fill_patterns'].get(fill['pattern'])
@@ -189,17 +205,68 @@ class ViewDrawer:
                         else: prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale), 'style': {'w': 0.1, 'rgb': fill['color'], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
                 prims.append(prim)
                 self.stats['cut_elements'] += 1
+        prims = self.merge_cut_outlines(prims)
+        # cut caps (the cut faces at the cut plane) hide what lies below them
+        for loops2 in caps:
+            reg = patterns.region([l for l in loops2 if len(l) > 3 and np.allclose(l[0], l[-1], atol=1e-6)])
+            if reg is None: continue
+            try:
+                import mapbox_earcut as earcut
+                for poly in getattr(reg, 'geoms', [reg]):
+                    rings = [list(poly.exterior.coords)[:-1]] + [list(r.coords)[:-1] for r in poly.interiors]
+                    verts = np.array([q for r in rings for q in r], float)
+                    ends = np.cumsum([len(r) for r in rings]).astype(np.uint32)
+                    idx = earcut.triangulate_float64(verts, ends).reshape(-1, 3)
+                    T = np.zeros((len(idx), 3, 3)); T[:, :, :2] = verts[idx]; T[:, :, 2] = cut_w
+                    db.add(T)
+            except Exception as ex: self.stats['cap_error'] += 1
         # projected edges with hidden-line removal
         eps = px * 2.0
         for eid, cid, T2, uvw, fid, gs, ov in clipped:
             E = _feature_edges(T2, None)
             if cut_w is not None: E = E[~((np.abs(E[:, 0, 2] - cut_w) < 1e-6) & (np.abs(E[:, 1, 2] - cut_w) < 1e-6))]       # edges ON the cut plane belong to the cut outline
-            vis = db.visible_parts(E, eps)
+            vis = [(a, b) for a, b in db.visible_parts(E, eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]      # end-on edges collapse to points
             if not vis: continue
             st = res.line(gs, cid, 'proj', eid, ov=ov)
             prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': st, 'elem': eid, 'layer': 'projection'})
         self.stats['seconds'] = round(time.time() - t0, 1)
         return {'prims': prims, 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
+
+    JOIN_CATS = {-2000011, -2000032, -2000035, -2000038, -2001300, -2000151}     # walls, floors, roofs, ceilings, structural foundations, ... clean up joins (?)
+
+    def merge_cut_outlines(self, prims):
+        """wall-join cleanup: cut regions of one category drawn with the same cut style are unioned, the shared boundaries disappear"""
+        from shapely.ops import unary_union
+        groups = collections.defaultdict(list); keep = []
+        for p in prims:
+            if p['t'] == 'cut' and p.get('cat') in self.JOIN_CATS and not p.get('fill'):
+                st = p['style']; groups[(p['cat'], st['w'], tuple(st['rgb']), tuple(st['dash'] or ()))].append(p)
+            else: keep.append(p)
+        for k, ps in groups.items():
+            regs = []; open_segs = []
+            for p in ps:
+                closed = [l for l in p['loops'] if len(l) > 3 and np.allclose(l[0], l[-1], atol=1e-6)]
+                r = patterns.region(closed)
+                if r is not None and len(closed) == len(p['loops']): regs.append(r.buffer(1e-5, join_style=2))
+                else: keep.append(p)
+            if not regs: continue
+            u = unary_union(regs).buffer(-1e-5, join_style=2)
+            segs = []; loops = []
+            for poly in getattr(u, 'geoms', [u]):
+                if poly.is_empty or poly.geom_type != 'Polygon': continue
+                for ring in [poly.exterior] + list(poly.interiors):
+                    c = list(ring.coords); loops.append([list(q) for q in c])
+                    segs += [[list(a), list(b)] for a, b in zip(c, c[1:])]
+            keep.append({'t': 'cut', 'loops': loops, 'segs': segs, 'style': ps[0]['style'], 'elem': ps[0]['elem'], 'elems': [p['elem'] for p in ps], 'cat': k[0], 'layer': 'cut'})
+        return keep
+
+    def drawable_gs(self, gs):
+        """geometry styled with an internal (non-API) category - wall layer/reference planes, location lines - is never drawn"""
+        if gs in (None, -1): return True
+        st = self.doc['gstyles'].get(gs)
+        if not st: return True
+        c = st.get('cat')
+        return c is None or c >= 0 or c in CAT_TYPES or str(c) in self.dec.cat_names
 
     def text_note(self, eid, O, Mv, scale):
         """TextNote record -> text prim in view coordinates (origin model, sizes paper -> model by the view scale)"""

@@ -34,7 +34,10 @@ class File:
     def __init__(self, fn):
         import rvt_xcache, rvt_scan
         self.fn = os.path.abspath(fn)
-        x = rvt_xcache.get_x(self.fn)
+        try: x = rvt_xcache.get_x(self.fn)
+        except Exception as ex:                       # reader's optional Rust fast path can be mid-update: fall back to its pure-Python path
+            os.environ['RVT_NOFAST'] = '1'
+            x = rvt_xcache.get_x(self.fn)
         self.eh = x.get('eh', {})
         self.W = x.get('W')
         self.classes = [c['name'] for c in rvt_scan.load(self.fn)[1]]
