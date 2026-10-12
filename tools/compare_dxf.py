@@ -43,6 +43,24 @@ def sample(polys, step):
     return (np.concatenate(pts) if pts else np.zeros((0, 2))), lab
 
 
+def fft_offset(A, B, cell):
+    """translation t maximising the overlap of rasterised point sets (B ~ A + t), by FFT cross-correlation"""
+    lo = np.minimum(A.min(0), B.min(0)); hi = np.maximum(A.max(0), B.max(0))
+    span = hi - lo; n = (np.ceil(span / cell).astype(int) + 1) * 2
+    n = np.minimum(n, 4096)
+    cell = max(span[0] * 2 / n[0], span[1] * 2 / n[1], cell)
+    def img(P):
+        I = np.zeros((int(n[1]), int(n[0])))
+        ij = ((P - lo) / cell).astype(int); ij = ij[(ij[:, 0] < n[0]) & (ij[:, 1] < n[1])]
+        np.add.at(I, (ij[:, 1], ij[:, 0]), 1.0); return np.minimum(I, 1.0)
+    FA = np.fft.rfft2(img(A)); FB = np.fft.rfft2(img(B))
+    C = np.fft.irfft2(np.conj(FA) * FB, s=(int(n[1]), int(n[0])))
+    y, x = np.unravel_index(np.argmax(C), C.shape)
+    if x > n[0] / 2: x -= n[0]
+    if y > n[1] / 2: y -= n[1]
+    return np.array([x * cell, y * cell], float)
+
+
 def our_segments(fn, vid):
     from rvtsheets.decode import Decoder
     from rvtsheets.viewdraw import ViewDrawer
@@ -72,7 +90,7 @@ def main():
     else: B = B3
     off = np.zeros(2)
     if '--register' in sys.argv and len(A) and len(B):
-        off = np.median(B, 0) - np.median(A, 0)
+        off = fft_offset(A, B, cell=max(step * 8, 0.25))
         for _ in range(5):
             d, i = cKDTree(B).query(A + off); m = d < 20 * tol
             if m.sum() < 10: break
