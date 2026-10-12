@@ -25,6 +25,12 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
     dr = sc.compose(sheet_id)
     s = SVG(dr['extent'], sc.sty)
     for p in dr['prims']: s.prim(p)
+    # elements owned by the sheet itself (text notes, detail lines, symbols); title blocks, viewports and schedules are drawn above
+    try:
+        own = vd.draw(sheet_id, skip_classes={'Viewport', 'GCSViewport', 'ScheduleInstance'}, skip_cats={-2000280})
+        f = 1.0
+        for e in viewsvg.body(own['prims'], 1, lambda u, w: s.P((u, w))): s.raw(e)
+    except Exception as ex: log('sheet-owned elements failed: %r' % ex)
     for k, item in enumerate(dr['viewports']):
         vp = item['vp']; v = doc['views'].get(vp['view'])
         for p in item.get('title') or []: s.prim(p)

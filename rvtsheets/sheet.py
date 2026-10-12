@@ -224,5 +224,10 @@ class SheetComposer:
                 c = gfx.transform_pts([[x0, y0, 0], [x1, y1, 0]], R, o) if R is not None else [[x0, y0], [x1, y1]]
                 size = [min(c[0][0], c[1][0]), min(c[0][1], c[1][1]), max(c[0][0], c[1][0]), max(c[0][1], c[1][1])]
         if size is None: size = [0, 0, 841 / FT_MM, 594 / FT_MM]
+        from .schedule import Schedules
+        S = Schedules(self)
+        for si in sheet.get('schedules') or []:
+            try: prims += S.prims(si['schedule'], si['origin'] or [0, 0, 0], sheet['id'])
+            except Exception as ex: prims.append({'t': 'note', 'text': 'schedule %s failed: %r' % (si['schedule'], ex)})
         return {'sheet': {'id': sheet['id'], 'number': sheet.get('sheetNumber'), 'name': sheet.get('name')}, 'extent': size, 'prims': prims,
                 'viewports': self.viewports(sheet, view_drawer)}

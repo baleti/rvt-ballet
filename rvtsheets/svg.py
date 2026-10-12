@@ -2,6 +2,7 @@
 import html, math
 from .decode import FT_MM, color
 
+EM = 1 / 0.72          # Revit 'Text Size' -> font em size (RTF \fs of 229 notes = 1.388 x type size)
 FONT_MAP = {'Arial': 'Arial, Liberation Sans, Helvetica, sans-serif', 'Arial Narrow': "'Arial Narrow', 'Liberation Sans Narrow', sans-serif"}
 
 
@@ -45,7 +46,7 @@ class SVG:
 
     def text(self, p, da=''):
         if not p.get('text') or p.get('origin') is None: return
-        size_mm = (p.get('size') or 0.0098) * FT_MM
+        size_mm = (p.get('size') or 0.0098) * FT_MM * EM
         x, y = self.P(p['origin'])
         ang = 0.0
         if p.get('x'): ang = -math.degrees(math.atan2(p['x'][1], p['x'][0]))

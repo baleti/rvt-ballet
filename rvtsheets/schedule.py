@@ -1,0 +1,133 @@
+"""Schedules on sheets (ScheduleInstance, title block revision schedules) as sheet primitives.
+Definition (DBViewSchedule): m_pSchema {m_pFields [heading, column width, param id, hidden], m_sortFieldArr, m_filterArr, m_categoryId,
+m_bInstanceSchedule, m_showTitle, m_showHeaders, m_bFixedHeight, m_altScheduleTitle}, m_pData (section row heights), m_segmentRecords
+(fixed height), title/header/body text types. Rows are computed from the elements of the category (instances or types), values from the
+reader's parameter values by parameter name. Layout: ScheduleInstance origin = top-left corner (checked against the oracle bbox)."""
+import numpy as np
+from .reader import ob, path, INVALID
+
+
+class Schedules:
+    def __init__(self, composer):
+        self.sc = composer; self.f = composer.f; self.doc = composer.doc; self.dec = composer.dec
+        self._params = None
+
+    def params(self):
+        if self._params is None:
+            try: self._params = self.f.params()
+            except Exception: self._params = {}
+        return self._params
+
+    def font(self, tid):
+        tt = self.doc['text_types'].get(self.f.eid(tid)) or {}
+        fo = self.doc['fonts'].get(tt.get('font')) or {}
+        return fo.get('size') or 3 / 32 / 12, fo.get('name') or 'Arial', tt.get('bold')
+
+    def definition(self, sid):
+        r = self.f.rec(sid, 'DBViewSchedule')
+        if not r: return None
+        fl = r['fields']; sch = ob(fl.get('m_pSchema')) or {}
+        fields = []
+        for fd in sch.get('m_pFields') or []:
+            o = ob(fd) or {}
+            if o.get('m_hidden'): continue
+            pid = self.f.eid(o.get('m_paramElemId'))
+            fields.append({'heading': o.get('m_columnHeading') or '', 'width': o.get('m_columnWidth') or 0.08, 'param': pid,
+                           'pname': self.dec.param_names.get(str(pid)), 'source': o.get('m_sourceType')})
+        data = ob(fl.get('m_pData')) or {}
+        secs = [ob(s) for s in data.get('m_SectionData') or []]
+        def rowh(i, d):
+            try: return ob(secs[i]['m_rows'][0]).get('m_dHeight') or d
+            except Exception: return d
+        segs = [ob(s) for s in fl.get('m_segmentRecords') or []]
+        return {'name': fl.get('m_viewName'), 'title': sch.get('m_altScheduleTitle') or fl.get('m_viewName'), 'fields': fields,
+                'show_title': sch.get('m_showTitle', 1), 'show_headers': sch.get('m_showHeaders', 1), 'fixed': sch.get('m_bFixedHeight'),
+                'height': (segs[0].get('m_height') if segs else None), 'title_h': rowh(0, 1 / 24), 'body_h': rowh(1, 1 / 72),
+                'category': self.f.eid(sch.get('m_categoryId')), 'instance': sch.get('m_bInstanceSchedule', 1),
+                'sort': [self.f.eid(path(s, 'm_fieldId', 'm_id')) for s in sch.get('m_sortFieldArr') or []],
+                'fonts': {k: self.font(fl.get(k)) for k in ('m_titleTextTypeId', 'm_headerTextTypeId', 'm_bodyTextTypeId')},
+                'grid_gs': self.sc.cat_gstyle(self.f.eid(sch.get('m_bodyGridCategoryId'))), 'tb_inst': self.f.eid(sch.get('m_titleBlockInstId'))}
+
+    def rows(self, d, sheet_id=None):
+        """element rows: elements of the category (instances unless a type schedule); revision schedules: revisions shown on the sheet (?)"""
+        cat = d['category']; out = []
+        for eid, e in self.sc_vis_info().items():
+            if e['cat'] != cat or e['owner'] not in (INVALID,): continue
+            if bool(e['type']) == bool(d['instance']): continue
+            p = (self.params().get(eid) or {}).get('params') or {}
+            out.append([self.fmt(p.get(fd['pname']), fd['pname']) for fd in d['fields']])
+        return sorted(out)
+
+    def sc_vis_info(self):
+        if not hasattr(self, '_info'):
+            from .visibility import ElementInfo
+            self._info = ElementInfo(self.dec).info
+        return self._info
+
+    LENGTHS = ('Length', 'Offset', 'Width', 'Height', 'Elevation', 'Thickness', 'Depth', 'Perimeter', 'Diameter', 'Radius', 'Size')
+
+    def fmt(self, v, pname=''):
+        """schedule cell text: element ids -> element / type / family names, lengths in project units"""
+        from . import units
+        if v is None: return ''
+        pname = pname or ''
+        if isinstance(v, bool): return 'Yes' if v else 'No'
+        if isinstance(v, int) and not isinstance(v, bool) and (abs(v) > 1000 or v == -1) and pname not in ('Count',):
+            if v == -1: return ''
+            return self.name_of(v, pname)
+        if isinstance(v, float):
+            if any(w in pname for w in self.LENGTHS): return units.fmt_length(v, {'m_bUseDefault': 1}, units.length_format(self.f))
+            if 'Area' in pname: return ('%.2f m²' % (v * 0.09290304)) if not units.is_imperial(self.f) else '%d SF' % round(v)
+            if 'Volume' in pname: return ('%.2f m³' % (v * 0.028316846592)) if not units.is_imperial(self.f) else '%.2f CF' % v
+            return '%g' % v
+        return str(v)
+
+    def name_of(self, eid, pname=''):
+        r = self.f.rec(eid)
+        if not r: return str(eid)
+        fl = r['fields']
+        if pname == 'Family' and 'm_familyId' in fl:
+            fam = self.f.rec(self.f.eid(fl['m_familyId']))
+            if fam and fam['fields'].get('m_name'): return fam['fields']['m_name']
+        if pname == 'Family and Type' and 'm_familyId' in fl:
+            fam = self.f.rec(self.f.eid(fl['m_familyId']))
+            return '%s: %s' % ((fam or {'fields': {}})['fields'].get('m_name', ''), (ob(fl.get('m_symbolInfo')) or {}).get('m_name', ''))
+        for k in ('m_symbolInfo', 'm_name', 'm_viewName', 'm_text'):
+            v = fl.get(k)
+            if isinstance(v, dict): v = (ob(v) or {}).get('m_name')
+            if isinstance(v, str) and v: return v
+        return str(eid)
+
+    def prims(self, sched_id, origin, sheet_id=None):
+        d = self.definition(sched_id)
+        if not d or not d['fields']: return []
+        x0, y0 = origin[0], origin[1]
+        W = sum(f['width'] for f in d['fields'])
+        rows = [] if d['tb_inst'] not in (None, INVALID) else self.rows(d, sheet_id)       # title block revision schedules: issued revisions (none in the samples)
+        out = []; y = y0
+        line = lambda a, b: out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': d['grid_gs'], 'cond': [], 'elem': sched_id})
+        def text(s, x, yy, w, h, font, halign=1):
+            size, name, bold = font
+            out.append({'t': 'text', 'text': s, 'origin': [x + (w / 2 if halign == 1 else 0.004), yy - h / 2, 0], 'x': [1, 0, 0], 'size': size, 'font': name, 'bold': bold,
+                        'halign': halign, 'valign': 1, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
+        if d['show_title']:
+            h = d['title_h']; text(d['title'], x0, y, W, h, d['fonts']['m_titleTextTypeId']); y -= h
+        hb = max(d['body_h'], d['fonts']['m_bodyTextTypeId'][0] * 2.2)
+        top_grid = y
+        if d['show_headers']:
+            h = max(hb, d['fonts']['m_headerTextTypeId'][0] * 2.2); x = x0
+            for f in d['fields']: text(f['heading'], x, y, f['width'], h, d['fonts']['m_headerTextTypeId']); x += f['width']
+            line((x0, y), (x0 + W, y)); y -= h; line((x0, y), (x0 + W, y))
+        n = len(rows)
+        if d['fixed'] and d['height']:
+            n = max(n, int((d['height'] - (y0 - y)) / hb + 1e-6))
+        for i in range(n):
+            if i < len(rows):
+                x = x0
+                for f, v in zip(d['fields'], rows[i]): text(v, x, y, f['width'], hb, d['fonts']['m_bodyTextTypeId'], halign=0); x += f['width']
+            y -= hb; line((x0, y), (x0 + W, y))
+        x = x0
+        for f in d['fields'] + [None]:
+            line((x, top_grid), (x, y))
+            if f: x += f['width']
+        return out

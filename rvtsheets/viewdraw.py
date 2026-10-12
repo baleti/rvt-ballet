@@ -102,11 +102,12 @@ class ViewDrawer:
             return wc, wf, Z
         return None, -1e9, Z
 
-    def draw(self, vid, px_mm=0.25, max_elems=None):
+    def draw(self, vid, px_mm=0.25, max_elems=None, skip_classes=(), skip_cats=()):
         t0 = time.time()
         v = self.doc['views'].get(vid) or self.doc['views'].get(str(vid))
         ev = self.vis.effective(v)
         scale = v.get('scale') or 100
+        if v.get('kind') == 'sheet': scale = 1
         O, X, Y, Z = self.frame(v)
         Mv = np.stack([X, Y, Z])                                     # world -> view rows
         wc, wf, _ = self.planes(v, O, Z)
@@ -129,6 +130,7 @@ class ViewDrawer:
         for k, eid in enumerate(elems):
             if max_elems and k >= max_elems: break
             info = self.vis.info.info[eid]
+            if info['cls'] in skip_classes or info['cat'] in skip_cats: continue
             if info['cls'] in ('Grid', 'Level'): datum_ids.append(eid); continue
             if info['cls'] == 'LinearDimString':
                 try: prims += self.ann.dimension(eid, O, Mv, scale, res); self.stats['dimensions'] += 1
@@ -299,10 +301,14 @@ class ViewDrawer:
         tt = self.doc['text_types'].get(self.f.eid(fl.get('m_attrId'))) or {}
         font = self.doc['fonts'].get(tt.get('font')) or {}
         fl_ = fl.get('m_flags') or 0
+        size = font.get('size') or 0.0078
+        if raw is not None:
+            fs = gfx.rtf_runs(raw).get('fs')
+            if fs: size = fs / 2 / 72 / 12 * 0.72          # first run's em size (half points) -> Revit text size
         org = ((np.asarray(fl['m_orig'], float) - O) @ Mv.T)[:2].tolist()
         x = (Mv @ np.asarray(fl.get('m_baseVec') or [1, 0, 0], float))[:2].tolist()
         from .sheet import SheetComposer
-        return {'t': 'text', 'text': txt, 'origin': org, 'x': x, 'size': (font.get('size') or 0.0078) * scale, 'font': font.get('name') or 'Arial',
+        return {'t': 'text', 'text': txt, 'origin': org, 'x': x, 'size': size * scale, 'font': font.get('name') or 'Arial',
                 'bold': tt.get('bold'), 'italic': tt.get('italic'), 'halign': SheetComposer._halign(fl_), 'valign': SheetComposer._valign(fl_), 'anchor': True,
                 'elem': eid, 'layer': 'text', 'width': (fl.get('m_lineWidth') or 0) * scale}
 
