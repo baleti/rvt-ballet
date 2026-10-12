@@ -130,9 +130,13 @@ class Tags:
         for lab in (sym or {}).get('labels', []):
             parts = []
             for prm in lab.get('params') or []:
-                v = vals.get(prm.get('name'))
-                if v is None: v = prm.get('sample') or ''
-                if isinstance(v, float): v = units.fmt_length(v, {'m_bUseDefault': 1}, units.length_format(self.f)) if 'Area' not in (prm.get('name') or '') else '%d SF' % round(v)
+                nm = prm.get('name') or ''
+                v = vals.get(nm)
+                if v is None: v = ''                                   # Revit shows an empty label when the value is missing (sample text only in the family editor)
+                if isinstance(v, float):
+                    if any(w in nm for w in ('Length', 'Width', 'Height', 'Elevation', 'Offset', 'Thickness', 'Depth', 'Perimeter')): v = units.fmt_length(v, {'m_bUseDefault': 1}, units.length_format(self.f))
+                    elif 'Area' in nm: v = ('%d SF' % round(v)) if units.is_imperial(self.f) else ('%.2f m²' % (v * 0.09290304))
+                    else: v = '%g' % v
                 parts.append((prm.get('prefix') or '') + str(v) + (prm.get('suffix') or ''))
             tt = self.doc['text_types'].get(lab['type']) or {}
             font = self.doc['fonts'].get(tt.get('font')) or {}

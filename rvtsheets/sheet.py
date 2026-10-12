@@ -80,7 +80,7 @@ class SheetComposer:
             parts = []
             for prm in lab.get('params') or []:
                 v = self.label_value(sheet['id'], prm['param'], sheet)
-                if v is None: v = prm.get('sample') or ''
+                if v is None: v = ''
                 parts.append((prm.get('prefix') or '') + v + (prm.get('suffix') or ''))
             out += self._place(self._note_prim(lab, '\n'.join(parts) if len(parts) > 1 else (parts[0] if parts else '')), R, o, tb['id'])
         return out
