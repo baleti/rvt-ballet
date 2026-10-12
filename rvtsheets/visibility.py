@@ -8,6 +8,7 @@ CAT_TYPES = {int(k): v for k, v in json.load(open(os.path.join(os.path.dirname(_
 NEVER_CLASSES = {'GStyleElem', 'PipeSegment', 'Alignment', 'ReferencePoint', 'FormElem'}     # styles / data / constraint elements: never drawn in a view
 OWNED_ONLY_KINDS = {'drafting', 'anon_drafting', 'legend', 'rendering', 'schedule', 'graphical_column_schedule', 'sheet'}
 MARKER_CLASSES = {'Section', 'InteriorElevArrow', 'InteriorElev', 'CalloutTag'}
+DATUM_CLASSES = {'Grid', 'Level', 'RefPlane'}
 SKETCH_CATS = {-2000045}                     # <Sketch> lines: visible only in sketch mode
 AREA_BOUNDARY = -2000079
 TYPE_FLAG = {'Annotation': 'm_annotationsExcluded', 'Model': 'm_modelsExcluded', 'AnalyticalModel': 'm_analyticalModelsExcluded'}
@@ -88,6 +89,9 @@ class Visibility:
         kind = v['kind']; crop = v.get('crop') or {}
         if kind == 'plan' and v.get('range'):
             r = v['range']; zlo = min(x for x in (r.get('depth'), r.get('bottom')) if x is not None); zhi = r.get('top')
+            ub = r.get('underlay_bottom'); ut = r.get('underlay_top')
+            if ub is not None and ut is not None and abs(ub) < 1e8 and abs(ut) < 1e8:      # underlay range (shown halftone)
+                zlo = min(zlo, ub); zhi = max(zhi, ut)
             if v.get('dir') and v['dir'][2] < 0: pass
             cut = None
             if crop.get('crop_active'):
@@ -96,19 +100,24 @@ class Visibility:
                 if bb[1][2] < zlo - 1e-6 or bb[0][2] > zhi + 1e-6: return False
                 return cut(bb) if cut else True
             return test
+        sb = v.get('section_box')
+        if kind == '3d' and sb and sb.get('on'):
+            return self._crop_test(dict(sb), use_z=True, xy=True, z='all')
         if kind in ('section', 'plan') and crop.get('basis'):
-            return self._crop_test(crop, use_z=True, xy=crop.get('crop_active'), z=crop.get('far_clip_active') or kind == 'section')
+            return self._crop_test(crop, use_z=kind == 'section', xy=crop.get('crop_active'))
         return lambda bb: True
 
     def _crop_test(self, crop, use_z=True, xy=True, z=True):
+        """oriented box test in the crop frame: x/y = crop region (when xy), z: near plane (bounds min) always for sections, far plane (bounds max) when active"""
         o = np.asarray(crop['origin'], float); B = np.asarray(crop['basis'], float); b = crop['bounds']
-        lo = np.array([b[i][1] for i in range(3)]); hi = np.array([b[i][0] for i in range(3)])
-        use = np.array([xy, xy, use_z and z])
+        lo = np.array([b[i][1] for i in range(3)], float); hi = np.array([b[i][0] for i in range(3)], float)
+        act = crop.get('active') or [[1, 1]] * 3
+        use_lo = np.array([xy, xy, use_z]); use_hi = np.array([xy, xy, use_z and bool(act[2][0]) if z != 'all' else True])
         def test(bb):
             corners = np.array([[bb[i][0], bb[j][1], bb[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)])
             loc = (corners - o) @ B.T
             mn = loc.min(0); mx = loc.max(0)
-            return bool(np.all(~use | ((mx >= lo - 1e-6) & (mn <= hi + 1e-6))))
+            return bool(np.all((~use_hi | (mn <= hi + 1e-6)) & (~use_lo | (mx >= lo - 1e-6))))
         return test
 
     def elements(self, vid, explain=False):
@@ -124,6 +133,7 @@ class Visibility:
             if e['owner'] not in (INVALID, vid): continue
             if v['kind'] in OWNED_ONLY_KINDS and e['owner'] != vid: continue
             if v['kind'] == '3d' and e['cls'] in MARKER_CLASSES: why[eid] = 'marker_in_3d'; continue
+            if e['cls'] == 'ModelClipBox' and (v.get('section_box') or {}).get('id') != eid: why[eid] = 'other_views_section_box'; continue
             if e['cls'] in NEVER_CLASSES: why[eid] = 'never_drawn_class'; continue
             if e['cls'] in ('Viewport', 'GCSViewport') and e['owner'] != vid: why[eid] = 'viewport_not_on_this_sheet'; continue
             if e['cat'] in SKETCH_CATS: why[eid] = 'sketch_line'; continue
@@ -146,5 +156,6 @@ class Visibility:
             if e['owner'] == INVALID:
                 bb = self.info.bbox(eid)
                 if bb is not None and not vol(bb): why[eid] = 'outside_view_volume'; continue
+                if bb is None and e['cls'] not in DATUM_CLASSES and e['cls'] not in ('Viewer3d', 'ExtentElem', 'ModelClipBox'): why[eid] = 'no_graphics_no_bbox'; continue
             out[eid] = st
         return (out, why) if explain else out

@@ -15,7 +15,7 @@ tot = collections.Counter(); bykind = collections.defaultdict(collections.Counte
 for vid, ids in sorted(o['viewelems'].items()):
     if only and vid not in only: continue
     v = doc['views'].get(vid)
-    if not v or v.get('kind') in ('schedule', 'sheet', 'drafting', 'legend'): continue
+    if not v or v.get('kind') in ('schedule', 'sheet'): continue
     pred, why = vis.elements(vid, explain=True)
     P = set(pred); G = set(ids)
     tp = len(P & G); fp = len(P - G); fn_ = len(G - P)

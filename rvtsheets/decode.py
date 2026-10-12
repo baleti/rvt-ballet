@@ -208,7 +208,7 @@ class Decoder:
 
     # ------------------------------------------------------------------ views
     VIEW_KIND = {'DBViewPlan': 'plan', 'DBViewSection': 'section', 'DBView3d': '3d', 'DBViewDrafting': 'drafting', 'DBViewSchedule': 'schedule',
-                 'DBViewRendering': 'rendering', 'DBViewLegend': 'legend', 'DBViewAnonDrafting': 'anon_drafting', 'DBViewProject': 'project',
+                 'DBViewRendering': 'rendering', 'DBViewLegend': 'legend', 'DBViewAnonDrafting': 'drafting', 'DBViewProject': 'project',
                  'DBViewGraphSchedColumn': 'graphical_column_schedule', 'DBViewPanelSchedule': 'panel_schedule', 'DBViewSheet': 'sheet'}
 
     def _paramset(self, fl):
@@ -288,12 +288,25 @@ class Decoder:
                 except Exception: out[k] = {'raw': repr(s)[:200]}
         return out
 
+    def section_boxes(self):
+        """3D view section boxes: ModelClipBox.m_viewer3dId -> Viewer3d.m_dbViewId -> view"""
+        v3 = {r['id']: self.E(r['fields'].get('m_dbViewId')) for r in self.f.recs('Viewer3d')}
+        out = {}
+        for r in self.f.recs('ModelClipBox'):
+            fl = r['fields']; bs = fl.get('m_boundedSpace') or {}
+            vid = v3.get(self.E(fl.get('m_viewer3dId')))
+            if vid is not None:
+                out[vid] = {'id': r['id'], 'origin': bs.get('m_orig'), 'basis': bs.get('m_basis'), 'bounds': bs.get('m_boundOffset'), 'active': bs.get('m_boundActive'), 'on': bool(bs.get('m_isOn'))}
+        return out
+
     def views(self):
         out = {}
         for r in self.f.recs_prefix('DBView'):
             if r['class'] in ('DBViewType',) or 'm_viewName' not in r['fields']: continue
             try: out[r['id']] = self.view(r)
             except Exception as ex: out[r['id']] = {'id': r['id'], 'class': r['class'], 'error': repr(ex)}
+        for vid, sb in self.section_boxes().items():
+            if vid in out: out[vid]['section_box'] = sb
         return out
 
     def view_types(self):
