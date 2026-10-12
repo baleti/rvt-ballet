@@ -15,6 +15,7 @@ from .visibility import CAT_TYPES, PHASE_IDX
 from . import gfx
 
 FEATURE_ANGLE = math.radians(20)
+UNOBSCURED_CATS = {-2009000, -2009003, -2009009, -2009016, -2009017}     # structural rebar, area/path reinforcement, fabric (?)
 NO_SOLID_CLASSES = {'RoomElem', 'AreaElem', 'ZoneElement', 'MassLevelData'}
 
 
@@ -248,7 +249,9 @@ class ViewDrawer:
         for eid, cid, T2, uvw, fid, gs, ov in clipped:
             E = _feature_edges(T2, None)
             if cut_w is not None: E = E[~((np.abs(E[:, 0, 2] - cut_w) < 1e-6) & (np.abs(E[:, 1, 2] - cut_w) < 1e-6))]       # edges ON the cut plane belong to the cut outline
-            vis = [(a, b) for a, b in db.visible_parts(E, eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]      # end-on edges collapse to points
+            if cid in UNOBSCURED_CATS:                 # rebar: drawn through its host (Revit 'view unobscured' in the sample views)
+                vis = [(a, b) for a, b in E if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
+            else: vis = [(a, b) for a, b in db.visible_parts(E, eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]      # end-on edges collapse to points
             if not vis: continue
             st = res.line(gs, cid, 'proj', eid, ov=ov)
             prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': st, 'elem': eid, 'layer': 'projection'})

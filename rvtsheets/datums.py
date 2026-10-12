@@ -75,9 +75,12 @@ class Datums:
             if (e.get('m_endBubbleOverrides') or 0) & 1: ends.append((uv1, uv1 - uv0))
             if r['class'] == 'Level': ends = [(uv1, uv1 - uv0)]
             sym = self.f.eid(tf.get('m_familyTagId'))
+            gb = (self.f.g.res.get(sym) or {}).get('bbox') if sym not in (None, INVALID) else None
+            rad = float(gb[1][1]) if gb else 0.0                 # grid head symbol: circle centred on its origin, radius = bbox max y
             for pt, d in ends:
                 if sym in (None, INVALID): continue
                 d = d / (np.linalg.norm(d) or 1)
+                if r['class'] == 'Grid': pt = pt + d * rad * scale         # the line ends on the bubble's edge (Revit S101 export)
                 # head family: +x along the outward line direction for levels, +y outward for grids (?)
                 if r['class'] == 'Grid': R = np.array([[d[1], d[0], 0], [-d[0], d[1], 0], [0, 0, 1]]).T * 0 + np.array([[-d[1], d[0], 0], [d[0], d[1], 0], [0, 0, 1]]).T
                 else: R = np.array([[d[0], -d[1], 0], [d[1], d[0], 0], [0, 0, 1]])
