@@ -7,7 +7,15 @@ from .decode import FT_MM, color
 def _rgb(c): return '#%02x%02x%02x' % tuple(int(a) for a in (c or [0, 0, 0])[:3])
 
 
-def bounds(prims):
+MODEL_LAYERS = {'cut', 'projection', 'symbolic', 'symbolic_fill', 'cut_fill'}
+
+
+def bounds(prims, model_only=True):
+    """drawing extents; by default from the model layers only (Revit fits a view to its model extents; far annotations such as elevation
+    markers do not enlarge it) - falls back to everything when a view has no model content"""
+    if model_only:
+        b = bounds([p for p in prims if p.get('layer') in MODEL_LAYERS], False)
+        if b is not None: return b
     pts = []
     for p in prims:
         if p.get('pts'): pts += p['pts']
@@ -18,7 +26,13 @@ def bounds(prims):
     return P.min(0), P.max(0)
 
 
-def body(prims, scale, tx, layer_order=('symbolic_fill', 'cut_fill', 'projection', 'cut', 'symbolic')):
+def _inside(p, box):
+    (u0, v0), (u1, v1) = box
+    pts = p.get('pts') or [q for l in p.get('loops') or [] for q in l] + [q for sg in p.get('segs') or [] for q in sg] or ([p['origin']] if p.get('origin') else [])
+    return any(u0 <= q[0] <= u1 and v0 <= q[1] <= v1 for q in pts) if pts else True
+
+
+def body(prims, scale, tx, layer_order=('symbolic_fill', 'cut_fill', 'projection', 'cut', 'symbolic', 'annotation_fill'), clip=None):
     """svg elements; tx(u, v) -> paper mm (x, y)"""
     out = []
     def D(pts): return ' '.join(('M' if i == 0 else 'L') + '%.3f %.3f' % tx(*p[:2]) for i, p in enumerate(pts))
@@ -27,6 +41,7 @@ def body(prims, scale, tx, layer_order=('symbolic_fill', 'cut_fill', 'projection
         return 'fill="none" stroke="%s" stroke-width="%.3f"%s stroke-linecap="round" stroke-linejoin="round"' % (_rgb(st['rgb']), max(st['w'], 0.05), dash)
     order = {k: i for i, k in enumerate(layer_order)}
     for p in sorted(prims, key=lambda p: order.get(p.get('layer'), 99)):
+        if clip is not None and not _inside(p, clip): continue
         e = ' data-e="%s"' % p.get('elem')
         if p['t'] == 'line': out.append('<path d="%s" %s%s/>' % (D(p['pts']), stroke(p['style']), e))
         elif p['t'] == 'segs': out.append('<path d="%s" %s%s/>' % (' '.join(D(s) for s in p['segs']), stroke(p['style']), e))
@@ -50,7 +65,7 @@ def view_svg(drawing, scale, margin_mm=5):
     W = (u1 - u0) * k + 2 * margin_mm; H = (v1 - v0) * k + 2 * margin_mm
     tx = lambda u, v: ((u - u0) * k + margin_mm, (v1 - v) * k + margin_mm)
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="%.1fmm" height="%.1fmm" viewBox="0 0 %.3f %.3f"><rect width="100%%" height="100%%" fill="#fff"/>\n' % (W, H, W, H)
-            + '\n'.join(body(drawing['prims'], scale, tx)) + '\n</svg>\n')
+            + '\n'.join(body(drawing['prims'], scale, tx, clip=((u0 - 2 * margin_mm / k, v0 - 2 * margin_mm / k), (u1 + 2 * margin_mm / k, v1 + 2 * margin_mm / k)))) + '\n</svg>\n')
 
 
 def text_svg(p, tx, scale):

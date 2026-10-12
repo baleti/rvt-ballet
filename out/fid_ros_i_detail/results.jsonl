@@ -1,0 +1,14 @@
+{"id": 303713, "class": "ViewSheet", "name": "View rosetta sheet", "error": "NameError(\"name 'LINE_PITCH' is not defined\")", "seconds": 0.4}
+{"id": 303703, "class": "ViewPlan", "name": "VR plan", "ssim": 0.9297, "ink_precision": 0.903, "ink_recall": 0.7793, "chamfer_px": 2.4169, "ink_ours": 225909, "ink_revit": 324937, "dxf_precision": 0.9135, "dxf_recall": 0.9932, "dxf_layers": {"A-WALL": [2332, 1.0], "I-WALL": [1599, 1.0], "A-DOOR": [124, 1.0], "A-FLOR": [36, 0.222], "A-GLAZ": [31, 1.0]}, "seconds": 5.5}
+{"id": 356, "class": "ViewPlan", "name": "Level 1", "ssim": 0.9987, "ink_precision": 0.0, "ink_recall": 0.0, "chamfer_px": NaN, "ink_ours": 0, "ink_revit": 2155, "dxf_precision": 0, "dxf_recall": 0, "dxf_layers": {}, "seconds": 4.4}
+{"id": 362, "class": "ViewPlan", "name": "Level 1", "ssim": 0.9987, "ink_precision": 0.0, "ink_recall": 0.0, "chamfer_px": NaN, "ink_ours": 0, "ink_revit": 2155, "dxf_precision": 0, "dxf_recall": 0, "dxf_layers": {}, "seconds": 5.2}
+{"id": 2307, "class": "ViewSection", "name": "East", "error": "NameError(\"name 'LINE_PITCH' is not defined\")", "seconds": 0.0}
+{"id": 2344, "class": "ViewSection", "name": "South", "error": "NameError(\"name 'LINE_PITCH' is not defined\")", "seconds": 0.0}
+{"id": 2356, "class": "ViewSection", "name": "West", "error": "NameError(\"name 'LINE_PITCH' is not defined\")", "seconds": 0.0}
+{"id": 2368, "class": "ViewSection", "name": "North", "error": "NameError(\"name 'LINE_PITCH' is not defined\")", "seconds": 0.0}
+{"id": 2608, "class": "ViewPlan", "name": "Level 2", "ssim": 0.9987, "ink_precision": 0.0, "ink_recall": 0.0, "chamfer_px": NaN, "ink_ours": 0, "ink_revit": 2155, "dxf_precision": 0, "dxf_recall": 0, "dxf_layers": {}, "seconds": 4.9}
+{"id": 2614, "class": "ViewPlan", "name": "Level 2", "ssim": 0.9987, "ink_precision": 0.0, "ink_recall": 0.0, "chamfer_px": NaN, "ink_ours": 0, "ink_revit": 2155, "dxf_precision": 0, "dxf_recall": 0, "dxf_layers": {}, "seconds": 4.5}
+{"id": 4664, "class": "ViewPlan", "name": "Site", "ssim": 0.9987, "ink_precision": 0.0, "ink_recall": 0.0, "chamfer_px": NaN, "ink_ours": 0, "ink_revit": 2155, "dxf_precision": 0, "dxf_recall": 0, "dxf_layers": {}, "seconds": 4.4}
+{"id": 5856, "class": "ViewPlan", "name": "T.O. Fnd. Wall", "ssim": 0.9987, "ink_precision": 0.0, "ink_recall": 0.0, "chamfer_px": NaN, "ink_ours": 0, "ink_revit": 2155, "dxf_precision": 0, "dxf_recall": 0, "dxf_layers": {}, "seconds": 5.1}
+{"id": 5878, "class": "ViewPlan", "name": "T.O. Slab", "ssim": 0.9987, "ink_precision": 0.0, "ink_recall": 0.0, "chamfer_px": NaN, "ink_ours": 0, "ink_revit": 2155, "dxf_precision": 0, "dxf_recall": 0, "dxf_layers": {}, "seconds": 5.4}
+{"id": 5914, "class": "ViewPlan", "name": "T.O. Footing", "ssim": 0.9987, "ink_precision": 0.0, "ink_recall": 0.0, "chamfer_px": NaN, "ink_ours": 0, "ink_revit": 2155, "dxf_precision": 0, "dxf_recall": 0, "dxf_layers": {}, "seconds": 4.7}

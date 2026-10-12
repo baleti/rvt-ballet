@@ -145,3 +145,45 @@ class Tags:
                         'font': font.get('name') or 'Arial', 'bold': tt.get('bold'), 'halign': SheetComposer._halign(lab['flags'] or 0), 'valign': SheetComposer._valign(lab['flags'] or 0),
                         'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
+
+
+class Markers:
+    """elevation markers (InteriorElev): body symbol of the type (InteriorElevAttributes.m_elevationSymbolId) at m_pos, paper size x scale,
+    one filled arrowhead per arrow (InteriorElevArrow: look direction = its crop basis z) drawn by Revit, apex angle 2 x m_ahAngleDouble,
+    tangent to the circle of diameter m_width (?)"""
+    def __init__(self, drawer):
+        self.d = drawer; self.f = drawer.f; self.doc = drawer.doc
+
+    def elevation(self, eid, O, Mv, scale, res):
+        from . import gfx
+        r = self.f.rec(eid, 'InteriorElev')
+        if not r: return []
+        fl = r['fields']; pos = fl.get('m_pos')
+        if pos is None: return []
+        vt = self.f.rec(self.f.eid(fl.get('m_symbolId')))
+        at = self.f.rec(self.f.eid(vt['fields'].get('m_elevatnAttrId'))) if vt else None
+        af = at['fields'] if at else {}
+        c = ((np.asarray(pos, float) - O) @ Mv.T)
+        out = []; st = res.line(None, -2000535, 'proj', eid, annotation=True)
+        sym = self.f.eid(af.get('m_elevationSymbolId'))
+        g = self.f.graphics(sym) if sym not in (None, INVALID) else None
+        R = np.eye(3) * scale
+        if g and g.get('class') == 'GElement':
+            for p in gfx.Collector(self.f).collect(g):
+                if p['t'] == 'line': out.append({'t': 'line', 'pts': [q[:2] for q in gfx.transform_pts(p['pts'], R, c)], 'style': res.line(p.get('gs'), -2000535, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation'})
+        rad = (af.get('m_width') or 0.041) / 2 * scale; half = af.get('m_ahAngleDouble') or math.pi / 4
+        if not out:
+            out.append({'t': 'line', 'pts': [(c[:2] + rad * np.array([math.cos(t), math.sin(t)])).tolist() for t in np.linspace(0, 2 * math.pi, 49)], 'style': st, 'elem': eid, 'layer': 'annotation'})
+        for aid in fl.get('m_arrowIds') or []:
+            a = self.f.rec(self.f.eid(aid), 'InteriorElevArrow')
+            if not a: continue
+            bs = a['fields'].get('m_boundedSpace') or {}
+            if not bs.get('m_basis'): continue
+            d = (Mv @ np.asarray(bs['m_basis'][2], float))[:2]
+            if np.linalg.norm(d) < 1e-9: continue
+            d /= np.linalg.norm(d); tip = c[:2] + d * rad / math.cos(half)
+            ang = math.atan2(d[1], d[0])
+            arc = [(c[:2] + rad * np.array([math.cos(t), math.sin(t)])).tolist() for t in np.linspace(ang - (math.pi / 2 - half), ang + (math.pi / 2 - half), 9)]
+            loop = [tip.tolist()] + arc[::-1] + [tip.tolist()]
+            out.append({'t': 'fill', 'loops': [loop], 'color': [0, 0, 0], 'elem': eid, 'layer': 'annotation_fill'})
+        return out

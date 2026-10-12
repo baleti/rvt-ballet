@@ -50,7 +50,7 @@ async function waitReady(){
   const d = await (await fetch(`${base}/api/${mid}/doc.json`)).json();
   document.title = d.file + ' - rvt-sheets';
   side.innerHTML = `<b>${d.file}</b><h3>Sheets (${d.sheets.length})</h3>` + (d.sheets.length ? d.sheets.map(s => `<div class=it data-k=sheet data-i=${s.id}>${s.number} - ${s.name}</div>`).join('') : '<i>no sheets in this file</i>')
-    + `<h3>Views (${d.views.length})</h3>` + d.views.map(v => `<div class=it data-k=view data-i=${v.id}>[${v.kind}] ${v.name} 1:${v.scale}</div>`).join('');
+    + `<h3>Views (${d.views.length})</h3>` + d.views.map(v => `<div class=it data-k=view data-i=${v.id}>[${v.kind}] ${v.name}${v.scale ? ' 1:' + v.scale : ''}</div>`).join('');
   side.querySelectorAll('.it').forEach(el => el.onclick = () => show(el.dataset.k, el.dataset.i, el.textContent));
   if (kind && id) show(kind, id, kind + ' ' + id);
   else if (d.sheets.length) show('sheet', d.sheets[0].id, d.sheets[0].number + ' - ' + d.sheets[0].name);

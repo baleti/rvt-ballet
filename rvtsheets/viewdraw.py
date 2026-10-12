@@ -120,6 +120,8 @@ class ViewDrawer:
         self.ann = Annotations(self)
         from .annot import Tags
         self.tags = Tags(self)
+        from .annot import Markers
+        self.markers = Markers(self)
         def _is_anno(e):
             c = self.vis.info.info.get(e, {}).get('cat')
             return CAT_TYPES.get(c) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(c) or {}).get('parent')) == 'Annotation'
@@ -137,6 +139,11 @@ class ViewDrawer:
                 try: prims += self.ann.dimension(eid, O, Mv, scale, res); self.stats['dimensions'] += 1
                 except Exception as ex: self.stats['dimension_error'] += 1
                 continue
+            if info['cls'] == 'InteriorElev':
+                try: prims += self.markers.elevation(eid, O, Mv, scale, res); self.stats['elevation_markers'] += 1
+                except Exception as ex: self.stats['marker_error'] += 1
+                continue
+            if info['cls'] == 'InteriorElevArrow': continue
             if info['cls'] in ('IndependentTag', 'RoomTag', 'SpaceTag', 'AreaTag'):
                 try: prims += self.tags.tag(eid, O, Mv, scale, res); self.stats['tags'] += 1
                 except Exception as ex: self.stats['tag_error'] += 1
