@@ -114,6 +114,8 @@ class ViewDrawer:
         cut_w = wc
         ctx = ViewCtx(Z, detail=ev.get('detail_level') or 2, cut_origin=(O + Z * wc) if wc is not None else None, cut_normal=Z if wc is not None else None, kind=v['kind'], scale=scale)
         W = Walker(self.f, ctx)
+        from .annot import Annotations
+        self.ann = Annotations(self)
         def _is_anno(e):
             c = self.vis.info.info.get(e, {}).get('cat')
             return CAT_TYPES.get(c) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(c) or {}).get('parent')) == 'Annotation'
@@ -126,6 +128,10 @@ class ViewDrawer:
             if max_elems and k >= max_elems: break
             info = self.vis.info.info[eid]
             if info['cls'] in ('Grid', 'Level'): datum_ids.append(eid); continue
+            if info['cls'] == 'LinearDimString':
+                try: prims += self.ann.dimension(eid, O, Mv, scale, res); self.stats['dimensions'] += 1
+                except Exception as ex: self.stats['dimension_error'] += 1
+                continue
             if info['owner'] == vid and info['cls'] == 'TextNote':
                 tp = self.text_note(eid, O, Mv, scale)
                 if tp: prims.append(tp); self.stats['text_notes'] += 1
