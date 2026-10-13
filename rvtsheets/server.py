@@ -10,6 +10,7 @@ Routes (relative to the mount point):
 Artefacts are cached persistently by rvtsheets.cache (content hash of the file + reader version + rvtsheets version); cached SVGs are served
 from disk with ETag (and immutable Cache-Control when requested with ?v=<key>), without decoding the model.
   GET  /api/{mid}/thumb/{sheet|view}/{id}.png  320 px thumbnail of a cached drawing
+  GET  /api/{mid}/sheet/{id}.pdf, /api/{mid}/sheets.pdf   PDF of one sheet / all sheets (rsvg-convert, vector)
   GET  /api/{mid}/cache.json     {cached, sheets, total, views, views_total, key, failed}: what `rvt-sheets warm` prepared (no decoding)"""
 import os, sys, json, hashlib, asyncio, glob, functools, threading, time, traceback
 from aiohttp import web
@@ -99,6 +100,20 @@ def make_app(resolver):
         return web.json_response({'cached': cs == len(d['sheets']) and cv == len(d['views']), 'sheets': cs, 'total': len(d['sheets']),
                                   'views': cv, 'views_total': len(d['views']), 'key': m.key, 'failed': failed})
 
+    async def pdf(req):
+        """one sheet (/sheet/{id}.pdf) or every sheet (/sheets.pdf) as PDF; drawings not cached yet are rendered first"""
+        from .pdf import model_pdf
+        m = model(req.match_info['mid'])
+        if m.status()['state'] != 'ready': raise web.HTTPServiceUnavailable(text='model not loaded yet')
+        if 'id' in req.match_info: ids = [int(req.match_info['id'])]; name = 'sheet_%d.pdf' % ids[0]
+        else: ids = [x['id'] for x in m._summary['sheets']]; name = 'sheets.pdf'
+        if not ids: raise web.HTTPNotFound(text='no sheets in this file')
+        fn = m.cache.fn(name)
+        if not m.cache.has(name): await _pool.run(0, model_pdf, m, ids, fn)
+        base = os.path.splitext(os.path.basename(m.path))[0]
+        nice = '%s - %s.pdf' % (base, next((str(x['number']) for x in m._summary['sheets'] if x['id'] == ids[0]), ids[0])) if len(ids) == 1 else base + ' - sheets.pdf'
+        return web.FileResponse(fn, headers={'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="%s"' % nice.replace('"', '')})
+
     async def thumb(req):
         m = model(req.match_info['mid']); kind = req.match_info['kind']; eid = int(req.match_info['id'])
         fn = await asyncio.get_running_loop().run_in_executor(None, m.cache.thumb, kind, eid)
@@ -113,6 +128,8 @@ def make_app(resolver):
     app.router.add_get('/api/{mid}/view/{id}.svg', lambda r: drawing(r, 'view'))
     app.router.add_get('/api/{mid}/thumb/{kind}/{id}.png', thumb)
     app.router.add_get('/api/{mid}/cache.json', cache_json)
+    app.router.add_get('/api/{mid}/sheet/{id}.pdf', pdf)
+    app.router.add_get('/api/{mid}/sheets.pdf', pdf)
     app.router.add_static('/static/', WEB, follow_symlinks=False)
     app['preload'] = lambda mid: model(mid).start()
     return app

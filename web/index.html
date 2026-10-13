@@ -55,6 +55,7 @@ async function show(n){
   if (n < 0 || n >= items.length) return;
   const it = items[n], my = ++seq; cur = n; index.style.display = 'none';
   history.replaceState(null, '', `#${mid}/${it.k}/${it.i}`);
+  const p1 = document.getElementById('pdf1'); if (p1) { p1.href = `${base}/api/${mid}/sheet/${it.i}.pdf`; p1.style.display = it.k == 'sheet' ? '' : 'none'; }
   side.querySelectorAll('.it').forEach(d => d.classList.toggle('sel', d.dataset.k == it.k && d.dataset.i == it.i));
   const sel = side.querySelector('.it.sel'); if (sel) sel.scrollIntoView({block: 'nearest'});
   const hit = cached.has(it.k + '/' + it.i);
@@ -133,6 +134,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&
   const nc = items.filter(x => x.c).length;
   const row = x => `<div class="it${x.c ? ' c' : ''}" data-k=${x.k} data-i=${x.i} title="${esc(x.label)}">${esc(x.label)}</div>`;
   side.innerHTML = `<b>${esc(D.file)}</b>` + (nc ? `<div style="color:#3a9d5d;font-size:11px">${nc == items.length ? 'all' : nc + ' of ' + items.length} drawings cached</div>` : '')
+    + (D.sheets.length ? `<div class=keys>PDF: <a id=pdf1 href="#">this sheet</a> &middot; <a href="${base}/api/${mid}/sheets.pdf">all sheets</a></div>` : '')
     + `<h3>Sheets (${D.sheets.length})</h3>` + (D.sheets.length ? items.filter(x => x.k == 'sheet').map(row).join('') : '<i>no sheets in this file</i>')
     + `<h3>Views (${D.views.length})</h3>` + items.filter(x => x.k == 'view').map(row).join('')
     + `<div class=keys>&larr; &rarr; previous / next &middot; f fit &middot; i sheet index &middot; p present (full screen) &middot; wheel zoom, drag pan</div>`;

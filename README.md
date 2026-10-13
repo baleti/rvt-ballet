@@ -30,6 +30,8 @@ drawing, final line `warmed N sheets, M views`. --remote-host runs it on remote-
 rvtsheets drawing code (the key changes; warm deletes the old cache directory of the same file). `tools/smoke.sh FILE` = headless demo check,
 `tools/timing.py FILE...` = first-render vs cached table.
 
+PDF: the page has 'PDF: this sheet / all sheets' links (GET /sheets/api/{mid}/sheet/{id}.pdf, /sheets/api/{mid}/sheets.pdf).
+
 Page keys: left/right (or PageUp/PageDown/space) previous/next drawing, f fit, i sheet index with thumbnails, p present mode (full screen,
 no side bar), Esc. Green dots = cached; the 'cached' badge shows when a drawing came from the cache. The page prefetches the neighbouring
 drawings in the background (the server draws page requests before prefetches).
@@ -44,7 +46,7 @@ Batch / files:
 
     .venv/bin/python tools/sheet_full.py FILE.rvt OUTDIR [SHEET_NUMBER...]   # sheets -> OUTDIR/<number>.svg
     .venv/bin/python tools/view_svg.py FILE.rvt VIEW_ID OUT.svg               # one view
-    rsvg-convert -f pdf OUTDIR/A-2.svg -o A-2.pdf                            # PDF
+    ./rvt-sheets pdf FILE.rvt OUT.pdf [SHEET_NUMBER...]                     # sheets -> multi-page vector PDF (uses the cache)
 
 ## Setup
     python3 -m venv --system-site-packages .venv && .venv/bin/pip install shapely numba ezdxf olefile mapbox_earcut
