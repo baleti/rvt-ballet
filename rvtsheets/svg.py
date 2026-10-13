@@ -43,7 +43,10 @@ class SVG:
         elif t == 'image' and p.get('uri'):
             cx, cy = p['center']; w, h = p['w'], p['h']
             a = self.P((cx - w / 2, cy + h / 2))
-            self.parts.append('<image x="%.3f" y="%.3f" width="%.3f" height="%.3f" href="%s" preserveAspectRatio="none"%s/>' % (a[0], a[1], w * FT_MM, h * FT_MM, p['uri'], da))
+            rot = ''
+            if abs(p.get('angle') or 0) > 1e-3:
+                c = self.P((cx, cy)); rot = ' transform="rotate(%.3f %.3f %.3f)"' % (-math.degrees(p['angle']), c[0], c[1])
+            self.parts.append('<image x="%.3f" y="%.3f" width="%.3f" height="%.3f" href="%s" preserveAspectRatio="none"%s%s/>' % (a[0], a[1], w * FT_MM, h * FT_MM, p['uri'], rot, da))
 
     def text(self, p, da=''):
         if not p.get('text') or p.get('origin') is None: return

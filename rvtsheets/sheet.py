@@ -117,7 +117,10 @@ class SheetComposer:
             M_ = np.asarray(q.get('R') or np.eye(3), float); oo = np.asarray(q.get('o') or [0, 0, 0], float)
             if R is not None: oo = gfx.transform_pts([oo.tolist()], R, o)[0]
             sx, sy = q.get('scale') or [1, 1]
-            q.update(uri=im[0], center=list(oo)[:2], w=im[1] * sx, h=im[2] * sy)
+            # image placement matrix (GImage m_Trf, composed with the symbol instance rotation): angle of its local x axis in the sheet
+            Mr = np.asarray(R, float) @ M_ if R is not None else M_
+            ang = float(np.arctan2(Mr[1, 0], Mr[0, 0]))
+            q.update(uri=im[0], center=list(oo)[:2], w=im[1] * sx, h=im[2] * sy, angle=ang)
             return [q]
         if R is None: return [q]
         T = lambda pts: gfx.transform_pts(pts, R, o)

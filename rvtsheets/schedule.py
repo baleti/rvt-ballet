@@ -43,7 +43,8 @@ class Schedules:
             except Exception: return d
         segs = [ob(s) for s in fl.get('m_segmentRecords') or []]
         return {'name': fl.get('m_viewName'), 'title': sch.get('m_altScheduleTitle') or fl.get('m_viewName'), 'fields': fields,
-                'show_title': sch.get('m_showTitle', 1), 'show_headers': sch.get('m_showHeaders', 1), 'fixed': sch.get('m_bFixedHeight'),
+                'show_title': sch.get('m_showTitle', 1), 'show_headers': sch.get('m_showHeaders', 1),
+                'grid_lines': sch.get('m_showGridLines', 1), 'outline': sch.get('m_showOutline', 1), 'fixed': sch.get('m_bFixedHeight'),
                 'height': (segs[0].get('m_height') if segs else None), 'title_h': rowh(0, 1 / 24), 'body_h': rowh(1, 1 / 72),
                 'category': self.f.eid(sch.get('m_categoryId')), 'instance': sch.get('m_bInstanceSchedule', 1),
                 'sort': [(path(s, 'm_fieldId', 'm_id'), (ob(s) or {}).get('m_sortOrder', 0)) for s in sch.get('m_sortFieldArr') or []],
@@ -54,6 +55,14 @@ class Schedules:
     def rows(self, d, sheet_id=None):
         """element rows: elements of the category (instances unless a type schedule); revision schedules: revisions shown on the sheet (?)"""
         cat = d['category']; out = []
+        if cat == -2003100:                                              # Sheets: one row per sheet (number, name, ...)
+            sheets = sorted(self.doc['sheets'].values(), key=lambda x: str(x.get('sheetNumber')))
+            def cell(sh, fd):
+                n = fd.get('pname') or fd['heading']
+                if n in ('Sheet Number', 'Number'): return str(sh.get('sheetNumber') or '')
+                if n in ('Sheet Name', 'Name'): return str(sh.get('name') or '')
+                return str((sh.get('params') or {}).get(n, ''))
+            return [[cell(sh, fd) for fd in d['fields']] for sh in sheets]
         for eid, e in self.sc_vis_info().items():
             if e['cat'] != cat or e['owner'] not in (INVALID,): continue
             if bool(e['type']) == bool(d['instance']): continue
@@ -172,15 +181,18 @@ class Schedules:
         W = sum(f['width'] for f in d['fields'])
         rows = [] if d['tb_inst'] not in (None, INVALID) else self.rows(d, sheet_id)       # title block revision schedules: issued revisions (none in the samples)
         out = []; y = y0
-        line = lambda a, b: out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': d['grid_gs'], 'cond': [], 'elem': sched_id})
+        def line(a, b):
+            if d.get('grid_lines') == 0: return
+            out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': d['grid_gs'], 'cond': [], 'elem': sched_id})
         def text(s, x, yy, w, h, font, halign=1):
             size, name, bold = font
-            size *= 0.72 * 0.8                      # schedule text types are cell-fitted sizes: cap height ~ 0.58 of the type size (Revit export, Window Schedule)
+            size *= 0.72 * (0.8 if d.get('grid_lines', 1) else 1.2)      # cell-fitted sizes with grid (Window Schedule export); gridless sheet lists use the type size
             out.append({'t': 'text', 'text': s, 'origin': [x + (w / 2 if halign == 1 else 0.004), yy - h / 2, 0], 'x': [1, 0, 0], 'size': size, 'font': name, 'bold': bold,
                         'halign': halign, 'valign': 1, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
         if d['show_title']:
             h = d['title_h']; text(d['title'], x0, y, W, h, d['fonts']['m_titleTextTypeId']); y -= h
         hb = d['body_h'] or d['fonts']['m_bodyTextTypeId'][0] * 2.2
+        if d.get('grid_lines') == 0: hb = max(hb, d['fonts']['m_bodyTextTypeId'][0] * 1.2 * 0.72 * 1.8)   # gridless lists: rows follow the larger text
         top_grid = y
         inner = set()                                    # x of column boundaries inside a header group (no line through the group row)
         if d['show_headers'] and any(f.get('groups') for f in d['fields']):
