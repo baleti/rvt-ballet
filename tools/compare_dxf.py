@@ -61,6 +61,9 @@ def fft_offset(A, B, cell):
     return np.array([x * cell, y * cell], float)
 
 
+HATCH_LAYERS = {'cut_fill', 'surface_fill', 'symbolic_fill', 'room_fill'}
+
+
 def our_segments(fn, vid):
     from rvtsheets.decode import Decoder
     from rvtsheets.viewdraw import ViewDrawer
@@ -70,6 +73,7 @@ def our_segments(fn, vid):
     polys = []
     for p in dr['prims']:
         L = p.get('layer') or p['t']
+        if L in HATCH_LAYERS: continue                 # Revit's DXF holds fill patterns as HATCH entities (not compared): leave our hatch lines out too
         if p['t'] == 'line': polys.append((L, np.asarray(p['pts'], float)[:, :2]))
         elif p['t'] in ('segs',): polys += [(L, np.asarray(s, float)[:, :2]) for s in p['segs']]
         elif p['t'] == 'cut': polys += [(L, np.asarray(s, float)[:, :2]) for s in p['segs']]
