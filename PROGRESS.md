@@ -103,3 +103,4 @@ sections 0.28 was dominated by hatch (north elevation: non-hatch layers 0.83).
 Per-sheet SSIM, Residential: cover 0.91 (3D image, logo, drawing index added today: was 0.89 with ink recall 0.08, now 0.90), A-2 0.717, A-3 0.906, A-4 0.667.
 Worst classes: elevations/sections (SSIM 0.45-0.69; Revit's north/south elevations 0.45), 3D Front/Back Yard (0.03/0.18: wireframe rows measured
 before the shaded renderer went in for standalone views: Back Yard 0.18, {3D} 0.59), Commercial sections DXF P 0.12 (hatch + family linework).
+- 2026-10-13/14: shaded 3D views (perspective renderer, cover sheet 3D image), sheet-list schedule, rotated images, hatch-free DXF metric, no topography contours in elevations (Commercial North DXF P 0.51 -> 0.74); demo files re-warmed, smoke OK, demo-ready -> 5383426
