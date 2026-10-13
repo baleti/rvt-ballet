@@ -68,7 +68,7 @@ class Visibility:
         fl = r['fields']
         # elevation arrows: m_viewerFlags bit 1 (2) = shown in plans (2020 Residential arrows 3 shown, rst_basic flag-1 and Snowdon flag-0
         # arrows absent from Revit's per-view lists, rst flag-3 present); bit 0 was the earlier, wrong hypothesis. Sections: flags do not decide.
-        if r['class'] == 'InteriorElevArrow' and not (fl.get('m_viewerFlags') or 0) & 2: return False
+        if not (fl.get('m_viewerFlags') or 0) & 2: return False      # (sections: all 2020 samples have 3; Snowdon 1/5 never listed by Revit, 7 only in one plan)
         # 'show in one view only' (detail sections / callouts drawn in another view): only in their parent view
         if fl.get('m_showInOneViewOnly') and f.eid(fl.get('m_parentDBViewId')) != v.get('id'): return False
         # 'hide at scales coarser than' stored on the marker as 1/N (building section 1:48: shown in 1:48 plans, not in 1:96 ones)
