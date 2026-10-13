@@ -83,3 +83,23 @@ line pitch 1.22 em, rebar unobscured, masses hidden.
 | 2025 | 9 | 88 | 289 | 400 | 3086 |
 | 2026 | 9 | 88 | 289 | 976 | 3417 |
 - 2026-10-13: surface patterns (elevations/sections), demo files re-warmed, smoke OK, demo-ready -> 70c6f8c
+
+## Image similarity vs Revit's exports, final code of 2026-10-13 (remote-host job fid6, tools/fid_all.sh; mean per class)
+SSIM = grey SSIM after ink-bbox registration of Revit's PNG (3000 px, FitToPage). Ink P/R of PNGs for single views are NOT meaningful (Revit fits
+view extents + annotations, we fit model extents). DXF P/R at 0.5 paper mm; NOTE the DXF precision here still counts our hatch lines as extra ink
+(Revit exports patterns as HATCH entities, not compared): compare_dxf.py now leaves hatch layers out (first-floor plan 0.668 -> see single runs);
+sections 0.28 was dominated by hatch (north elevation: non-hatch layers 0.83).
+| file | class | n | SSIM | ink P | ink R | DXF P | DXF R |
+|---|---|---|---|---|---|---|---|
+| 2020 Residential | sheets | 4 | 0.800 | 0.867 | 0.709 | | |
+| 2020 Residential | plans | 7 | 0.767 | | | 0.598 | 0.819 |
+| 2020 Residential | sections/elevations | 10 | 0.721 | | | 0.283 | 0.651 |
+| 2020 Residential | drafting | 2 | 0.823 | | | 0.570 | 0.738 |
+| 2020 Residential | 3D (shaded) | 6 | 0.473 | | | | |
+| 2020 Commercial | sheets | 4 | 0.759 | 0.883 | 0.547 | | |
+| 2020 Commercial | plans | 7 | 0.767 | | | 0.637 | 0.854 |
+| 2020 Commercial | sections | 13 | 0.759 | | | 0.120 | 0.574 |
+| 2020 Commercial | 3D | 3 | 0.705 | | | | |
+Per-sheet SSIM, Residential: cover 0.91 (3D image, logo, drawing index added today: was 0.89 with ink recall 0.08, now 0.90), A-2 0.717, A-3 0.906, A-4 0.667.
+Worst classes: elevations/sections (SSIM 0.45-0.69; Revit's north/south elevations 0.45), 3D Front/Back Yard (0.03/0.18: wireframe rows measured
+before the shaded renderer went in for standalone views: Back Yard 0.18, {3D} 0.59), Commercial sections DXF P 0.12 (hatch + family linework).
