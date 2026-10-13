@@ -120,7 +120,7 @@ class Walker:
         T = lambda pts: (np.asarray(pts, float) @ R.T + o).tolist()
         if cls == 'Geometry':
             faces = [ob(fc) or {} for fc in x.get('m_pFaces') or []]
-            if faces and self.is_2d(eid) and all(fo.get('m_pGFilling') is not None for fo in faces):
+            if faces and all(fo.get('m_pGFilling') is not None for fo in faces) and (self.is_2d(eid) or self._flat_regions(x, faces, R)):
                 # filled region inside a family / detail component: planar faces carrying a fill (pattern, colour, placer)
                 self._fills_from_faces(x, faces, R, o, g, eid, out)
                 return
@@ -149,6 +149,21 @@ class Walker:
                 if p.get('x') is not None: p['x'] = (R @ np.asarray(p['x'], float)).tolist()
                 if p.get('y') is not None: p['y'] = (R @ np.asarray(p['y'], float)).tolist()
             {'line': out['curves'], 'fill': out['fills'], 'text': out['texts']}.get(p['t'], out['curves']).append(p)
+
+    def _flat_regions(self, geo, faces, R):
+        """plan/ceiling/3D-plan symbols: every face of the node carries a fill and lies in a plane parallel to the view plane -> a 2D region
+        (masking regions of column and fixture families), not a model solid"""
+        if self.ctx.kind not in ('plan',): return False
+        try:
+            import rvt_brep
+            for fc in geo.get('m_pFaces') or []:
+                pl = rvt_brep.plane_of((ob(fc) or {}).get('m_pSurf'))
+                if not pl: return False
+                n = np.cross(np.asarray(pl[1], float), np.asarray(pl[2], float)); n = np.asarray(R, float) @ n
+                n = n / (np.linalg.norm(n) or 1)
+                if abs(float(n @ np.asarray(self.ctx.dir, float))) < 0.999: return False
+            return True
+        except Exception: return False
 
     def _fills_from_faces(self, geo, faces, R, o, g, eid, out):
         try:
