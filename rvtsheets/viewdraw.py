@@ -190,6 +190,7 @@ class ViewDrawer:
                 prims.append(q)
             for c in pieces['curves']:
                 if not self.drawable_gs(c.get('gs')): continue
+                if info['cls'] in ('SiteSurface', 'TopographySurface') and v['kind'] in ('section', '3d'): continue   # contour/surface curves are not drawn in elevations (the ground profile comes from the mesh)
                 pts = (np.asarray(c['pts'], float) - O) @ Mv.T
                 if cut_w is not None and not is_section and (pts[:, 2] > cut_w + 1e-6).all() and False: continue
                 st = res.line(c.get('gs'), cid, 'proj', eid, ov=ov, annotation=anno)
