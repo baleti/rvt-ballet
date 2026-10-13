@@ -82,3 +82,4 @@ line pitch 1.22 em, rebar unobscured, masses hidden.
 | 2024 | 9 | 88 | 289 | 416 | 3051 |
 | 2025 | 9 | 88 | 289 | 400 | 3086 |
 | 2026 | 9 | 88 | 289 | 976 | 3417 |
+- 2026-10-13: surface patterns (elevations/sections), demo files re-warmed, smoke OK, demo-ready -> 70c6f8c
