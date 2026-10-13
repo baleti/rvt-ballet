@@ -6,7 +6,7 @@ from .reader import ob, path, INVALID
 
 CAT_TYPES = {int(k): v for k, v in json.load(open(os.path.join(os.path.dirname(__file__), 'data', 'category_types.json'))).items()}
 NEVER_CLASSES = {'GStyleElem', 'PipeSegment', 'Alignment', 'ReferencePoint', 'FormElem'}     # styles / data / constraint elements: never drawn in a view
-PLAN_MARKERS = {'InteriorElev', 'InteriorElevArrow'}
+PLAN_MARKERS = {'InteriorElev', 'InteriorElevArrow', 'Section'}
 OWNED_ONLY_KINDS = {'drafting', 'anon_drafting', 'legend', 'rendering', 'schedule', 'graphical_column_schedule', 'sheet'}
 MARKER_CLASSES = {'Section', 'InteriorElevArrow', 'InteriorElev', 'CalloutTag'}
 DATUM_CLASSES = {'Grid', 'Level', 'RefPlane'}
@@ -66,7 +66,14 @@ class Visibility:
         r = f.rec(eid)
         if not r: return None
         fl = r['fields']
-        if (fl.get('m_viewerFlags') or 0) & 1: return False
+        # elevation arrows: m_viewerFlags bit 1 (2) = shown in plans (2020 Residential arrows 3 shown, rst_basic flag-1 and Snowdon flag-0
+        # arrows absent from Revit's per-view lists, rst flag-3 present); bit 0 was the earlier, wrong hypothesis. Sections: flags do not decide.
+        if r['class'] == 'InteriorElevArrow' and not (fl.get('m_viewerFlags') or 0) & 2: return False
+        # 'show in one view only' (detail sections / callouts drawn in another view): only in their parent view
+        if fl.get('m_showInOneViewOnly') and f.eid(fl.get('m_parentDBViewId')) != v.get('id'): return False
+        # 'hide at scales coarser than' stored on the marker as 1/N (building section 1:48: shown in 1:48 plans, not in 1:96 ones)
+        cs = fl.get('m_coarserScale')
+        if cs and (v.get('scale') or 0) > round(1.0 / cs) + 1e-6: return False
         tv = self.doc['views'].get(f.eid(fl.get('m_dbViewId')))
         if tv:
             lim = (tv.get('params') or {}).get('-1006613')

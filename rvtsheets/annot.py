@@ -279,3 +279,77 @@ class Markers:
             loop = [tip.tolist()] + arc[::-1] + [tip.tolist()]
             out.append({'t': 'fill', 'loops': [loop], 'color': [0, 0, 0], 'elem': eid, 'layer': 'annotation_fill'})
         return out
+
+
+def section_marker(drawer, eid, O, Mv, scale, res, vid):
+    """section marker in a plan: the section line (Section.m_frontCut polyline, jogs included), the type's head symbol at the first point and
+    tail symbol at the last (SectionAttributes.m_sectionHeadFamilyTagId / m_sectionTailFamilyTagId), labels = detail / sheet number of the
+    section view's viewport. Symbol frame: local -x outward along the line (labels sit at x < 0), local y = the section's looking direction (?)."""
+    from . import gfx
+    from .sheet import SheetComposer
+    f = drawer.f; doc = drawer.doc
+    r = f.rec(eid, 'Section')
+    if not r: return []
+    fl = r['fields']; pts = fl.get('m_frontCut') or []
+    if len(pts) < 2: return []
+    tv = f.eid(fl.get('m_dbViewId')); vrec = f.rec(tv)
+    vt = f.rec(f.eid(vrec['fields'].get('m_dbViewTypeId'))) if vrec else None
+    at = f.rec(f.eid(vt['fields'].get('m_sectionAttrId'))) if vt else None
+    af = at['fields'] if at else {}
+    P = np.asarray([((np.asarray(p, float) - O) @ Mv.T)[:2] for p in pts])
+    st = res.line(None, -2000200, 'proj', eid, annotation=True)
+    out = [{'t': 'line', 'pts': P.tolist(), 'style': st, 'elem': eid, 'layer': 'annotation'}]
+    bs = fl.get('m_boundedSpace') or {}
+    look = (Mv @ np.asarray(bs['m_basis'][2], float))[:2] if bs.get('m_basis') else np.array([0.0, 1.0])
+    look = look / (np.linalg.norm(look) or 1)
+    vp = next((vp for s in doc['sheets'].values() for vp in s['viewports'] if vp['view'] == tv), None)
+    sheet = next((s for s in doc['sheets'].values() for x in s['viewports'] if x['view'] == tv), None)
+    vals = {'Detail Number': (vp or {}).get('detail_number') or '', 'Sheet Number': (sheet or {}).get('sheetNumber') or '', 'Reference Label': ''}
+    for end, sym_key in ((0, 'm_sectionHeadFamilyTagId'), (len(P) - 1, 'm_sectionTailFamilyTagId')):
+        sid = f.eid(af.get(sym_key))
+        if sid in (None, INVALID): continue
+        nb = P[1] if end == 0 else P[-2]
+        d = P[end] - nb; d = d / (np.linalg.norm(d) or 1)                  # outward along the line
+        x = -d; y = look if abs(float(look @ d)) < 0.99 else np.array([-d[1], d[0]])
+        R = np.array([[x[0], y[0], 0], [x[1], y[1], 0], [0, 0, 1.0]]) * scale
+        o = np.array([P[end][0], P[end][1], 0.0])
+        sp = symbol_prims(drawer, sid, R, o, eid, res, -2000200)
+        out += sp
+        labs = [lab for lab in (drawer.dec.titleblock_symbol(sid) or {}).get('labels', [])
+                if ' '.join(str(vals.get(prm.get('name'), '')) for prm in lab.get('params') or []).strip()]
+        # Revit keeps the head's labels upright and stacked: the anchor (centre of the labels) turns with the line, the offsets do not
+        L = np.asarray([lab['origin'][:2] for lab in labs], float) if labs else np.zeros((0, 2))
+        c = L.mean(0) if len(L) else np.zeros(2)
+        cw = gfx.transform_pts([[c[0], c[1], 0.0]], R, o)[0]
+        if len(labs) >= 2:
+            ys = L[:, 1]
+            if ys.max() - ys.min() > 1e-6:                                   # divider between the stacked labels (Revit draws one)
+                rad = abs(float(c[0])) * scale
+                ymid = cw[1] + (np.median(ys) - c[1]) * scale
+                out.append({'t': 'line', 'pts': [[cw[0] - rad, ymid], [cw[0] + rad, ymid]], 'style': res.line(None, -2000200, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation'})
+        for lab in labs:
+            txt = ' '.join(str(vals.get(prm.get('name'), '')) for prm in lab.get('params') or []).strip()
+            if not txt: continue
+            tt = doc['text_types'].get(lab['type']) or {}
+            font = doc['fonts'].get(tt.get('font')) or {}
+            org = [cw[0] + (lab['origin'][0] - c[0]) * scale, cw[1] + (lab['origin'][1] - c[1]) * scale]
+            out.append({'t': 'text', 'text': txt, 'origin': org[:2], 'x': [1.0, 0.0], 'size': (font.get('size') or 0.0078) * scale, 'font': font.get('name') or 'Arial',
+                        'halign': SheetComposer._halign(lab['flags'] or 0), 'valign': SheetComposer._valign(lab['flags'] or 0), 'anchor': True, 'elem': eid, 'layer': 'text'})
+    return out
+
+
+def symbol_prims(drawer, sid, R, o, eid, res, cat):
+    """2D symbol graphics (annotation family type) placed with R (3x3, includes the paper->model scale) at o, through the scene walker in 2D
+    mode: reference planes skipped, filled regions (face fills) as fills + styled boundaries, nested symbols followed"""
+    from .scene import Walker, ViewCtx
+    W = Walker(drawer.f, ViewCtx(np.array([0.0, 0.0, 1.0]), kind='drafting', scale=1))
+    W.invisible_gs = {g for g, st in drawer.doc['gstyles'].items() if 'nvisible' in str((drawer.doc['categories'].get(st.get('cat')) or {}).get('name'))}
+    pc = W.walk_record(sid, np.asarray(R, float), np.asarray(o, float))
+    out = []
+    for p in pc['curves']:
+        if p.get('pts'): out.append({'t': 'line', 'pts': [q[:2] for q in p['pts']], 'style': res.line(p.get('gs'), cat, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation'})
+    for p in pc['fills']:
+        pat = drawer.doc['fill_patterns'].get(p.get('pattern'))
+        if p.get('loops') and (pat is None or pat.get('solid')) and not ((p.get('fill_flags') or 0) & 4 and False):
+            out.append({'t': 'fill', 'loops': [[q[:2] for q in l] for l in p['loops']], 'color': [0, 0, 0], 'elem': eid, 'layer': 'annotation_fill'})
+    return out

@@ -32,6 +32,8 @@ class Walker:
         self.unknown_conds = {}
         self.annotation_scale = False          # annotation instance transforms already carry the view scale (verified: m_3x3 = 4*I in a 1:4 drafting view)
         self.is_annotation = lambda eid: False
+        self.invisible_gs = set()                                       # graphics styles of '<Invisible lines>'
+        self.is_2d = lambda eid: self.ctx.kind == 'drafting'          # 2D content (detail items, annotation families): face fills are filled regions
 
     # ------------------------------------------------------------------ conditions
     def cond_ok(self, c, R, o):
@@ -101,6 +103,10 @@ class Walker:
         g = gi.get('m_categoryId'); g = self.f.eid(g) if g is not None else -1
         if g == -1: g = gs
         conds = x.get('m_oConditions') or []
+        if conds and self.is_2d(eid) and any(self.f.tagname(c.get('ptr')) == 'GConditionDir' and (c.get('obj') or {}).get('m_comp') == 0 for c in conds):
+            # 2D families: GFilter(dir comp 0) -> GGroup -> 4 x GFilter(comp 10) -> GLine is a reference plane / line, never drawn in a project
+            # (2020 Residential section head, break lines, lumber; the visible outlines are filled-region boundaries)
+            return
         if conds:
             # conditions of the same kind are alternatives (OR), different kinds must all hold (AND)  (?)
             groups = {}
@@ -114,7 +120,7 @@ class Walker:
         T = lambda pts: (np.asarray(pts, float) @ R.T + o).tolist()
         if cls == 'Geometry':
             faces = [ob(fc) or {} for fc in x.get('m_pFaces') or []]
-            if faces and all(fo.get('m_pGFilling') is not None for fo in faces):
+            if faces and self.is_2d(eid) and all(fo.get('m_pGFilling') is not None for fo in faces):
                 # filled region inside a family / detail component: planar faces carrying a fill (pattern, colour, placer)
                 self._fills_from_faces(x, faces, R, o, g, eid, out)
                 return
@@ -149,6 +155,27 @@ class Walker:
             import rvt_brep
             loops_by_h = {fr['handle']: fr['loops'] for fr in rvt_brep.planar_faces(geo)}
         except Exception: return
+        # boundary edges: each edge has its own line style (GInfo category = graphics style) and m_flags bit 0 = visible (masking regions and
+        # invisible boundaries: 6, drawn boundaries: 7 - 2020 Residential detail components vs Revit's DXF); edge = chord between its end points
+        # in the face's (u, v) (interior points not used yet)
+        planes = {}
+        for fc in geo.get('m_pFaces') or []:
+            fo = ob(fc) or {}
+            pl = rvt_brep.plane_of(fo.get('m_pSurf')) if fo.get('m_pSurf') else None
+            if pl: planes[fc.get('handle')] = pl
+        for ed in geo.get('m_pEdges') or []:
+            eo = ob(ed) if isinstance(ed, dict) else None
+            if not isinstance(eo, dict) or not (eo.get('m_flags') or 0) & 1: continue
+            gsid = self.f.eid((eo.get('m_GInfo') or {}).get('m_categoryId'))
+            if gsid in (None, -1) or gsid in self.invisible_gs: continue
+            refs = [r.get('ref') if isinstance(r, dict) else None for r in eo.get('m_pFace') or []]
+            side = next((i for i, r in enumerate(refs) if r in planes), None)
+            fl_ = eo.get('m_firstAndLastEdgePnts') or []
+            if side is None or len(fl_) < 2: continue
+            pl = planes[refs[side]]
+            try: pa = rvt_brep.uv3d(pl, *ob(fl_[0])['uv'][side]); pb = rvt_brep.uv3d(pl, *ob(fl_[1])['uv'][side])
+            except Exception: continue
+            out['curves'].append({'t': 'line', 'pts': (np.asarray([pa, pb], float) @ R.T + o).tolist(), 'gs': gsid, 'elem': eid, 'cond': [], 'boundary': True})
         hs = [fc.get('handle') for fc in geo.get('m_pFaces') or []]
         for h, fo in zip(hs, faces):
             gf = ob(fo.get('m_pGFilling')) or {}

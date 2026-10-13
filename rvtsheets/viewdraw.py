@@ -126,6 +126,8 @@ class ViewDrawer:
             c = self.vis.info.info.get(e, {}).get('cat')
             return CAT_TYPES.get(c) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(c) or {}).get('parent')) == 'Annotation'
         W.is_annotation = _is_anno
+        W.invisible_gs = {g for g, st in self.doc['gstyles'].items() if 'nvisible' in str((self.doc['categories'].get(st.get('cat')) or {}).get('name'))}
+        W.is_2d = lambda e: v['kind'] == 'drafting' or _is_anno(e) or self.vis.info.info.get(e, {}).get('cat') == -2002000     # detail items
         res = Resolver(self.doc, ev, scale)
         elems = self.vis.elements(vid)
         prims = []; solids = []      # per element: (eid, cat, tris_uvw, gs)
@@ -145,6 +147,12 @@ class ViewDrawer:
                 except Exception as ex: self.stats['marker_error'] += 1
                 continue
             if info['cls'] == 'InteriorElevArrow': continue
+            if info['cls'] == 'Section':
+                if v.get('kind') == 'plan':
+                    from .annot import section_marker
+                    try: prims += section_marker(self, eid, O, Mv, scale, res, vid); self.stats['section_markers'] += 1
+                    except Exception: self.stats['marker_error'] += 1
+                continue
             if info['cls'] in ('IndependentTag', 'RoomTag', 'SpaceTag', 'AreaTag'):
                 try: prims += self.tags.tag(eid, O, Mv, scale, res); self.stats['tags'] += 1
                 except Exception as ex: self.stats['tag_error'] += 1
