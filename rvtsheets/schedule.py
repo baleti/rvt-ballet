@@ -27,13 +27,15 @@ class Schedules:
         r = self.f.rec(sid, 'DBViewSchedule')
         if not r: return None
         fl = r['fields']; sch = ob(fl.get('m_pSchema')) or {}
-        fields = []
-        for fd in sch.get('m_pFields') or []:
+        fields = []; all_fields = []
+        for i, fd in enumerate(sch.get('m_pFields') or []):
             o = ob(fd) or {}
-            if o.get('m_hidden'): continue
             pid = self.f.eid(o.get('m_paramElemId'))
-            fields.append({'heading': o.get('m_columnHeading') or '', 'width': o.get('m_columnWidth') or 0.08, 'param': pid,
-                           'pname': self.dec.param_names.get(str(pid)), 'source': o.get('m_sourceType')})
+            x = {'heading': o.get('m_columnHeading') or '', 'width': o.get('m_columnWidth') or 0.08, 'param': pid, 'index': i,
+                 'groups': list(o.get('m_headerIds') or []),
+                 'pname': self.dec.param_names.get(str(pid)), 'source': o.get('m_sourceType')}
+            all_fields.append(x)
+            if not o.get('m_hidden'): fields.append(x)
         data = ob(fl.get('m_pData')) or {}
         secs = [ob(s) for s in data.get('m_SectionData') or []]
         def rowh(i, d):
@@ -44,7 +46,8 @@ class Schedules:
                 'show_title': sch.get('m_showTitle', 1), 'show_headers': sch.get('m_showHeaders', 1), 'fixed': sch.get('m_bFixedHeight'),
                 'height': (segs[0].get('m_height') if segs else None), 'title_h': rowh(0, 1 / 24), 'body_h': rowh(1, 1 / 72),
                 'category': self.f.eid(sch.get('m_categoryId')), 'instance': sch.get('m_bInstanceSchedule', 1),
-                'sort': [self.f.eid(path(s, 'm_fieldId', 'm_id')) for s in sch.get('m_sortFieldArr') or []],
+                'sort': [(path(s, 'm_fieldId', 'm_id'), (ob(s) or {}).get('m_sortOrder', 0)) for s in sch.get('m_sortFieldArr') or []],
+                'all_fields': all_fields, 'header_set': {h.get('m_id'): h.get('m_caption') or '' for h in (ob(x) for x in sch.get('m_headerSet') or []) if h},
                 'fonts': {k: self.font(fl.get(k)) for k in ('m_titleTextTypeId', 'm_headerTextTypeId', 'm_bodyTextTypeId')},
                 'grid_gs': self.sc.cat_gstyle(self.f.eid(sch.get('m_bodyGridCategoryId'))), 'tb_inst': self.f.eid(sch.get('m_titleBlockInstId'))}
 
@@ -55,8 +58,72 @@ class Schedules:
             if e['cat'] != cat or e['owner'] not in (INVALID,): continue
             if bool(e['type']) == bool(d['instance']): continue
             p = (self.params().get(eid) or {}).get('params') or {}
-            out.append([self.fmt(p.get(fd['pname']), fd['pname']) for fd in d['fields']])
-        return sorted(out)
+            sk = []
+            for fid, order in d.get('sort') or []:
+                af = (d.get('all_fields') or [])
+                if isinstance(fid, int) and 0 <= fid < len(af):
+                    v = self.value(eid, af[fid], p)
+                    k = (0, float(v), '') if isinstance(v, (int, float)) and not isinstance(v, bool) else (1, 0.0, str(v or ''))
+                    sk.append((k, order))
+            out.append((eid, sk, [self.fmt(self.value(eid, fd, p), fd['pname']) for fd in d['fields']]))
+        # schedule sort fields (m_sortFieldArr: field index incl. hidden fields, m_sortOrder 1 = descending), then element order
+        out.sort(key=lambda r: r[0])
+        for i in reversed(range(max((len(r[1]) for r in out), default=0))):
+            out.sort(key=lambda r: r[1][i][0] if i < len(r[1]) else (2, 0.0, ''), reverse=bool(out and i < len(out[0][1]) and out[0][1][i][1]))
+        return [r[2] for r in out]
+
+    def value(self, eid, fd, named):
+        """cell value by parameter id: the element's stored values, then its type's (derived symbols -> master type, family type
+        parameters by caption through rvt_params.symbol_params), then the reader's named parameters"""
+        pid = fd['param']
+        raw = self._raw(eid)
+        if pid in raw and raw[pid] not in (None, ''): return raw[pid]
+        tp = self._type_params(eid)
+        if pid in tp and tp[pid] not in (None, ''): return tp[pid]
+        v = named.get(fd['pname'])
+        if v is None and fd['pname'] in tp: v = tp[fd['pname']]
+        if v is None and pid == -1001362:                            # Head Height (not stored): sill elevation + type height
+            r = self.f.rec(eid); h = tp.get(-1001300)
+            el = (r or {'fields': {}})['fields'].get('m_elevation')
+            if isinstance(h, (int, float)) and isinstance(el, (int, float)): v = float(el) + float(h)
+        return v
+
+    def _raw(self, eid):
+        out = {}
+        r = self.f.rec(eid)
+        for k in ('m_pParamValueSetAString', 'm_pParamValueSetDouble', 'm_pParamValueSetInt', 'm_pParamValueSetElementId'):
+            for e in (ob((r or {'fields': {}})['fields'].get(k)) or {}).get('m_paramSet') or []:
+                pid = e.get('m_paramId')
+                if isinstance(pid, int): out[pid - 2 ** 32 if pid >= 2 ** 31 else pid] = e.get('m_value')
+        return out
+
+    def _type_params(self, eid):
+        r = self.f.rec(eid)
+        ii = ob((r or {'fields': {}})['fields'].get('m_pInstanceInfo')) or {}
+        sym = self.f.eid(ii.get('m_symbolId')) if ii else None
+        if sym in (None, INVALID): return {}
+        c = self.__dict__.setdefault('_tp', {})
+        if sym not in c:
+            try:
+                import rvt_params
+                c[sym] = dict(rvt_params.symbol_params(self.f.fn, sym))
+            except Exception: c[sym] = {}
+            # built-in type values kept in the (master) symbol's m_pParams under unsigned built-in ids (window Width -1001301 = 2.5,
+            # Height -1001300 = 4.0 on 2020 Residential type 159300); not in symbol_params yet (NEEDS-FROM-READER.md item 3)
+            chain = [sym]
+            while len(chain) < 4:
+                rr = self.f.rec(chain[-1]); m = self.f.eid((rr or {'fields': {}})['fields'].get('m_masterId'))
+                if m in (None, INVALID) or m in chain: break
+                chain.append(m)
+            for t in chain:
+                rr = self.f.rec(t)
+                for e in (ob((rr or {'fields': {}})['fields'].get('m_pParams')) or {}).get('m_params') or []:
+                    pid = e.get('m_paramId')
+                    if not isinstance(pid, int) or pid < 2 ** 31: continue
+                    pid -= 2 ** 32
+                    v = e['m_str'] if e.get('m_str') else (e.get('m_value') if e.get('m_value') else e.get('m_int'))
+                    c[sym].setdefault(pid, v)
+        return c[sym]
 
     def sc_vis_info(self):
         if not hasattr(self, '_info'):
@@ -108,13 +175,33 @@ class Schedules:
         line = lambda a, b: out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': d['grid_gs'], 'cond': [], 'elem': sched_id})
         def text(s, x, yy, w, h, font, halign=1):
             size, name, bold = font
+            size *= 0.72 * 0.8                      # schedule text types are cell-fitted sizes: cap height ~ 0.58 of the type size (Revit export, Window Schedule)
             out.append({'t': 'text', 'text': s, 'origin': [x + (w / 2 if halign == 1 else 0.004), yy - h / 2, 0], 'x': [1, 0, 0], 'size': size, 'font': name, 'bold': bold,
                         'halign': halign, 'valign': 1, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
         if d['show_title']:
             h = d['title_h']; text(d['title'], x0, y, W, h, d['fonts']['m_titleTextTypeId']); y -= h
         hb = d['body_h'] or d['fonts']['m_bodyTextTypeId'][0] * 2.2
         top_grid = y
-        if d['show_headers']:
+        inner = set()                                    # x of column boundaries inside a header group (no line through the group row)
+        if d['show_headers'] and any(f.get('groups') for f in d['fields']):
+            # grouped headings (m_headerSet, field m_headerIds): group captions over their columns, other headings span both rows
+            h = hb; x = x0; hf = d['fonts']['m_headerTextTypeId']; i = 0; fs = d['fields']
+            line((x0, y), (x0 + W, y))
+            while i < len(fs):
+                g = fs[i]['groups'][0] if fs[i].get('groups') else None
+                if g is None:
+                    text(fs[i]['heading'], x, y - h / 2, fs[i]['width'], h, hf); x += fs[i]['width']; i += 1; continue
+                j = i; gw = 0.0
+                while j < len(fs) and (fs[j]['groups'][:1] == [g]): gw += fs[j]['width']; j += 1
+                text(d['header_set'].get(g, ''), x, y, gw, h, hf)
+                line((x, y - h), (x + gw, y - h))
+                xx = x
+                for f in fs[i:j]:
+                    text(f['heading'], xx, y - h, f['width'], h, hf); xx += f['width']
+                    if xx < x + gw - 1e-9: inner.add(round(xx, 9))
+                x += gw; i = j
+            y -= 2 * h; line((x0, y), (x0 + W, y)); header_top = y + 2 * h
+        elif d['show_headers']:
             h = hb; x = x0
             for f in d['fields']: text(f['heading'], x, y, f['width'], h, d['fonts']['m_headerTextTypeId']); x += f['width']
             line((x0, y), (x0 + W, y)); y -= h; line((x0, y), (x0 + W, y))
@@ -128,6 +215,7 @@ class Schedules:
             y -= hb; line((x0, y), (x0 + W, y))
         x = x0
         for f in d['fields'] + [None]:
-            line((x, top_grid), (x, y))
+            # inside a header group the column line starts below the group caption
+            line((x, top_grid - (hb if round(x, 9) in inner else 0)), (x, y))
             if f: x += f['width']
         return out

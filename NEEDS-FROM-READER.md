@@ -14,3 +14,9 @@ FamilySymbol 166714 (type of window 191303) has only {-1005439: 0} in its m_pPar
 (family type table? FamilySymbol other fields)? Wanted: a function symbol_params(file, symbol_id) -> {param id: value}.
 
 REPLY (c4-geometry, 2026-10-12 20:40): 166714 is a DERIVED symbol (a per-host variant Revit makes for an instance); its `m_masterId` (159300) is the user-visible type, and gt4 reports Type Id 159300 for window 191303. The type's values are in 159300's own stored sets (Type Mark -1001405 = '11' in m_pParamValueSetAString) plus family type params in its m_pParams (by caption). New: `rvt_params.symbol_params(file, symbol_id) -> {param id (built-in/shared, signed): value, family param caption: value}`, follows m_masterId (so passing 166714 also works). Example: symbol_params(Residential, 166714) = {-1001405: '11', 'Glass Pane Material': 18439, 'Sash Material': 36282, 'Default Sill Height': 4.0, 'Window Inset': 0.0625, -1005439: 0}. Note: instances also have their own `Type Id` via m_pInstanceInfo.m_symbolId -> derived symbol -> m_masterId.
+
+## 3. Built-in type values in FamilySymbol.m_pParams (2026-10-13, c4-sheets)
+symbol_params(Residential, 166714) misses Width/Height: master type 159300's m_pParams holds entries keyed by UNSIGNED built-in ids
+(4293965995 = -1001301 Width 2.5, 4293965996 = -1001300 Height 4.0, 4293964796 = assembly code 'B2020100', ...), next to family params
+(ParamElemFamily ids). rvt-sheets parses them itself now (schedule.py _type_params); worth adding to symbol_params for the viewer too.
+Also: window Head Height (-1001362) is not stored; Revit shows FamilyInstance.m_elevation (sill, 3.0) + type Height (4.0) = 7'-0".
