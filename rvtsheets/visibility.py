@@ -74,8 +74,26 @@ class Visibility:
         # 'hide at scales coarser than' stored on the marker as 1/N (building section 1:48: shown in 1:48 plans, not in 1:96 ones)
         cs = fl.get('m_coarserScale')
         if cs and (v.get('scale') or 0) > round(1.0 / cs) + 1e-6: return False
+        if r['class'] == 'Section' and v.get('range'):
+            import numpy as np
+            bs = fl.get('m_boundedSpace') or {}
+            if bs.get('m_basis') and bs.get('m_boundOffset'):
+                # the plan's view range [bottom, top] must meet the section's vertical extent (crop box height): exact on 2020 Residential,
+                # near exact on Commercial/rst_basic (tools: out/secrows.json study); Snowdon lists its sections in one plan only (unexplained)
+                o = np.asarray(bs['m_orig'], float); B = np.asarray(bs['m_basis'], float); bo = bs['m_boundOffset']
+                zs = [float((o + B[0] * x + B[1] * y)[2]) for x in bo[0] for y in bo[1]]
+                rg = v['range']; top = rg.get('top'); bot = rg.get('bottom')
+                if top is not None and bot is not None and (top < min(zs) - 0.01 or bot > max(zs) + 0.01): return False
+            # an active plan crop must contain part of the section line
+            cp = (v.get('crop') or {})
+            pts = fl.get('m_frontCut') or []
+            if cp.get('crop_active') and cp.get('basis') and pts:
+                import numpy as np
+                co = np.asarray(cp['origin'], float); CB = np.asarray(cp['basis'], float); cb = cp['bounds']
+                P = np.asarray(pts, float); u = (P - co) @ CB[0]; w = (P - co) @ CB[1]
+                if u.max() < min(cb[0]) or u.min() > max(cb[0]) or w.max() < min(cb[1]) or w.min() > max(cb[1]): return False
         tv = self.doc['views'].get(f.eid(fl.get('m_dbViewId')))
-        if tv:
+        if tv and r['class'] != 'Section':
             lim = (tv.get('params') or {}).get('-1006613')
             if lim and (v.get('scale') or 0) > int(lim): return False
             c = tv.get('crop') or {}
