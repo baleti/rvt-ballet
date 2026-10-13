@@ -47,7 +47,6 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
             # perspective 3D: shaded image placed in the viewport (size = crop tangents x 11.6 ft, empirical from Revit's Front Yard export:
             # viewport box 1.25 x 0.58 ft for tangents 0.1077 x 0.0500; image centre = viewport offset + 11.6 x crop centre tangents)
             try:
-                from . import shaded3d
                 import base64
                 img = shaded3d.view_image(vd, v['id'], 1400)
                 if img:
