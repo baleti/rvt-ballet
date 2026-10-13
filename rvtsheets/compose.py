@@ -69,7 +69,7 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
             a = tx(cr[0], cr[3]); b = tx(cr[2], cr[1])
             s.raw('<clipPath id="vp%d"><rect x="%.3f" y="%.3f" width="%.3f" height="%.3f"/></clipPath>' % (k, a[0], a[1], b[0] - a[0], b[1] - a[1]))
             # datums (levels, grids) and their heads extend past the crop region (Revit: drawn to their extents, heads outside the crop)
-            g = 15.0
+            g = 70.0
             s.raw('<clipPath id="vpd%d"><rect x="%.3f" y="%.3f" width="%.3f" height="%.3f"/></clipPath>' % (k, a[0] - g, a[1] - g, b[0] - a[0] + 2 * g, b[1] - a[1] + 2 * g))
             clip = ' clip-path="url(#vp%d)"' % k; clip2 = ' clip-path="url(#vpd%d)"' % k
         sc = v.get('scale') or 100

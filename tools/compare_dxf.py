@@ -77,6 +77,19 @@ def our_segments(fn, vid):
         if p['t'] == 'line': polys.append((L, np.asarray(p['pts'], float)[:, :2]))
         elif p['t'] in ('segs',): polys += [(L, np.asarray(s, float)[:, :2]) for s in p['segs']]
         elif p['t'] == 'cut': polys += [(L, np.asarray(s, float)[:, :2]) for s in p['segs']]
+    # Revit's export holds what the view shows: the crop region (datum heads / annotations may hang outside it)
+    from rvtsheets.compose import crop_rect_uv
+    cr = crop_rect_uv(v)
+    if cr is not None:
+        from shapely.geometry import LineString, box
+        sc = v.get('scale') or 100; pad = 70.0 / 304.8 * sc
+        inner = box(*cr); outer = box(cr[0] - pad, cr[1] - pad, cr[2] + pad, cr[3] + pad); out = []
+        for L, P in polys:
+            if len(P) < 2: continue
+            g = LineString(P).intersection(outer if L in ('datum', 'text', 'annotation') else inner)
+            for gg in getattr(g, 'geoms', [g]):
+                if gg.geom_type == 'LineString' and not gg.is_empty: out.append((L, np.asarray(gg.coords)))
+        polys = out
     return polys, v, O, X, Y
 
 

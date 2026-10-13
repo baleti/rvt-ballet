@@ -74,6 +74,14 @@ def view_svg(drawing, scale, margin_mm=5, crop=None):
         cu0, cv0, cu1, cv1 = crop
         if max(u0, cu0) < min(u1, cu1) and max(v0, cv0) < min(v1, cv1):
             u0, v0, u1, v1 = max(u0, cu0), max(v0, cv0), min(u1, cu1), min(v1, cv1)
+            # datum heads and bubbles (levels, grids) hang outside the crop region and are part of Revit's picture
+            dp = [p for p in drawing['prims'] if p.get('layer') in ('datum',) or (p.get('t') == 'text' and p.get('elem') in {q.get('elem') for q in drawing['prims'] if q.get('layer') == 'datum'})]
+            if dp:
+                db = bounds(dp, False)
+                if db is not None:
+                    pad = 70.0 / (FT_MM / scale)                         # heads sit within ~70 mm of paper of the crop
+                    (a0, b0), (a1, b1) = db
+                    u0 = min(u0, max(a0, cu0 - pad)); v0 = min(v0, max(b0, cv0 - pad)); u1 = max(u1, min(a1, cu1 + pad)); v1 = max(v1, min(b1, cv1 + pad))
     k = FT_MM / scale
     W = (u1 - u0) * k + 2 * margin_mm; H = (v1 - v0) * k + 2 * margin_mm
     tx = lambda u, v: ((u - u0) * k + margin_mm, (v1 - v) * k + margin_mm)
