@@ -5,7 +5,7 @@ clipped to the view depth range -> cut regions at the cut plane + projected feat
 -> symbolic 2D curves projected -> styles resolved (style.Resolver)."""
 import math, collections, time
 import numpy as np
-from .reader import INVALID
+from .reader import INVALID, ob as ob_
 from .scene import Walker, ViewCtx
 from .hlr import DepthBuffer
 from .style import Resolver
@@ -165,6 +165,9 @@ class ViewDrawer:
                 tp = self.text_note(eid, O, Mv, scale)
                 if tp: prims.append(tp); self.stats['text_notes'] += 1
                 continue
+            if info['cls'] == 'RoomElem' and v['kind'] == 'plan':
+                try: prims += self.room_fill(eid, v, O, Mv, wc)
+                except Exception: self.stats['room_fill_error'] += 1
             if info['cls'] in NO_SOLID_CLASSES: self.stats['spatial_skipped'] += 1; continue     # rooms/spaces/areas: drawn through their sub-categories (interior fill, reference), stage 5
             try: pieces = W.walk_record(eid)
             except Exception as ex: self.stats['walk_error'] += 1; continue
@@ -286,6 +289,9 @@ class ViewDrawer:
                     if reg is not None and pat:
                         if pat.get('solid'): prim['fill'] = fill['color']
                         else: prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale), 'style': {'w': 0.1, 'rgb': fill['color'], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
+                if cid == -2000011 and closed2 and (ov.get('cut_fg_visible') is not False) and (ev.get('detail_level') or 2) != 1:
+                    try: self.wall_layers(eid, closed2, Mv, scale, res, ov, prims, st)
+                    except Exception: self.stats['layer_error'] += 1
                 prims.append(prim)
                 self.stats['cut_elements'] += 1
         if cut_w is not None and topo and is_section:
@@ -467,6 +473,108 @@ class ViewDrawer:
                     prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale), 'style': {'w': 0.1, 'rgb': cp.get('color') or [0, 0, 0], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
         self.stats['topo_poche'] += len(loops)
         return [loops]
+
+    def color_schema(self, v):
+        """{param value: (rgb, pattern id)} of the colour scheme applied to rooms in view v (DBView.m_pColorFillSchemaSetting
+        m_categoryToSchema -> ColorFillSchema.m_colorFillArr; entries keyed by the parameter's stored value), or None"""
+        r = self.f.rec(v['id'])
+        st = ob_((r or {'fields': {}})['fields'].get('m_pColorFillSchemaSetting')) or {}
+        for e in st.get('m_categoryToSchema') or []:
+            cat = e.get('first'); cat = cat - 2 ** 32 if isinstance(cat, int) and cat >= 2 ** 31 else cat
+            if cat != -2000160: continue
+            sch = self.f.rec(self.f.eid(e.get('second')))
+            if not sch: continue
+            pid = sch['fields'].get('m_paramId'); pid = self.f.eid(pid) if pid is not None else None
+            if isinstance(pid, int) and pid >= 2 ** 31: pid -= 2 ** 32
+            out = {}
+            for it in sch['fields'].get('m_colorFillArr') or []:
+                if it.get('m_bHidden') or not it.get('m_bInUse', 1) or it.get('m_isPlaceholder'): continue
+                ps = it.get('m_paramStorage') or {}
+                key = ob_(ps.get('m_str')) if isinstance(ob_(ps.get('m_str')), str) else (ps.get('m_str') or {}).get('m_str') if isinstance(ps.get('m_str'), dict) else ps.get('m_str')
+                col = it.get('m_color') or 0
+                out[key] = ([col & 255, (col >> 8) & 255, (col >> 16) & 255], self.f.eid(it.get('m_fillPatternId')))
+            return {'param': pid, 'entries': out}
+        return None
+
+    def room_fill(self, eid, v, O, Mv, wc):
+        """room colour fill: the room's floor outline (lowest planar face of its volume) in the colour scheme's colour for its parameter value"""
+        if not hasattr(self, '_cs'): self._cs = {}
+        if v['id'] not in self._cs: self._cs[v['id']] = self.color_schema(v)
+        cs = self._cs[v['id']]
+        if not cs: return []
+        from .annot import Tags
+        raw = self._tags_for_params().raw_params(eid)
+        val = raw.get(cs['param'])
+        hit = cs['entries'].get(val)
+        if not hit: return []
+        import rvt_elemmesh as E
+        m = E.element_mesh(self.f.g, eid); T = np.asarray(m.get('tris') or [], float).reshape(-1, 3, 3)
+        if not len(T): return []
+        low = T[:, :, 2].min()
+        flat = T[(np.abs(T[:, :, 2] - low) < 1e-3).all(1)]
+        if not len(flat): return []
+        uv = ((flat - O) @ Mv.T)[:, :, :2]
+        loops = [t.tolist() + [t[0].tolist()] for t in uv]
+        reg = patterns.region(loops)
+        if reg is None: return []
+        from shapely.ops import unary_union
+        polys = unary_union([patterns.region([l]) for l in loops if patterns.region([l]) is not None])
+        out = []
+        for poly in getattr(polys, 'geoms', [polys]):
+            if poly.geom_type != 'Polygon' or poly.is_empty: continue
+            out.append({'t': 'fill', 'loops': [list(map(list, poly.exterior.coords))] + [list(map(list, r.coords)) for r in poly.interiors], 'color': hit[0], 'elem': eid, 'layer': 'room_fill'})
+        return out
+
+    def _tags_for_params(self):
+        if getattr(self, '_tg', None) is None:
+            from .annot import Tags
+            self._tg = Tags(self)
+        return self._tg
+
+    def wall_layers(self, eid, loops, Mv, scale, res, ov, prims, st):
+        """compound wall cut: strips of the cut region along the wall normal, one per layer of the wall type
+        (CompoundStructure m_layers: width, material; exterior first = the side the wall's orientation points to, m_isFlipped swaps it),
+        hatched with the layer material's cut pattern and separated by thin lines. Only straight cut regions (rectangular loops)."""
+        r = self.f.rec(eid)
+        if not r: return
+        t = self.f.rec(self.f.eid(r['fields'].get('m_WallAttributesId')))
+        cs = ob_(t['fields'].get('m_pCompoundStructure')) if t else None
+        layers = [ob_(x) for x in (cs or {}).get('m_layers') or []]
+        layers = [l for l in layers if (l.get('m_layerWidth') or 0) > 1e-6]
+        if len(layers) < 2: return
+        P = np.asarray([q[:2] for l in loops for q in l[:-1]], float)
+        if len(P) < 4: return
+        c = P.mean(0); u, sv, vt = np.linalg.svd(P - c, full_matrices=False)
+        ax = vt[0]; nr = np.array([-ax[1], ax[0]])                       # long axis, wall normal (view coordinates)
+        tot = sum(l['m_layerWidth'] for l in layers)
+        d = (P - c) @ nr; lo, hi = d.min(), d.max()
+        if abs((hi - lo) - tot) > 0.15 * tot + 0.02: return             # not a plain straight cut of this wall type
+        # which side is the exterior: wall orientation vs view: use the wall's world normal from its curve driver is not decoded yet;
+        # layer 0 (exterior) on the side away from the building = the side with lower |view-depth| of the wall centre... fall back: +nr
+        flip = bool(r['fields'].get('m_isFlipped'))
+        order = layers if not flip else layers[::-1]
+        edges = [lo]
+        for l in order: edges.append(edges[-1] + l['m_layerWidth'] * (hi - lo) / tot)
+        mats = self.materials(); reg = patterns.region([l for l in loops if len(l) > 3])
+        if reg is None: return
+        from shapely.geometry import box, Polygon
+        from shapely import affinity
+        for i, l in enumerate(order):
+            m = mats.get(self.f.eid(l.get('m_materialId'))) or {}
+            cp = (m.get('cut_pattern') or {}); pat = self.doc['fill_patterns'].get(cp.get('id')) if cp.get('id') is not None else None
+            # strip polygon in (ax, nr) coordinates then back to view coordinates
+            L = (P - c) @ ax; a0, a1 = L.min() - 1, L.max() + 1
+            strip = Polygon([c + ax * a0 + nr * edges[i], c + ax * a1 + nr * edges[i], c + ax * a1 + nr * edges[i + 1], c + ax * a0 + nr * edges[i + 1]])
+            piece = reg.intersection(strip)
+            if piece.is_empty: continue
+            if pat is not None and not pat.get('solid'):
+                prims.append({'t': 'segs', 'segs': patterns.hatch(piece, pat, scale), 'style': {'w': 0.1, 'rgb': cp.get('color') or [0, 0, 0], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
+            if i:                                                       # interface line between layers
+                a = c + ax * a0 + nr * edges[i]; b = c + ax * a1 + nr * edges[i]
+                seg = reg.intersection(Polygon([a - nr * 1e-4, b - nr * 1e-4, b + nr * 1e-4, a + nr * 1e-4]).buffer(1e-6))
+                ln = reg.intersection(__import__('shapely.geometry', fromlist=['LineString']).LineString([tuple(a), tuple(b)]))
+                gl = [g for g in getattr(ln, 'geoms', [ln]) if g.geom_type == 'LineString' and not g.is_empty]
+                if gl: prims.append({'t': 'segs', 'segs': [[list(g.coords[0]), list(g.coords[-1])] for g in gl], 'style': dict(st, w=max(0.08, st['w'] * 0.35)), 'elem': eid, 'layer': 'cut'})
 
     def solid_material(self, frs):
         """most common face material of a solid: per-triangle render style ids (rvt_mesh 'frs'), a MaterialElem or a graphics style with a material"""

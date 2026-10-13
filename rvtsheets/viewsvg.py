@@ -35,7 +35,7 @@ def _inside(p, box):
     return lo[0] <= u1 and hi[0] >= u0 and lo[1] <= v1 and hi[1] >= v0
 
 
-def body(prims, scale, tx, layer_order=('symbolic_fill', 'cut_fill', 'projection', 'cut', 'symbolic', 'annotation_fill'), clip=None):
+def body(prims, scale, tx, layer_order=('room_fill', 'symbolic_fill', 'cut_fill', 'projection', 'cut', 'symbolic', 'annotation_fill'), clip=None):
     """svg elements; tx(u, v) -> paper mm (x, y)"""
     out = []
     def D(pts): return ' '.join(('M' if i == 0 else 'L') + '%.3f %.3f' % tx(*p[:2]) for i, p in enumerate(pts))
