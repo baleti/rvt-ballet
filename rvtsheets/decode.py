@@ -279,7 +279,7 @@ class Decoder:
         v['hidden_elements'] = sorted(set([E(x) for x in fl.get('m_explicitlyHiddenElements') or []] + [E(x) for x in path(fl, 'm_oHiddenElementsViewSettings', 'm_hiddenElements') or []]))
         v['draw_order'] = path(fl, 'm_pDetailDrawOrderMgr', 'm_aDrawOrder')
         vd = path(fl, 'm_pViewDisplayMgr') or {}
-        v['display'] = {k: vd.get(k) for k in ('m_model',) if k in vd}
+        v['display'] = {k: ob(vd.get(k)) for k in ('m_model',) if k in vd}
         return v
 
     def _adhoc(self, ah):

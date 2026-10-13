@@ -4,6 +4,7 @@ from .decode import FT_MM
 from .sheet import SheetComposer
 from .svg import SVG
 from .viewdraw import ViewDrawer
+from . import shaded3d
 from . import viewsvg
 
 
@@ -42,6 +43,21 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
         for p in item.get('title') or []: s.prim(p)
         if v['kind'] not in ('plan', 'section', 'drafting', 'legend', '3d'):
             o = vp['offset']; s.text({'text': '[%s view not drawn yet: %s]' % (v['kind'], v['name']), 'origin': [o[0], o[1], 0], 'size': 2.5 / FT_MM}); continue
+        if v['kind'] == '3d' and (v.get('crop') or {}).get('proj_method') == 2 and not (vp.get('scale') or 0) and shaded3d.is_shaded(v):
+            # perspective 3D: shaded image placed in the viewport (size = crop tangents x 11.6 ft, empirical from Revit's Front Yard export:
+            # viewport box 1.25 x 0.58 ft for tangents 0.1077 x 0.0500; image centre = viewport offset + 11.6 x crop centre tangents)
+            try:
+                from . import shaded3d
+                import base64
+                img = shaded3d.view_image(vd, v['id'], 1400)
+                if img:
+                    c = v['crop']; b = c['bounds']; D = 11.6
+                    w = (b[0][0] - b[0][1]) * D; h = (b[1][0] - b[1][1]) * D
+                    cx = vp['offset'][0] + (b[0][0] + b[0][1]) / 2 * D; cy = vp['offset'][1] + (b[1][0] + b[1][1]) / 2 * D
+                    a = s.P((cx - w / 2, cy + h / 2))
+                    s.raw('<image x="%.3f" y="%.3f" width="%.3f" height="%.3f" href="data:image/png;base64,%s" preserveAspectRatio="none"/>' % (a[0], a[1], w * FT_MM, h * FT_MM, base64.b64encode(img[0]).decode()))
+                    continue
+            except Exception as ex: log('3d view %s failed: %r' % (v['id'], ex))
         try: d = vd.draw(v['id'])
         except Exception as ex:
             log('view %s failed: %r' % (v['id'], ex)); continue

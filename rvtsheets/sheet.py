@@ -208,7 +208,7 @@ class SheetComposer:
         out = []
         for vp in sheet['viewports']:
             v = self.doc['views'].get(vp['view']) or self.doc['views'].get(str(vp['view']))
-            if not v or v.get('kind') in ('schedule',) or not vp.get('scale'): continue
+            if not v or v.get('kind') in ('schedule',) or (not vp.get('scale') and not (v.get('kind') == '3d' and (v.get('crop') or {}).get('proj_method') == 2)): continue
             item = {'t': 'viewport', 'vp': vp, 'view': {'id': v['id'], 'name': v['name'], 'kind': v['kind'], 'scale': v.get('scale')}, 'title': self.viewport_title(vp, v)}
             if view_drawer: item['content'] = view_drawer(v, vp)
             out.append(item)
