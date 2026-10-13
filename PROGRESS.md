@@ -68,3 +68,17 @@ line pitch 1.22 em, rebar unobscured, masses hidden.
   matches Revit's rows/values/order/grouped header), topo poche bounded + hatch-size guard (Commercial Details sheet 68 MB -> 2.7 MB), room colour
   scheme fills (Commercial Level 1), compound wall layers, PDF export. Robustness sweep (remote-host): 78 files, 71 pass, 7 over the memory cap
   (re-run with 4.5 GB). Cached timing (tools/timing.py): Residential 29 drawings, first render 242 s total (median 6.7 s), cached 1.0 ms median.
+
+## Robustness sweep (tools/robust_all.sh on remote-host, 2026-10-13): 78/78 corpus files decode and draw (3 sheets + 3 views each), 0 failures
+| year | files | sheets total | views total | max seconds | max peak RSS MB |
+|---|---|---|---|---|---|
+| 2017 | 6 | 37 | 339 | 172 | 4045 |
+| 2018 | 6 | 37 | 339 | 400 | 3548 |
+| 2019 | 6 | 37 | 339 | 413 | 3381 |
+| 2020 | 6 | 41 | 305 | 192 | 3030 |
+| 2021 | 9 | 37 | 370 | 411 | 3054 |
+| 2022 | 9 | 37 | 370 | 399 | 3277 |
+| 2023 | 9 | 37 | 370 | 504 | 2956 |
+| 2024 | 9 | 88 | 289 | 416 | 3051 |
+| 2025 | 9 | 88 | 289 | 400 | 3086 |
+| 2026 | 9 | 88 | 289 | 976 | 3417 |

@@ -10,7 +10,7 @@ filled regions + masking in detail families, elevation occlusion (depth buffer f
 room colour schemes, dimension unit formatting, compound wall layers (partial).
 
 ## Open / next (biggest first)
-- 7 big MEP files exceed the 3.5 GB sweep cap: re-run tools/robust_all.sh on remote-host with the cap raised (edit MemoryMax in tools/robust_all.sh to 4500M).
+- (done) robustness sweep: 78/78 corpus files OK (PROGRESS.md table).
 - Surface patterns in projection (roof shingles, wall brick/CMU face patterns), compound wall layers for stacked/curved walls, wall sweeps,
   view-range-dependent halftone/underlay, rebar (area/path reinforcement bar by bar), graphical column schedules, perspective 3D, dimension
   alternate units, revision clouds, spot elevations, linked models, design options.
