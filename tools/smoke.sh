@@ -8,7 +8,9 @@ check() { # base mid
   code=$(curl -s -o "$tmp/p.html" -w '%{http_code}' "$1/"); [ "$code" = 200 ] && grep -q rvt-sheets "$tmp/p.html" && ok "page /sheets/" || bad "page /sheets/ ($code)"
   wait_ready "$1/api/$2" && ok "model ready" || bad "model not ready"
   curl -s "$1/api/$2/doc.json" > "$tmp/doc.json"; python3 -c "import json,sys; d=json.load(open('$tmp/doc.json')); print('  ok   doc.json: %d sheets, %d views' % (len(d['sheets']), len(d['views'])))" || bad doc.json
-  curl -s "$1/api/$2/cache.json" | python3 -c "import json,sys; d=json.load(sys.stdin); print('  ok   cache.json', d)" || bad cache.json
+  curl -s "$1/api/$2/cache.json" | python3 -c "
+import json,sys; d=json.load(sys.stdin); print('  ok   cache.json', d)
+sys.exit(1 if d.get('failed') else 0)" || bad "cache.json (failed drawings reported by warm)"
   sid=$(python3 -c "import json; d=json.load(open('$tmp/doc.json')); x=(d['sheets'] or d['views'])[0]; print(('sheet/' if d['sheets'] else 'view/')+str(x['id']))")
   if [ "${sid%%/*}" = sheet ]; then pc=$(curl -s -o "$tmp/s.pdf" -w '%{http_code} %{time_total}s' "$1/api/$2/${sid}.pdf"); head -c 5 "$tmp/s.pdf" | grep -q '%PDF' && ok "${sid}.pdf $pc" || bad "${sid}.pdf $pc"; fi
   t=$(curl -s -o "$tmp/s.svg" -w '%{http_code} %{time_total}s' -D "$tmp/h" "$1/api/$2/$sid.svg"); grep -q '<svg' "$tmp/s.svg" && ! grep -q 'could not draw' "$tmp/s.svg" && ok "$sid.svg $t $(grep -i x-rvt-cache "$tmp/h" | tr -d '\r')" || bad "$sid.svg $t"
