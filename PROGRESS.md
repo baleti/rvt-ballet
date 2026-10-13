@@ -64,3 +64,7 @@ line pitch 1.22 em, rebar unobscured, masses hidden.
 - Known gaps found: family reference lines inside detail components are drawn (Break Line masks' outlines, diagonal reference lines) - not
   separable by node conditions/flags yet; instance-parameter-driven family geometry (break line sizes) uses the symbol default; level head fills;
   section/callout heads in plans; surface patterns in projection (roof shingles, concrete walls beyond); far-side elements in sections.
+- 2026-10-13 (later): elevation fixes (family lines depth-tested, internal-style wall bodies occlude, slope depth bias), schedules (Window Schedule
+  matches Revit's rows/values/order/grouped header), topo poche bounded + hatch-size guard (Commercial Details sheet 68 MB -> 2.7 MB), room colour
+  scheme fills (Commercial Level 1), compound wall layers, PDF export. Robustness sweep (remote-host): 78 files, 71 pass, 7 over the memory cap
+  (re-run with 4.5 GB). Cached timing (tools/timing.py): Residential 29 drawings, first render 242 s total (median 6.7 s), cached 1.0 ms median.
