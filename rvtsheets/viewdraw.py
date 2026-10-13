@@ -397,8 +397,7 @@ class ViewDrawer:
         the poche base with the site material's cut pattern (SiteSettings poche base not decoded: 30 ft below the lowest profile point,
         the viewport crop cuts it). Returns the poche loops (added to the hidden-line caps)."""
         import rvt_elemmesh as E
-        if getattr(self, '_edoc', None) is None: self._edoc = E.Doc(self.f.fn)
-        m = E.element_mesh(self._edoc, eid)
+        m = E.element_mesh(self.f.g, eid)                       # the reader adapter's saved-graphics index (one per file)
         T = np.asarray(m.get('tris') or [], float).reshape(-1, 3, 3)
         if not len(T): return []
         uvw = (T - O) @ Mv.T

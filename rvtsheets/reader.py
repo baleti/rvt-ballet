@@ -9,6 +9,28 @@ os.environ.setdefault('RVT_GEOM', '1')
 INVALID = -1
 
 
+def _memoise_get_x():
+    """rvt_xcache.get_x unpickles the whole record cache on every call and several reader helpers call it (materials, params, geometry
+    contexts): one copy per file per process (238 MB saved per extra call on 2020 Residential). Patched in this process only."""
+    import rvt_xcache
+    if getattr(rvt_xcache.get_x, '_rvtsheets_memo', False): return
+    orig = rvt_xcache.get_x; memo = {}
+    def get_x(path):
+        k = os.path.realpath(path)
+        try: st = os.stat(k); k = (k, st.st_size, int(st.st_mtime))
+        except OSError: return orig(path)
+        if k not in memo:
+            if len(memo) >= 2: memo.clear()                  # one or two files per process
+            memo[k] = orig(path)
+        return memo[k]
+    get_x._rvtsheets_memo = True
+    rvt_xcache.get_x = get_x
+
+
+try: _memoise_get_x()
+except Exception: pass
+
+
 class Rec(dict):
     """record fields with helpers; .id .cls"""
     __slots__ = ('id', 'cls')
