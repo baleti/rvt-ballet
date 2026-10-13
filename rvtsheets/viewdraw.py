@@ -232,7 +232,9 @@ class ViewDrawer:
                 tris, fid = T[0], T[1]
                 uvw = (tris - O) @ Mv.T
                 m = self.solid_material(T[2] if len(T) > 2 else None)
-                solids.append((eid, cid, uvw, fid, s.get('gs'), dict(ov, _mat=m) if m is not None else ov))
+                ov2 = dict(ov, _mat=m) if m is not None else ov
+                if v['kind'] in ('section', '3d') and len(T) > 2 and T[2] is not None: ov2 = dict(ov2, _frs=T[2])
+                solids.append((eid, cid, uvw, fid, s.get('gs'), ov2))
         if datum_ids:
             from .datums import Datums
             from .sheet import SheetComposer
@@ -326,6 +328,13 @@ class ViewDrawer:
             if not vis: continue
             st = res.line(gs, cid, 'proj', eid, ov=ov)
             prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': st, 'elem': eid, 'layer': 'projection'})
+        # surface patterns of the visible faces (brick, shingles, block...): face material -> Material.surface_pattern, hatched on the
+        # projected front-facing triangles, kept where the depth test says the face is visible (sample points of the hatch lines)
+        if v['kind'] in ('section', '3d') and scale <= 200:
+            try:
+                for eid, cid, T2, uvw, fid, gs, ov in clipped:
+                    if ov.get('_frs') is not None: self.surface_hatch(eid, cid, uvw, ov['_frs'], db, eps, scale, prims, ov)
+            except Exception: self.stats['surface_error'] += 1
         dord = v.get('draw_order') or []
         if dord:
             rank = {e: i for i, e in enumerate(dord)}; top = len(dord)
@@ -575,6 +584,59 @@ class ViewDrawer:
                 ln = reg.intersection(__import__('shapely.geometry', fromlist=['LineString']).LineString([tuple(a), tuple(b)]))
                 gl = [g for g in getattr(ln, 'geoms', [ln]) if g.geom_type == 'LineString' and not g.is_empty]
                 if gl: prims.append({'t': 'segs', 'segs': [[list(g.coords[0]), list(g.coords[-1])] for g in gl], 'style': dict(st, w=max(0.08, st['w'] * 0.35)), 'elem': eid, 'layer': 'cut'})
+
+    def surface_hatch(self, eid, cid, uvw, frs, db, eps, scale, prims, ov):
+        mats = self.materials(); by = collections.defaultdict(list)
+        n = np.cross(uvw[:, 1] - uvw[:, 0], uvw[:, 2] - uvw[:, 0])
+        front = n[:, 2] > 1e-9                                           # facing the viewer (w towards the eye)
+        for i in np.nonzero(front)[0]:
+            rs = frs[i] if i < len(frs) else None
+            try: rs = int(rs)
+            except Exception: continue
+            if rs in mats: by[rs].append(i)
+        for mid, idx in by.items():
+            sp = (mats[mid].get('surface_pattern') or {})
+            pat = self.doc['fill_patterns'].get(sp.get('id')) if sp.get('id') is not None else None
+            if not pat or pat.get('solid'): continue
+            polys = [patterns.region([uvw[i][:, :2].tolist() + [uvw[i][0, :2].tolist()]]) for i in idx]
+            from shapely.ops import unary_union
+            reg = unary_union([p for p in polys if p is not None and p.area > 1e-6])
+            if reg.is_empty: continue
+            segs = patterns.hatch(reg, pat, scale)
+            if not segs or len(segs) > 20000: continue
+            # depth of each hatch segment: nearest face plane under its midpoint is approximated by the buffer itself -> keep if the
+            # buffer depth at the midpoint belongs to this element (|w - zb| small): sample w from the element's own triangles
+            S = np.array(segs, float)                                    # (k,2,2)
+            mids = S.mean(1)
+            w = self._depth_at(uvw[idx], mids)
+            ok = ~np.isnan(w)
+            if not ok.any(): continue
+            seg3 = np.concatenate([S[ok], np.repeat(w[ok][:, None, None], 2, 1)], 2)
+            vis = db.visible_parts(seg3, eps * 1.5)
+            col = (sp.get('color') or [0, 0, 0])
+            if vis: prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': {'w': 0.1, 'rgb': col, 'dash': None}, 'elem': eid, 'layer': 'surface_fill'})
+
+    @staticmethod
+    def _depth_at(tris, pts):
+        """w of the nearest triangle covering each (u,v) point (nan when uncovered); tris (n,3,3), pts (k,2)"""
+        out = np.full(len(pts), np.nan)
+        for t in tris:
+            a, b, c = t[0, :2], t[1, :2], t[2, :2]
+            den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+            if abs(den) < 1e-12: continue
+            lo = np.minimum(np.minimum(a, b), c); hi = np.maximum(np.maximum(a, b), c)
+            m = (pts[:, 0] >= lo[0]) & (pts[:, 0] <= hi[0]) & (pts[:, 1] >= lo[1]) & (pts[:, 1] <= hi[1])
+            if not m.any(): continue
+            P = pts[m]
+            l1 = ((b[1] - c[1]) * (P[:, 0] - c[0]) + (c[0] - b[0]) * (P[:, 1] - c[1])) / den
+            l2 = ((c[1] - a[1]) * (P[:, 0] - c[0]) + (a[0] - c[0]) * (P[:, 1] - c[1])) / den
+            l3 = 1 - l1 - l2
+            inside = (l1 >= -1e-6) & (l2 >= -1e-6) & (l3 >= -1e-6)
+            if not inside.any(): continue
+            w = l1 * t[0, 2] + l2 * t[1, 2] + l3 * t[2, 2]
+            idx = np.nonzero(m)[0][inside]; wi = w[inside]
+            cur = out[idx]; out[idx] = np.where(np.isnan(cur) | (wi > cur), wi, cur)
+        return out
 
     def solid_material(self, frs):
         """most common face material of a solid: per-triangle render style ids (rvt_mesh 'frs'), a MaterialElem or a graphics style with a material"""
