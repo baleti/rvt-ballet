@@ -290,7 +290,9 @@ class ViewDrawer:
                 self.stats['cut_elements'] += 1
         if cut_w is not None and topo and is_section:
             for eid, cid, ov in topo:
-                try: caps += self.topo_poche(eid, cid, ov, O, Mv, cut_w, scale, res, prims)
+                try:
+                    from .compose import crop_rect_uv
+                    caps += self.topo_poche(eid, cid, ov, O, Mv, cut_w, scale, res, prims, crop_rect_uv(v))
                 except Exception: self.stats['topo_error'] += 1
         prims = self.merge_cut_outlines(prims)
         # cut caps (the cut faces at the cut plane) hide what lies below them
@@ -430,7 +432,7 @@ class ViewDrawer:
         from .decode import color
         return color(v) if isinstance(v, int) else v
 
-    def topo_poche(self, eid, cid, ov, O, Mv, cut_w, scale, res, prims):
+    def topo_poche(self, eid, cid, ov, O, Mv, cut_w, scale, res, prims, crop=None):
         """topography cut by a section: the surface mesh (reader polymesh) meets the cut plane in a profile; Revit fills below it down to
         the poche base with the site material's cut pattern (SiteSettings poche base not decoded: 30 ft below the lowest profile point,
         the viewport crop cuts it). Returns the poche loops (added to the hidden-line caps)."""
@@ -451,6 +453,10 @@ class ViewDrawer:
             if len(P) < 2: continue
             if P[0, 0] > P[-1, 0]: P = P[::-1]
             base = P[:, 1].min() - 30.0
+            if crop is not None:                                    # poche stops at the crop region (also bounds hatch size on big surfaces)
+                P = P[(P[:, 0] >= crop[0] - 1) & (P[:, 0] <= crop[2] + 1)] if len(P) > 2 else P
+                if len(P) < 2: continue
+                base = max(base, crop[1] - 1)
             loop = P.tolist() + [[P[-1, 0], base], [P[0, 0], base], P[0].tolist()]
             loops.append(loop)
             prims.append({'t': 'line', 'pts': P.tolist(), 'style': st, 'elem': eid, 'layer': 'cut'})

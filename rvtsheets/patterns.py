@@ -30,6 +30,16 @@ def region(loops):
 def hatch(geom, pattern, scale, view_rot=0.0):
     """pattern dict (decode.fill_patterns) -> list of segments [[u0,v0],[u1,v1]] in view coordinates"""
     if geom is None or geom.is_empty or not pattern or pattern.get('solid'): return []
+    k0 = scale if pattern.get('target', 0) == 0 else 1.0
+    minx, miny, maxx, maxy = geom.bounds
+    # a hatch region that is huge compared with the pattern spacing would emit millions of segments (topography under a detail view):
+    # keep the part within 2000 pattern lines of its centre (the sheet/crop clips the rest anyway)
+    spacing = min([abs(g['offset']) * k0 for g in pattern.get('grids') or [] if abs(g['offset']) > 1e-9] or [1.0])
+    if max(maxx - minx, maxy - miny) / spacing > 3000:
+        from shapely.geometry import box
+        cx, cy = (minx + maxx) / 2, (miny + maxy) / 2; r = 1500 * spacing
+        geom = geom.intersection(box(cx - r, cy - r, cx + r, cy + r))
+        if geom.is_empty: return []
     k = scale if pattern.get('target', 0) == 0 else 1.0           # drafting patterns: paper feet -> model feet
     out = []
     minx, miny, maxx, maxy = geom.bounds
