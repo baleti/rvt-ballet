@@ -53,6 +53,9 @@ def _plane_section(T, n, d):
     return segs
 
 
+OCCLUDER_CATS = {-2000011, -2000032, -2000035, -2000038}          # walls, floors, roofs, ceilings
+
+
 def _feature_edges(T, fid=None):
     """edges between triangles of different faces (B-rep edges), boundary edges, and sharp edges"""
     key = lambda p: tuple(np.round(p, 6))
@@ -132,6 +135,7 @@ class ViewDrawer:
         elems = self.vis.elements(vid)
         prims = []; solids = []      # per element: (eid, cat, tris_uvw, gs)
         topo = []                    # topography surfaces (meshes, no solids): poche in sections
+        occluders = []               # bodies that only hide (internal graphics styles), view coordinates
         datum_ids = []
         for k, eid in enumerate(elems):
             if max_elems and k >= max_elems: break
@@ -186,7 +190,9 @@ class ViewDrawer:
                 pts = (np.asarray(c['pts'], float) - O) @ Mv.T
                 if cut_w is not None and not is_section and (pts[:, 2] > cut_w + 1e-6).all() and False: continue
                 st = res.line(c.get('gs'), cid, 'proj', eid, ov=ov, annotation=anno)
-                prims.append({'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': 'symbolic'})
+                pr = {'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': 'symbolic'}
+                if is_section and not anno and len(pts) > 1: pr['_w'] = pts             # depth-tested below (elevations/sections)
+                prims.append(pr)
             for fl in pieces['fills']:
                 loops = [((np.asarray(l, float) - O) @ Mv.T)[:, :2].tolist() for l in fl.get('loops') or [] if l]
                 if not loops: continue
@@ -210,7 +216,14 @@ class ViewDrawer:
                 else:
                     prims.append({'t': 'fill', 'loops': loops, 'color': col if 'placer' in fl else fl.get('color'), 'pattern': pid, 'elem': eid, 'layer': 'symbolic_fill'})
             for s in pieces['solids']:
-                if not self.drawable_gs(s.get('gs')): self.stats['hidden_internal_solids'] += 1; continue
+                if not self.drawable_gs(s.get('gs')):
+                    # internal-category bodies (2020 Residential wall bodies, cat -2000896): their edges are not drawn but they hide
+                    # what lies behind them (elevations otherwise show every interior object through the walls)
+                    self.stats['hidden_internal_solids'] += 1
+                    if cid in OCCLUDER_CATS:
+                        T = self._tess(s)
+                        if T is not None and len(T[0]): occluders.append((T[0] - O) @ Mv.T)
+                    continue
                 T = self._tess(s)
                 if T is None or not len(T[0]): continue
                 tris, fid = T[0], T[1]
@@ -237,11 +250,17 @@ class ViewDrawer:
             else: T2 = T
             if wf is not None and wf > -1e8: T2 = _clip_tris_halfspace(T2, np.array([0, 0, -1.0]), -wf)
             if len(T2): clipped.append((eid, cid, T2, uvw, fid, gs, ov)); allp.append(T2.reshape(-1, 3))
-        if not allp: return {'prims': prims, 'stats': dict(self.stats)}
+        if not allp:
+            for p in prims: p.pop('_w', None)
+            return {'prims': prims, 'stats': dict(self.stats)}
         P = np.concatenate(allp)
         px = px_mm / 304.8 * scale                                    # pixel size in model feet
         db = DepthBuffer(P[:, 0].min(), P[:, 1].min(), P[:, 0].max(), P[:, 1].max(), px)
         for c in clipped: db.add(c[2])
+        for T in occluders:
+            if cut_w is not None: T = _clip_tris_halfspace(T, np.array([0, 0, 1.0]), cut_w)
+            if wf is not None and wf > -1e8: T = _clip_tris_halfspace(T, np.array([0, 0, -1.0]), -wf)
+            if len(T): db.add(T)
         caps = []
         # cut regions
         if cut_w is not None:
@@ -305,6 +324,17 @@ class ViewDrawer:
             for p in prims:
                 if p.get('layer') in ('cut', 'cut_fill', 'projection'): continue        # model content stays below detail items
                 p['order'] = rank.get(p.get('elem'), top if p.get('layer') in ('text', 'annotation', 'annotation_fill', 'datum') else -1)
+        # family symbolic lines in sections/elevations (door swings, window and furniture elevation symbols) are hidden by what is in
+        # front of them like model edges (2020 Residential elevations showed every interior door through the walls); tolerance 3"
+        eps_s = max(eps, 0.25)
+        out = []
+        for p in prims:
+            P = p.pop('_w', None)
+            if P is None: out.append(p); continue
+            E = np.stack([P[:-1], P[1:]], 1)
+            vis = [(a, b) for a, b in db.visible_parts(E, eps_s) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
+            if vis: out.append(dict(p, t='segs', segs=[[a[:2].tolist(), b[:2].tolist()] for a, b in vis], pts=None))
+        prims = out
         self.stats['seconds'] = round(time.time() - t0, 1)
         return {'prims': prims, 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
 

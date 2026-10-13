@@ -20,6 +20,11 @@ def _raster(tris, W, H, u0, v0, px, zb):
         if abs(den) < 1e-12: continue
         xmin = max(int(np.floor(min(x0, x1, x2))), 0); xmax = min(int(np.ceil(max(x0, x1, x2))), W - 1)
         ymin = max(int(np.floor(min(y0, y1, y2))), 0); ymax = min(int(np.ceil(max(y0, y1, y2))), H - 1)
+        # slope-scaled depth bias: a face steep to the view (roof slopes in elevations) changes depth by more than eps across the 3x3
+        # neighbourhood _visible looks at, which hid its own edges (ridges, eaves). Push each face back by ~2 pixels of its gradient.
+        gx = ((z0 - z2) * (y1 - y2) - (z1 - z2) * (y0 - y2)) / den
+        gy = ((z1 - z2) * (x0 - x2) - (z0 - z2) * (x1 - x2)) / den
+        bias = min(2.0 * np.sqrt(gx * gx + gy * gy), 0.5)
         for yy in range(ymin, ymax + 1):
             py = yy + 0.5
             for xx in range(xmin, xmax + 1):
@@ -28,7 +33,7 @@ def _raster(tris, W, H, u0, v0, px, zb):
                 b = ((y2 - y0) * (pxx - x2) + (x0 - x2) * (py - y2)) / den
                 c = 1.0 - a - b
                 if a < -1e-6 or b < -1e-6 or c < -1e-6: continue
-                z = a * z0 + b * z1 + c * z2
+                z = a * z0 + b * z1 + c * z2 - bias
                 if z > zb[yy, xx]: zb[yy, xx] = z
 
 
