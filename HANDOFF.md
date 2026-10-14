@@ -1,4 +1,6 @@
-# rvt-sheets handoff (c4-sheets, 2026-10-13)
+# rvt-sheets handoff
+**CURRENT: see HANDOFF-c4-sheets.md (written 2026-10-14 at the weekly-budget stop; resume Sun 2026-10-18 ~08:05). This file keeps older notes.**
+
 Last good commit: `git log -1` (tag demo-ready = last smoke-tested commit). Demo: `~/src/rvt-viewer/bin/rvt-view FILE.rvt --sheets`
 (or `./rvt-sheets serve FILE.rvt --port 8810` -> /sheets/#local). Prep: `./rvt-sheets warm FILE...` (then instant), `tools/smoke.sh FILE` = headless check.
 
