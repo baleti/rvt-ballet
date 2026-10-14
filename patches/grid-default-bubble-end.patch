@@ -1,0 +1,18 @@
+diff --git a/rvtsheets/datums.py b/rvtsheets/datums.py
+index 4eb3af3..8a3b9d9 100644
+--- a/rvtsheets/datums.py
++++ b/rvtsheets/datums.py
+@@ -84,6 +84,13 @@ class Datums:
+             # bubble at end 1 (envelope low end, verified against Revit's S101 export); per-view ExtentElem m_endBubbleOverrides bit 0 adds end 2
+             if r['class'] == 'Grid' and v.get('kind') == 'section' and uv0[1] < uv1[1]:
+                 uv0, uv1 = uv1, uv0                                  # grids in sections/elevations: the head is at the top end
++            elif r['class'] == 'Grid' and not e and v.get('kind') == 'plan':
++                # no per-view extent: default bubble at the north end of N-S lines and the west end of E-W lines (Revit's export of the
++                # writer's GA/GB grids and Commercial grid 2 / lettered grids; with extents the stored ends decide, as before)
++                dv = uv1 - uv0
++                if abs(dv[1]) >= abs(dv[0]):
++                    if uv0[1] < uv1[1]: uv0, uv1 = uv1, uv0
++                elif uv0[0] > uv1[0]: uv0, uv1 = uv1, uv0
+             ends = [(uv0, uv0 - uv1)]
+             if (e.get('m_endBubbleOverrides') or 0) & 1: ends.append((uv1, uv1 - uv0))
+             if r['class'] == 'Level': ends = [(uv1, uv1 - uv0)]

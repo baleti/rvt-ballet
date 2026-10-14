@@ -104,3 +104,5 @@ Per-sheet SSIM, Residential: cover 0.91 (3D image, logo, drawing index added tod
 Worst classes: elevations/sections (SSIM 0.45-0.69; Revit's north/south elevations 0.45), 3D Front/Back Yard (0.03/0.18: wireframe rows measured
 before the shaded renderer went in for standalone views: Back Yard 0.18, {3D} 0.59), Commercial sections DXF P 0.12 (hatch + family linework).
 - 2026-10-13/14: shaded 3D views (perspective renderer, cover sheet 3D image), sheet-list schedule, rotated images, hatch-free DXF metric, no topography contours in elevations (Commercial North DXF P 0.51 -> 0.74); demo files re-warmed, smoke OK, demo-ready -> 5383426
+- 2026-10-14 fid9 (remote-host, final code): Residential sections DXF P 0.61 / R 0.63 (was 0.28 / 0.65), Commercial sections 0.57 / 0.53 (was 0.12 / 0.57)
+  after excluding hatch layers and clipping our side to the crop in compare_dxf. Annotation test file Plan L1: SSIM 0.976, DXF 0.94 / 0.93.
