@@ -16,3 +16,10 @@ room colour schemes, dimension unit formatting, compound wall layers (partial).
   alternate units, revision clouds, spot elevations, linked models, design options.
 - Image fidelity table (SSIM) not re-run since these fixes: tools/fid_images.py FILE EXPORTDIR OUTDIR (run on remote-host via h1run).
 - Reader requests: NEEDS-FROM-READER.md item 3 (type built-in values in symbol_params).
+
+## Notes (2026-10-14)
+- remote-host job names are shared by all agents (unit h1-<name>): another agent's job stopped/overwrote mine twice (fid7, fid8). Use a unique prefix for
+  rvt-sheets jobs, e.g. `h1run run sheets-fid1 ...`.
+- Section markers in plans: rule = plan view range meets the section's vertical extent + plan crop meets the section line + scale rules
+  (exact on Residential and Commercial, rst_basic 10 spurious, Snowdon lists its 6 sections in the single plan with unlimited depth only: unexplained).
+- Shaded 3D views: rvtsheets/shaded3d.py (software renderer; 'perspective' views on sheets use crop tangents x 11.6 ft for the paper size: empirical).
