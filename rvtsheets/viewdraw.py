@@ -378,7 +378,7 @@ class ViewDrawer:
             try: prims += Datums(self).draw(vid, v, datum_ids, O, Mv, scale, res, imp)
             except Exception as ex: self.stats['datum_error'] += 1; print('datum error', repr(ex))
         self.stats['solids'] += len(solids)
-        if not solids and not prims: return {'prims': prims, 'stats': dict(self.stats)}
+        if not solids and not prims: return {'prims': self._finish(prims, O, Mv), 'stats': dict(self.stats)}
         # depth range clip
         allp = []
         clipped = []
@@ -411,7 +411,7 @@ class ViewDrawer:
             if len(T2): clipped.append((eid, cid, T2, uvw, fid, gs, ov)); allp.append(T2.reshape(-1, 3))
         if not allp:
             for p in prims: p.pop('_w', None)
-            return {'prims': prims, 'stats': dict(self.stats)}
+            return {'prims': self._finish(prims, O, Mv), 'stats': dict(self.stats)}
         P = np.concatenate(allp)
         px = px_mm / 304.8 * scale                                    # pixel size in model feet
         bx = [P[:, 0].min(), P[:, 1].min(), P[:, 0].max(), P[:, 1].max()]
@@ -526,7 +526,7 @@ class ViewDrawer:
             if vis: out.append(dict(p, t='segs', segs=[[a[:2].tolist(), b[:2].tolist()] for a, b in vis], pts=None))
         prims = out
         self.stats['seconds'] = round(time.time() - t0, 1)
-        return {'prims': prims, 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
+        return {'prims': self._finish(prims, O, Mv), 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
 
     def insulation(self, eid, O, Mv, res):
         """batt insulation (CurveElem, 'Insulation Batting Lines', m_data.m_oUserData: m_width W, m_scale = bulge ratio): Revit's export
@@ -700,6 +700,31 @@ class ViewDrawer:
                 'bold': tt.get('bold'), 'italic': tt.get('italic'), 'halign': SheetComposer._halign(fl_), 'valign': SheetComposer._valign(fl_), 'anchor': True,
                 'elem': eid, 'layer': 'text', 'width': (fl.get('m_lineWidth') or 0) * scale}
 
+    PAPER_LAYERS = {'annotation', 'annotation_fill', 'text', 'datum'}
+
+    def _finish(self, prims, O, Mv):
+        """control-API keys on every prim (all optional for consumers, see CONTROL-API-ANSWERS.md): cat (category id of the owner element),
+        paper (sizes are paper sizes: grow with the view scale), part (sub-part of the element: text | line | leader | arrow | witness | head | frame ...),
+        anchor (world feet point the annotation sits at: its first point)"""
+        info = self.vis.info.info; first = {}
+        for p in prims:
+            e = p.get('elem')
+            if e is None: continue
+            if 'cat' not in p:
+                c = (info.get(e) or {}).get('cat')
+                if c is not None and c != INVALID: p['cat'] = c
+            p.setdefault('paper', p.get('layer') in self.PAPER_LAYERS)
+            if 'part' not in p: p['part'] = 'text' if p['t'] == 'text' else 'fill' if p['t'] == 'fill' else 'line'
+            if p['paper'] and e not in first:
+                q = p.get('origin') if p.get('origin') is not None else (p.get('pts') or [None])[0]
+                if q is not None: first[e] = q
+        Mi = np.linalg.inv(Mv)
+        for p in prims:
+            q = first.get(p.get('elem'))
+            if q is not None and p['paper']:
+                p['anchor'] = (np.asarray([q[0], q[1], 0.0], float) @ Mi.T + O).tolist()
+        return prims
+
     def text_note_leaders(self, eid, O, Mv, scale, res, cat):
         """text note leaders: anchor -> elbow -> end (polyline) or, with m_bArcLeaders, the circle arc through the three points; arrow head
         of the text type's leader style (Arrow 30 Degree: full angle in param -4293960870.., size on paper) at the end"""
@@ -725,7 +750,7 @@ class ViewDrawer:
             pts = [a, el, e]
             if fl.get('m_bArcLeaders') and not l.get('m_bStraight'):
                 pts = _arc3(a, el, e) or pts
-            out.append({'t': 'line', 'pts': [q.tolist() for q in pts], 'style': st, 'elem': eid, 'layer': 'annotation'})
+            out.append({'t': 'line', 'pts': [q.tolist() for q in pts], 'style': st, 'elem': eid, 'layer': 'annotation', 'part': 'leader'})
             if (l.get('m_type') or 0) != 0:
                 u = pts[-2] - pts[-1]; n_ = np.linalg.norm(u)
                 if n_ > 1e-9:
@@ -733,7 +758,7 @@ class ViewDrawer:
                     arm = size / ca
                     for sg in (1, -1):
                         v = np.array([u[0] * ca - sg * u[1] * sa, u[1] * ca + sg * u[0] * sa]) * arm
-                        out.append({'t': 'line', 'pts': [e.tolist(), (e + v).tolist()], 'style': st, 'elem': eid, 'layer': 'annotation'})
+                        out.append({'t': 'line', 'pts': [e.tolist(), (e + v).tolist()], 'style': st, 'elem': eid, 'layer': 'annotation', 'part': 'arrow'})
         return out
 
     def materials(self):
