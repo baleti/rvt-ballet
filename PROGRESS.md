@@ -155,3 +155,5 @@ before the shaded renderer went in for standalone views: Back Yard 0.18, {3D} 0.
   (invisible lines, unnamed in this file) skipped; (2) GArray nodes (repeating details, e.g. brick coursing: m_numInstances copies stepped by
   m_stepTrf) walked; (3) with no stored draw order, view-owned elements paint over the model in id order when a masking region exists (mask hides
   model lines); compare_dxf applies masks like the SVG renderer. Regression table: remote-host job sheets-dxf3 (out/dxf3), not yet read.
+- remote-host sheets-dxf3 (after the parapet fixes): Commercial sections 0.83/0.80 (was 0.81/0.77), Residential sections 0.80/0.82, plans unchanged
+  (Residential 0.82/0.88, Commercial 0.84/0.91). No regression.
