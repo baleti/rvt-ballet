@@ -337,7 +337,9 @@ class ViewDrawer:
                             prims.append({'t': 'line', 'pts': [list(q) for q in part.coords], 'style': st, 'elem': eid, 'layer': lay})
                     continue
                 pr = {'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': lay}
-                if is_section and not anno and len(pts) > 1: pr['_w'] = pts             # depth-tested below (elevations/sections)
+                if is_section and not anno and len(pts) > 1:
+                    pr['_w'] = pts             # depth-tested below (elevations/sections)
+                    if cid in (-2000023, -2000014): pr['_eps'] = 1.5      # doors/windows sit recessed inside the wall thickness
                 prims.append(pr)
             for fl in pieces['fills']:
                 loops = [((np.asarray(l, float) - O) @ Mv.T)[:, :2].tolist() for l in fl.get('loops') or [] if l]
@@ -530,7 +532,7 @@ class ViewDrawer:
             P = p.pop('_w', None)
             if P is None: out.append(p); continue
             E = np.stack([P[:-1], P[1:]], 1)
-            vis = [(a, b) for a, b in db.visible_parts(E, eps_s) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
+            vis = [(a, b) for a, b in db.visible_parts(E, max(eps_s, p.pop('_eps', 0.0))) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
             if vis: out.append(dict(p, t='segs', segs=[[a[:2].tolist(), b[:2].tolist()] for a, b in vis], pts=None))
         prims = out
         self.stats['seconds'] = round(time.time() - t0, 1)
