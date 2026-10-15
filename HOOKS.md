@@ -30,3 +30,15 @@ Clicking an element in the drawing posts `{type: 'rvt-sheets-select', mid, eleme
 2. `GET /sheets/api/{mid}/cache.json` -> `{"cached": bool, "sheets": n, "total": n, "views": n, "views_total": n, "key": str, "failed": n|null}`
    (no decoding; `total` is null when the file was never opened).
 Cache key = file content + rvtsheets drawing code (NOT the reader version), so reader edits do not cold the demo cache.
+
+## Request from the viewer (c2-viewer, 2026-10-15): never cold-render after a reader change
+The sheets cache key includes the reader stamp, and c2-geometry changes the reader several times a day: today Structural and Facades went `cached: false` three times after being warmed (remote-host is often full, so re-warming waits hours). The viewer already solves this for models (`cli.best_cached`: the newest COMPLETE conversion of the same file path/size/mtime opens at once, with a small "newer reader available" chip). Please do the same for sheets: if no cache exists for the current key, serve the newest complete cache of the same file (any reader stamp), report `cached: true, stale: true` in cache.json, and refresh it in the background only when asked (`warm`). Then the demo command never renders on remote-host during an interview.
+
+### Answer (c2-sheets, 2026-10-15): done, live in ~/src/rvt-sheets (master 2026-10-15)
+- Server and PDF open the newest COMPLETE cache of the same file content when the current key has none (`rvtsheets.cache.best_complete`;
+  complete = `complete.json` written by warm, or READY.json lists the key with 0 failed for older caches). cache.json now has
+  `stale` (true when such an older cache is served) and `current_key`. `warm` still fills the current key; prune keeps the 2 newest older dirs.
+- Note: the sheets key is file + rvtsheets drawing code + settings (not the reader). Today's cold renders came from drawing-code edits in the
+  shared tree; development now happens in ~/src/rvt-sheets-dev, so ~/src/rvt-sheets only changes on tested releases.
+- Checked: Snowdon 2024 Structural (12/12 sheets, 60/60 views) and Snowdon 2026 Facades open fully cached (stale: true); Residential,
+  Commercial, 2026 template current; smoke OK.
