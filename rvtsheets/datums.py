@@ -9,7 +9,7 @@ from . import gfx
 
 def fmt_elev(ft, imperial):
     if imperial:
-        sgn = '-' if ft < 0 else ''; ft = abs(ft); f = int(ft + 1e-9); inch = round((ft - f) * 12, 2)
+        sgn = '-' if ft < 0 else ''; ft = abs(ft); f = int(ft + 1e-9); inch = round(max(ft - f, 0.0) * 12, 2) + 0.0
         if inch >= 12: f += 1; inch = 0
         i = ('%g' % inch)
         return '%s%d\' - %s"' % (sgn, f, i)
@@ -94,6 +94,23 @@ class Datums:
                 lo, hi = e['m_freeEnd3d'], e['m_bubbleEnd3d']
                 p0 = o + ax * lo; p1 = o + ax * hi
             else: p0 = o + ax * lo; p1 = o + ax * hi
+            lvl_ext = None
+            if r['class'] == 'Level' and v.get('kind') == 'section' and (e.get('m_freeEnd') or e.get('m_bubbleEnd')):
+                # 2D extents of a level in an elevation/section (free / bubble ends along -axis like grids): the line is clipped to the annotation
+                # crop region; the head sits at the clipped bubble end, 5/32" of paper beyond the edge (Commercial North: heads of the parapet
+                # levels, whose stored extents run far past the crop, sit where the Finished Floor head does)
+                f_, b_ = e.get('m_freeEnd') or 0.0, e.get('m_bubbleEnd') or 0.0
+                pb, pf = o - ax * b_, o - ax * f_
+                ub = ((pb - O) @ Mv.T)[:2]; uf = ((pf - O) @ Mv.T)[:2]
+                ac = self.annotation_rect(v, scale)
+                if ac:
+                    mg = 5 / 32 / 12 * scale
+                    seg = self._clip(ub, uf, (ac[0] - (mg if ub[0] < uf[0] else 0), ac[1], ac[2] + (mg if ub[0] > uf[0] else 0), ac[3]))
+                    if seg is None: continue
+                    lvl_ext = seg
+            if lvl_ext is not None:
+                uv_b, uv_f = lvl_ext
+                p0 = o; p1 = o          # placeholders: uv set below
             if r['class'] == 'Level' and not e and v.get('kind') == 'section':
                 # no per-view extents: Revit draws the level across the crop region plus about 1/2" of paper on each side
                 # (2020 Residential building section DXF: 67.97 ft for a 63.59 ft crop at 1:48), head at the +x end
@@ -104,11 +121,16 @@ class Datums:
                     d2 = ((p1 - p0) @ Mv.T)[:2]; L = np.linalg.norm(d2)
                     if L > 1e-9 and abs(d2[1]) < 1e-6 * L:
                         u0 = ((p0 - O) @ Mv.T)[0]; k = (p1 - p0) / ((p1 - O) @ Mv.T - (p0 - O) @ Mv.T)[0]
-                        p0, p1 = p0 + k * (cr[0] - m - u0), p0 + k * (cr[2] + m - u0)
+                        ua, ub_ = sorted([u0, ((p1 - O) @ Mv.T)[0]])
+                        lo_, hi_ = max(ua, cr[0] - m), min(ub_, cr[2] + m)         # clipped to the crop + 1/2" (the envelope may be shorter: Commercial Mezzanine)
+                        if hi_ > lo_:
+                            pa, pb = p0 + k * (lo_ - u0), p0 + k * (hi_ - u0)
+                            p0, p1 = (pa, pb) if u0 <= ((p1 - O) @ Mv.T)[0] else (pb, pa)
             if r['class'] == 'Level':
                 # level line: horizontal in the view at the level elevation; endpoints projected
                 pass
             uv0 = ((p0 - O) @ Mv.T)[:2]; uv1 = ((p1 - O) @ Mv.T)[:2]
+            if lvl_ext is not None: uv0, uv1 = uv_f, uv_b
             if v.get('kind') in ('section', 'plan') and not self._meets_crop(v, uv0, uv1): continue      # outside an active crop: hidden
             if r['class'] == 'Grid' and grid_ext is None and v.get('kind') == 'plan':
                 # 3D-extent grid in a cropped view: drawn to the annotation crop region (crop + offsets x scale), the bubble moves there
