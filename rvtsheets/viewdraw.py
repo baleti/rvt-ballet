@@ -734,6 +734,8 @@ class ViewDrawer:
                 'bold': tt.get('bold'), 'italic': tt.get('italic'), 'halign': SheetComposer._halign(fl_), 'valign': SheetComposer._valign(fl_), 'anchor': True,
                 'elem': eid, 'layer': 'text', 'width': (fl.get('m_lineWidth') or 0) * scale}
 
+    PART_DEFAULT = {'Grid': ('bubble', 'bubble'), 'Level': ('bubble', 'bubble'), 'IndependentTag': ('head', 'head'), 'RoomTag': ('head', 'head'), 'SpaceTag': ('head', 'head'),
+                    'AreaTag': ('head', 'head'), 'InteriorElev': ('head', 'arrow'), 'Section': ('head', 'head'), 'SpotElevation': ('target', 'target'), 'TextNote': ('frame', 'frame')}
     PAPER_LAYERS = {'annotation', 'annotation_fill', 'text', 'datum'}
 
     def _finish(self, prims, O, Mv):
@@ -748,14 +750,16 @@ class ViewDrawer:
                 c = (info.get(e) or {}).get('cat')
                 if c is not None and c != INVALID: p['cat'] = c
             p.setdefault('paper', p.get('layer') in self.PAPER_LAYERS)
-            if 'part' not in p: p['part'] = 'text' if p['t'] == 'text' else 'fill' if p['t'] == 'fill' else 'line'
+            if 'part' not in p:
+                lp, fp = self.PART_DEFAULT.get((info.get(e) or {}).get('cls'), ('line', 'fill'))
+                p['part'] = 'text' if p['t'] == 'text' else fp if p['t'] == 'fill' else lp
             if p['paper'] and e not in first:
                 q = p.get('origin') if p.get('origin') is not None else (p.get('pts') or [None])[0]
                 if q is not None: first[e] = q
         Mi = np.linalg.inv(Mv)
         for p in prims:
             q = first.get(p.get('elem'))
-            if q is not None and p['paper']:
+            if q is not None and p['paper'] and 'anchor' not in p:
                 p['anchor'] = (np.asarray([q[0], q[1], 0.0], float) @ Mi.T + O).tolist()
         return prims
 
