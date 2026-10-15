@@ -190,6 +190,13 @@ class Tags:
         sid = self.f.eid(fl.get('m_symbolId'))
         if r['class'] == 'IndependentTag':
             pos = fl.get('m_absHeadPos'); tagged = self.f.eid(path(fl, 'm_taggedElementId', 'm_linkInstOrHostId'))
+            if pos is None:
+                # 2026 layout (writer test file): head in m_oTagOrientationCell, tagged element in the first reference of the cell list
+                pos = (ob(fl.get('m_oTagOrientationCell')) or {}).get('m_headLocation')
+                for c in (ob(fl.get('m_cellList')) or {}).get('m_cells') or []:
+                    refs = (ob(c) or {}).get('m_references') or []
+                    if refs:
+                        tagged = self.f.eid(path(ob(refs[0]) or {}, 'm_referenceIdKey', 'm_hostOrLinkElemId', 'm_linkInstOrHostId')); break
         else:
             pos = fl.get('m_point'); tagged = self.f.eid(path(fl, 'm_taggedRoomElemId', 'm_linkInstOrHostId'))
             off = fl.get('m_tagOffset')
