@@ -322,6 +322,7 @@ class ViewDrawer:
                 else:
                     prims.append({'t': 'fill', 'loops': loops, 'color': col if 'placer' in fl else fl.get('color'), 'pattern': pid, 'elem': eid, 'layer': 'symbolic_fill'})
             for s in pieces['solids']:
+                if self._gs_hidden(ev, s.get('gs')): self.stats['hidden_subcategory_solids'] += 1; continue
                 if not self.drawable_gs(s.get('gs')):
                     # internal-category bodies (2020 Residential wall bodies, cat -2000896): their edges are not drawn but they hide
                     # what lies behind them (elevations otherwise show every interior object through the walls)
