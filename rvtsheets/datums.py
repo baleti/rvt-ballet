@@ -95,19 +95,15 @@ class Datums:
                 p0 = o + ax * lo; p1 = o + ax * hi
             else: p0 = o + ax * lo; p1 = o + ax * hi
             lvl_ext = None
-            if r['class'] == 'Level' and v.get('kind') == 'section' and (e.get('m_freeEnd') or e.get('m_bubbleEnd')):
-                # 2D extents of a level in an elevation/section (free / bubble ends along -axis like grids): the line is clipped to the annotation
-                # crop region; the head sits at the clipped bubble end, 5/32" of paper beyond the edge (Commercial North: heads of the parapet
-                # levels, whose stored extents run far past the crop, sit where the Finished Floor head does)
-                f_, b_ = e.get('m_freeEnd') or 0.0, e.get('m_bubbleEnd') or 0.0
-                pb, pf = o - ax * b_, o - ax * f_
-                ub = ((pb - O) @ Mv.T)[:2]; uf = ((pf - O) @ Mv.T)[:2]
-                ac = self.annotation_rect(v, scale)
-                if ac:
-                    mg = 5 / 32 / 12 * scale
-                    seg = self._clip(ub, uf, (ac[0] - (mg if ub[0] < uf[0] else 0), ac[1], ac[2] + (mg if ub[0] > uf[0] else 0), ac[3]))
-                    if seg is None: continue
-                    lvl_ext = seg
+            if r['class'] == 'Level' and v.get('kind') == 'section' and e and (e.get('m_freeEnd3d') is not None):
+                # level extents in an elevation/section: ends t along the view's right axis from the level's own origin (P = o + right * t); bubble
+                # end = right end, free end 0.0 = unset -> the 3D free end (Commercial: parapet levels have origin x 76.5 and stored ends -161.1/21.2
+                # in the building section = Revit's -84.6..97.7, same as the Finished Floor line; north elevation mirrored)
+                t_b = e.get('m_bubbleEnd') or e.get('m_bubbleEnd3d') or 0.0
+                t_f = e.get('m_freeEnd') or e.get('m_freeEnd3d') or 0.0
+                if t_b or t_f:
+                    Xr = Mv[0]
+                    lvl_ext = (((o + Xr * t_b - O) @ Mv.T)[:2], ((o + Xr * t_f - O) @ Mv.T)[:2])
             if lvl_ext is not None:
                 uv_b, uv_f = lvl_ext
                 p0 = o; p1 = o          # placeholders: uv set below
@@ -131,6 +127,7 @@ class Datums:
                 pass
             uv0 = ((p0 - O) @ Mv.T)[:2]; uv1 = ((p1 - O) @ Mv.T)[:2]
             if lvl_ext is not None: uv0, uv1 = uv_f, uv_b
+            if r['class'] == 'Level' and lvl_ext is None and v.get('kind') == 'section' and uv0[0] > uv1[0]: uv0, uv1 = uv1, uv0     # no stored bubble end: head at the right end (Commercial building section, Mezzanine)
             if v.get('kind') in ('section', 'plan') and not self._meets_crop(v, uv0, uv1): continue      # outside an active crop: hidden
             if r['class'] == 'Grid' and grid_ext is None and v.get('kind') == 'plan':
                 # 3D-extent grid in a cropped view: drawn to the annotation crop region (crop + offsets x scale), the bubble moves there
