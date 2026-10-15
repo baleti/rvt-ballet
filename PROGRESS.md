@@ -140,3 +140,13 @@ before the shaded renderer went in for standalone views: Back Yard 0.18, {3D} 0.
 - Spot slopes (triangle + rise/run text), section markers and callouts in section views (marker_in_section): Residential building
   section 228085 DXF P/R 0.60/0.72 -> 0.61/0.79 (A-ANNO-SYMB 0.04 -> 0.85, G-ANNO-SYMB 0.06 -> 0.93). 2026 IndependentTag layout (wall tags).
 - Tried and reverted: '<Beyond>' hidden only by non-floor bodies (Residential plan 32 recall up, precision down, F1 flat).
+- Hatching clipped to the view crop: Commercial 'Typ. Wall at Grade' (1:8) render 569 s -> 2.7 s (profile: 30 M shapely segments from
+  surface/topography hatches over whole surfaces), results unchanged.
+- remote-host tables 2026-10-15 (job sheets-dxf1/2, dev code; DXF P/R means):
+  | file | class | n | P / R | fid9 (2026-10-14) |
+  |---|---|---|---|---|
+  | Residential | sections/elevations/details | 10 | 0.80 / 0.81 | 0.61 / 0.63 |
+  | Commercial | sections/elevations/details | 13 | 0.81 / 0.77 | 0.57 / 0.53 |
+  | Commercial | plans | 7 | 0.84 / 0.91 | 0.78 / 0.86 |
+  Weakest: Commercial Typ. Parapet 196813 0.49/0.53, Canopy/Flat Roof 195606 0.70/0.44, Typical Wall Section 195581 0.59/0.81,
+  Residential typ. door head 237863 0.49/0.51.
