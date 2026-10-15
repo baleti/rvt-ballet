@@ -5,7 +5,8 @@ clipped to the view depth range -> cut regions at the cut plane + projected feat
 -> symbolic 2D curves projected -> styles resolved (style.Resolver)."""
 import math, collections, time
 import numpy as np
-from .reader import INVALID, ob as ob_
+from .reader import INVALID, ob as ob_, path
+IN = 1 / 12.0
 from .scene import Walker, ViewCtx
 from .hlr import DepthBuffer
 from .style import Resolver
@@ -235,7 +236,7 @@ class ViewDrawer:
                 except Exception: self.stats['spot_error'] += 1
                 continue
             if info['cls'] == 'InteriorElev':
-                try: prims += self.markers.elevation(eid, O, Mv, scale, res); self.stats['elevation_markers'] += 1
+                try: prims += _hang(self.markers.elevation(eid, O, Mv, scale, res)); self.stats['elevation_markers'] += 1
                 except Exception as ex: self.stats['marker_error'] += 1
                 continue
             if info['cls'] == 'InteriorElevArrow': continue
@@ -246,17 +247,17 @@ class ViewDrawer:
             if info['cls'] == 'Section':
                 if (self.f.rec(eid) or {}).get('fields', {}).get('m_sectionCreationMethod') == 202:
                     from .annot import callout
-                    try: prims += callout(self, eid, O, Mv, scale, res, vid); self.stats['callouts'] += 1
+                    try: prims += _hang(callout(self, eid, O, Mv, scale, res, vid)); self.stats['callouts'] += 1
                     except Exception: self.stats['marker_error'] += 1
                 elif v.get('kind') == 'section':
                     from .annot import section_marker
                     try:
                         sp_ = self.vis.section_plane_line(eid, v)
-                        if sp_: prims += section_marker(self, eid, O, Mv, scale, res, vid, pts=sp_[0]); self.stats['section_markers'] += 1
+                        if sp_: prims += _hang(section_marker(self, eid, O, Mv, scale, res, vid, pts=sp_[0])); self.stats['section_markers'] += 1
                     except Exception: self.stats['marker_error'] += 1
                 elif v.get('kind') == 'plan':
                     from .annot import section_marker
-                    try: prims += section_marker(self, eid, O, Mv, scale, res, vid); self.stats['section_markers'] += 1
+                    try: prims += _hang(section_marker(self, eid, O, Mv, scale, res, vid)); self.stats['section_markers'] += 1
                     except Exception: self.stats['marker_error'] += 1
                 continue
             if info['cls'] in ('IndependentTag', 'RoomTag', 'SpaceTag', 'AreaTag'):
@@ -265,7 +266,10 @@ class ViewDrawer:
                 continue
             if info['owner'] == vid and info['cls'] == 'TextNote':
                 tp = self.text_note(eid, O, Mv, scale)
-                if tp: prims.append(tp); self.stats['text_notes'] += 1
+                if tp:
+                    prims.append(tp); self.stats['text_notes'] += 1
+                    try: prims += self.text_note_leaders(eid, O, Mv, scale, res, info['cat'])
+                    except Exception: self.stats['leader_error'] += 1
                 continue
             if info['cls'] == 'RoomElem' and v['kind'] == 'plan':
                 try: prims += self.room_fill(eid, v, O, Mv, wc)
@@ -374,7 +378,7 @@ class ViewDrawer:
             try: prims += Datums(self).draw(vid, v, datum_ids, O, Mv, scale, res, imp)
             except Exception as ex: self.stats['datum_error'] += 1; print('datum error', repr(ex))
         self.stats['solids'] += len(solids)
-        if not solids and not prims: return {'prims': prims, 'stats': dict(self.stats)}
+        if not solids and not prims: return {'prims': self._finish(prims, O, Mv), 'stats': dict(self.stats)}
         # depth range clip
         allp = []
         clipped = []
@@ -407,7 +411,7 @@ class ViewDrawer:
             if len(T2): clipped.append((eid, cid, T2, uvw, fid, gs, ov)); allp.append(T2.reshape(-1, 3))
         if not allp:
             for p in prims: p.pop('_w', None)
-            return {'prims': prims, 'stats': dict(self.stats)}
+            return {'prims': self._finish(prims, O, Mv), 'stats': dict(self.stats)}
         P = np.concatenate(allp)
         px = px_mm / 304.8 * scale                                    # pixel size in model feet
         bx = [P[:, 0].min(), P[:, 1].min(), P[:, 0].max(), P[:, 1].max()]
@@ -522,7 +526,7 @@ class ViewDrawer:
             if vis: out.append(dict(p, t='segs', segs=[[a[:2].tolist(), b[:2].tolist()] for a, b in vis], pts=None))
         prims = out
         self.stats['seconds'] = round(time.time() - t0, 1)
-        return {'prims': prims, 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
+        return {'prims': self._finish(prims, O, Mv), 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
 
     def insulation(self, eid, O, Mv, res):
         """batt insulation (CurveElem, 'Insulation Batting Lines', m_data.m_oUserData: m_width W, m_scale = bulge ratio): Revit's export
@@ -695,6 +699,67 @@ class ViewDrawer:
         return {'t': 'text', 'text': txt, 'origin': org, 'x': x, 'size': size * scale, 'font': font.get('name') or 'Arial',
                 'bold': tt.get('bold'), 'italic': tt.get('italic'), 'halign': SheetComposer._halign(fl_), 'valign': SheetComposer._valign(fl_), 'anchor': True,
                 'elem': eid, 'layer': 'text', 'width': (fl.get('m_lineWidth') or 0) * scale}
+
+    PAPER_LAYERS = {'annotation', 'annotation_fill', 'text', 'datum'}
+
+    def _finish(self, prims, O, Mv):
+        """control-API keys on every prim (all optional for consumers, see CONTROL-API-ANSWERS.md): cat (category id of the owner element),
+        paper (sizes are paper sizes: grow with the view scale), part (sub-part of the element: text | line | leader | arrow | witness | head | frame ...),
+        anchor (world feet point the annotation sits at: its first point)"""
+        info = self.vis.info.info; first = {}
+        for p in prims:
+            e = p.get('elem')
+            if e is None: continue
+            if 'cat' not in p:
+                c = (info.get(e) or {}).get('cat')
+                if c is not None and c != INVALID: p['cat'] = c
+            p.setdefault('paper', p.get('layer') in self.PAPER_LAYERS)
+            if 'part' not in p: p['part'] = 'text' if p['t'] == 'text' else 'fill' if p['t'] == 'fill' else 'line'
+            if p['paper'] and e not in first:
+                q = p.get('origin') if p.get('origin') is not None else (p.get('pts') or [None])[0]
+                if q is not None: first[e] = q
+        Mi = np.linalg.inv(Mv)
+        for p in prims:
+            q = first.get(p.get('elem'))
+            if q is not None and p['paper']:
+                p['anchor'] = (np.asarray([q[0], q[1], 0.0], float) @ Mi.T + O).tolist()
+        return prims
+
+    def text_note_leaders(self, eid, O, Mv, scale, res, cat):
+        """text note leaders: anchor -> elbow -> end (polyline) or, with m_bArcLeaders, the circle arc through the three points; arrow head
+        of the text type's leader style (Arrow 30 Degree: full angle in param -4293960870.., size on paper) at the end"""
+        r = self.f.rec(eid, 'TextNote'); fl = r['fields']
+        leaders = fl.get('m_leaders') or []
+        if not leaders: return []
+        P = lambda p: ((np.asarray(p, float) - O) @ Mv.T)[:2]
+        tt = self.f.rec(self.f.eid(fl.get('m_attrId'))) or {}
+        tf = tt.get('fields') or {}
+        gs = ((self.f.rec(self.f.eid((tf.get('m_lineAndTextAttr') or {}).get('m_categoryId'))) or {}).get('fields') or {}).get('m_gstyleIds') or [None]
+        st = res.line(gs[0], cat, 'proj', eid, annotation=True)
+        ang = 30 * math.pi / 180; size = 1 / 8 * IN * scale
+        ls = self.f.rec(self.f.eid(next((x.get('m_value') for x in (path(tf, 'm_pParamValueSetElementId', 'm_paramSet') or []) if x.get('m_paramId') == 4293960981), None)))
+        if ls:
+            for x in path(ls['fields'], 'm_pParamValueSetDouble', 'm_paramSet') or []:
+                if x.get('m_paramId') == 4293960870: ang = x['m_value']
+                elif x.get('m_paramId') == 4293960882: size = x['m_value'] * scale
+        out = []
+        for lo in leaders:
+            l = lo.get('obj') or lo
+            if not l.get('m_end'): continue
+            a, e = P(l['m_anchor']), P(l['m_end']); el = P(l.get('m_elbow') or l['m_anchor'])
+            pts = [a, el, e]
+            if fl.get('m_bArcLeaders') and not l.get('m_bStraight'):
+                pts = _arc3(a, el, e) or pts
+            out.append({'t': 'line', 'pts': [q.tolist() for q in pts], 'style': st, 'elem': eid, 'layer': 'annotation', 'part': 'leader'})
+            if (l.get('m_type') or 0) != 0:
+                u = pts[-2] - pts[-1]; n_ = np.linalg.norm(u)
+                if n_ > 1e-9:
+                    u /= n_; ca, sa = math.cos(ang / 2), math.sin(ang / 2)
+                    arm = size / ca
+                    for sg in (1, -1):
+                        v = np.array([u[0] * ca - sg * u[1] * sa, u[1] * ca + sg * u[0] * sa]) * arm
+                        out.append({'t': 'line', 'pts': [e.tolist(), (e + v).tolist()], 'style': st, 'elem': eid, 'layer': 'annotation', 'part': 'arrow'})
+        return out
 
     def materials(self):
         if getattr(self, '_mat', None) is None:
@@ -1032,3 +1097,26 @@ class ViewDrawer:
                 cur = segs[j][1 - e]; line.append(cur.tolist())
             loops.append(line)
         return loops
+
+
+def _arc3(a, b, c, n=24):
+    """points of the circle arc a -> c through b (None when collinear)"""
+    ax, ay = a; bx, by = b; cx, cy = c
+    d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) < 1e-12: return None
+    ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d
+    uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d
+    ctr = np.array([ux, uy]); r = np.linalg.norm(a - ctr)
+    th = [math.atan2(*(q - ctr)[::-1]) for q in (a, b, c)]
+    t0, t1, t2 = th
+    d1 = (t1 - t0 + math.pi) % (2 * math.pi) - math.pi        # signed sweep a -> b
+    d2 = (t2 - t1 + math.pi) % (2 * math.pi) - math.pi
+    if d1 * d2 < 0: return None
+    tot = d1 + d2
+    return [ctr + r * np.array([math.cos(t0 + tot * k / n), math.sin(t0 + tot * k / n)]) for k in range(n + 1)]
+
+
+def _hang(prims):
+    """marker heads hang outside the crop region: they stay part of the exported picture (like datum heads)"""
+    for p in prims: p['hang'] = True
+    return prims
