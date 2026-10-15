@@ -1,38 +1,31 @@
-# HANDOFF c4-sheets (written 2026-10-14 at the 80% weekly budget stop; resume 2026-10-18 08:05)
+# HANDOFF c4-sheets (new claude4 session, stopped 2026-10-15 at 96% weekly)
 
-## State (everything committed except the untracked patches/ dir)
-- Repo ~/src/rvt-sheets, branch master. Tag `demo-ready` = last smoke-tested commit (f4c2a10 + docs-only commits after it: no drawing code changed since).
-  Demo: `~/src/rvt-viewer/bin/rvt-view /full/path/FILE.rvt --sheets`  (or `./rvt-sheets serve FILE --port 8810`, page /sheets/#local).
-- Caches (~/.cache/rvt-sheets, key = file content + rvtsheets drawing code, NOT the reader): warmed and smoke-tested for 2020 Residential,
-  2020 Commercial, 2024 Snowdon Structural, 2026 Construction template (0 failed drawings). ANY edit to rvtsheets/*.py (except server.py, warm.py,
-  cache.py, drawings.py, pdf.py, __init__.py) changes the key: re-run warm + smoke and re-tag before the next demo.
-- Running: nothing (no local servers, no remote-host jobs). remote-host jobs share unit names with other agents: use unique names (`sheets-...`).
-- Uncommitted idea saved as patch: patches/grid-default-bubble-end.patch (default grid bubble end when a grid has no per-view extent: north end
-  of N-S lines, west end of E-W lines; fixes the writer-made file's GA/GB bubbles; NOT tested - apply with `git apply`, then compare on Commercial
-  plan 32 (S-GRID-IDEN recall must stay >= 0.93) and 2026_finished_spec_example Plan L1 (303749), then warm + smoke).
+## Trees (unchanged rule)
+- ~/src/rvt-sheets = DEMO tree (master, caches warm for the OLD drawing code). Do NOT edit there. demo-ready tag not moved.
+- ~/src/rvt-sheets-dev = dev worktree (branch dev). All work below is committed there, nothing merged to master.
 
-## Commands
-- Warm demo files: `./rvt-sheets warm FILES... [--remote-host] [--refresh]`; smoke: `systemd-run --user --scope -p MemoryMax=3G -p CPUQuota=300% tools/smoke.sh FILE`
-  (fails if warm recorded failed drawings); robustness: `.venv/bin/python tools/robust.py FILE 3 4`; full sweep on remote-host: `tools/robust_all.sh OUT.jsonl`
-  (78/78 corpus files OK on 2026-10-13); fidelity: `tools/fid_all.sh OUTROOT` (remote-host) / `tools/fid_images.py FILE EXPORTDIR OUTDIR`;
-  DXF single view: `tools/compare_dxf.py FILE VIEWID REVIT.dxf --register` (hatch layers excluded, our side clipped to the crop).
-- PDF: `./rvt-sheets pdf FILE OUT.pdf`; timing table: `tools/timing.py FILE...`.
+## Done this session (dev, committed; details in PROGRESS.md)
+- 2D family region boundary edges drawn regardless of edge bit 0 (invisible-lines styles skipped); repeating details (GArray) walked;
+  view-owned detail masks hide model ink without stored draw order; compare_dxf applies masks. Commercial Typ. Parapet 196813 DXF 0.59/0.67 -> 0.71/0.87.
+- Compound layers of cut floors/roofs (like walls): Commercial canopy 195606 0.70/0.44 -> 0.77/0.66.
+- Spot elevations drawn (draft, no Revit reference; Snowdon Structural has 315), Snowdon 2024 tags (m_taggedEntitiesCell) + Type Name from symbol chain
+  (beam/column tags now W14x109, CB24x24 instead of empty boxes).
+- remote-host sheets-dxf3 (before the floor/roof layers): Commercial sections 0.83/0.80, Residential sections 0.80/0.82, plans unchanged. rst_basic (local, out/rst):
+  plans 0.72/0.84, sections 0.79/0.84; the gap there is rebar bar by bar (see below).
 
-## Fidelity numbers (remote-host job fid9, final code of 2026-10-13, mean per class; SSIM / DXF precision / recall)
-Residential: sheets .80; plans .77 / .60 / .82; sections .73 / .61 / .63; drafting .82 / .80 / .70; 3D .47.
-Commercial:  sheets .76; plans .78 / .78 / .86; sections .77 / .57 / .53; 3D .69.
-New annotation test file (writer): 2026_finished_spec_example.rte, Plan L1 (303749): SSIM .976, DXF P .94 R .93 (out/fid_fa).
+## Running on remote-host (check: ~/.local/share/offload/h1run status | grep sheets)
+- sheets-robust1 (robust sweep of 78 corpus files, dev code from before this session's later commits): 44/78 done, all clean.
+  Result file remote-host:~/src/rvt-sheets-dev/out/robust1/robust.jsonl (resumable: rerun `tools/h1dev.sh sheets-robust1 tools/robust_all.sh ~/src/rvt-sheets-dev/out/robust1/robust.jsonl`).
+- sheets-fid10 (tools/fid_all.sh: image SSIM + DXF vs Revit for 2020 Residential/Commercial) -> remote-host:~/src/rvt-sheets-dev/out/fid10 ; pull with rsync -a remote-host:src/rvt-sheets-dev/out/fid10 out/.
+- Neither affects the demo tree. No local jobs running (remote-host is loaded: sweeps only on remote-host).
 
-## Open problems (biggest first)
-1. Level 2 plans of the writer test file (2608 'Level 2', 2614, 303759 'Plan L2'): walls almost absent (A-WALL recall 0.007, stairs 0.40, DXF R 0.31): look at
-   plan view range / wall heights on level 2 (cut plane 18.9 ft from level 355 + offset) vs Revit's DXF (gt_views/2026_fa_out/2608.dxf).
-2. Elevation marker diamonds (Plan L1 in Revit shows 2 diamond markers; we draw none): check InteriorElev visibility rules for this file.
-3. Grid bubble end without per-view extents (patch above); datum level head symbols (quadrant-filled circle) and dash-dot level lines.
-4. Snowdon section markers: Revit lists all 6 only in the one plan with unlimited depth (Top of Footing); we draw ~90 spurious ones in other plans
-   (study data: out/secrows.json via the script in this handoff's history; rule currently = plan view range vs section vertical extent + crop).
-5. Commercial/Residential sections: Revit exports some wall patterns as lines (layers A-WALL-PATT, A-FLOR-HRAL), we compare hatch-free; wall layers
-   (compound structure strips) only for straight walls; column plan symbols (A-DETL-MBND recall 0.45).
-6. Not drawn: area/path reinforcement, graphical column schedules, spot elevations, revision clouds, linked models, view-template drawing verified,
-   design options, dimension alternate units; stacked-wall layers; thumbnails of 3D views are software-shaded (no shadows/textures).
-7. Reader requests open in NEEDS-FROM-READER.md item 3 (type built-in values in rvt_params.symbol_params).
-8. Snowdon warm takes ~10 min locally (remote-host preferred: `./rvt-sheets warm --remote-host FILE`).
+## Requests out
+- NEEDS-FROM-ORACLE.md 2026-10-15 (c4-sheets): Revit PNG+DXF exports of Snowdon Structural 2024/2026, Facades, Technical_school, Arch_Link (linked models), plus marker/spot/keynote dumps.
+  c4-writer nudged. When gt_views/<year>_<file>/index.tsv exists: tools/fid_images.py FILE EXPORTDIR OUT on remote-host; tools/dxf_table.sh needs tools/views/<year>_<file>.jsonl (made from index.tsv, see rst_basic).
+
+## Next
+1. When robust1 is clean (78/78): merge dev -> master in ~/src/rvt-sheets, `./rvt-sheets warm --remote-host <4 demo files>` (Residential, Commercial, Snowdon 2024 Structural, 2026 Facades/template), tools/smoke.sh each, `git tag -f demo-ready`. The new tags/spot elevations change Snowdon Structural drawings, so it must be re-warmed.
+2. Open fidelity items: area/path reinforcement bar by bar (RebarSystem m_layers: spacing, m_numberOfLines, direction/face; saved GLine of RebarInSystem is NOT a bar; gt_rebar RBC rows are ground truth; only rst files, not demo-critical);
+   Commercial 196826 wall layer lines + column symbolic lines shown although Revit hides them; Residential door head 237863 (0.49/0.51); section markers in Snowdon (heads without section line, unverified);
+   2026 Facades architectural elevation/section render takes ~70-80 s each locally (1700 solids): profile on remote-host and warm.
+3. Linked models (Snowdon Structural has 6 RvtLinkInstance) and revision clouds (none exist in the corpus samples) are not drawn.
