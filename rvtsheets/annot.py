@@ -163,6 +163,11 @@ class Tags:
         if sym in c: return c[sym]
         out = self.raw_params(sym)
         r = self.f.rec(sym)
+        if r:
+            # built-in type parameters stored as family parameters under the unsigned 32-bit id (door Width -1001301 = 4293965995, Height -1001300)
+            for k, v in self.fam_values(r).items():
+                k = int(k)
+                if k >= 2 ** 31 and isinstance(v, (int, float, str)) and v != '': out.setdefault(k - 2 ** 32, v)
         mid = self.f.eid(r['fields'].get('m_masterId')) if r else None
         if mid not in (None, INVALID, sym) and depth < 3:
             for k, v in self.symbol_params(mid, depth + 1).items(): out.setdefault(k, v)
