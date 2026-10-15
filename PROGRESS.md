@@ -150,3 +150,8 @@ before the shaded renderer went in for standalone views: Back Yard 0.18, {3D} 0.
   | Commercial | plans | 7 | 0.84 / 0.91 | 0.78 / 0.86 |
   Weakest: Commercial Typ. Parapet 196813 0.49/0.53, Canopy/Flat Roof 195606 0.70/0.44, Typical Wall Section 195581 0.59/0.81,
   Residential typ. door head 237863 0.49/0.51.
+- 2026-10-15 (c4-sheets, new session): Commercial Typ. Parapet 196813 DXF P/R 0.59/0.67 -> 0.71/0.87. Causes: (1) 2D family region boundary edges
+  (flags 6/14, not only bit 0) with visible line styles are drawn (Revit: C studs, deck, brick, break lines); styles of category -2000064
+  (invisible lines, unnamed in this file) skipped; (2) GArray nodes (repeating details, e.g. brick coursing: m_numInstances copies stepped by
+  m_stepTrf) walked; (3) with no stored draw order, view-owned elements paint over the model in id order when a masking region exists (mask hides
+  model lines); compare_dxf applies masks like the SVG renderer. Regression table: remote-host job sheets-dxf3 (out/dxf3), not yet read.
