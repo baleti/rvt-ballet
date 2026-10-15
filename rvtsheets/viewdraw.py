@@ -295,6 +295,11 @@ class ViewDrawer:
             for tx_ in pieces['texts']:
                 q = dict(tx_); q['origin'] = ((np.asarray(q['origin'], float) - O) @ Mv.T)[:2].tolist(); q['layer'] = 'text'
                 prims.append(q)
+            under_occ = None
+            if v['kind'] == 'plan' and v.get('range') and info['owner'] == INVALID and not is_rcp:
+                rg = v['range']; zlo_ = min(x for x in (rg.get('depth'), rg.get('bottom')) if x is not None); bb_ = self.vis.info.bbox(eid)
+                if bb_ is not None and rg.get('top') is not None and bb_[1][2] < zlo_ - 1e-6 and not anno:
+                    under_occ = self._underlay_occluder(v, O, Mv, elems, bb_[1][2])
             for c in pieces['curves']:
                 if not self.drawable_gs(c.get('gs')): continue
                 if self._gs_hidden(ev, c.get('gs')): self.stats['hidden_subcategory_lines'] += 1; continue
@@ -309,6 +314,16 @@ class ViewDrawer:
                     if zc.max() < rcp_under[0] - 1e-6 or zc.min() > rcp_under[1] + 1e-6: continue
                     lay = 'underlay'
                 st = res.line(c.get('gs'), cid, 'proj', eid, ov=dict(ov, halftone=True) if lay == 'underlay' else ov, annotation=anno)
+                if under_occ is not None and len(pts) > 1:
+                    # plan symbols of elements in the underlay range are hidden by floors/roofs/ceilings between them and the view (looking down)
+                    from shapely.geometry import LineString
+                    try: diff = LineString(pts[:, :2]).difference(under_occ)
+                    except Exception: diff = LineString(pts[:, :2])
+                    if diff.is_empty: self.stats['underlay_occluded_lines'] += 1; continue
+                    for part in getattr(diff, 'geoms', [diff]):
+                        if part.geom_type == 'LineString' and len(part.coords) > 1:
+                            prims.append({'t': 'line', 'pts': [list(q) for q in part.coords], 'style': st, 'elem': eid, 'layer': lay})
+                    continue
                 pr = {'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': lay}
                 if is_section and not anno and len(pts) > 1: pr['_w'] = pts             # depth-tested below (elevations/sections)
                 prims.append(pr)
@@ -615,6 +630,28 @@ class ViewDrawer:
                     segs += [[list(a), list(b)] for a, b in zip(c, c[1:])]
             keep.append({'t': 'cut', 'loops': loops, 'segs': segs, 'style': ps[0]['style'], 'elem': ps[0]['elem'], 'elems': [p['elem'] for p in ps], 'cat': k[0], 'layer': 'cut'})
         return keep
+
+    def _underlay_occluder(self, v, O, Mv, elems, ztop):
+        """plan-space union of the floors/roofs/ceilings of the view lying above z = ztop (shapely geometry or None), cached per (view, z band)"""
+        cache = self.__dict__.setdefault('_uocc', {})
+        key = (v['id'], round(ztop, 1))
+        if key in cache: return cache[key]
+        import rvt_elemmesh as E
+        from shapely.geometry import Polygon
+        from shapely.ops import unary_union
+        polys = []
+        for e in elems:
+            inf = self.vis.info.info.get(e) or {}
+            if inf.get('cat') not in (-2000032, -2000035, -2000038): continue          # floors, roofs, ceilings
+            bb = self.vis.info.bbox(e)
+            if bb is None or bb[0][2] < ztop - 1e-6 or bb[0][2] > (v['range'].get('top') or 1e9): continue
+            try: T = np.asarray(E.element_mesh(self.f.g, e).get('tris') or [], float).reshape(-1, 3, 3)
+            except Exception: continue
+            for t in ((T - O) @ Mv.T)[:, :, :2]:
+                pg = Polygon(t)
+                if pg.is_valid and pg.area > 1e-6: polys.append(pg)
+        cache[key] = unary_union(polys).buffer(0.01) if polys else None
+        return cache[key]
 
     def _gs_hidden(self, ev, gs):
         """graphics style whose (sub)category is hidden in the view's V/G (Snowdon L2: structural framing 'Location Lines')"""
