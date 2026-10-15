@@ -166,7 +166,11 @@ class ViewDrawer:
                 except Exception as ex: self.stats['dimension_error'] += 1
                 continue
             if info['cls'] == 'SpotElevation':
-                try: prims += self.ann.spot_slope(eid, O, Mv, scale, res); self.stats['spot_slopes'] += 1
+                try:
+                    sp = self.ann.spot_slope(eid, O, Mv, scale, res)
+                    if sp: self.stats['spot_slopes'] += 1
+                    else: sp = self.ann.spot_elevation(eid, O, Mv, scale, res); self.stats['spot_elevations'] += bool(sp)
+                    prims += sp
                 except Exception: self.stats['spot_error'] += 1
                 continue
             if info['cls'] == 'InteriorElev':

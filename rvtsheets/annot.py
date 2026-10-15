@@ -47,6 +47,40 @@ class Annotations:
                     'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
 
+    def spot_elevation(self, eid, O, Mv, scale, res):
+        """spot elevation in plans/sections (draft, no Revit reference yet): target symbol (circle + cross) at the reference point, leader to
+        the bend point (m_bendOrPosPtOffset, model units), shoulder (style m_leaderShoulderLength, paper) and the elevation text (reference z
+        formatted with the style's length options) beside the shoulder end"""
+        r = self.f.rec(eid, 'SpotElevation')
+        if not r: return []
+        fl = r['fields']; ts = ob(fl.get('m_oTypeState')) or {}
+        if ts.get('m_slopeRep') == 1 or not fl.get('m_refPnts') or not fl.get('m_displayElevation'): return []
+        P = np.asarray(fl['m_refPnts'][0], float)
+        a = ((P - O) @ Mv.T)[:2]
+        off = np.asarray(fl.get('m_bendOrPosPtOffset') or [0, 0, 0], float)
+        b = a + (Mv @ off)[:2] if fl.get('m_leaderLine') else a
+        typ = self.f.rec(self.f.eid(fl.get('m_styleSymbolId')))
+        tf = typ['fields'] if typ else {}
+        la = ob(tf.get('m_pLineAndTextAttr')) or {}
+        font = self.doc['fonts'].get(self.f.eid(la.get('m_fontId'))) or {}
+        size = (font.get('size') or 3 / 32 * IN) * scale
+        sh = float(tf.get('m_leaderShoulderLength') or 0) * (scale if scale else 1)
+        dx = 1.0 if (b[0] >= a[0]) else -1.0
+        c = b + [dx * sh, 0.0]
+        line = res.line(None, -2000260, 'proj', eid, annotation=True)
+        rad = 1.0 / 304.8 * scale * 1.5            # 1.5 paper mm
+        t = np.linspace(0, 2 * np.pi, 25)
+        out = [{'t': 'line', 'pts': (a + rad * np.stack([np.cos(t), np.sin(t)], 1)).tolist(), 'style': line, 'elem': eid, 'layer': 'annotation'},
+               {'t': 'line', 'pts': [(a - [rad, 0]).tolist(), (a + [rad, 0]).tolist()], 'style': line, 'elem': eid, 'layer': 'annotation'},
+               {'t': 'line', 'pts': [(a - [0, rad]).tolist(), (a + [0, rad]).tolist()], 'style': line, 'elem': eid, 'layer': 'annotation'}]
+        if fl.get('m_leaderLine'): out.append({'t': 'line', 'pts': [a.tolist(), b.tolist(), c.tolist()], 'style': line, 'elem': eid, 'layer': 'annotation'})
+        opt = ob(tf.get('m_oLinFormatOptions')) or {}
+        txt = units.fmt_length(float(P[2]), opt, self.proj_len)
+        gap = 1 / 16 * IN * scale
+        out.append({'t': 'text', 'text': txt, 'origin': [c[0] + dx * gap, c[1]], 'x': [1.0, 0.0], 'size': size, 'font': font.get('name') or 'Arial',
+                    'halign': 0 if dx > 0 else 2, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
+        return out
+
     def dimension(self, eid, O, Mv, scale, res):
         r = self.f.rec(eid, 'LinearDimString')
         if not r: return []
