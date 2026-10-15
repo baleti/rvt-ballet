@@ -496,14 +496,7 @@ class ViewDrawer:
         if not clipped: return out
         P = np.concatenate([c[2].reshape(-1, 3) for c in clipped])
         px = px_mm / 304.8 * scale
-        bx = [P[:, 0].min(), P[:, 1].min(), P[:, 0].max(), P[:, 1].max()]
-        from .compose import crop_rect_uv
-        cr = crop_rect_uv(v)
-        if cr is not None:      # only the crop region is shown: a whole topography surface in a 1:8 detail made a 64 Mpx coarse buffer (357 s)
-            mg = 0.05 * max(cr[2] - cr[0], cr[3] - cr[1]) + 2 * px
-            bx = [max(bx[0], cr[0] - mg), max(bx[1], cr[1] - mg), min(bx[2], cr[2] + mg), min(bx[3], cr[3] + mg)]
-            if bx[0] >= bx[2] or bx[1] >= bx[3]: bx = [P[:, 0].min(), P[:, 1].min(), P[:, 0].max(), P[:, 1].max()]
-        db = DepthBuffer(bx[0], bx[1], bx[2], bx[3], px)
+        db = DepthBuffer(P[:, 0].min(), P[:, 1].min(), P[:, 0].max(), P[:, 1].max(), px)
         for c in clipped: db.add(c[2])
         for eid, cid, T, gs, ov in clipped:
             E = _feature_edges(T, None)
