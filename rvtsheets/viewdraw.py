@@ -3,7 +3,7 @@
 Pipeline per element: visibility -> saved graphics walked for this view (scene.Walker) -> solids tessellated (reader rvt_mesh) ->
 clipped to the view depth range -> cut regions at the cut plane + projected feature edges with hidden-line removal (hlr.DepthBuffer)
 -> symbolic 2D curves projected -> styles resolved (style.Resolver)."""
-import math, collections, time, os
+import math, collections, time, os, sys
 import numpy as np
 from .reader import INVALID, ob as ob_, path
 IN = 1 / 12.0
@@ -92,6 +92,24 @@ def _clip_polyline_u(P, u0, u1):
         if not out or np.linalg.norm(out[-1] - pa) > 1e-9: out.append(pa)
         out.append(pb)
     return np.asarray(out, float) if len(out) >= 2 else np.zeros((0, 2))
+
+
+_TESS = None
+
+
+def _tess_fn():
+    """Rust tessellator (rvt_fast, bit-identical to rvt_mesh, 13-41x; falls back to the reference inside the adapter), else the reference function"""
+    global _TESS
+    if _TESS is None:
+        try:
+            p = os.path.expanduser('~/src/rvt-core/python')
+            if os.path.isdir(p) and p not in sys.path: sys.path.append(p)
+            import rvt_fast
+            _TESS = rvt_fast.tessellate_geometry
+        except Exception:
+            import rvt_mesh
+            _TESS = rvt_mesh.tessellate_geometry
+    return _TESS
 
 
 _FONTS = {}
@@ -1134,8 +1152,8 @@ class ViewDrawer:
     E = property(lambda s: s.f.eid)
 
     def _tess(self, s):
-        import rvt_mesh
-        try: t = rvt_mesh.tessellate_geometry(s['geo'])
+        tg = _tess_fn()
+        try: t = tg(s['geo'])
         except Exception: self.stats['tess_error'] += 1; return None
         tris = np.asarray(t['tris'], float).reshape(-1, 3, 3)
         if not len(tris): return tris, [], []
