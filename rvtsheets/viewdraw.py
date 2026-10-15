@@ -154,6 +154,10 @@ class ViewDrawer:
                 try: prims += self.ann.dimension(eid, O, Mv, scale, res); self.stats['dimensions'] += 1
                 except Exception as ex: self.stats['dimension_error'] += 1
                 continue
+            if info['cls'] == 'SpotElevation':
+                try: prims += self.ann.spot_slope(eid, O, Mv, scale, res); self.stats['spot_slopes'] += 1
+                except Exception: self.stats['spot_error'] += 1
+                continue
             if info['cls'] == 'InteriorElev':
                 try: prims += self.markers.elevation(eid, O, Mv, scale, res); self.stats['elevation_markers'] += 1
                 except Exception as ex: self.stats['marker_error'] += 1

@@ -16,6 +16,37 @@ class Annotations:
         self.d = drawer; self.f = drawer.f; self.doc = drawer.doc
         self.proj_len = units.length_format(self.f)
 
+    def spot_slope(self, eid, O, Mv, scale, res):
+        """spot slope shown as a triangle (SpotElevation with m_oTypeState.m_slopeRep 1; 2020 Residential south elevation vs Revit's DXF):
+        hypotenuse = m_horizLeaderLength of paper starting at the reference point + m_bendOrPosPtOffset (model) and running downhill along the
+        slope, horizontal leg from that point, vertical leg at its far end; rise text (12" run) outside the vertical leg, run text '1'-0"'
+        centred above the horizontal leg"""
+        r = self.f.rec(eid, 'SpotElevation')
+        if not r: return []
+        fl = r['fields']; ts = ob(fl.get('m_oTypeState')) or {}
+        if ts.get('m_slopeRep') != 1 or not fl.get('m_refPnts') or not ts.get('m_slopeDir'): return []
+        A = np.asarray(fl['m_refPnts'][0], float) + np.asarray(fl.get('m_bendOrPosPtOffset') or [0, 0, 0], float)
+        a = ((A - O) @ Mv.T)[:2]; sd = (Mv @ np.asarray(ts['m_slopeDir'], float))[:2]
+        if abs(sd[0]) < 1e-9: return []
+        k = abs(sd[1] / sd[0]); H = float(fl.get('m_horizLeaderLength') or 1 / 12) * scale
+        run = H / math.sqrt(1 + k * k); rise = run * k; dx = -1.0 if sd[0] > 0 else 1.0       # the triangle lies downhill of the anchor
+        b = a + [dx * run, 0.0]; c = b + [0.0, -rise]
+        line = res.line(None, -2000260, 'proj', eid, annotation=True)
+        out = [{'t': 'line', 'pts': [a.tolist(), b.tolist(), c.tolist(), a.tolist()], 'style': line, 'elem': eid, 'layer': 'annotation'}]
+        typ = self.f.rec(self.f.eid(fl.get('m_styleSymbolId')))
+        tf = typ['fields'] if typ else {}
+        la = ob(tf.get('m_pLineAndTextAttr')) or {}
+        font = self.doc['fonts'].get(self.f.eid(la.get('m_fontId'))) or {}
+        size = (font.get('size') or 3 / 32 * IN) * scale
+        opt = dict(ob(tf.get('m_oLinFormatOptions')) or {}, m_bSuppressSpaces=1)      # Revit's export: '1'-0"'
+        rtxt = units.fmt_length(k, opt, self.proj_len); ctxt = units.fmt_length(1.0, opt, self.proj_len)
+        gap = 1 / 16 * IN * scale
+        out.append({'t': 'text', 'text': rtxt, 'origin': [b[0] + dx * gap, (b[1] + c[1]) / 2], 'x': [1.0, 0.0], 'size': size, 'font': font.get('name') or 'Arial',
+                    'halign': 0 if dx > 0 else 2, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
+        out.append({'t': 'text', 'text': ctxt, 'origin': [(a[0] + b[0]) / 2, a[1] + 1.5 * gap], 'x': [1.0, 0.0], 'size': size, 'font': font.get('name') or 'Arial',
+                    'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text'})
+        return out
+
     def dimension(self, eid, O, Mv, scale, res):
         r = self.f.rec(eid, 'LinearDimString')
         if not r: return []
