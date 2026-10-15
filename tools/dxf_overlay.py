@@ -7,7 +7,7 @@ import compare_dxf as C
 ours, v, O, X, Y = C.our_segments(sys.argv[1], int(sys.argv[2]))
 rv, k = C.dxf_segments(sys.argv[3]); flt = sys.argv[5] if len(sys.argv) > 5 else ''
 def tov(P):
-    if v['kind'] != 'plan': return P
+    if v['kind'] != 'plan': return P - np.array([float(O @ X), float(O @ Y)])     # view-plane coordinates (see compare_dxf)
     return np.stack([(P[:, 0] - O[0]) * X[0] + (P[:, 1] - O[1]) * X[1], (P[:, 0] - O[0]) * Y[0] + (P[:, 1] - O[1]) * Y[1]], 1)
 rv = [(l, tov(P)) for l, P in rv if flt in l]
 if os.environ.get('OFF'):                                         # registration offset from compare_dxf (added to ours)

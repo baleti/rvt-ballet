@@ -104,9 +104,13 @@ def main():
     B3, lb = sample(rv, step)
     if v['kind'] == 'plan':
         B = np.stack([(B3[:, 0] - O[0]) * X[0] + (B3[:, 1] - O[1]) * X[1], (B3[:, 0] - O[0]) * Y[0] + (B3[:, 1] - O[1]) * Y[1]], 1)
-    else: B = B3
+    else:
+        # sections/elevations/details: Revit's DXF is in view-plane coordinates about the world origin, (P.right, P.up) (2020 Residential
+        # details: FFT registration found exactly O.right, O.up where it converged; on the eave detail it slid 0.04 ft along the roof)
+        B = B3 - np.array([float(O @ X), float(O @ Y)])
     off = np.zeros(2)
-    if '--register' in sys.argv and len(A) and len(B):
+    if '--register' in sys.argv and v['kind'] != 'plan' and '--fft' not in sys.argv: pass
+    elif '--register' in sys.argv and len(A) and len(B):
         off = fft_offset(A, B, cell=step * 8)                     # 2 paper mm (a 0.25 ft floor misregistered 1:8 details by ~1")
         for _ in range(5):
             d, i = cKDTree(B).query(A + off); m = d < 20 * tol

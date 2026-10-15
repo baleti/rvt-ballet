@@ -325,6 +325,12 @@ class ViewDrawer:
                 st = res.line(gs, cid, 'cut', eid, ov=ov)
                 loops = self._loops(segs)
                 loops2 = [[p[:2] for p in l] for l in loops]
+                for l in loops2:
+                    # a cut of a solid is closed: an open chain whose ends are close relative to its length lost a face of the mesh (2020
+                    # Residential eave detail: wall 206435 without its bottom face) -> close it with a straight edge
+                    if len(l) > 3 and not np.allclose(l[0], l[-1], atol=1e-6):
+                        Lp = np.asarray(l, float)[:, :2]; per = float(np.linalg.norm(np.diff(Lp, axis=0), axis=1).sum())
+                        if np.linalg.norm(Lp[0] - Lp[-1]) < 0.2 * per: l.append(list(l[0]))
                 closed2 = [l for l in loops2 if len(l) > 3 and np.allclose(l[0], l[-1], atol=1e-6)]
                 if closed2:                     # open fragments next to closed loops come from faces touching the plane: drop them
                     loops2 = closed2
@@ -686,8 +692,12 @@ class ViewDrawer:
         if len(layers) < 2: return
         P = np.asarray([q[:2] for l in loops for q in l[:-1]], float)
         if len(P) < 4: return
-        c = P.mean(0); u, sv, vt = np.linalg.svd(P - c, full_matrices=False)
-        ax = vt[0]; nr = np.array([-ax[1], ax[0]])                       # long axis, wall normal (view coordinates)
+        c = P.mean(0)
+        # long axis = the edge direction carrying the most length (mod 180 deg): robust to notches and sloped tops, which tilt an SVD axis
+        E = np.concatenate([np.diff(np.asarray([q[:2] for q in l], float), axis=0) for l in loops])
+        Ln = np.linalg.norm(E, axis=1); ang = np.round(np.degrees(np.arctan2(E[:, 1], E[:, 0])) % 180.0, 1) % 180.0
+        best = max(set(ang.tolist()), key=lambda a_: Ln[ang == a_].sum())
+        ax = np.array([math.cos(math.radians(best)), math.sin(math.radians(best))]); nr = np.array([-ax[1], ax[0]])   # long axis, wall normal
         tot = sum(l['m_layerWidth'] for l in layers)
         d = (P - c) @ nr; lo, hi = d.min(), d.max()
         if abs((hi - lo) - tot) > 0.15 * tot + 0.02: return             # not a plain straight cut of this wall type
