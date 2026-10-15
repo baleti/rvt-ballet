@@ -315,7 +315,7 @@ class Tags:
         R = np.eye(3) * scale
         ang = 0.0
         if r['class'] == 'IndependentTag':
-            oc = ob(fl.get('m_oTagOrientationCell')) or {}
+            oc = ob(fl.get('m_oTagOrientationCell')) or {'m_orientation': fl.get('m_orientation'), 'm_rotationAngle': fl.get('m_rotationAngle')}      # 2020 layout: orientation on the element
             # tag orientation: 0 horizontal, 1 vertical, 2 model (rotation angle): Snowdon L2 column tags at 45 deg, beam tags at 90 deg
             if oc.get('m_orientation') == 1: ang = math.pi / 2
             elif oc.get('m_orientation') == 2: ang = float(oc.get('m_rotationAngle') or 0.0)
