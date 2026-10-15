@@ -165,6 +165,14 @@ class Visibility:
         if d is not None and d == p: return 'temporary' if c == p else 'demolished'
         return 'new' if c == p else 'existing'
 
+    def _filter_hidden(self, v, eid, c):
+        """view filters (Visibility off) that match the element: Snowdon L2's 'Views - Working' / 'Views - Sheets' hide every section/callout/elevation marker"""
+        if getattr(self, '_fe', None) is None:
+            from .filters import FilterEval
+            self._fe = FilterEval(self.dec, self.doc)
+        par = (self.cats.get(c) or {}).get('parent', INVALID)
+        return not self._fe.view_filters(v, eid, c, par)[0]
+
     def hidden_categories(self, v):
         s = set(); flags = {}
         for df in v.get('draw_filters') or []:

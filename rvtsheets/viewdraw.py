@@ -80,6 +80,9 @@ def _feature_edges(T, fid=None):
 BELOW_RANGE_CATS = {-2000032, -2000120, -2000919, -2000920, -2000180}     # floors, stairs (runs, landings), ramps
 
 
+ANNO_FILTER_CLASSES = ('Section', 'LinearDimString', 'SpotElevation', 'InteriorElev', 'IndependentTag', 'RoomTag', 'SpaceTag', 'AreaTag')
+
+
 class ViewDrawer:
     def __init__(self, dec, doc, vis=None):
         self.dec = dec; self.doc = doc; self.f = dec.f
@@ -160,6 +163,14 @@ class ViewDrawer:
             if max_elems and k >= max_elems: break
             info = self.vis.info.info[eid]
             if info['cls'] in skip_classes or info['cat'] in skip_cats: continue
+            if ev.get('filters') and info['cls'] in ANNO_FILTER_CLASSES and info['cat'] != INVALID:
+                # view filters hide annotation elements too (Snowdon L2: 'Views - Sheets' = NOT Family and Type contains '_Working' hides every section marker)
+                fcat = info['cat']
+                if info['cls'] == 'Section':      # filters see the marked view's category (Sections / Callouts), not the Viewers category of the marker
+                    fcat = -2000537 if (self.f.rec(eid) or {}).get('fields', {}).get('m_sectionCreationMethod') == 202 else -2000200
+                elif info['cls'] == 'InteriorElev': fcat = -2000535
+                if not self.fe.view_filters(ev, eid, fcat, (self.doc['categories'].get(fcat) or {}).get('parent', INVALID))[0]:
+                    self.stats['hidden_by_filter'] += 1; continue
             if info['cls'] in ('Grid', 'Level'): datum_ids.append(eid); continue
             if info['cls'] == 'LinearDimString':
                 try: prims += self.ann.dimension(eid, O, Mv, scale, res); self.stats['dimensions'] += 1
