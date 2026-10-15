@@ -5,7 +5,7 @@ clipped to the view depth range -> cut regions at the cut plane + projected feat
 -> symbolic 2D curves projected -> styles resolved (style.Resolver)."""
 import math, collections, time, os, sys
 import numpy as np
-from .reader import INVALID, ob as ob_, path
+from .reader import INVALID, ob, ob as ob_, path
 IN = 1 / 12.0
 from .scene import Walker, ViewCtx
 from .hlr import DepthBuffer
@@ -258,6 +258,10 @@ class ViewDrawer:
                 except Exception as ex: self.stats['marker_error'] += 1
                 continue
             if info['cls'] == 'InteriorElevArrow': continue
+            if info['cls'] == 'StairsPathElement':
+                try: prims += self.stairs_path(eid, v, O, Mv, scale, res, info['cat']); self.stats['stair_paths'] += 1
+                except Exception: self.stats['stair_path_error'] += 1
+                continue
             if info['cls'] == 'StairsPathElement':
                 try: prims += self.stairs_path_text(eid, O, Mv, scale, v)
                 except Exception: self.stats['stairs_path_error'] += 1
@@ -754,6 +758,65 @@ class ViewDrawer:
             if q is not None and p['paper']:
                 p['anchor'] = (np.asarray([q[0], q[1], 0.0], float) @ Mi.T + O).tolist()
         return prims
+
+    def stairs_path(self, eid, v, O, Mv, scale, res, cat):
+        """stair path (StairsPathElement): line along the run centre with an open 90 degree arrow (type's arrowhead) and UP / DN text.
+        Rules read off Revit's DXF (Residential + Commercial, 7 views): the path stops m_distanceToCutMark (1/8" paper) before the break line;
+        the break sits at the riser line floor((4 ft - eps) / riser) - 1 treads from the run start (4 ft = the view's cut offset above the stair base);
+        a stair that is only in the underlay (below the view range depth) shows UP over its whole length; a stair inside the range but wholly
+        below the cut shows DN from the top end, as long as the same 4 ft rule gives; texts: UP centred under the start (gap 5.3 model inches),
+        DN left of the top end (9 model inches)."""
+        f = self.f; r = f.rec(eid, 'StairsPathElement'); fl = r['fields']
+        stid = f.eid(fl['m_stairsLinkElementId']['m_linkInstOrHostId'])
+        st = f.rec(stid); sf = st['fields']
+        runs = [f.eid(x) for c in (sf.get('m_cellList') or {}).get('obj', {}).get('m_cells', []) for x in (c.get('obj') or {}).get('m_runAndLandings') or []]
+        runs = [x for x in runs if f.rec(x, 'StairsRun')]
+        if len(runs) != 1: return []
+        rf = f.rec(runs[0])['fields']
+        s0 = np.asarray(ob(rf['m_oStartRiser'])['m_origin'], float); s1 = np.asarray(ob(rf['m_oEndRiser'])['m_origin'], float)
+        nrs = int(sf.get('m_actualNumberOfRisers') or 0); rh = sf.get('m_actualRiserHeight') or 0.5
+        zb = float(rf.get('m_bottomElevation') or 0.0); zt = zb + float(sf.get('m_stairsHeight') or 0.0)
+        L = float(np.linalg.norm((s1 - s0)[:2]))
+        if nrs < 2 or L < 1e-6: return []
+        tread = L / (nrs - 1)
+        rg = v.get('range') or {}
+        cut = rg.get('cut'); depth = rg.get('depth'); off = (rg.get('offsets') or [4.0])[0] or 4.0
+        if cut is None: return []
+        gap = (path(f.rec(f.eid(fl.get('m_typeId')))['fields'], 'm_distanceToCutMark') or 0.0104167) * scale
+        P = lambda p: ((np.asarray(p, float) - O) @ Mv.T)[:2]
+        a, b = P(s0), P(s1); d = b - a; d /= np.linalg.norm(d)
+        cutcase = False
+        if zb < cut < zt:                                   # crossed by the cut plane: UP to the break
+            up = True; cutcase = True
+            n = max(math.floor((cut - zb - 1e-6) / rh) - 1, 0)
+            p_start, p_end = a, a + d * max(n * tread * 1.0 - gap, 0.0)
+        elif depth is not None and zb >= depth - 1e-6 and zt <= cut:     # inside the range, wholly below the cut: DN from the top
+            up = False
+            n = max(math.floor((off - 1e-6) / rh) - 1, 0)
+            ln = L if (zt - zb) <= off else min(L, n * tread)
+            p_start, p_end = b, b - d * ln
+        else:                                               # underlay: UP over the whole run
+            up = True; p_start, p_end = a, b
+        dd = (p_end - p_start) / (np.linalg.norm(p_end - p_start) or 1.0)
+        st_ = res.line(None, cat, 'proj', eid, annotation=True)
+        out = [{'t': 'line', 'pts': [p_start.tolist(), p_end.tolist()], 'style': st_, 'elem': eid, 'layer': 'annotation', 'part': 'line'}]
+        al = 1 / 16 * IN * scale
+        nrm = np.array([-dd[1], dd[0]])
+        for sg in (1, -1):
+            out.append({'t': 'line', 'pts': [p_end.tolist(), (p_end - dd * al + nrm * sg * al).tolist()], 'style': st_, 'elem': eid, 'layer': 'annotation', 'part': 'arrow'})
+        tt = self.doc['text_types'].get(f.eid(path(f.rec(f.eid(fl.get('m_typeId')))['fields'], 'm_textTypeId'))) or {}
+        font = self.doc['fonts'].get(tt.get('font')) or {}
+        size = (font.get('size') or 3 / 32 * IN) * scale
+        txt = fl.get('m_upText') if up else fl.get('m_downText')
+        if txt and (fl.get('m_showUpText') if up else fl.get('m_showDownText')):
+            if cutcase:     # centred beyond the start, 5.3 model inches clear of the run (box top edge on the far side)
+                c = p_start - dd * (5.3 / 12 + size / 2)
+                org = np.array([c[0], c[1] + size / 2]); halign = 1
+            else:           # whole-run / DN paths: left of the start, 0.185" paper, box top 0.048" paper above it (Residential DXF at 1:48 and 1:96)
+                org = np.array([p_start[0] - 0.185 * IN * scale, p_start[1] + 0.048 * IN * scale]); halign = 0
+            out.append({'t': 'text', 'text': txt, 'origin': org.tolist(), 'x': [1.0, 0.0], 'size': size, 'font': font.get('name') or 'Arial', 'halign': halign, 'valign': 0,
+                        'anchor': True, 'elem': eid, 'layer': 'text', 'part': 'text'})
+        return out
 
     def text_note_leaders(self, eid, O, Mv, scale, res, cat):
         """text note leaders: anchor -> elbow -> end (polyline) or, with m_bArcLeaders, the circle arc through the three points; arrow head
