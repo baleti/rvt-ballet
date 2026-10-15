@@ -147,7 +147,7 @@ class ViewDrawer:
             c = self.vis.info.info.get(e, {}).get('cat')
             return CAT_TYPES.get(c) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(c) or {}).get('parent')) == 'Annotation'
         W.is_annotation = _is_anno
-        W.invisible_gs = {g for g, st in self.doc['gstyles'].items() if 'nvisible' in str((self.doc['categories'].get(st.get('cat')) or {}).get('name'))}
+        W.invisible_gs = {g for g, st in self.doc['gstyles'].items() if st.get('cat') == -2000064 or 'nvisible' in str((self.doc['categories'].get(st.get('cat')) or {}).get('name'))}     # -2000064: invisible lines (unnamed in 2020 Commercial)
         W.is_2d = lambda e: v['kind'] == 'drafting' or _is_anno(e) or self.vis.info.info.get(e, {}).get('cat') == -2002000     # detail items
         res = Resolver(self.doc, ev, scale)
         rcp_under = self.underlay_range(v, O, Z) if is_rcp else None
@@ -413,11 +413,17 @@ class ViewDrawer:
                     if ov.get('_frs') is not None: self.surface_hatch(eid, cid, uvw, ov['_frs'], db, eps, scale, prims, ov)
             except Exception: self.stats['surface_error'] += 1
         dord = v.get('draw_order') or []
+        unlisted = -1
+        if not dord:
+            # no draw order stored (every 2020 Commercial view): view-specific elements still paint over the model in creation (id) order,
+            # so their masking regions hide model lines (parapet detail: wall/insulation below the break line); other elements stay model
+            owned = sorted({p.get('elem') for p in prims if p.get('elem') is not None and self.vis.info.info.get(p.get('elem'), {}).get('owner') == vid})
+            if any(p.get('layer') == 'mask' and p.get('elem') in set(owned) for p in prims): dord = owned; unlisted = -2
         if dord:
             rank = {e: i for i, e in enumerate(dord)}; top = len(dord)
             for p in prims:
                 if p.get('layer') in ('cut', 'cut_fill', 'projection'): continue        # model content stays below detail items
-                p['order'] = rank.get(p.get('elem'), top if p.get('layer') in ('text', 'annotation', 'annotation_fill', 'datum') else -1)
+                p['order'] = rank.get(p.get('elem'), top if p.get('layer') in ('text', 'annotation', 'annotation_fill', 'datum') else unlisted)
         # family symbolic lines in sections/elevations (door swings, window and furniture elevation symbols) are hidden by what is in
         # front of them like model edges (2020 Residential elevations showed every interior door through the walls); tolerance 3"
         eps_s = max(eps, 0.25)
