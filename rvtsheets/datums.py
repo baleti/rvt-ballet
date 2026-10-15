@@ -28,6 +28,15 @@ class Datums:
                 out[self.f.eid(e['first'])] = ob(path(e, 'second', 'm_oExtentData')) or {}
         return out
 
+    @staticmethod
+    def _meets_crop(v, uv0, uv1):
+        """datum line meets the view's active crop region (2020 Residential 'typ. door head': levels above the 1:8 crop are not in Revit's DXF)"""
+        from .compose import crop_rect_uv
+        cr = crop_rect_uv(v)
+        if cr is None: return True
+        from shapely.geometry import LineString, box
+        return LineString([tuple(uv0), tuple(uv1)]).intersects(box(*cr))
+
     def draw(self, vid, v, elems, O, Mv, scale, res, imperial=False):
         prims = []
         ext = self.extents(vid)
@@ -68,6 +77,7 @@ class Datums:
                 # level line: horizontal in the view at the level elevation; endpoints projected
                 pass
             uv0 = ((p0 - O) @ Mv.T)[:2]; uv1 = ((p1 - O) @ Mv.T)[:2]
+            if v.get('kind') in ('section', 'plan') and not self._meets_crop(v, uv0, uv1): continue      # outside an active crop: hidden
             cid = self.d.vis.info.info.get(eid, {}).get('cat', -2000220)
             st = res.line(None, cid, 'proj', eid, annotation=True)
             t = self.f.rec(self.f.eid(fl.get('m_attrId'))) or {'fields': {}}
