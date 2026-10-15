@@ -185,3 +185,9 @@ Compared the user's Revit sheet (sheet_L2_revit_original.png) with ours; all fix
 - FEATURE-AUDIT.md written (done/partial/missing per view-dependence feature).
 
 SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..7860505) 78/78 files OK (rme_advanced 2017/05 needs the 4.5 GB cap: peak RSS 5.5 GB, was 3.6 GB in robust1; likely the underlay occluder meshes - TODO). Demo files warmed on remote-host (Residential, Commercial, 2026 template, Snowdon 2024 Structural, Snowdon 2026 Facades; 0 failed) and smoke OK on the dev code. No remote-host jobs of mine running: remote-host is free for c5-geometry.
+
+## 2026-10-15 (c2-annot)
+- Text-note leaders (arc through anchor/elbow/end, leader-style arrowhead): Residential plan 32 G-ANNO-TEXT recall 0.02 -> 1.0.
+- Control API keys cat/paper/part/anchor on every prim (CONTROL-API.md).
+- Levels in elevations/sections: view extents (free/bubble along -axis) clipped to the annotation crop; Commercial North text recall 0.37 -> 1.0.
+- Findings (open): stair path UP/DN (StairsPathElement has m_upText/m_downText, path = S-STRS-ANNO line along run centre + 90 degree arrow; ends at the break line (cut) or the run end; our break line sits one tread higher than Revit's: basement stair Revit break between treads 4/5 at cut -4); REF./DW/W appliance labels are not in any saved record of the symbol (m_tagNoteData empty); qa-view text 'moved'/'missing' for right-aligned text and multi-word door tag comments are QA artifacts (Revit splits 'vision lite' in two MTEXT; our SVG anchor 'end' vs DXF left insert).
