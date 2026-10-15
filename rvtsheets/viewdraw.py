@@ -330,7 +330,11 @@ class ViewDrawer:
                 rg = v['range']; zlo_ = min(x for x in (rg.get('depth'), rg.get('bottom')) if x is not None); bb_ = self.vis.info.bbox(eid)
                 if bb_ is not None and rg.get('top') is not None and bb_[1][2] < zlo_ - 1e-6 and not anno:
                     under_occ = self._underlay_occluder(v, O, Mv, elems, bb_[1][2])
-            for c in pieces['curves']:
+            curves_ = pieces['curves']
+            if info['cls'] in ('Rebar', 'RebarInSystem'):
+                try: curves_ = self.rebar_bars(eid, curves_) or curves_
+                except Exception: self.stats['rebar_error'] += 1
+            for c in curves_:
                 if not self.drawable_gs(c.get('gs')): continue
                 if self._gs_hidden(ev, c.get('gs')): self.stats['hidden_subcategory_lines'] += 1; continue
                 if info['cls'] in ('SiteSurface', 'TopographySurface') and v['kind'] in ('section', '3d'): continue   # contour/surface curves are not drawn in elevations (the ground profile comes from the mesh)
@@ -355,7 +359,7 @@ class ViewDrawer:
                             prims.append({'t': 'line', 'pts': [list(q) for q in part.coords], 'style': st, 'elem': eid, 'layer': lay})
                     continue
                 pr = {'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': lay}
-                if is_section and not anno and len(pts) > 1:
+                if is_section and not anno and len(pts) > 1 and cid not in UNOBSCURED_CATS:
                     pr['_w'] = pts             # depth-tested below (elevations/sections)
                     if cid in (-2000023, -2000014): pr['_eps'] = 1.5      # doors/windows sit recessed inside the wall thickness
                 prims.append(pr)
@@ -883,6 +887,24 @@ class ViewDrawer:
                 out[key] = ([col & 255, (col >> 8) & 255, (col >> 16) & 255], self.f.eid(it.get('m_fillPatternId')))
             return {'param': pid, 'entries': out}
         return None
+
+    def rebar_bars(self, eid, curves):
+        """every bar of a Rebar set / area-path reinforcement bar set as its centre-line polylines (reader: rvt_rebar.rebar_centerlines; the saved graphics of
+        these elements are only the bounding diagonal of the set)"""
+        import rvt_rebar
+        res = rvt_rebar.rebar_centerlines(self.f.fn, eid)
+        if not res or not res.get('bars'): return None
+        gs = curves[0].get('gs') if curves else None
+        out = []
+        for bar in res['bars']:
+            for cv in bar:
+                if cv['type'] == 'line': pts = np.array([cv['p0'], cv['p1']], float)
+                else:
+                    C = np.asarray(cv['center'], float); X = np.asarray(cv['xvec'], float); Y = np.asarray(cv['yvec'], float); r = cv['radius']
+                    th = np.linspace(cv['t0'], cv['t1'], 9)
+                    pts = np.array([C + r * (math.cos(t) * X + math.sin(t) * Y) for t in th])
+                out.append({'pts': pts, 'gs': gs})
+        return out
 
     def stairs_path_text(self, eid, O, Mv, scale, v):
         """'UP' at the start riser of a run that starts at the view's level, 'DN' at the end riser of a run that ends there: baseline-left text at the
