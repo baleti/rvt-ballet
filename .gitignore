@@ -8,3 +8,4 @@ python/*.so
 dev/
 python/rvt_fast.py
 python/rvt_viewer_fast.py
+bench/__pycache__/
