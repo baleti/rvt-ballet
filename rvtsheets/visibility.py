@@ -111,6 +111,43 @@ class Visibility:
                 if cut is not None and not (min(zs) - 1e-6 <= cut <= max(zs) + 1e-6): return False
         return True
 
+    def section_plane_line(self, eid, v):
+        """world points (top, bottom) where the section/callout eid's plane meets section view v's plane, over the marker's vertical
+        extent; None when the planes are parallel"""
+        import numpy as np
+        fl = self.dec.f.rec(eid)['fields']; bs = fl.get('m_boundedSpace') or {}
+        if not bs.get('m_basis') or not bs.get('m_boundOffset'): return None
+        o = np.asarray(bs['m_orig'], float); B = np.asarray(bs['m_basis'], float); bo = bs['m_boundOffset']
+        O = np.asarray(v['origin'], float); Z = np.asarray(v['dir'], float)
+        den = float(B[0] @ Z)
+        if abs(den) < 1e-6: return None
+        t = float((O - o) @ Z) / den
+        return [o + B[0] * t + B[1] * max(bo[1]), o + B[0] * t + B[1] * min(bo[1])], t, bo
+
+    def marker_in_section(self, eid, v):
+        """section / callout markers in section and elevation views (2020 Residential building section vs Revit's per-view list): a callout
+        (m_sectionCreationMethod 202) in its parent view only; a section shows where its plane meets this view's plane within the section's
+        own horizontal extent (m_boundOffset[0]) and this view's crop, never in its own view"""
+        import numpy as np
+        f = self.dec.f; fl = f.rec(eid)['fields']
+        if f.eid(fl.get('m_dbViewId')) == v.get('id'): return False
+        if fl.get('m_sectionCreationMethod') == 202 or fl.get('m_showInOneViewOnly'):
+            return f.eid(fl.get('m_parentDBViewId')) == v.get('id')
+        if not (fl.get('m_viewerFlags') or 0) & 2: return False
+        cs = fl.get('m_coarserScale')
+        if cs and (v.get('scale') or 0) > round(1.0 / cs) + 1e-6: return False
+        r = self.section_plane_line(eid, v)
+        if r is None: return False
+        pts, t, bo = r
+        if not (min(bo[0]) - 1e-6 <= t <= max(bo[0]) + 1e-6): return False
+        from .compose import crop_rect_uv
+        cr = crop_rect_uv(v)
+        if cr is not None:
+            O = np.asarray(v['origin'], float); X = np.asarray(v['right'], float); Y = np.asarray(v['up'], float)
+            uv = [((p - O) @ X, (p - O) @ Y) for p in pts]
+            if not (cr[0] <= uv[0][0] <= cr[2]) or max(uv[0][1], uv[1][1]) < cr[1] or min(uv[0][1], uv[1][1]) > cr[3]: return False
+        return True
+
     def _arrows(self):
         if getattr(self, '_arr', None) is None:
             self._arr = {}
@@ -214,6 +251,11 @@ class Visibility:
                     if ok and c not in hid: out[eid] = None
                     else: why[eid] = 'marker_rule'
                     continue
+            if v['kind'] == 'section' and e['cls'] == 'Section':
+                ok = self.marker_in_section(eid, v)
+                if ok and c not in hid: out[eid] = None
+                else: why[eid] = 'marker_rule'
+                continue
             if c == INVALID: why[eid] = 'no_category'; continue
             if not (e['vflags'] or 0) & 1: why[eid] = 'view_flags'; continue
             par = (self.cats.get(c) or {}).get('parent', INVALID)

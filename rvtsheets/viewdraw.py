@@ -168,6 +168,12 @@ class ViewDrawer:
                     from .annot import callout
                     try: prims += callout(self, eid, O, Mv, scale, res, vid); self.stats['callouts'] += 1
                     except Exception: self.stats['marker_error'] += 1
+                elif v.get('kind') == 'section':
+                    from .annot import section_marker
+                    try:
+                        sp_ = self.vis.section_plane_line(eid, v)
+                        if sp_: prims += section_marker(self, eid, O, Mv, scale, res, vid, pts=sp_[0]); self.stats['section_markers'] += 1
+                    except Exception: self.stats['marker_error'] += 1
                 elif v.get('kind') == 'plan':
                     from .annot import section_marker
                     try: prims += section_marker(self, eid, O, Mv, scale, res, vid); self.stats['section_markers'] += 1

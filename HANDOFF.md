@@ -4,6 +4,9 @@ code e8db1a447664: Residential, Commercial, 2026 template; smoke OK). ~/src/rvt-
 PROGRESS.md 2026-10-15). Develop and measure ONLY in the dev tree; to release: merge dev into master in the demo tree, warm the demo files
 on remote-host (`./rvt-sheets warm --remote-host FILES`), smoke each, move tag demo-ready. remote-host jobs from the dev tree: tools/h1dev.sh NAME CMD...
 (rsyncs the dev tree, which h1run does not sync). Sweeps/multi-view comparisons only on remote-host (orchestrator 2026-10-15).
+NEXT: (1) pull remote-host results of job sheets-dxf1 (tools/h1dev.sh retry loop; `h1run pull src/rvt-sheets-dev/out/dxf1`): plans/sections
+DXF tables + cProfile of Commercial 196826 (297 s render: find the hotspot); (2) release dev -> master (merge, warm --remote-host the 4 demo files,
+smoke, tag); (3) Residential 'typ. door head' 237863 (door cut in section), '<Beyond>' rule, sheets SSIM re-run (fid_all on remote-host).
 Older context: HANDOFF-c4-sheets.md.**
 
 Last good commit: `git log -1` (tag demo-ready = last smoke-tested commit). Demo: `~/src/rvt-viewer/bin/rvt-view FILE.rvt --sheets`

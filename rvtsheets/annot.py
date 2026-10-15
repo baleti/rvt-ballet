@@ -326,7 +326,7 @@ class Markers:
         return out
 
 
-def section_marker(drawer, eid, O, Mv, scale, res, vid):
+def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
     """section marker in a plan: the section line (Section.m_frontCut polyline, jogs included), the type's head symbol at the first point and
     tail symbol at the last (SectionAttributes.m_sectionHeadFamilyTagId / m_sectionTailFamilyTagId), labels = detail / sheet number of the
     section view's viewport. Symbol frame: local -x outward along the line (labels sit at x < 0), local y = the section's looking direction (?)."""
@@ -335,7 +335,7 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid):
     f = drawer.f; doc = drawer.doc
     r = f.rec(eid, 'Section')
     if not r: return []
-    fl = r['fields']; pts = fl.get('m_frontCut') or []
+    fl = r['fields']; pts = pts if pts is not None else (fl.get('m_frontCut') or [])
     if len(pts) < 2: return []
     tv = f.eid(fl.get('m_dbViewId')); vrec = f.rec(tv)
     vt = f.rec(f.eid(vrec['fields'].get('m_dbViewTypeId'))) if vrec else None
