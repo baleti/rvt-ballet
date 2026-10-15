@@ -1018,7 +1018,7 @@ class ViewDrawer:
 
     def property_line(self, eid, O, Mv, res, v):
         """property line segment (site plans): its GLine / GArc curve in the 'Property Lines' category style (dash-dot pattern, pen 8)"""
-        if v['kind'] != 'plan': return []
+        if v['kind'] != 'plan' or -2001265 in self.vis.hidden_categories(self.vis.effective(v))[0]: return []
         r = self.f.rec(eid, 'PropertyLineSegment')
         c = r['fields'].get('m_curve') if r else None
         if not c: return []
