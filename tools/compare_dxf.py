@@ -107,7 +107,7 @@ def main():
     else: B = B3
     off = np.zeros(2)
     if '--register' in sys.argv and len(A) and len(B):
-        off = fft_offset(A, B, cell=max(step * 8, 0.25))
+        off = fft_offset(A, B, cell=step * 8)                     # 2 paper mm (a 0.25 ft floor misregistered 1:8 details by ~1")
         for _ in range(5):
             d, i = cKDTree(B).query(A + off); m = d < 20 * tol
             if m.sum() < 10: break

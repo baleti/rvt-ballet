@@ -113,7 +113,7 @@ class Datums:
         if g and g.get('class') == 'GElement':
             col = gfx.Collector(self.f)
             for p in col.collect(g):
-                if p['t'] == 'line':
+                if p['t'] == 'line' and p.get('gs') not in (None, -1) and self.d.drawable_gs(p['gs']):     # not the family's reference lines
                     pts = gfx.transform_pts(p['pts'], R, o)
                     out.append({'t': 'line', 'pts': [q[:2] for q in pts], 'style': res.line(p.get('gs'), None, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'datum'})
         sym = self.d.dec.titleblock_symbol(sid)

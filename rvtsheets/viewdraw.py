@@ -160,7 +160,11 @@ class ViewDrawer:
                 continue
             if info['cls'] == 'InteriorElevArrow': continue
             if info['cls'] == 'Section':
-                if v.get('kind') == 'plan':
+                if (self.f.rec(eid) or {}).get('fields', {}).get('m_sectionCreationMethod') == 202:
+                    from .annot import callout
+                    try: prims += callout(self, eid, O, Mv, scale, res, vid); self.stats['callouts'] += 1
+                    except Exception: self.stats['marker_error'] += 1
+                elif v.get('kind') == 'plan':
                     from .annot import section_marker
                     try: prims += section_marker(self, eid, O, Mv, scale, res, vid); self.stats['section_markers'] += 1
                     except Exception: self.stats['marker_error'] += 1
@@ -176,6 +180,11 @@ class ViewDrawer:
             if info['cls'] == 'RoomElem' and v['kind'] == 'plan':
                 try: prims += self.room_fill(eid, v, O, Mv, wc)
                 except Exception: self.stats['room_fill_error'] += 1
+            if info['cls'] == 'CurveElem' and info['cat'] == -2000077:
+                try:
+                    ip = self.insulation(eid, O, Mv, res)
+                    if ip is not None: prims += ip; self.stats['insulation'] += 1; continue
+                except Exception: self.stats['insulation_error'] += 1
             if info['cls'] in NO_SOLID_CLASSES: self.stats['spatial_skipped'] += 1; continue     # rooms/spaces/areas: drawn through their sub-categories (interior fill, reference), stage 5
             try: pieces = W.walk_record(eid)
             except Exception as ex: self.stats['walk_error'] += 1; continue
@@ -388,6 +397,53 @@ class ViewDrawer:
         prims = out
         self.stats['seconds'] = round(time.time() - t0, 1)
         return {'prims': prims, 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
+
+    def insulation(self, eid, O, Mv, res):
+        """batt insulation (CurveElem, 'Insulation Batting Lines', m_data.m_oUserData: m_width W, m_scale = bulge ratio): Revit's export
+        (2020 Residential 'typ. wall' DXF splines) = one chain of cubic S-curves zigzagging between the lines +-W/(2 ratio), step q = W/4 along
+        the curve, joined on each side by half loops spanning 2q that reach +-W/2. Straight curves only (None otherwise)."""
+        fl = self.f.rec(eid)['fields']
+        ud = ((fl.get('m_data') or {}).get('m_oUserData') or {}).get('obj') or {}
+        W = ud.get('m_width'); ratio = ud.get('m_scale') or 2.0
+        c = ((fl.get('m_pCurveDriver') or {}).get('obj') or {}).get('m_pCrv') or {}
+        if not W or self.f.tagname(c.get('ptr')) != 'GLine': return None
+        o = c['obj']; t0, t1 = o['m_endParams']
+        A = (np.asarray(o['m_origin'], float) + np.asarray(o['m_dirVec'], float) * t0 - O) @ Mv.T
+        Bp = (np.asarray(o['m_origin'], float) + np.asarray(o['m_dirVec'], float) * t1 - O) @ Mv.T
+        d = (Bp - A)[:2]; L = float(np.linalg.norm(d))
+        if L < 1e-9: return None
+        d /= L; n = np.array([-d[1], d[0]])
+        if ud.get('m_mirrored'): n = -n
+        q = W / 4; D = W / ratio                 # step along, span of the zigzag across (2020 Residential: W 5.5", ratio 1.5)
+        k = max(2, int(round(L / q))); q = L / k
+        sL = -D / 2; sR = D / 2                  # zigzag between these lines; scallops join every second point on each side, bulging outwards
+        P = lambda t, s_: (A[:2] + d * t + n * s_).tolist()
+        def bez(c, m=10):
+            u = np.linspace(0, 1, m)[:, None]; c = np.asarray(c, float)
+            return ((1 - u) ** 3 * c[0] + 3 * (1 - u) ** 2 * u * c[1] + 3 * (1 - u) * u ** 2 * c[2] + u ** 3 * c[3]).tolist()
+        def bsp(c, m=16):                        # clamped cubic B-spline, 5 control points, knots 0 0 0 0 1 2 2 2 2
+            from scipy.interpolate import BSpline
+            return BSpline(np.array([0, 0, 0, 0, 1, 2, 2, 2, 2.0]), np.asarray(c, float), 3)(np.linspace(0, 2, m)).tolist()
+        loc = lambda pts: [P(t, s_) for t, s_ in pts]
+        curves = []
+        # points: cusp side at t = L - 2jq, scallop side at t = L - q - 2jq (anchored at the curve end as in Revit's export)
+        for i in range(k):                       # segment between t_i = i q and t_i+1
+            ta, tb = i * q, (i + 1) * q
+            a_cusp = (k - i) % 2 == 0           # point at ta on the -n side
+            sa, sb = (sL, sR) if a_cusp else (sR, sL)
+            c = (sb - sa) * 0.343
+            curves.append(loc(bez([(ta, sa), (ta, sa + c), (tb, sb - c), (tb, sb)])))
+        e1, e2 = 0.0786 * W, 0.2553 * W
+        for side, sv in ((1, sR), (-1, sL)):
+            pts = [i * q for i in range(k + 1) if ((k - i) % 2 == 1) == (side == 1)]
+            for ta, tb in zip(pts, pts[1:]):
+                curves.append(loc(bsp([(ta, sv), (ta, sv + side * e1), ((ta + tb) / 2, sv + side * e2), (tb, sv + side * e1), (tb, sv)])))
+            for t_r, t_end in ((pts[0], 0.0), (pts[-1], L)) if pts else ():
+                if abs(t_r - t_end) < 1e-9: continue
+                g = 1 if t_end > t_r else -1
+                curves.append(loc(bez([(t_r, sv), (t_r, sv + side * e1), (t_r + g * 0.53 * q, sv + side * 0.166 * W), (t_end, sv + side * 0.166 * W)])))
+        st = res.line(None, -2000077, 'proj', eid, annotation=False)
+        return [{'t': 'line', 'pts': cv, 'style': st, 'elem': eid, 'layer': 'symbolic'} for cv in curves]
 
     def underlay_range(self, v, O, Z):
         r = v.get('range') or {}

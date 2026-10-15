@@ -360,3 +360,59 @@ def symbol_prims(drawer, sid, R, o, eid, res, cat):
         if p.get('loops') and (pat is None or pat.get('solid')) and not ((p.get('fill_flags') or 0) & 4 and False):
             out.append({'t': 'fill', 'loops': [[q[:2] for q in l] for l in p['loops']], 'color': [0, 0, 0], 'elem': eid, 'layer': 'annotation_fill'})
     return out
+
+
+def callout(drawer, eid, O, Mv, scale, res, vid):
+    """callout (Section record, m_sectionCreationMethod 202) in its parent view: the callout view's crop box (m_boundedSpace, basis rows 0/1,
+    m_boundOffset [hi, lo]) as a rectangle with rounded corners (CalloutTag.m_cornerRadius, paper), a straight leader to the head point
+    (m_viewDataMapForCallout[parent].m_headPoint) and the head symbol (CalloutTag.m_familyTagId) upright at the head point with the callout
+    view's detail / sheet number (2020 Residential 'typ. wall' callouts, vs Revit's DXF)"""
+    from . import gfx
+    from .sheet import SheetComposer
+    f = drawer.f; doc = drawer.doc
+    r = f.rec(eid, 'Section')
+    if not r: return []
+    fl = r['fields']; bs = fl.get('m_boundedSpace') or {}
+    if not bs.get('m_basis') or not bs.get('m_boundOffset'): return []
+    tv = f.eid(fl.get('m_dbViewId')); vrec = f.rec(tv)
+    vt = f.rec(f.eid(vrec['fields'].get('m_dbViewTypeId'))) if vrec else None
+    at = f.rec(f.eid(vt['fields'].get('m_calloutAttrId'))) if vt else None
+    af = at['fields'] if at else {}
+    o = np.asarray(bs['m_orig'], float); B = np.asarray(bs['m_basis'], float); bo = bs['m_boundOffset']
+    corners = [o + B[0] * u + B[1] * w for u, w in ((bo[0][1], bo[1][1]), (bo[0][0], bo[1][1]), (bo[0][0], bo[1][0]), (bo[0][1], bo[1][0]))]
+    C2 = np.asarray([((p - O) @ Mv.T)[:2] for p in corners])
+    st = res.line(None, -2000278, 'proj', eid, annotation=True)
+    out = []
+    from shapely.geometry import Polygon, Point
+    poly = Polygon(C2)
+    if poly.area <= 1e-9: return []
+    rad = float(af.get('m_cornerRadius') or 0) * scale
+    if rad > 0 and rad * 2 < min(np.ptp(C2[:, 0]), np.ptp(C2[:, 1])):
+        poly = poly.buffer(-rad, join_style=2).buffer(rad, resolution=8)
+    out.append({'t': 'line', 'pts': [list(q) for q in poly.exterior.coords], 'style': st, 'elem': eid, 'layer': 'annotation'})
+    vd = next((x['second'] for x in fl.get('m_viewDataMapForCallout') or [] if f.eid(x.get('first')) == vid), None)
+    sid = f.eid(af.get('m_familyTagId'))
+    if not vd or vd.get('m_headPoint') is None or sid in (None, INVALID): return out
+    h = ((np.asarray(vd['m_headPoint'], float) - O) @ Mv.T)[:2]
+    R = np.eye(3) * scale; ho = np.array([h[0], h[1], 0.0])
+    sp = symbol_prims(drawer, sid, R, ho, eid, res, -2000278)
+    out += sp
+    # leader: straight, from the box outline towards the head, stopping at the head symbol's extent
+    P = np.asarray([q for p in sp for q in (p.get('pts') or [])], float) if sp else np.zeros((0, 2))
+    hr = float(np.max(np.hypot(P[:, 0] - h[0], P[:, 1] - h[1]))) if len(P) else 0.0
+    from shapely.ops import nearest_points
+    a = np.asarray(nearest_points(poly.exterior, Point(h))[0].coords[0])
+    dv = h - a; L = np.linalg.norm(dv)
+    if L > hr + 1e-6: out.append({'t': 'line', 'pts': [a.tolist(), (h - dv / L * hr).tolist()], 'style': st, 'elem': eid, 'layer': 'annotation'})
+    vp = next((x for s in doc['sheets'].values() for x in s['viewports'] if x['view'] == tv), None)
+    sheet = next((s for s in doc['sheets'].values() for x in s['viewports'] if x['view'] == tv), None)
+    vals = {'Detail Number': (vp or {}).get('detail_number') or '', 'Sheet Number': (sheet or {}).get('sheetNumber') or '', 'Reference Label': ''}
+    for lab in (drawer.dec.titleblock_symbol(sid) or {}).get('labels', []):
+        txt = ' '.join(str(vals.get(prm.get('name'), '')) for prm in lab.get('params') or []).strip()
+        if not txt: continue
+        tt = doc['text_types'].get(lab['type']) or {}
+        font = doc['fonts'].get(tt.get('font')) or {}
+        org = [h[0] + lab['origin'][0] * scale, h[1] + lab['origin'][1] * scale]
+        out.append({'t': 'text', 'text': txt, 'origin': org, 'x': [1.0, 0.0], 'size': (font.get('size') or 0.0078) * scale, 'font': font.get('name') or 'Arial',
+                    'halign': SheetComposer._halign(lab['flags'] or 0), 'valign': SheetComposer._valign(lab['flags'] or 0), 'anchor': True, 'elem': eid, 'layer': 'text'})
+    return out
