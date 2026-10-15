@@ -11,7 +11,8 @@ Artefacts are cached persistently by rvtsheets.cache (content hash of the file +
 from disk with ETag (and immutable Cache-Control when requested with ?v=<key>), without decoding the model.
   GET  /api/{mid}/thumb/{sheet|view}/{id}.png  320 px thumbnail of a cached drawing
   GET  /api/{mid}/sheet/{id}.pdf, /api/{mid}/sheets.pdf   PDF of one sheet / all sheets (rsvg-convert, vector)
-  GET  /api/{mid}/cache.json     {cached, sheets, total, views, views_total, key, failed}: what `rvt-sheets warm` prepared (no decoding)"""
+  GET  /api/{mid}/cache.json     {cached, sheets, total, views, views_total, key, failed, stale, current_key}: what `rvt-sheets warm` prepared
+                                (no decoding); stale = an older complete cache is served because the current code/reader has none"""
 import os, sys, json, hashlib, asyncio, glob, functools, threading, time, traceback
 from aiohttp import web
 
@@ -63,7 +64,7 @@ def make_app(resolver):
         if mid not in models:
             p = resolver(mid)
             if not p or not os.path.exists(p): raise web.HTTPNotFound(text='unknown model %s' % mid)
-            models[mid] = Model(p)
+            models[mid] = Model(p, allow_stale=True)
         return models[mid]
 
 
@@ -93,12 +94,13 @@ def make_app(resolver):
         """cache state without decoding: {cached, sheets, total, views, views_total, key, failed}"""
         m = model(req.match_info['mid'])
         d = m._summary
-        if d is None: return web.json_response({'cached': False, 'sheets': 0, 'total': None, 'views': 0, 'views_total': None, 'key': m.key})
+        if d is None: return web.json_response({'cached': False, 'sheets': 0, 'total': None, 'views': 0, 'views_total': None, 'key': m.key, 'stale': False})
         cs = sum(1 for x in d['sheets'] if m.is_cached('sheet', x['id'])); cv = sum(1 for x in d['views'] if m.is_cached('view', x['id']))
         try: failed = len(json.loads(m.cache.read('failed.json')))
         except Exception: failed = None
         return web.json_response({'cached': cs == len(d['sheets']) and cv == len(d['views']), 'sheets': cs, 'total': len(d['sheets']),
-                                  'views': cv, 'views_total': len(d['views']), 'key': m.key, 'failed': failed})
+                                  'views': cv, 'views_total': len(d['views']), 'key': m.key, 'failed': failed,
+                                  'stale': m.stale, 'current_key': m.current_key})
 
     async def pdf(req):
         """one sheet (/sheet/{id}.pdf) or every sheet (/sheets.pdf) as PDF; drawings not cached yet are rendered first"""
