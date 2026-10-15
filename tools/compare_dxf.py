@@ -156,6 +156,14 @@ def main():
             g = np.floor(P / float(os.environ.get('MISS_CELL', '3'))).astype(int); cl = collections.defaultdict(list)
             for q, c in zip(P, map(tuple, g)): cl[c].append(q)
             res['missing_clusters'] = [[len(v), np.round(np.min(v, 0), 1).tolist(), np.round(np.max(v, 0), 1).tolist()] for v in sorted(cl.values(), key=lambda v: -len(v))[:12]]
+    el = os.environ.get('EXTRA_LAYER')
+    if el:                                                      # clusters of our samples of that layer with no Revit ink nearby (view coordinates, feet)
+        sel = np.array([l == el for l in la]) & (da > tol)
+        P = (A + off)[sel]
+        if len(P):
+            g = np.floor(P / float(os.environ.get('MISS_CELL', '3'))).astype(int); cl = collections.defaultdict(list)
+            for q, c in zip(P, map(tuple, g)): cl[c].append(q)
+            res['extra_clusters'] = [[len(v), np.round(np.min(v, 0), 1).tolist(), np.round(np.max(v, 0), 1).tolist()] for v in sorted(cl.values(), key=lambda v: -len(v))[:12]]
     print(json.dumps(res, indent=1))
 
 

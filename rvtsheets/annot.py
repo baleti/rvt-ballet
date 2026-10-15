@@ -496,13 +496,16 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
     f = drawer.f; doc = drawer.doc
     r = f.rec(eid, 'Section')
     if not r: return []
-    fl = r['fields']; pts = pts if pts is not None else (fl.get('m_frontCut') or [])
+    fl = r['fields']; given = pts is not None; pts = pts if pts is not None else (fl.get('m_frontCut') or [])
     if len(pts) < 2: return []
     tv = f.eid(fl.get('m_dbViewId')); vrec = f.rec(tv)
     vt = f.rec(f.eid(vrec['fields'].get('m_dbViewTypeId'))) if vrec else None
     at = f.rec(f.eid(vt['fields'].get('m_sectionAttrId'))) if vt else None
     af = at['fields'] if at else {}
     P = np.asarray([((np.asarray(p, float) - O) @ Mv.T)[:2] for p in pts])
+    if not given and (doc['views'].get(vid) or {}).get('kind') == 'plan':
+        P = _section_visible(P, fl.get('m_boundedSpace') or {}, O, Mv, (doc['views'].get(vid) or {}), scale)
+        if P is None: return []
     st = res.line(None, -2000200, 'proj', eid, annotation=True)
     out = [{'t': 'line', 'pts': P.tolist(), 'style': st, 'elem': eid, 'layer': 'annotation', 'part': 'line'}]
     bs = fl.get('m_boundedSpace') or {}
@@ -542,6 +545,55 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
             out.append({'t': 'text', 'text': txt, 'origin': org[:2], 'x': [1.0, 0.0], 'size': (font.get('size') or 0.0078) * scale, 'font': font.get('name') or 'Arial',
                         'halign': SheetComposer._halign(lab['flags'] or 0), 'valign': SheetComposer._valign(lab['flags'] or 0), 'anchor': True, 'elem': eid, 'layer': 'text'})
     return out
+
+
+def _section_visible(P, bs, O, Mv, v, scale):
+    """section line in a plan: the front cut polyline clipped to the section view's own crop width (m_boundedSpace: origin + basis[0] * [lo, hi];
+    Commercial 'Building Section' in an uncropped plan: x -79.9 .. 85.5 becomes -78.4 .. 79.4, the symbols sit at the clipped ends), then to the
+    plan's crop region (inset 0.2375\" of paper, Commercial Mezzanine: edge -35.9, head at -37.8)"""
+    from .datums import Datums
+    from .compose import crop_rect_uv
+    try:
+        bo = bs['m_boundOffset'][0]; B0 = np.asarray(bs['m_basis'][0], float); org = np.asarray(bs['m_orig'], float)
+        ax = (Mv @ B0)[:2]; ax = ax / (np.linalg.norm(ax) or 1.0)
+        c0 = float(((org - O) @ Mv.T)[:2] @ ax)
+        lo, hi = c0 + min(bo[0], bo[1]) , c0 + max(bo[0], bo[1])        # (hi, lo) stored; coordinates along the section's right axis in view units
+        nrm = np.array([-ax[1], ax[0]]); cs = [(lo, hi)]
+    except Exception:
+        return P
+    tol = 0.125 / 12 * scale                       # overshoots up to 1/8" of paper are kept (Residential section A-3: 0.5 ft at 1:48 stays unclamped)
+    e0 = min(float(P[0] @ ax), float(P[-1] @ ax)); e1 = max(float(P[0] @ ax), float(P[-1] @ ax))
+    if 0 < lo - e0 <= tol: lo = e0
+    if 0 < e1 - hi <= tol: hi = e1
+    rects = []
+    cr = crop_rect_uv(v)
+    if cr is not None and max(P[:, 0].max() - cr[2], cr[0] - P[:, 0].min(), P[:, 1].max() - cr[3], cr[1] - P[:, 1].min()) < 3.0 * scale / 96.0:
+        return P         # cropped plan whose crop hardly cuts the line (Commercial Level 1, view 32: Revit shows the full line, heads at both ends): unchanged (rule unknown)
+    if cr is not None:
+        ins = 0.2375 / 12 * scale
+        rects.append((cr[0] + ins, cr[1] + ins, cr[2] - ins, cr[3] - ins))
+    # clip against the slab lo <= p.ax <= hi (and the crop rect)
+    def clip_slab(a, b):
+        da = float(a @ ax); db = float(b @ ax); d = db - da
+        t0, t1 = 0.0, 1.0
+        if abs(d) < 1e-12:
+            return (a, b) if lo - 1e-9 <= da <= hi + 1e-9 else None
+        ta, tb = (lo - da) / d, (hi - da) / d
+        if ta > tb: ta, tb = tb, ta
+        t0, t1 = max(t0, ta), min(t1, tb)
+        return (a + (b - a) * t0, a + (b - a) * t1) if t0 <= t1 else None
+    vis = []
+    for a, b in zip(P[:-1], P[1:]):
+        sg = clip_slab(a, b)
+        for rc in rects:
+            if sg is not None: sg = Datums._clip(sg[0], sg[1], rc)
+        if sg is not None: vis.append(sg)
+    if not vis: return None
+    Q = [vis[0][0]]
+    for a, b in vis:
+        if np.linalg.norm(a - Q[-1]) > 1e-6: Q.append(a)
+        Q.append(b)
+    return np.asarray(Q)
 
 
 def symbol_prims(drawer, sid, R, o, eid, res, cat):
