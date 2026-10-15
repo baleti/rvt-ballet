@@ -12,3 +12,6 @@ Added by `ViewDrawer._finish` (all optional for consumers, absent = unknown):
 
 ## Open (see PROGRESS.md of this branch)
 element properties table, /view/{id}.json in the sheets server (c5-sheets owns server.py), `gs` on annotation prims.
+
+## Served by the sheets server (c5-sheets, dev)
+GET /sheets/api/{mid}/view/{id}.json?scale=&detail=&template=0&filters=0&cut=&phase=&phaseFilter= -> {view, prims, elements, options, stats, seconds, key} (same shape as vscene_worker; cached next to the SVGs as scene_<vid>_<opts-hash>.json; 200 ready, 202 model still loading).
