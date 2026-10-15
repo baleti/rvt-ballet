@@ -194,3 +194,12 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - Level extents rule (Commercial DXF-verified): ExtentElem ends t run along the view's RIGHT axis from the level's own origin (P = o + right * t); bubble end = right end; free end 0.0 = unset -> 3D free end. Text recall: Commercial North 29181 0.37 -> 0.90, Building Section 173631 0.66 -> 1.0, Typical Wall Section 195581 0.17 -> 0.44 (QA run with RVTSHEETS_HANG=1 for marker texts outside the framing).
 - Property line labels (Commercial Site 29237, 16 texts): Revit computes them (no record), centred NOT on the segment midpoint (offsets -160..-354 in along the line); sketch dims 228876.. are hidden sketch dimensions. Unsolved.
 - remote-host memory rule: qa.sh/dx.sh now MemoryMax 2G; run only single-view checks on remote-host.
+
+## 2026-10-15 late (c5-sheets): release 2 + new items
+- Released: dev (incl. annot: leaders, level heads/extents; scene JSON endpoint /api/{mid}/view/{id}.json; title-block text wrap) -> master 14c9361, demo-ready moved,
+  5 demo files warmed on remote-host and pulled (keys: Residential 4e092196, Commercial 90916788, template 03dbeefb, Structural e6a9e634, Facades c9bee575), smoke OK from the demo tree.
+- In dev after the release (NEXT RELEASE needs re-warm): property lines in site plans (C-PROP-LINE recall 0.08 -> 1.00; Residential site plan DXF R 0.69 -> 0.80,
+  Commercial site 0.885 -> 0.943), stairs path UP/DN texts (Residential 32 text recall 0.83 -> 0.91, Commercial 32 0.82 -> 0.97).
+- Tried and dropped: windows behind the section's front partition (building section): Revit shows them although our depth test hides them behind wall 146663
+  (cause unknown); appliance labels ('REF.', 'DW'): the text lives in a family parameter 'Label' but no label node exists in the symbol graphics we read;
+  colour legend 'Calculating...' placeholder (no placeholder entry in the scheme).
