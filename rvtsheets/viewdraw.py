@@ -80,6 +80,39 @@ def _feature_edges(T, fid=None):
 BELOW_RANGE_CATS = {-2000032, -2000120, -2000919, -2000920, -2000180}     # floors, stairs (runs, landings), ramps
 
 
+_FONTS = {}
+
+
+def _font(name, bold):
+    k = (name, bold)
+    if k not in _FONTS:
+        f = None
+        try:
+            import subprocess
+            from PIL import ImageFont
+            path = subprocess.run(['fc-match', '-f', '%{file}', '%s:%s' % (name, 'bold' if bold else 'regular')], capture_output=True, text=True, timeout=5).stdout
+            f = ImageFont.truetype(path, 200)
+        except Exception: f = None
+        _FONTS[k] = f
+    return _FONTS[k]
+
+
+def wrap_text(txt, width, em, name, bold=False):
+    """word-wrap a text note to its width (model feet; em = rendered font size in model feet); measured with the system font of the same name
+    (Liberation Sans is metric-compatible with Arial), 0.5 em per character when no font is found"""
+    f = _font(name, bold)
+    wd = (lambda t: f.getlength(t) / 200.0 * em) if f else (lambda t: len(t) * 0.5 * em)
+    out = []
+    for para in txt.split('\n'):
+        line = ''
+        for w in para.split(' '):
+            t = (line + ' ' + w) if line else w
+            if line and wd(t) > width: out.append(line); line = w
+            else: line = t
+        out.append(line)
+    return '\n'.join(out)
+
+
 ANNO_FILTER_CLASSES = ('Section', 'LinearDimString', 'SpotElevation', 'InteriorElev', 'IndependentTag', 'RoomTag', 'SpaceTag', 'AreaTag')
 
 
@@ -193,6 +226,10 @@ class ViewDrawer:
                 except Exception as ex: self.stats['marker_error'] += 1
                 continue
             if info['cls'] == 'InteriorElevArrow': continue
+            if info['cls'] == 'ColorFillLegend':
+                try: prims += self.color_legend(eid, v, O, Mv, scale); self.stats['legends'] += 1
+                except Exception: self.stats['legend_error'] += 1
+                continue
             if info['cls'] == 'Section':
                 if (self.f.rec(eid) or {}).get('fields', {}).get('m_sectionCreationMethod') == 202:
                     from .annot import callout
@@ -590,6 +627,8 @@ class ViewDrawer:
         org = ((np.asarray(fl['m_orig'], float) - O) @ Mv.T)[:2].tolist()
         x = (Mv @ np.asarray(fl.get('m_baseVec') or [1, 0, 0], float))[:2].tolist()
         from .sheet import SheetComposer
+        wid = (fl.get('m_lineWidth') or 0) * scale
+        if wid and txt and not fl.get('m_bNoWrapping'): txt = wrap_text(txt, wid, size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')))
         return {'t': 'text', 'text': txt, 'origin': org, 'x': x, 'size': size * scale, 'font': font.get('name') or 'Arial',
                 'bold': tt.get('bold'), 'italic': tt.get('italic'), 'halign': SheetComposer._halign(fl_), 'valign': SheetComposer._valign(fl_), 'anchor': True,
                 'elem': eid, 'layer': 'text', 'width': (fl.get('m_lineWidth') or 0) * scale}
@@ -686,6 +725,51 @@ class ViewDrawer:
                 out[key] = ([col & 255, (col >> 8) & 255, (col >> 16) & 255], self.f.eid(it.get('m_fillPatternId')))
             return {'param': pid, 'entries': out}
         return None
+
+    def color_legend(self, eid, v, O, Mv, scale):
+        """colour scheme legend (ColorFillLegend): title above the origin (top-left of the first row), one row per scheme entry in alphabetical order:
+        3/8\" swatch + text 1/10\" right of it, rows 1/8\" apart (2020 Commercial plan 32 DXF G-ANNO-LEGN: swatch 36 in, pitch 48 in at 1:96)"""
+        r = self.f.rec(eid, 'ColorFillLegend')
+        sch = None
+        for e in (ob_((self.f.rec(v['id']) or {'fields': {}})['fields'].get('m_pColorFillSchemaSetting')) or {}).get('m_categoryToSchema') or []:
+            sch = self.f.rec(self.f.eid(e.get('second')))
+            cat = e.get('first'); cat = cat - 2 ** 32 if isinstance(cat, int) and cat >= 2 ** 31 else cat
+            if self.f.eid(r['fields'].get('m_idSchemeCategory')) in (cat, cat + 2 ** 32): break
+        if not sch: return []
+        sym = self.f.rec(self.f.eid(r['fields'].get('m_symbolId')))
+        sf = sym['fields'] if sym else {}
+        la = ob_(sf.get('m_oLineAndTextAttr')) or {}; tla = ob_(sf.get('m_oTitleLineAndTextAttr')) or {}
+        font = self.doc['fonts'].get(self.f.eid(la.get('m_fontId'))) or {}; tfont = self.doc['fonts'].get(self.f.eid(tla.get('m_fontId'))) or {}
+        size = (font.get('size') or 3 / 16 / 12) * scale; tsize = (tfont.get('size') or size / scale * 1.5) * scale
+        sw = 3 / 8 / 12 * scale; gap = 1 / 8 / 12 * scale; tx = 0.1 / 12 * scale
+        o = ((np.asarray(r['fields']['m_origin'], float) - O) @ Mv.T)[:2]
+        wid = (ob_(r['fields'].get('m_oLayout')) or {}).get('m_columnWidths', [2 / 12])[0] * scale
+        from .annot import Tags
+        ents = []
+        for it in sch['fields'].get('m_colorFillArr') or []:
+            if it.get('m_bHidden') or not it.get('m_bInUse', 1) or it.get('m_isPlaceholder'): continue
+            ps = it.get('m_paramStorage') or {}
+            key = ps.get('m_str')
+            if isinstance(key, dict): key = (ob_(key) or key).get('m_str') if 'obj' in key else key.get('m_str')
+            name = it.get('m_caption') if not it.get('m_bDefaultCaption', 1) and it.get('m_caption') else key
+            col = it.get('m_color') or 0
+            if name: ents.append((str(name), [col & 255, (col >> 8) & 255, (col >> 16) & 255]))
+        ents.sort(key=lambda x: x[0].lower())
+        cid = self.f.eid(r['fields'].get('m_idSchemeCategory')); cid = cid - 2 ** 32 if cid >= 2 ** 31 else cid
+        out = [{'t': 'text', 'text': {-2000160: 'Room Legend', -2003600: 'Space Legend'}.get(cid, 'Legend'),
+                'origin': [o[0], o[1] + 0.0489 * scale], 'x': [1.0, 0.0], 'size': tsize, 'font': tfont.get('name') or 'Arial', 'halign': 0, 'valign': 0, 'anchor': True, 'elem': eid, 'layer': 'text'}]
+        top = o[1]; line = {'w': 0.0762, 'rgb': [0, 0, 0], 'dash': None, 'pen': 1, 'halftone': False}
+        for name, rgb in ents:
+            txt = wrap_text(name, max(wid - sw - 2 * tx, 0.01), size / 0.72, font.get('name') or 'Arial')
+            n = txt.count('\n') + 1
+            rh = max(sw, n * size / 0.72 * 1.24)
+            sq = [[o[0], top], [o[0] + sw, top], [o[0] + sw, top - sw], [o[0], top - sw], [o[0], top]]
+            out.append({'t': 'fill', 'loops': [sq], 'color': rgb, 'elem': eid, 'layer': 'annotation_fill'})
+            out.append({'t': 'line', 'pts': sq, 'style': line, 'elem': eid, 'layer': 'annotation'})
+            out.append({'t': 'text', 'text': txt, 'origin': [o[0] + sw + tx, top - rh / 2 if n > 1 else top - sw / 2], 'x': [1.0, 0.0], 'size': size, 'font': font.get('name') or 'Arial',
+                        'halign': 0, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
+            top -= rh + gap
+        return out
 
     def room_fill(self, eid, v, O, Mv, wc):
         """room colour fill: the room's floor outline (lowest planar face of its volume) in the colour scheme's colour for its parameter value"""
