@@ -368,8 +368,8 @@ class ViewDrawer:
                     if reg is not None and pat:
                         if pat.get('solid'): prim['fill'] = fill['color']
                         else: prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale), 'style': {'w': 0.1, 'rgb': fill['color'], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
-                if cid == -2000011 and closed2 and (ov.get('cut_fg_visible') is not False) and (ev.get('detail_level') or 2) != 1:
-                    try: self.wall_layers(eid, closed2, Mv, scale, res, ov, prims, st)
+                if cid in (-2000011, -2000032, -2000035) and closed2 and (ov.get('cut_fg_visible') is not False) and (ev.get('detail_level') or 2) != 1:
+                    try: self.wall_layers(eid, closed2, Mv, scale, res, ov, prims, st, cid)
                     except Exception: self.stats['layer_error'] += 1
                 prims.append(prim)
                 self.stats['cut_elements'] += 1
@@ -703,13 +703,14 @@ class ViewDrawer:
             self._tg = Tags(self)
         return self._tg
 
-    def wall_layers(self, eid, loops, Mv, scale, res, ov, prims, st):
+    def wall_layers(self, eid, loops, Mv, scale, res, ov, prims, st, cid=-2000011):
         """compound wall cut: strips of the cut region along the wall normal, one per layer of the wall type
         (CompoundStructure m_layers: width, material; exterior first = the side the wall's orientation points to, m_isFlipped swaps it),
         hatched with the layer material's cut pattern and separated by thin lines. Only straight cut regions (rectangular loops)."""
         r = self.f.rec(eid)
         if not r: return
-        t = self.f.rec(self.f.eid(r['fields'].get('m_WallAttributesId')))
+        slab = cid != -2000011           # floors and roofs: layers listed from the top (exterior) down
+        t = self.f.rec(self.f.eid(r['fields'].get('m_WallAttributesId' if not slab else 'm_roofAttributesId' if cid == -2000035 else 'm_floorAttributesId')))
         cs = ob_(t['fields'].get('m_pCompoundStructure')) if t else None
         layers = [ob_(x) for x in (cs or {}).get('m_layers') or []]
         layers = [l for l in layers if (l.get('m_layerWidth') or 0) > 1e-6]
@@ -729,6 +730,9 @@ class ViewDrawer:
         # layer 0 (exterior) on the side away from the building = the side with lower |view-depth| of the wall centre... fall back: +nr
         flip = bool(r['fields'].get('m_isFlipped'))
         order = layers if not flip else layers[::-1]
+        if slab:
+            if nr[1] < 0: nr = -nr; d = (P - c) @ nr; lo, hi = d.min(), d.max()
+            order = layers[::-1]                  # edges run from the bottom (lo) up, so the bottom layer first
         edges = [lo]
         for l in order: edges.append(edges[-1] + l['m_layerWidth'] * (hi - lo) / tot)
         mats = self.materials(); reg = patterns.region([l for l in loops if len(l) > 3])
