@@ -1,8 +1,11 @@
 # rvt-sheets handoff
-**CURRENT (2026-10-15, c2-sheets on account claude2): work on branch `c2-work` (plan underlay, 4 ft floor/stair rule, grid bubble default,
-markers by discipline, full-circle arcs, RCPs; see PROGRESS.md 2026-10-15). master = demo state (tag demo-ready). Merge c2-work into master only
-after `./rvt-sheets warm` of the 4 demo files (Residential, Commercial, Snowdon 2024 Structural via --remote-host, 2026 77_Construction template) +
-tools/smoke.sh on each, then move the tag. Older context: HANDOFF-c4-sheets.md.**
+**CURRENT (2026-10-15 ~06:45, c2-sheets on account claude2): master has today's fixes (PROGRESS.md 2026-10-15: plan underlay, 4 ft
+floor/stair rule, RCPs, markers by discipline, callouts, insulation, datum crop rule, compare_dxf registration fix). Caches: Residential,
+Commercial, 2026 template were warmed + smoke OK at ea09cb7; drawing code changed since (9fc8b46..df584a3) -> re-warm on remote-host
+(`./rvt-sheets warm --remote-host FILES`) + smoke + move tag demo-ready before a demo. Snowdon 2024 warm was being retried by another session.
+Sweeps/multi-view comparisons run ONLY on remote-host (orchestrator 2026-10-15): tools/dxf_table.sh via h1run (jobs sheets-sec1 = Commercial sections
+table -> out/sec_com.txt, sheets-prof1 = cProfile of Commercial 196826, 297 s render -> out/prof_196826.txt; pull with h1run pull).
+Older context: HANDOFF-c4-sheets.md.**
 
 Last good commit: `git log -1` (tag demo-ready = last smoke-tested commit). Demo: `~/src/rvt-viewer/bin/rvt-view FILE.rvt --sheets`
 (or `./rvt-sheets serve FILE.rvt --port 8810` -> /sheets/#local). Prep: `./rvt-sheets warm FILE...` (then instant), `tools/smoke.sh FILE` = headless check.
