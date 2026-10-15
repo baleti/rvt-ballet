@@ -240,6 +240,10 @@ class ViewDrawer:
                 except Exception as ex: self.stats['marker_error'] += 1
                 continue
             if info['cls'] == 'InteriorElevArrow': continue
+            if info['cls'] == 'PropertyLineSegment':
+                try: prims += self.property_line(eid, O, Mv, res, v)
+                except Exception: self.stats['property_line_error'] += 1
+                continue
             if info['cls'] == 'ColorFillLegend':
                 try: prims += self.color_legend(eid, v, O, Mv, scale); self.stats['legends'] += 1
                 except Exception: self.stats['legend_error'] += 1
@@ -853,6 +857,25 @@ class ViewDrawer:
                 out[key] = ([col & 255, (col >> 8) & 255, (col >> 16) & 255], self.f.eid(it.get('m_fillPatternId')))
             return {'param': pid, 'entries': out}
         return None
+
+    def property_line(self, eid, O, Mv, res, v):
+        """property line segment (site plans): its GLine / GArc curve in the 'Property Lines' category style (dash-dot pattern, pen 8)"""
+        if v['kind'] != 'plan': return []
+        r = self.f.rec(eid, 'PropertyLineSegment')
+        c = r['fields'].get('m_curve') if r else None
+        if not c: return []
+        cls = self.f.tagname(c.get('ptr')); o = ob_(c)
+        if cls == 'GLine':
+            orr = np.asarray(o['m_origin'], float); d = np.asarray(o['m_dirVec'], float); t0, t1 = o['m_endParams']
+            P = np.array([orr + d * t0, orr + d * t1])
+        elif cls == 'GArc':
+            from .gfx import arc_pts
+            t0, t1 = o['m_endParams']
+            P = np.asarray(arc_pts(o['m_center'], o['m_radius'], o['m_xVec'], o['m_yVec'], t0, t1), float)
+        else: return []
+        pts = ((P - O) @ Mv.T)[:, :2]
+        st = res.line(None, -2001265, 'proj', eid)
+        return [{'t': 'line', 'pts': pts.tolist(), 'style': st, 'elem': eid, 'layer': 'projection'}]
 
     def color_legend(self, eid, v, O, Mv, scale):
         """colour scheme legend (ColorFillLegend): title above the origin (top-left of the first row), one row per scheme entry in alphabetical order:

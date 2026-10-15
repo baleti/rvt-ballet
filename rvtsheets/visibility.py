@@ -276,6 +276,8 @@ class Visibility:
                 continue
             if c == INVALID: why[eid] = 'no_category'; continue
             if not (e['vflags'] or 0) & 1: why[eid] = 'view_flags'; continue
+            if e['cls'] == 'PropertyLineSegment' and v['kind'] == 'plan' and -2001265 not in hid:      # Revit lists and draws them (site plans) although their own category is internal
+                out[eid] = None; continue
             par = (self.cats.get(c) or {}).get('parent', INVALID)
             ct = CAT_TYPES.get(c) or CAT_TYPES.get(par)
             if ct == 'Internal' or (ct in TYPE_FLAG and xflags.get(TYPE_FLAG[ct])): why[eid] = 'category_type_' + str(ct); continue
