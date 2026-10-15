@@ -206,3 +206,5 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - (dev, after release 2) level head cross + NW/SE quadrants; elevations list every section line crossing their plane; doors/windows depth tolerance 1.5 ft;
   stacked-wall parents no longer occlude in sections/elevations: Commercial elevations DXF R east 0.66 -> 0.80, south 0.69 -> 0.85, north 0.91 -> 0.99, west 0.84 -> 0.91;
   Residential south R 0.88 -> 0.92. Next release needs re-warm + smoke.
+- RELEASE 3 live (master 46d8b05, demo-ready moved; keys Residential ce167984, Commercial 70c1a496, template 0aed3691, Structural bb00e52b, Facades 9cf21e84; warmed on remote-host 21:19, smoke OK from the demo tree).
+  Contains: annot (leaders, level heads/extents), Rust tessellator, level head quadrants, elevation section markers, door/window depth tolerance, stacked wall fix, property lines, stairs UP/DN. Robust sweep of release 3 queued on remote-host (robust5).
