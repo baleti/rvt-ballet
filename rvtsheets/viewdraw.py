@@ -823,7 +823,20 @@ class ViewDrawer:
         of the text type's leader style (Arrow 30 Degree: full angle in param -4293960870.., size on paper) at the end"""
         r = self.f.rec(eid, 'TextNote'); fl = r['fields']
         leaders = fl.get('m_leaders') or []
-        if not leaders: return []
+        out = []
+        tt0 = self.f.rec(self.f.eid(fl.get('m_attrId'))) or {}
+        tf0 = tt0.get('fields') or {}
+        if tf0.get('m_textBoxVisibility') and fl.get('m_orig') and (fl.get('m_trueWidth') or fl.get('m_lineWidth')) and fl.get('m_height'):
+            # type 'show border': box around the text, margin = the type's leader offset (paper), width / height = the note's (paper) x scale
+            # (Commercial Level 1 'Store fixture layout by store owner': 118 x 59 in = text 103 x 44 + 2 x 7.65 at 1:96)
+            gs0 = ((self.f.rec(self.f.eid((tf0.get('m_lineAndTextAttr') or {}).get('m_categoryId'))) or {}).get('fields') or {}).get('m_gstyleIds') or [None]
+            mg = (tf0.get('m_leaderOffsetSheet') or 0.0) * scale
+            org_ = ((np.asarray(fl['m_orig'], float) - O) @ Mv.T)[:2]
+            xv = (Mv @ np.asarray(fl.get('m_baseVec') or [1, 0, 0], float))[:2]; yv = (Mv @ np.asarray(fl.get('m_upVec') or [0, 1, 0], float))[:2]
+            w = (fl.get('m_trueWidth') or fl.get('m_lineWidth')) * scale; h = fl['m_height'] * scale
+            cs = [org_ + xv * (-mg) + yv * mg, org_ + xv * (w + mg) + yv * mg, org_ + xv * (w + mg) - yv * (h + mg), org_ + xv * (-mg) - yv * (h + mg)]
+            out.append({'t': 'line', 'pts': [q.tolist() for q in cs + [cs[0]]], 'style': res.line(gs0[0], cat, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation', 'part': 'frame'})
+        if not leaders: return out
         P = lambda p: ((np.asarray(p, float) - O) @ Mv.T)[:2]
         tt = self.f.rec(self.f.eid(fl.get('m_attrId'))) or {}
         tf = tt.get('fields') or {}
@@ -835,7 +848,6 @@ class ViewDrawer:
             for x in path(ls['fields'], 'm_pParamValueSetDouble', 'm_paramSet') or []:
                 if x.get('m_paramId') == 4293960870: ang = x['m_value']
                 elif x.get('m_paramId') == 4293960882: size = x['m_value'] * scale
-        out = []
         for lo in leaders:
             l = lo.get('obj') or lo
             if not l.get('m_end'): continue
