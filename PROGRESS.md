@@ -218,3 +218,7 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - Plan section markers: Revit clamps the front cut to the section view's crop width (m_boundedSpace origin + basis[0] * [lo, hi]) when it overshoots by more than 1/8" of paper (Commercial 173630: x -79.9..85.5 -> -78.4..79.4 exactly the crop edges) and to a cropped plan's crop with 0.2375" inset (Mezzanine head -37.8 vs edge -35.9); unchanged when the crop hardly cuts (Level 1 view 32: Revit shows heads at both ends, -87.0..85.5, rule unknown). Commercial 36 / Mezzanine G-ANNO-SYMB 0.90 / 0.57 -> >= 0.97, Mezzanine DXF P/R 0.919/0.956 -> 0.934/0.971 (with the next item).
 - Plan elevation markers outside an active crop are omitted (Mezzanine annotation precision 0.55 -> 1.0).
 - compare_dxf: MISS_LAYER / EXTRA_LAYER cluster listings.
+- RELEASE 4 live (master 37e57e5 + merge; keys Residential c054e4a3, Commercial 57726b98, template 331e4210, Structural 73000a4c, Facades e2eec710): rebar bar by bar (Rebar sets + area/path
+  reinforcement through the reader's rvt_rebar.rebar_centerlines; rst_basic S-RBAR recall 0.41 -> 1.00 on the pile cap section, plans 1.0), annot (room tag frames, stair paths,
+  text note borders, markers, control API props), property lines only in the primary view range. robust5 (release 3) 78/78 clean, peak 3.8 GB; robust6 (release 4) queued.
+- In dev after release 4 (next release): title block wrap only for texts with >= 3 spaces ('Drawn By' stays on one line).
