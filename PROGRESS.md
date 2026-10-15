@@ -203,3 +203,6 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - Tried and dropped: windows behind the section's front partition (building section): Revit shows them although our depth test hides them behind wall 146663
   (cause unknown); appliance labels ('REF.', 'DW'): the text lives in a family parameter 'Label' but no label node exists in the symbol graphics we read;
   colour legend 'Calculating...' placeholder (no placeholder entry in the scheme).
+- (dev, after release 2) level head cross + NW/SE quadrants; elevations list every section line crossing their plane; doors/windows depth tolerance 1.5 ft;
+  stacked-wall parents no longer occlude in sections/elevations: Commercial elevations DXF R east 0.66 -> 0.80, south 0.69 -> 0.85, north 0.91 -> 0.99, west 0.84 -> 0.91;
+  Residential south R 0.88 -> 0.92. Next release needs re-warm + smoke.
