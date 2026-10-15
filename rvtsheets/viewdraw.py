@@ -111,7 +111,18 @@ class ViewDrawer:
             return wc, wf, Z
         return None, -1e9, Z
 
-    def draw(self, vid, px_mm=0.25, max_elems=None, skip_classes=(), skip_cats=()):
+    def draw(self, vid, *a, **k):
+        v = self.doc['views'].get(vid) or self.doc['views'].get(str(vid))
+        from .compose import crop_rect_uv
+        cr = crop_rect_uv(v) if v else None
+        if cr is not None:
+            from shapely.geometry import box
+            m = 0.05 * max(cr[2] - cr[0], cr[3] - cr[1])
+            patterns.CLIP = box(cr[0] - m, cr[1] - m, cr[2] + m, cr[3] + m)
+        try: return self._draw(vid, *a, **k)
+        finally: patterns.CLIP = None
+
+    def _draw(self, vid, px_mm=0.25, max_elems=None, skip_classes=(), skip_cats=()):
         t0 = time.time()
         v = self.doc['views'].get(vid) or self.doc['views'].get(str(vid))
         ev = self.vis.effective(v)
