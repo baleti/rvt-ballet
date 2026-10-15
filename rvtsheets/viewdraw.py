@@ -171,6 +171,10 @@ class ViewDrawer:
                 elif info['cls'] == 'InteriorElev': fcat = -2000535
                 if not self.fe.view_filters(ev, eid, fcat, (self.doc['categories'].get(fcat) or {}).get('parent', INVALID))[0]:
                     self.stats['hidden_by_filter'] += 1; continue
+            if v['kind'] == 'plan' and v.get('discipline') == 2 and info['cat'] == -2001320 and (v.get('range') or {}).get('cut') is not None:
+                # structural plans: framing wholly above the cut plane is not drawn (Snowdon L2: beam 640539 z 13.7..18.3 vs cut 10.1, absent in Revit's sheet)
+                bb_ = self.vis.info.bbox(eid)
+                if bb_ is not None and bb_[0][2] > v['range']['cut'] + 0.01: self.stats['above_cut_hidden'] += 1; continue
             if info['cls'] in ('Grid', 'Level'): datum_ids.append(eid); continue
             if info['cls'] == 'LinearDimString':
                 try: prims += self.ann.dimension(eid, O, Mv, scale, res); self.stats['dimensions'] += 1

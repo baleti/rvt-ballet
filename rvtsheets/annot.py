@@ -291,14 +291,30 @@ class Tags:
                 for k, v in self.params_of(sym).items(): vals.setdefault(k, v)
                 for k, v in self.symbol_params(sym).items(): raw.setdefault(k, v)
         o = ((np.asarray(pos, float) - O) @ Mv.T)
-        R = np.eye(3) * scale; R = Mv @ R                                   # symbol x/y (paper) -> view axes (plan: identity)
         R = np.eye(3) * scale
+        ang = 0.0
+        if r['class'] == 'IndependentTag':
+            oc = ob(fl.get('m_oTagOrientationCell')) or {}
+            # tag orientation: 0 horizontal, 1 vertical, 2 model (rotation angle): Snowdon L2 column tags at 45 deg, beam tags at 90 deg
+            if oc.get('m_orientation') == 1: ang = math.pi / 2
+            elif oc.get('m_orientation') == 2: ang = float(oc.get('m_rotationAngle') or 0.0)
+            if ang:
+                ca, sa = math.cos(ang), math.sin(ang)
+                R = np.array([[ca, -sa, 0], [sa, ca, 0], [0, 0, 1]]) * scale
         out = []
         g = self.f.graphics(sid)
         if g and g.get('class') == 'GElement':
             col = gfx.Collector(self.f)
-            for p in col.collect(g):
-                if p['t'] == 'line':
+            coll = col.collect(g)
+            lines_ = [p for p in coll if p['t'] == 'line']
+            sp_ = self.params_of(sid)
+            frame = False
+            if len(lines_) == 4 and len(coll) == 4 and any(sp_.get(k) for k in ('Left', 'Right', 'Top', 'Bottom')):
+                # 'Structural Framing Tag' (Left/Right/Top/Bottom text margins): its only geometry is the label frame rectangle; Revit's sheets show the bare text
+                xs = sorted({round(q[0], 5) for p in lines_ for q in p['pts']}); ys = sorted({round(q[1], 5) for p in lines_ for q in p['pts']})
+                frame = len(xs) == 2 and len(ys) == 2
+            for p in coll:
+                if p['t'] == 'line' and not frame:
                     pts = gfx.transform_pts(p['pts'], R, o)
                     out.append({'t': 'line', 'pts': [q[:2] for q in pts], 'style': res.line(p.get('gs'), None, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation'})
                 elif p['t'] == 'fill' and p.get('loops'):
@@ -320,7 +336,7 @@ class Tags:
             tt = self.doc['text_types'].get(lab['type']) or {}
             font = self.doc['fonts'].get(tt.get('font')) or {}
             org = gfx.transform_pts([lab['origin']], R, o)[0]
-            out.append({'t': 'text', 'text': ' '.join(parts), 'origin': org[:2], 'x': [1.0, 0.0], 'size': (font.get('size') or 0.0078) * scale,
+            out.append({'t': 'text', 'text': ' '.join(parts), 'origin': org[:2], 'x': [math.cos(ang), math.sin(ang)], 'size': (font.get('size') or 0.0078) * scale,
                         'font': font.get('name') or 'Arial', 'bold': tt.get('bold'), 'halign': SheetComposer._halign(lab['flags'] or 0), 'valign': SheetComposer._valign(lab['flags'] or 0),
                         'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
