@@ -221,6 +221,7 @@ class ViewDrawer:
         rcp_under = self.underlay_range(v, O, Z) if is_rcp else None
         elems = self.vis.elements(vid)
         prims = []; solids = []      # per element: (eid, cat, tris_uvw, gs)
+        occ_owner = []; carve_boxes = {}
         topo = []                    # topography surfaces (meshes, no solids): poche in sections
         occluders = []               # bodies that only hide (internal graphics styles), view coordinates
         datum_ids = []
@@ -404,7 +405,7 @@ class ViewDrawer:
                     self.stats['hidden_internal_solids'] += 1
                     if cid in OCCLUDER_CATS:
                         T = self._tess(s)
-                        if T is not None and len(T[0]): occluders.append((T[0] - O) @ Mv.T)
+                        if T is not None and len(T[0]): occluders.append((T[0] - O) @ Mv.T); occ_owner.append(eid)
                     continue
                 T = self._tess(s)
                 if T is None or not len(T[0]): continue
@@ -439,6 +440,13 @@ class ViewDrawer:
                 else: rest.append(sol)
             solids = rest
             if under: prims += self.underlay(under, uw, px_mm, scale, res)
+        if v['kind'] == 'section' and elems:
+            try:
+                carve_boxes = self._opening_boxes(elems, O, Mv)
+                if carve_boxes:
+                    occluders = [self._carve_tris(T_, carve_boxes[o_]) if o_ in carve_boxes else T_ for T_, o_ in zip(occluders, occ_owner)]
+                    self.stats['carved_hosts'] += len(carve_boxes)
+            except Exception: self.stats['carve_error'] += 1
         for eid, cid, uvw, fid, gs, ov in solids:
             T = uvw
             idx = np.arange(len(T))
@@ -467,7 +475,7 @@ class ViewDrawer:
         db = DepthBuffer(bx[0], bx[1], bx[2], bx[3], px)
         for c in clipped:
             if c[1] == -2003500 and v['kind'] == 'section': continue        # stacked-wall parents duplicate their child walls (and cover curtain-wall storefronts): not occluders (Commercial east/south elevation DXF R 0.66/0.69 -> 0.80/0.85)
-            db.add(c[2])
+            db.add(self._carve_tris(c[2], carve_boxes[c[0]]) if c[0] in carve_boxes else c[2])
         for T in occluders:
             if cut_w is not None: T = _clip_tris_halfspace(T, np.array([0, 0, 1.0]), cut_w)
             if wf is not None and wf > -1e8: T = _clip_tris_halfspace(T, np.array([0, 0, -1.0]), -wf)
@@ -491,6 +499,25 @@ class ViewDrawer:
                 if closed2:                     # open fragments next to closed loops come from faces touching the plane: drop them
                     loops2 = closed2
                     segs = [(np.array(a), np.array(b)) for l in loops2 for a, b in zip(l, l[1:])]
+                if closed2 and cid == -2000011 and eid in carve_boxes and cut_w is not None:
+                    # hosted door / window openings are missing in the saved wall solid: take their box out of the cut region where the section plane crosses it
+                    try:
+                        from shapely.geometry import box as sbox
+                        from shapely.ops import unary_union
+                        rects = [sbox(lo[0], lo[1], hi[0], hi[1]) for lo, hi in carve_boxes[eid] if lo[2] - 1e-6 <= cut_w <= hi[2] + 1e-6]
+                        reg0 = patterns.region(closed2) if rects else None
+                        if reg0 is not None:
+                            reg1 = reg0.difference(unary_union(rects))
+                            if not reg1.equals(reg0):
+                                nl = []
+                                for pg in getattr(reg1, 'geoms', [reg1]):
+                                    if pg.geom_type != 'Polygon' or pg.area < 1e-9: continue
+                                    nl.append([list(q) for q in pg.exterior.coords]); nl += [[list(q) for q in r_.coords] for r_ in pg.interiors]
+                                if nl:
+                                    closed2 = loops2 = nl
+                                    segs = [(np.array(a), np.array(b)) for l in loops2 for a, b in zip(l, l[1:])]
+                                    self.stats['cut_openings'] += 1
+                    except Exception: self.stats['carve_error'] += 1
                 caps.append(loops2)
                 prim = {'t': 'cut', 'loops': loops2, 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in segs], 'style': st, 'elem': eid, 'cat': cid, 'layer': 'cut'}
                 fill = self.cut_fill(eid, cid, gs, ov, ev.get('detail_level') or 2)
@@ -973,6 +1000,49 @@ class ViewDrawer:
                 out[key] = ([col & 255, (col >> 8) & 255, (col >> 16) & 255], self.f.eid(it.get('m_fillPatternId')))
             return {'param': pid, 'entries': out}
         return None
+
+    def _opening_boxes(self, elems, O, Mv):
+        """{host wall id: [(lo, hi) boxes in view coordinates]} of the doors / windows hosted by each wall (m_hostId)"""
+        boxes = {}
+        for e in elems:
+            inf = self.vis.info.info.get(e) or {}
+            if inf.get('cls') != 'FamilyInstance' or inf.get('cat') not in (-2000023, -2000014): continue
+            r = self.f.rec(e)
+            hid = self.f.eid(r['fields'].get('m_hostId')) if r else None
+            bb = self.vis.info.bbox(e)
+            if hid in (None, INVALID) or bb is None: continue
+            lo, hi = np.asarray(bb[0], float), np.asarray(bb[1], float)
+            C = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
+            Q = (C - O) @ Mv.T
+            boxes.setdefault(hid, []).append((Q.min(0), Q.max(0)))
+        return boxes
+
+    def _carve_tris(self, T, bxs):
+        """door / window openings are not part of the saved wall solids: cut the projected box of every hosted opening out of the wall's view-facing
+        (constant depth) triangles whose depth lies inside the box, so sections and elevations see through the opening"""
+        from shapely.geometry import Polygon, box as sbox
+        import mapbox_earcut as earcut
+        out = []; keep = np.ones(len(T), bool)
+        for lo, hi in bxs:
+            tmin = T[:, :, :2].min(1); tmax = T[:, :, :2].max(1); wm = T[:, :, 2].mean(1)
+            cand = np.where(keep & (tmax[:, 0] > lo[0]) & (tmin[:, 0] < hi[0]) & (tmax[:, 1] > lo[1]) & (tmin[:, 1] < hi[1]) & (wm > lo[2] - 0.08) & (wm < hi[2] + 0.08))[0]
+            rect = sbox(lo[0], lo[1], hi[0], hi[1])
+            for i in cand:
+                t = T[i]
+                if np.ptp(t[:, 2]) > 0.02: continue
+                pg = Polygon(t[:, :2])
+                if pg.area < 1e-9: continue
+                d = pg.difference(rect)
+                if d.equals(pg): continue
+                keep[i] = False
+                for g in getattr(d, 'geoms', [d]):
+                    if g.geom_type != 'Polygon' or g.area < 1e-9: continue
+                    rings = [list(g.exterior.coords)[:-1]] + [list(q.coords)[:-1] for q in g.interiors]
+                    verts = np.array([q for r_ in rings for q in r_], float); ends = np.cumsum([len(r_) for r_ in rings]).astype(np.uint32)
+                    idx = earcut.triangulate_float64(verts, ends).reshape(-1, 3)
+                    tt = np.zeros((len(idx), 3, 3)); tt[:, :, :2] = verts[idx]; tt[:, :, 2] = float(t[:, 2].mean())
+                    out.append(tt)
+        return np.concatenate([T[keep]] + out) if out else T[keep]
 
     def rebar_bars(self, eid, curves):
         """every bar of a Rebar set / area-path reinforcement bar set as its centre-line polylines (reader: rvt_rebar.rebar_centerlines; the saved graphics of
