@@ -57,13 +57,29 @@ class Annotations:
         if ts.get('m_slopeRep') == 1 or not fl.get('m_refPnts') or not fl.get('m_displayElevation'): return []
         P = np.asarray(fl['m_refPnts'][0], float)
         a = ((P - O) @ Mv.T)[:2]
-        off = np.asarray(fl.get('m_bendOrPosPtOffset') or [0, 0, 0], float)
-        b = a + (Mv @ off)[:2] if fl.get('m_leaderLine') else a
         typ = self.f.rec(self.f.eid(fl.get('m_styleSymbolId')))
         tf = typ['fields'] if typ else {}
         la = ob(tf.get('m_pLineAndTextAttr')) or {}
         font = self.doc['fonts'].get(self.f.eid(la.get('m_fontId'))) or {}
         size = (font.get('size') or 3 / 32 * IN) * scale
+        seg = ob((fl.get('m_ArrSegInfo') or [None])[0]) or {}
+        if not fl.get('m_leader') and seg.get('m_offset') is not None:
+            # no leader (Snowdon 'Beam Elevation (Project)'): Revit draws the bare text at the dimension origin + the segment's text offset, parallel to
+            # the picked beam (rotated 90 degrees on beams running along the view's y axis); no target symbol
+            off = np.asarray(seg['m_offset'] + [0.0] * (3 - len(seg['m_offset'])), float)
+            b = a + (Mv @ off)[:2]
+            ang = 0.0
+            pk = ((ob(fl.get('m_pPick')) or {}).get('m_elemPicks') or [None])[0]
+            bb = self.d.vis.info.bbox(self.f.eid((ob(pk) or {}).get('m_elemId'))) if pk else None
+            if bb is not None:
+                ext = np.abs((Mv @ (np.asarray(bb[1], float) - np.asarray(bb[0], float)))[:2])
+                if ext[1] > ext[0] * 1.5: ang = math.pi / 2
+            opt = ob(tf.get('m_oLinFormatOptions')) or {}
+            txt = units.fmt_length(float(P[2]), opt, self.proj_len)
+            return [{'t': 'text', 'text': txt, 'origin': b.tolist(), 'x': [math.cos(ang), math.sin(ang)], 'size': size, 'font': font.get('name') or 'Arial',
+                     'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'}]
+        off = np.asarray(fl.get('m_bendOrPosPtOffset') or [0, 0, 0], float)
+        b = a + (Mv @ off)[:2] if fl.get('m_leaderLine') else a
         sh = float(tf.get('m_leaderShoulderLength') or 0) * (scale if scale else 1)
         dx = 1.0 if (b[0] >= a[0]) else -1.0
         c = b + [dx * sh, 0.0]
