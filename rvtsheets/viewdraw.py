@@ -80,6 +80,19 @@ def _feature_edges(T, fid=None):
 BELOW_RANGE_CATS = {-2000032, -2000120, -2000919, -2000920, -2000180}     # floors, stairs (runs, landings), ramps
 
 
+def _clip_polyline_u(P, u0, u1):
+    """polyline (n x 2, increasing u) clipped to u0 <= u <= u1 with interpolated end points (a long profile segment has no vertex inside the crop)"""
+    out = []
+    for a, b in zip(P[:-1], P[1:]):
+        lo, hi = max(u0, min(a[0], b[0])), min(u1, max(a[0], b[0]))
+        if lo > hi or a[0] == b[0]: continue
+        f = lambda u: a + (b - a) * ((u - a[0]) / (b[0] - a[0]))
+        pa, pb = (f(lo), f(hi)) if a[0] < b[0] else (f(hi), f(lo))
+        if not out or np.linalg.norm(out[-1] - pa) > 1e-9: out.append(pa)
+        out.append(pb)
+    return np.asarray(out, float) if len(out) >= 2 else np.zeros((0, 2))
+
+
 _FONTS = {}
 
 
@@ -431,7 +444,7 @@ class ViewDrawer:
                     except Exception: self.stats['layer_error'] += 1
                 prims.append(prim)
                 self.stats['cut_elements'] += 1
-        if cut_w is not None and topo and is_section:
+        if cut_w is not None and topo and v["kind"] == "section":
             for eid, cid, ov in topo:
                 try:
                     from .compose import crop_rect_uv
@@ -703,7 +716,7 @@ class ViewDrawer:
             if P[0, 0] > P[-1, 0]: P = P[::-1]
             base = P[:, 1].min() - 30.0
             if crop is not None:                                    # poche stops at the crop region (also bounds hatch size on big surfaces)
-                P = P[(P[:, 0] >= crop[0] - 1) & (P[:, 0] <= crop[2] + 1)] if len(P) > 2 else P
+                P = _clip_polyline_u(P, crop[0] - 1, crop[2] + 1) if len(P) > 2 else P
                 if len(P) < 2: continue
                 base = max(base, crop[1] - 1)
             loop = P.tolist() + [[P[-1, 0], base], [P[0, 0], base], P[0].tolist()]
