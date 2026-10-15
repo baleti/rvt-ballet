@@ -224,8 +224,16 @@ class ViewDrawer:
         topo = []                    # topography surfaces (meshes, no solids): poche in sections
         occluders = []               # bodies that only hide (internal graphics styles), view coordinates
         datum_ids = []
+        stair_skip = set()
+        if v['kind'] == 'plan' and not is_rcp:
+            for eid in elems:
+                if self.vis.info.info[eid]['cls'] != 'StairsElement': continue
+                try: sy = self.stairs_symbol(eid, v, O, Mv, scale, res)
+                except Exception: sy = None; self.stats['stair_symbol_error'] += 1
+                if sy is not None: prims += sy[0]; stair_skip |= sy[1]; self.stats['stair_symbols'] += 1
         for k, eid in enumerate(elems):
             if max_elems and k >= max_elems: break
+            if eid in stair_skip: continue
             info = self.vis.info.info[eid]
             if info['cls'] in skip_classes or info['cat'] in skip_cats: continue
             if ev.get('filters') and info['cls'] in ANNO_FILTER_CLASSES and info['cat'] != INVALID:
@@ -773,6 +781,81 @@ class ViewDrawer:
             if q is not None and p['paper'] and 'anchor' not in p:
                 p['anchor'] = (np.asarray([q[0], q[1], 0.0], float) @ Mi.T + O).tolist()
         return prims
+
+    ZIGZAG = [(-0.0427, -0.0203), (-0.025, 0.0526), (0.025, -0.0536), (0.0427, 0.0193)]      # cut mark zigzag, paper inches about the diagonal's centre
+    CUT_MARK_SLOPE = 0.4675                                                                  # 25 degrees (Residential and Commercial DXF)
+
+    def stairs_symbol(self, eid, v, O, Mv, scale, res):
+        """plan symbol of a straight single-run stair as Revit draws it (read off the DXF of 2020 Residential / Commercial): riser line + nosing line
+        (1 in beyond) per boundary, stringer lines with end caps, and, when the cut plane crosses the stair, the cut mark (25 degree diagonal across
+        the run with a zigzag at its centre) at boundary floor((cut - base - eps) / riser) - 1; boundaries before it are drawn as stairs below the
+        cut (nosing lines dashed 'Overhead'), after it as stairs above (solid). A stair wholly below the cut inside the view range: all 'below'.
+        Returns (prims, element ids replaced) or None when not handled (underlay stairs, several runs, landings)."""
+        f = self.f; st = f.rec(eid, 'StairsElement'); sf = st['fields']
+        runs = [f.eid(x) for c in (sf.get('m_cellList') or {}).get('obj', {}).get('m_cells', []) for x in (c.get('obj') or {}).get('m_runAndLandings') or []]
+        sups = [f.eid(x) for c in (sf.get('m_cellList') or {}).get('obj', {}).get('m_cells', []) for x in (c.get('obj') or {}).get('m_supports') or []]
+        if len(runs) != 1 or not f.rec(runs[0], 'StairsRun'): return None
+        rf = f.rec(runs[0])['fields']
+        s0 = np.asarray(ob(rf['m_oStartRiser'])['m_origin'], float); s1 = np.asarray(ob(rf['m_oEndRiser'])['m_origin'], float)
+        nrs = int(sf.get('m_actualNumberOfRisers') or 0); rh = float(sf.get('m_actualRiserHeight') or 0.0)
+        zb = float(rf.get('m_bottomElevation') or 0.0); zt = zb + float(sf.get('m_stairsHeight') or 0.0)
+        L = float(np.linalg.norm((s1 - s0)[:2]))
+        rg = v.get('range') or {}
+        cut = rg.get('cut'); depth = rg.get('depth')
+        if nrs < 2 or L < 1e-6 or not rh or cut is None or depth is None: return None
+        if zb < cut < zt: kb = max(math.floor((cut - zb - 1e-6) / rh) - 1, 0)
+        elif zt <= cut and zb >= depth - 1e-6: kb = None
+        else: return None
+        half = float(rf.get('m_actualRunWidth') or 0.0) / 2
+        if half <= 0: return None
+        sw = float(rf.get('m_leftStringerWidth') or 2 / 12)
+        tread = L / (nrs - 1)
+        P = lambda p: ((np.asarray(p, float) - O) @ Mv.T)[:2]
+        a, b = P(s0), P(s1); d = (b - a) / np.linalg.norm(b - a)
+        if abs(d[0]) > 1e-3: return None                      # runs along the view's x: cut mark orientation not read off yet
+        sg = 1.0 if d[1] > 0 else -1.0
+        cx = a[0]; xl, xr = cx - half, cx + half; xol, xor_ = cx - half - sw, cx + half + sw
+        cat = -2000921
+        st_solid = res.line(None, cat, 'proj', eid, annotation=False)
+        st_dash = res.line(None, cat, 'proj', eid, annotation=False, ov={'proj_pattern': self._overhead_pattern()})
+        nos = 1 / 12.0; K = self.CUT_MARK_SLOPE
+        cy = a[1] + sg * kb * tread if kb is not None else None
+        out = []
+        def seg(p0, p1, style, part='tread'):
+            if np.linalg.norm(np.asarray(p1) - np.asarray(p0)) > 1e-6:
+                out.append({'t': 'line', 'pts': [np.asarray(p0, float).tolist(), np.asarray(p1, float).tolist()], 'style': style, 'elem': eid, 'layer': 'symbolic', 'part': part})
+        def is_above(x, y): return (y - (cy + (x - cx) * K)) * sg > 0          # beyond the cut mark, toward the top of the stair
+        def across(y, below_style):
+            if kb is None: seg((xl, y), (xr, y), below_style); return
+            ya, yb = is_above(xl, y), is_above(xr, y)
+            if ya and yb: seg((xl, y), (xr, y), st_solid); return
+            if not ya and not yb: seg((xl, y), (xr, y), below_style); return
+            xs = cx + (y - cy) / K; gx = 0.0427 * scale / 12.0
+            near = abs(y - cy) < 0.0536 * scale / 12.0
+            lo, hi = (xs - gx, xs + gx) if near else (xs, xs)
+            seg((xl, y), (lo, y), st_solid if ya else below_style); seg((hi, y), (xr, y), below_style if ya else st_solid)
+        for i in range(nrs):
+            y = a[1] + sg * i * tread
+            across(y, st_solid)
+            if i < nrs - 1: across(y + sg * nos, st_dash if (kb is None or i < kb) else st_solid)
+        for x in (xl, xr, xol, xor_):                          # stringer lines: below the cut mark one style, above another (both solid here)
+            if kb is None: seg((x, a[1]), (x, b[1]), st_solid, 'stringer')
+            else:
+                yd = min(max(cy + (x - cx) * K, min(a[1], b[1])), max(a[1], b[1]))
+                seg((x, a[1]), (x, yd), st_solid, 'stringer'); seg((x, yd), (x, b[1]), st_solid, 'stringer')
+        for y in (a[1], b[1]):
+            seg((xl, y), (xol, y), st_solid, 'stringer'); seg((xr, y), (xor_, y), st_solid, 'stringer')
+        if kb is not None:                                     # cut mark: diagonal with a zigzag at its centre
+            zig = [(cx + zx * scale / 12.0, cy + zy * scale / 12.0) for zx, zy in self.ZIGZAG]
+            seg((xol, cy + (xol - cx) * K), zig[0], st_solid, 'cutmark')
+            for k in range(3): seg(zig[k], zig[k + 1], st_solid, 'cutmark')
+            seg(zig[3], (xor_, cy + (xor_ - cx) * K), st_solid, 'cutmark')
+        return out, set(runs) | set(sups) | {eid}
+
+    def _overhead_pattern(self):
+        for k, lp in self.doc['line_patterns'].items():
+            if str(lp.get('name')) in ('Overhead 1/16"', 'Overhead'): return k
+        return None
 
     def stairs_path(self, eid, v, O, Mv, scale, res, cat):
         """stair path (StairsPathElement): line along the run centre with an open 90 degree arrow (type's arrowhead) and UP / DN text.
