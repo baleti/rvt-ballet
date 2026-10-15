@@ -1,5 +1,8 @@
 # rvt-sheets handoff
-**CURRENT: see HANDOFF-c4-sheets.md (written 2026-10-14 at the weekly-budget stop; resume Sun 2026-10-18 ~08:05). This file keeps older notes.**
+**CURRENT (2026-10-15, c2-sheets on account claude2): work on branch `c2-work` (plan underlay, 4 ft floor/stair rule, grid bubble default,
+markers by discipline, full-circle arcs, RCPs; see PROGRESS.md 2026-10-15). master = demo state (tag demo-ready). Merge c2-work into master only
+after `./rvt-sheets warm` of the 4 demo files (Residential, Commercial, Snowdon 2024 Structural via --remote-host, 2026 77_Construction template) +
+tools/smoke.sh on each, then move the tag. Older context: HANDOFF-c4-sheets.md.**
 
 Last good commit: `git log -1` (tag demo-ready = last smoke-tested commit). Demo: `~/src/rvt-viewer/bin/rvt-view FILE.rvt --sheets`
 (or `./rvt-sheets serve FILE.rvt --port 8810` -> /sheets/#local). Prep: `./rvt-sheets warm FILE...` (then instant), `tools/smoke.sh FILE` = headless check.
