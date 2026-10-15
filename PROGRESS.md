@@ -106,3 +106,20 @@ before the shaded renderer went in for standalone views: Back Yard 0.18, {3D} 0.
 - 2026-10-13/14: shaded 3D views (perspective renderer, cover sheet 3D image), sheet-list schedule, rotated images, hatch-free DXF metric, no topography contours in elevations (Commercial North DXF P 0.51 -> 0.74); demo files re-warmed, smoke OK, demo-ready -> 5383426
 - 2026-10-14 fid9 (remote-host, final code): Residential sections DXF P 0.61 / R 0.63 (was 0.28 / 0.65), Commercial sections 0.57 / 0.53 (was 0.12 / 0.57)
   after excluding hatch layers and clipping our side to the crop in compare_dxf. Annotation test file Plan L1: SSIM 0.976, DXF 0.94 / 0.93.
+
+## 2026-10-15 (c2-sheets, continuing c4-sheets) - branch c2-work
+- Plan underlay (halftone projection of bodies in the underlay range, own hidden-line pass, drawn below the model): writer test file Level 2
+  (2608) DXF P/R 0.48/0.31 -> 0.95/1.00.
+- View range exception: floors, stairs (runs, landings), ramps whose top is within 4 ft below the view's bottom are drawn whole: Plan L2
+  (303759) 0.94/0.63 -> 0.97/1.00 (S-STRS recall 0.40 -> 1.00).
+- Default grid bubble end (patch from c4): S-GRID-IDEN recall 0.016 -> 1.00 on the writer test file; Commercial plan 32 unchanged (0.928).
+- ProfileRefPlane (sketch planes) and 'Railing Rail Path Extension Lines' hidden (sketch-mode only).
+- Elevation/section markers by view discipline (per-view element oracles of Residential, Commercial, rst_basic, Snowdon 2024, writer file):
+  Coordination (4095) plans list no markers, Structural (2) plans no elevation markers; elevation arrow flags do not decide. Plan element sets:
+  writer file P/R 0.52/0.65 -> 0.68/0.95, Snowdon plans P 0.940 -> 0.947, rst P 0.898 -> 0.904, Residential/Commercial unchanged.
+- GArc/GEllipse with equal end params = full circle (elevation marker body '12.5mm Circle' was missing); family reference lines (no style) skipped
+  in marker symbols.
+- Reflected ceiling plans: look up from the cut plane to the view depth + underlay below the cut. DXF P/R: Residential RCP 36 0.773/0.938 ->
+  0.799/0.940, attic RCP 9952 0.14 -> 0.38; Commercial RCP 36 0.713/0.850 -> 0.739/0.971, Mezzanine RCP 214395 0.713 -> 0.818.
+  All 14 Residential/Commercial plans with DXF exports equal or better (table in the c2 scratch run, plans.sh).
+- Open: writer test file doors/windows absent from Revit's exports (NEEDS-FROM-ORACLE 2026-10-15); attic RCP markers ('A-4' elevation tag shape).
