@@ -161,3 +161,25 @@ before the shaded renderer went in for standalone views: Back Yard 0.18, {3D} 0.
 - Spot elevations (plans/sections; draft without Revit reference: target, leader, mm text from the style options): Snowdon Structural L1 draws 30, whole file 315 (nothing before).
 - IndependentTag 2024 layout (m_taggedEntitiesCell.m_taggedEntities[].m_taggedId) + Type Name (-1002001) from the symbol chain: Snowdon Structural L1 beam/column tags were 66 empty boxes, now 'W14x109', 'CB24x24'...
   Needs Revit exports of Snowdon Structural to verify (NEEDS-FROM-ORACLE 2026-10-15 c4-sheets request).
+
+## 2026-10-15 (c5-sheets, continuing c4/c2; task C Snowdon L2 parity)
+Compared the user's Revit sheet (sheet_L2_revit_original.png) with ours; all fixes in dev (commits e899c32..):
+- Grids: ExtentElem values run along -axis (free = -env hi, bubble = -env lo); 2D ends (m_freeEnd/m_bubbleEnd) win when set; 3D-extent grids in a
+  cropped plan are clipped to the annotation crop (crop + offsets x scale) with the bubble at the clipped end. Snowdon L2 now matches Revit's layout
+  (bubbles 1-9 top, E-A right); Commercial plan 32 S-GRID-IDEN recall 0.93 -> 1.00.
+- View filters: inverse rule decoded (m_oInnerRule), 'Family and Type' resolved ('Views - Sheets' = NOT contains '_Working' hides every section marker
+  in L2), missing parameter = no match for inverse rules; filters hide annotation/marker elements (marker category Sections -2000200 / Callouts
+  -2000537 / Elevations -2000535) and are applied in visibility.elements (Revit's collector honours them): Snowdon plans FP 444 -> 417, no recall change;
+  section viewer-flag rule dropped (Top of Footing lists all 6 sections).
+- Tags: orientation 1/2 rotation (2024 cell and 2020 element field), label frame of 'Structural Framing Tag' not drawn, static family text in tags
+  ('x' between width/height), built-in type params under unsigned ids (door tags Width/Height). Residential plan 32 text recall 0.43 -> 0.83.
+- Units: Revit 2022+ m_formatOptionsMap (units.du_of) - 2024/2026 dimension/spot/tag text was mm before.
+- Spot elevations without leader: bare text at origin + m_ArrSegInfo offset, rotated along the picked beam; framing wholly above the cut plane hidden in
+  structural plans; hidden subcategory (V/G) lines and solids not drawn (Location Lines, Light Source); elevation marker detail/sheet number labels.
+- Colour scheme legends (ColorFillLegend), text-note wrapping by width, annotations kept whole when touching the annotation crop (sheets).
+- Topography profile clipped to the crop by interpolation: ground poche back in elevations. Residential east DXF P/R 0.85/0.77 -> 0.90/0.85.
+- DXF P/R now: Residential plan 32 0.876/0.942, building section 0.626/0.793, east 0.899/0.851, south 0.860/0.849, cross 0.853/0.931; Commercial plan 32 0.910/0.961.
+- Not solved: Snowdon L2 dims 595385/6 and beam 640539 absent from Revit's collector for unknown reasons (beam handled by an above-cut rule for
+  structural plans); level head quadrant fills (not in the saved head graphics); stairs path UP/DN text; family labels of appliances ('REF.', 'DW');
+  Snowdon Revit exports (job 0190) still pending for a numeric check.
+- FEATURE-AUDIT.md written (done/partial/missing per view-dependence feature).
