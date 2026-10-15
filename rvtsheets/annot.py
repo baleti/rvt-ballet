@@ -89,7 +89,7 @@ class Annotations:
         out = [{'t': 'line', 'pts': (a + rad * np.stack([np.cos(t), np.sin(t)], 1)).tolist(), 'style': line, 'elem': eid, 'layer': 'annotation'},
                {'t': 'line', 'pts': [(a - [rad, 0]).tolist(), (a + [rad, 0]).tolist()], 'style': line, 'elem': eid, 'layer': 'annotation'},
                {'t': 'line', 'pts': [(a - [0, rad]).tolist(), (a + [0, rad]).tolist()], 'style': line, 'elem': eid, 'layer': 'annotation'}]
-        if fl.get('m_leaderLine'): out.append({'t': 'line', 'pts': [a.tolist(), b.tolist(), c.tolist()], 'style': line, 'elem': eid, 'layer': 'annotation'})
+        if fl.get('m_leaderLine'): out.append({'t': 'line', 'pts': [a.tolist(), b.tolist(), c.tolist()], 'style': line, 'elem': eid, 'layer': 'annotation', 'part': 'leader'})
         opt = ob(tf.get('m_oLinFormatOptions')) or {}
         txt = units.fmt_length(float(P[2]), opt, self.proj_len)
         gap = 1 / 16 * IN * scale
@@ -252,6 +252,35 @@ class Tags:
                         'valign': SheetComposer._valign(lab['flags'] or 0), 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
 
+    def element_props(self, eid):
+        """properties for picking (control API): name, typeName, familyName, levelName, hostId (tagged element), params {name: value}; every key optional"""
+        out = {}
+        r = self.f.rec(eid)
+        if not r: return out
+        fl = r['fields']
+        ii = ob(fl.get('m_pInstanceInfo')) or {}
+        sym = self.f.eid(ii.get('m_symbolId')) if ii else self.f.eid(fl.get('m_symbolId'))
+        if sym not in (None, INVALID, -1):
+            tn = self.type_name(sym)
+            if tn: out['typeName'] = tn
+            sr = self.f.rec(sym)
+            fam = self.f.rec(self.f.eid(sr['fields'].get('m_familyId'))) if sr else None
+            fn = (ob((fam or {}).get('fields', {}).get('m_symbolInfo')) or {}).get('m_name') if fam else None
+            if fn: out['familyName'] = fn
+        lv = self.f.rec(self.f.eid(fl.get('m_assocLevelId'))) if fl.get('m_assocLevelId') not in (None, INVALID) else None
+        if lv and lv['fields'].get('m_text'): out['levelName'] = lv['fields']['m_text']
+        for k in ('m_taggedElementId', 'm_taggedRoomElemId'):
+            h = self.f.eid(path(fl, k, 'm_linkInstOrHostId'))
+            if h not in (None, INVALID, -1): out['hostId'] = h
+        if fl.get('m_text'): out['name'] = fl['m_text']
+        try:
+            prm = {}
+            for k, v in (self.params_of(eid) or {}).items():
+                if isinstance(v, (int, float, str)) and v != '': prm[str(k)] = v
+            if prm: out['params'] = prm
+        except Exception: pass
+        return out
+
     def type_name(self, sym, depth=0):
         r = self.f.rec(sym)
         if not r: return ''
@@ -330,7 +359,7 @@ class Tags:
             lines_ = [p for p in coll if p['t'] == 'line']
             sp_ = self.params_of(sid)
             frame = False
-            if len(lines_) == 4 and len(coll) == 4 and any(sp_.get(k) for k in ('Left', 'Right', 'Top', 'Bottom')):
+            if r['class'] == 'IndependentTag' and len(lines_) == 4 and len(coll) == 4 and any(sp_.get(k) for k in ('Left', 'Right', 'Top', 'Bottom')):
                 # 'Structural Framing Tag' (Left/Right/Top/Bottom text margins): its only geometry is the label frame rectangle; Revit's sheets show the bare text
                 xs = sorted({round(q[0], 5) for p in lines_ for q in p['pts']}); ys = sorted({round(q[1], 5) for p in lines_ for q in p['pts']})
                 frame = len(xs) == 2 and len(ys) == 2
@@ -352,6 +381,11 @@ class Tags:
                     q.update(elem=eid, layer='text')
                     out.append(q)
         sym = self.d.dec.titleblock_symbol(sid)
+        anchor = None
+        try:                                                   # model-space point the tag annotates: centre of the tagged element's box
+            bb = self.d.vis.info.bbox(tagged) if tagged not in (None, INVALID, -1) else None
+            if bb is not None: anchor = ((np.asarray(bb[0], float) + np.asarray(bb[1], float)) / 2).tolist()
+        except Exception: anchor = None
         for lab in (sym or {}).get('labels', []):
             parts = []
             for prm in lab.get('params') or []:
@@ -371,6 +405,8 @@ class Tags:
             out.append({'t': 'text', 'text': ' '.join(parts), 'origin': org[:2], 'x': [math.cos(ang), math.sin(ang)], 'size': (font.get('size') or 0.0078) * scale,
                         'font': font.get('name') or 'Arial', 'bold': tt.get('bold'), 'halign': SheetComposer._halign(lab['flags'] or 0), 'valign': SheetComposer._valign(lab['flags'] or 0),
                         'anchor': True, 'elem': eid, 'layer': 'text'})
+        if anchor is not None:
+            for p_ in out: p_['anchor'] = anchor; p_['host'] = tagged       # anchor: world feet (a text prim's old boolean 'anchor' is replaced; both truthy)
         return out
 
 
@@ -468,7 +504,7 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
     af = at['fields'] if at else {}
     P = np.asarray([((np.asarray(p, float) - O) @ Mv.T)[:2] for p in pts])
     st = res.line(None, -2000200, 'proj', eid, annotation=True)
-    out = [{'t': 'line', 'pts': P.tolist(), 'style': st, 'elem': eid, 'layer': 'annotation'}]
+    out = [{'t': 'line', 'pts': P.tolist(), 'style': st, 'elem': eid, 'layer': 'annotation', 'part': 'line'}]
     bs = fl.get('m_boundedSpace') or {}
     look = (Mv @ np.asarray(bs['m_basis'][2], float))[:2] if bs.get('m_basis') else np.array([0.0, 1.0])
     look = look / (np.linalg.norm(look) or 1)
