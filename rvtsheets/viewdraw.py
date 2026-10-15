@@ -254,6 +254,13 @@ class ViewDrawer:
                 except Exception: self.stats['spot_error'] += 1
                 continue
             if info['cls'] == 'InteriorElev':
+                from .compose import crop_rect_uv as _cru
+                cr = _cru(v) if v['kind'] == 'plan' else None
+                if cr is not None:
+                    pos_ = (self.f.rec(eid, 'InteriorElev') or {}).get('fields', {}).get('m_pos')
+                    if pos_ is not None:
+                        u_, w_ = ((np.asarray(pos_, float) - O) @ Mv.T)[:2]
+                        if not (cr[0] <= u_ <= cr[2] and cr[1] <= w_ <= cr[3]): self.stats['markers_outside_crop'] += 1; continue      # Revit omits elevation markers outside the crop (Commercial Mezzanine)
                 try: prims += _hang(self.markers.elevation(eid, O, Mv, scale, res)); self.stats['elevation_markers'] += 1
                 except Exception as ex: self.stats['marker_error'] += 1
                 continue
