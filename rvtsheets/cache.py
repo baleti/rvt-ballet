@@ -86,7 +86,29 @@ class Cache:
         except Exception: return None
 
 
+def best_complete(path, file_sha=None):
+    """newest COMPLETE cache directory of this file content (any drawing-code / reader version): key or None. Complete = warm finished
+    (complete.json) or, for caches warmed before that marker existed, READY.json lists the key with no failed drawing. Lets the server open
+    at once after a code or reader change instead of rendering on the demo machine (c2-viewer request, HOOKS.md 2026-10-15)."""
+    path = os.path.abspath(path); sha = file_sha or file_hash(path)
+    try: ready = json.load(open(os.path.join(ROOT, 'READY.json'))).get(path) or {}
+    except Exception: ready = {}
+    best = None
+    for d in os.listdir(ROOT) if os.path.isdir(ROOT) else []:
+        p = os.path.join(ROOT, d)
+        try: meta = json.load(open(os.path.join(p, 'meta.json')))
+        except Exception: continue
+        if meta.get('path') != path or (meta.get('parts') or {}).get('file') != sha or not os.path.exists(os.path.join(p, 'doc.json')): continue
+        c = os.path.join(p, 'complete.json')
+        if os.path.exists(c): t = os.path.getmtime(c)
+        elif ready.get('key') == d and not ready.get('failed'): t = os.path.getmtime(os.path.join(p, 'doc.json'))
+        else: continue
+        if best is None or t > best[0]: best = (t, d)
+    return best[1] if best else None
+
+
 def mark_ready(cache, summary, seconds, port=8810, failed=0):
+    cache.write('complete.json', json.dumps({'failed': failed, 'prepared': time.strftime('%Y-%m-%d %H:%M:%S'), 'parts': cache.parts}))
     fn = os.path.join(ROOT, 'READY.json')
     try: ready = json.load(open(fn))
     except Exception: ready = {}

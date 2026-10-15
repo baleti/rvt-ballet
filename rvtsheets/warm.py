@@ -113,15 +113,18 @@ def warm_file(path, workers=None, mem_mb=3072, port=8810, out=print, refresh=Fal
     return ns, nv, failed, secs
 
 
-def prune_old(cache):
-    """delete cache directories of older versions of the same file (other reader/code versions)"""
+def prune_old(cache, keep=2):
+    """delete cache directories of older versions of the same file, keeping the `keep` newest others (the server falls back to the
+    newest complete one when the running code has no cache: demo tree vs dev tree, reader updates)"""
     from rvtsheets.cache import ROOT
+    old = []
     for d in os.listdir(ROOT):
         p = os.path.join(ROOT, d)
         if d == cache.key or not os.path.isdir(p): continue
         try: meta = json.load(open(os.path.join(p, 'meta.json')))
         except Exception: continue
-        if meta.get('path') == cache.path: shutil.rmtree(p, ignore_errors=True)
+        if meta.get('path') == cache.path: old.append((os.path.getmtime(p), p))
+    for _, p in sorted(old, reverse=True)[keep:]: shutil.rmtree(p, ignore_errors=True)
 
 
 # ---- remote-host

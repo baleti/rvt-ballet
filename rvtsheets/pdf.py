@@ -27,7 +27,7 @@ def main():
     ap = argparse.ArgumentParser(prog='rvt-sheets pdf'); ap.add_argument('file'); ap.add_argument('out'); ap.add_argument('sheets', nargs='*')
     a = ap.parse_args()
     from .drawings import Model
-    m = Model(os.path.abspath(a.file))
+    m = Model(os.path.abspath(a.file), allow_stale=True)
     if m._summary is None:
         m.decoder(); m._summary = m._make_summary()
     ids = [s['id'] for s in m._summary['sheets'] if not a.sheets or str(s['number']) in a.sheets]

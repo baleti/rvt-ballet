@@ -7,11 +7,17 @@ DRAWABLE = ('plan', 'section', 'drafting', 'legend', '3d')
 
 class Model:
     """one .rvt: persistent artefact cache (rvtsheets.cache) + lazy decoder; when doc.json and the requested SVGs are cached nothing is decoded"""
-    def __init__(self, path):
-        from .cache import Cache
+    def __init__(self, path, allow_stale=False):
+        """allow_stale (server, PDF): when the current key has no complete cache, use the newest complete cache of the same file content
+        (older drawing code / reader) and say so (self.stale); `warm` always fills the current key"""
+        from .cache import Cache, best_complete
         self.path = path; self._dec = None; self._doc = None; self._drawer = None
         self.size = os.stat(path).st_size
-        self.cache = Cache(path); self.key = self.cache.key; self.dir = self.cache.dir
+        self.cache = Cache(path); self.current_key = self.cache.key; self.stale = False
+        if allow_stale and not self.cache.has('complete.json'):
+            k = best_complete(path, self.cache.parts['file'])
+            if k and k != self.cache.key: self.cache = Cache(path, k); self.stale = True
+        self.key = self.cache.key; self.dir = self.cache.dir
         self.state = 'idle'; self.stage = ''; self.t0 = None; self.error = None; self.lock = threading.Lock()
         self._summary = self.cache.doc()
         if self._summary is not None: self.state = 'ready'; self.stage = 'ready (cached)'; self.t0 = self.t_ready = time.time()
