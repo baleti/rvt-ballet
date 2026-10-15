@@ -73,7 +73,7 @@ class Visibility:
         fl = r['fields']
         # elevation arrows: flags do not decide (2026 template arrows have 0 and are listed in every architectural plan; the earlier rule
         # 'bit 1 = shown' came from structural files, explained by the discipline above). Sections: keep bit 1 (Snowdon 1/5 never listed)
-        if r['class'] == 'Section' and not (fl.get('m_viewerFlags') or 0) & 2: return False
+        pass
         # 'show in one view only' (detail sections / callouts drawn in another view): only in their parent view
         if fl.get('m_showInOneViewOnly') and f.eid(fl.get('m_parentDBViewId')) != v.get('id'): return False
         # 'hide at scales coarser than' stored on the marker as 1/N (building section 1:48: shown in 1:48 plans, not in 1:96 ones)
@@ -173,6 +173,14 @@ class Visibility:
         par = (self.cats.get(c) or {}).get('parent', INVALID)
         return not self._fe.view_filters(v, eid, c, par)[0]
 
+    def _filter_cat(self, eid, e):
+        """category filters see: the marked view's category for section/callout/elevation markers"""
+        if e['cls'] == 'Section':
+            r = self.dec.f.rec(eid)
+            return -2000537 if r and r['fields'].get('m_sectionCreationMethod') == 202 else -2000200
+        if e['cls'] == 'InteriorElev': return -2000535
+        return e['cat']
+
     def hidden_categories(self, v):
         s = set(); flags = {}
         for df in v.get('draw_filters') or []:
@@ -253,6 +261,8 @@ class Visibility:
             if e['cls'] in ('Grid', 'RefPlane') and v['kind'] == '3d': why[eid] = 'datum_in_3d'; continue
             if eid in hidden_el: why[eid] = 'hidden_element'; continue
             c = e['cat']
+            if v.get('filters') and (e['cls'] in ('Section', 'InteriorElev') or c != INVALID) and self._filter_hidden(v, eid, self._filter_cat(eid, e)):
+                why[eid] = 'filter_hidden'; continue
             if v['kind'] == 'plan' and e['cls'] in PLAN_MARKERS:
                 ok = self.marker_in_plan(eid, e, v)
                 if ok is not None:

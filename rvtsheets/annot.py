@@ -393,6 +393,34 @@ class Markers:
                 loop = [tip.tolist()] + arc[::-1] + [tip.tolist()]
             if af.get('m_ahFilled', 1): out.append({'t': 'fill', 'loops': [loop], 'color': [0, 0, 0], 'elem': eid, 'layer': 'annotation_fill'})
             else: out.append({'t': 'line', 'pts': loop, 'style': st, 'elem': eid, 'layer': 'annotation'})
+            out += self.arrow_labels(eid, a, d, c, rad, af, sym, scale)
+        return out
+
+    def arrow_labels(self, eid, a, d, c, rad, af, sym, scale):
+        """detail number (viewport) beside the arrow, sheet number (symbol label) at the body centre: 2020 Residential plan 32 DXF G-ANNO-SYMB
+        (number centre = marker + arrow direction x 1.4 x body radius, 0.33 ft above at 1:48; text 3/32\" high)"""
+        vid = self.f.eid(a['fields'].get('m_dbViewId'))
+        ref = self.d.dec.__dict__.setdefault('_vp_of_view', None)
+        if ref is None:
+            ref = {}
+            for sh in self.doc['views'].values():
+                if sh.get('kind') == 'sheet':
+                    for vp in sh.get('viewports') or []: ref[vp['view']] = (vp.get('detail_number'), sh.get('sheetNumber'))
+            self.d.dec.__dict__['_vp_of_view'] = ref
+        if vid not in ref: return []
+        dn, sn = ref[vid]
+        from .sheet import SheetComposer
+        out = []
+        font = self.doc['fonts'].get(self.f.eid(ob(af.get('m_lineAndTextAttr')).get('m_fontId'))) if af.get('m_lineAndTextAttr') else None
+        size = ((font or {}).get('size') or 3 / 32 * IN) * scale; name = (font or {}).get('name') or 'Arial'
+        if dn:
+            p0 = c[:2] + d * 1.4 * rad + np.array([0.0, 0.33 / 48 * scale])
+            out.append({'t': 'text', 'text': str(dn), 'origin': p0.tolist(), 'x': [1.0, 0.0], 'size': size, 'font': name, 'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
+        if sn and sym not in (None, INVALID):
+            for lab in (self.d.dec.titleblock_symbol(sym) or {}).get('labels', []):
+                if any(prm.get('name') == 'Sheet Number' for prm in lab.get('params') or []):
+                    org = np.asarray(lab['origin'], float)[:2] * scale + c[:2]
+                    out.append({'t': 'text', 'text': str(sn), 'origin': org.tolist(), 'x': [1.0, 0.0], 'size': size, 'font': name, 'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
 
 
