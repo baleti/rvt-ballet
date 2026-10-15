@@ -183,3 +183,5 @@ Compared the user's Revit sheet (sheet_L2_revit_original.png) with ours; all fix
   structural plans); level head quadrant fills (not in the saved head graphics); stairs path UP/DN text; family labels of appliances ('REF.', 'DW');
   Snowdon Revit exports (job 0190) still pending for a numeric check.
 - FEATURE-AUDIT.md written (done/partial/missing per view-dependence feature).
+
+SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..7860505) 78/78 files OK (rme_advanced 2017/05 needs the 4.5 GB cap: peak RSS 5.5 GB, was 3.6 GB in robust1; likely the underlay occluder meshes - TODO). Demo files warmed on remote-host (Residential, Commercial, 2026 template, Snowdon 2024 Structural, Snowdon 2026 Facades; 0 failed) and smoke OK on the dev code. No remote-host jobs of mine running: remote-host is free for c5-geometry.
