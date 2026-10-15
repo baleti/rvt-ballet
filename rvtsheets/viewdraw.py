@@ -77,6 +77,9 @@ def _feature_edges(T, fid=None):
     return np.array(out, float).reshape(-1, 2, 3)
 
 
+BELOW_RANGE_CATS = {-2000032, -2000120, -2000919, -2000920, -2000180}     # floors, stairs (runs, landings), ramps
+
+
 class ViewDrawer:
     def __init__(self, dec, doc, vis=None):
         self.dec = dec; self.doc = doc; self.f = dec.f
@@ -247,6 +250,18 @@ class ViewDrawer:
         # depth range clip
         allp = []
         clipped = []
+        # underlay (plan views with an underlay level): bodies wholly below the view depth that reach into the underlay range are drawn
+        # halftone in projection, hidden only by each other (Revit draws the underlay below the model: the level 2 floor does not hide it)
+        under = []
+        uw = self.underlay_range(v, O, Z) if v['kind'] == 'plan' and wf is not None and wf > -1e8 else None
+        if uw is not None:
+            rest = []
+            for sol in solids:
+                w = sol[2][:, :, 2]
+                if w.max() < wf - 1e-3 and w.max() >= uw[0] - 1e-6 and w.min() <= uw[1] + 1e-6: under.append(sol)
+                else: rest.append(sol)
+            solids = rest
+            if under: prims += self.underlay(under, uw, px_mm, scale, res)
         for eid, cid, uvw, fid, gs, ov in solids:
             T = uvw
             idx = np.arange(len(T))
@@ -254,7 +269,11 @@ class ViewDrawer:
                 keep_full = (T[:, :, 2] <= cut_w + 1e-9).all(1)
                 T2 = _clip_tris_halfspace(T, np.array([0, 0, 1.0]), cut_w)
             else: T2 = T
-            if wf is not None and wf > -1e8: T2 = _clip_tris_halfspace(T2, np.array([0, 0, -1.0]), -wf)
+            if wf is not None and wf > -1e8:
+                # plans: floors, stairs and ramps stay visible down to 4 ft below the bottom of the view range (Revit's view range
+                # exception; writer test file Plan L2 shows the level 2 floor whose top lies on the view's bottom)
+                if not (v['kind'] == 'plan' and cid in BELOW_RANGE_CATS and T[:, :, 2].max() >= wf - 4.0):
+                    T2 = _clip_tris_halfspace(T2, np.array([0, 0, -1.0]), -wf)
             if len(T2): clipped.append((eid, cid, T2, uvw, fid, gs, ov)); allp.append(T2.reshape(-1, 3))
         if not allp:
             for p in prims: p.pop('_w', None)
@@ -355,6 +374,34 @@ class ViewDrawer:
         prims = out
         self.stats['seconds'] = round(time.time() - t0, 1)
         return {'prims': prims, 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
+
+    def underlay_range(self, v, O, Z):
+        r = v.get('range') or {}
+        ub = r.get('underlay_bottom'); ut = r.get('underlay_top')
+        if ub is None or ut is None or abs(ub) > 1e8 or abs(ut) > 1e8 or Z[2] <= 0: return None
+        lo, hi = sorted((ub - O[2], ut - O[2]))
+        return lo, hi
+
+    def underlay(self, under, uw, px_mm, scale, res):
+        """projected edges of underlay bodies (halftone), hidden-line removal among themselves"""
+        out = []; clipped = []
+        for eid, cid, uvw, fid, gs, ov in under:
+            T = _clip_tris_halfspace(uvw, np.array([0, 0, 1.0]), uw[1])
+            T = _clip_tris_halfspace(T, np.array([0, 0, -1.0]), -uw[0]) if len(T) else T
+            if len(T): clipped.append((eid, cid, T, gs, ov))
+        if not clipped: return out
+        P = np.concatenate([c[2].reshape(-1, 3) for c in clipped])
+        px = px_mm / 304.8 * scale
+        db = DepthBuffer(P[:, 0].min(), P[:, 1].min(), P[:, 0].max(), P[:, 1].max(), px)
+        for c in clipped: db.add(c[2])
+        for eid, cid, T, gs, ov in clipped:
+            E = _feature_edges(T, None)
+            vis = [(a, b) for a, b in db.visible_parts(E, px * 2.0) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
+            if not vis: continue
+            st = res.line(gs, cid, 'proj', eid, ov=dict(ov, halftone=True))
+            out.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': st, 'elem': eid, 'layer': 'underlay'})
+            self.stats['underlay_elements'] += 1
+        return out
 
     JOIN_CATS = {-2000011, -2000032, -2000035, -2000038, -2001300, -2000151}     # walls, floors, roofs, ceilings, structural foundations, ... clean up joins (?)
 

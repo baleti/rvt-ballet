@@ -110,10 +110,12 @@ class Collector:
             self.prims.append(dict(p, t='line', pts=[(orr + d * t0).tolist(), (orr + d * t1).tolist()]))
         elif cls == 'GArc':
             t0, t1 = o['m_endParams']
+            if abs(t1 - t0) < 1e-12: t1 = t0 + 2 * math.pi             # unbounded arc = full circle (elevation marker body '12.5mm Circle')
             pts = arc_pts(o['m_center'], o['m_radius'], o['m_xVec'], o['m_yVec'], t0, t1)
             self.prims.append(dict(p, t='fill' if o.get('m_bFilled') else 'line', pts=pts, loops=[pts] if o.get('m_bFilled') else None))
         elif cls == 'GEllipse':
             t0, t1 = o.get('m_endParams', [0, 2 * math.pi])
+            if abs(t1 - t0) < 1e-12: t1 = t0 + 2 * math.pi
             pts = arc_pts(o['m_center'], o.get('m_radiusY', o.get('m_radius')), o['m_xVec'], o['m_yVec'], t0, t1, rx=o.get('m_radiusX'))
             self.prims.append(dict(p, t='line', pts=pts))
         elif cls == 'GPolyLine':

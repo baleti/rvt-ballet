@@ -5,12 +5,12 @@ import numpy as np
 from .reader import ob, path, INVALID
 
 CAT_TYPES = {int(k): v for k, v in json.load(open(os.path.join(os.path.dirname(__file__), 'data', 'category_types.json'))).items()}
-NEVER_CLASSES = {'GStyleElem', 'PipeSegment', 'Alignment', 'ReferencePoint', 'FormElem'}     # styles / data / constraint elements: never drawn in a view
+NEVER_CLASSES = {'GStyleElem', 'PipeSegment', 'Alignment', 'ReferencePoint', 'FormElem', 'ProfileRefPlane'}     # styles / data / constraint elements (ProfileRefPlane: sketch planes of railings/stairs): never drawn in a view
 PLAN_MARKERS = {'InteriorElev', 'InteriorElevArrow', 'Section'}
 OWNED_ONLY_KINDS = {'drafting', 'anon_drafting', 'legend', 'rendering', 'schedule', 'graphical_column_schedule', 'sheet'}
 MARKER_CLASSES = {'Section', 'InteriorElevArrow', 'InteriorElev', 'CalloutTag'}
 DATUM_CLASSES = {'Grid', 'Level', 'RefPlane'}
-SKETCH_CATS = {-2000045}                     # <Sketch> lines: visible only in sketch mode
+SKETCH_CATS = {-2000045, -2000954}            # <Sketch> lines, railing path extension lines: visible only in sketch mode
 AREA_BOUNDARY = -2000079
 TYPE_FLAG = {'Annotation': 'm_annotationsExcluded', 'Model': 'm_modelsExcluded', 'AnalyticalModel': 'm_analyticalModelsExcluded'}
 
@@ -60,15 +60,20 @@ class Visibility:
         """elevation/section markers in plan views (?): an arrow/section head is drawn unless Viewer.m_viewerFlags bit 0 is set and while the
         view scale is not coarser than its view's 'Hide at scales coarser than' (param -1006613); an elevation body (InteriorElev) when any arrow is"""
         f = self.dec.f
+        # view discipline (Revit per-view element lists, 2020 Residential/Commercial/rst_basic, 2024 Snowdon Structural, 2026 writer test file):
+        # Coordination plans list no section/elevation markers, Structural plans no elevation markers, Architectural plans show them
+        disc = v.get('discipline')
+        if disc == 4095: return False
+        if disc == 2 and e['cls'] in ('InteriorElev', 'InteriorElevArrow'): return False
         if e['cls'] == 'InteriorElev':
             arrows = self._arrows().get(eid, [])
             return any(self.marker_in_plan(a, self.info.info.get(a, {'cls': 'InteriorElevArrow'}), v) for a in arrows) if arrows else None
         r = f.rec(eid)
         if not r: return None
         fl = r['fields']
-        # elevation arrows: m_viewerFlags bit 1 (2) = shown in plans (2020 Residential arrows 3 shown, rst_basic flag-1 and Snowdon flag-0
-        # arrows absent from Revit's per-view lists, rst flag-3 present); bit 0 was the earlier, wrong hypothesis. Sections: flags do not decide.
-        if not (fl.get('m_viewerFlags') or 0) & 2: return False      # (sections: all 2020 samples have 3; Snowdon 1/5 never listed by Revit, 7 only in one plan)
+        # elevation arrows: flags do not decide (2026 template arrows have 0 and are listed in every architectural plan; the earlier rule
+        # 'bit 1 = shown' came from structural files, explained by the discipline above). Sections: keep bit 1 (Snowdon 1/5 never listed)
+        if r['class'] == 'Section' and not (fl.get('m_viewerFlags') or 0) & 2: return False
         # 'show in one view only' (detail sections / callouts drawn in another view): only in their parent view
         if fl.get('m_showInOneViewOnly') and f.eid(fl.get('m_parentDBViewId')) != v.get('id'): return False
         # 'hide at scales coarser than' stored on the marker as 1/N (building section 1:48: shown in 1:48 plans, not in 1:96 ones)
