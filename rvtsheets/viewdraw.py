@@ -240,6 +240,10 @@ class ViewDrawer:
                 except Exception as ex: self.stats['marker_error'] += 1
                 continue
             if info['cls'] == 'InteriorElevArrow': continue
+            if info['cls'] == 'StairsPathElement':
+                try: prims += self.stairs_path_text(eid, O, Mv, scale, v)
+                except Exception: self.stats['stairs_path_error'] += 1
+                continue
             if info['cls'] == 'PropertyLineSegment':
                 try: prims += self.property_line(eid, O, Mv, res, v)
                 except Exception: self.stats['property_line_error'] += 1
@@ -857,6 +861,37 @@ class ViewDrawer:
                 out[key] = ([col & 255, (col >> 8) & 255, (col >> 16) & 255], self.f.eid(it.get('m_fillPatternId')))
             return {'param': pid, 'entries': out}
         return None
+
+    def stairs_path_text(self, eid, O, Mv, scale, v):
+        """'UP' at the start riser of a run that starts at the view's level, 'DN' at the end riser of a run that ends there: baseline-left text at the
+        riser midpoint + (-3/16\", +0.047\") x scale + the path's text offset (2020 Residential plan 32: all four DN, Commercial plan 32 UP, DXF S-STRS-IDEN)"""
+        if v['kind'] != 'plan': return []
+        r = self.f.rec(eid, 'StairsPathElement'); fl = r['fields']
+        lk = ob_(fl.get('m_stairsLinkElementId')) or {}; sid = self.f.eid(lk.get('m_linkInstOrHostId'))
+        out = []
+        typ = self.f.rec(self.f.eid(fl.get('m_typeId')))
+        la = ob_((typ['fields'] if typ else {}).get('m_pLineAndTextAttr')) or {}
+        font = self.doc['fonts'].get(self.f.eid(la.get('m_fontId'))) or {}
+        size = (font.get('size') or 3 / 32 / 12) * scale
+        for run in self.f.recs('StairsRun'):
+            rf = run['fields']
+            if self.f.eid(rf.get('m_stairsId')) != sid: continue
+            def mid(c):
+                o = ob_(rf[c]); a = np.asarray(o['m_origin'], float); d = np.asarray(o['m_dirVec'], float); t0, t1 = o['m_endParams']
+                return (a + d * (t0 + t1) / 2)
+            bot, top = rf.get('m_bottomElevation'), rf.get('m_topElevation')
+            for key, txt_k, show_k, which, off_k in (('m_oStartRiser', 'm_upText', 'm_showUpText', 'bot', 'm_upTextOffset'), ('m_oEndRiser', 'm_downText', 'm_showDownText', 'top', 'm_downTextOffset')):
+                lvl = bot if which == 'bot' else top
+                if not fl.get(show_k) or lvl is None or abs(float(lvl) - float(self.level_elevation(v, O))) > 0.05 or not fl.get(txt_k): continue
+                off = np.asarray((ob_(fl.get(off_k)) or {}).get('m_xyz') or [0, 0, 0], float)
+                p = mid(key) + off + np.array([-3 / 16 / 12 * scale, 0.047 / 12 * scale, 0.0])
+                uv = ((p - O) @ Mv.T)[:2]
+                out.append({'t': 'text', 'text': fl[txt_k], 'origin': uv.tolist(), 'x': [1.0, 0.0], 'size': size, 'font': font.get('name') or 'Arial', 'halign': 0, 'valign': 2,
+                            'anchor': True, 'elem': eid, 'layer': 'text'})
+        return out
+
+    def level_elevation(self, v, O):
+        return O[2]
 
     def property_line(self, eid, O, Mv, res, v):
         """property line segment (site plans): its GLine / GArc curve in the 'Property Lines' category style (dash-dot pattern, pen 8)"""
