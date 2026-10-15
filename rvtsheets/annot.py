@@ -231,6 +231,14 @@ class Tags:
                         'valign': SheetComposer._valign(lab['flags'] or 0), 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
 
+    def type_name(self, sym, depth=0):
+        r = self.f.rec(sym)
+        if not r: return ''
+        n = (ob(r['fields'].get('m_symbolInfo')) or {}).get('m_name') or ''
+        if n or depth > 3: return n
+        mid = self.f.eid(r['fields'].get('m_masterId'))
+        return self.type_name(mid, depth + 1) if mid not in (None, INVALID, sym) else ''
+
     def raw_params(self, eid):
         """{built-in param id (negative int): value} straight from the element's m_pParamValueSet* (the named reader params
         mislabel some ids, e.g. room Name/Number/Comments; reported in NEEDS-FROM-READER.md)"""
@@ -262,6 +270,11 @@ class Tags:
                     refs = (ob(c) or {}).get('m_references') or []
                     if refs:
                         tagged = self.f.eid(path(ob(refs[0]) or {}, 'm_referenceIdKey', 'm_hostOrLinkElemId', 'm_linkInstOrHostId')); break
+            if tagged in (None, INVALID, -1):
+                # 2024 layout (Snowdon): tagged entities cell
+                for te in (ob(fl.get('m_taggedEntitiesCell')) or {}).get('m_taggedEntities') or []:
+                    t_ = self.f.eid(path(ob(te) or {}, 'm_taggedId', 'm_linkInstOrHostId'))
+                    if t_ not in (None, INVALID, -1): tagged = t_; break
         else:
             pos = fl.get('m_point'); tagged = self.f.eid(path(fl, 'm_taggedRoomElemId', 'm_linkInstOrHostId'))
             off = fl.get('m_tagOffset')
@@ -269,10 +282,11 @@ class Tags:
         if pos is None: return []
         vals = dict(self.params_of(tagged)); raw = self.raw_params(tagged)
         # type parameters of the tagged element (Type Mark, Type Name...)
-        tr = self.f.rec(tagged)
+        tr = self.f.rec(tagged); tsym = None
         if tr:
             ii = ob(tr['fields'].get('m_pInstanceInfo')) or {}
             sym = self.f.eid(ii.get('m_symbolId')) if ii else None
+            tsym = sym
             if sym not in (None, INVALID):
                 for k, v in self.params_of(sym).items(): vals.setdefault(k, v)
                 for k, v in self.symbol_params(sym).items(): raw.setdefault(k, v)
@@ -296,6 +310,7 @@ class Tags:
                 nm = prm.get('name') or ''
                 v = raw.get(prm.get('param')) if isinstance(prm.get('param'), int) and prm.get('param') < 0 else None
                 if v is None: v = vals.get(nm)
+                if prm.get('param') == -1002001 and not v and tsym not in (None, INVALID): v = self.type_name(tsym)       # Type Name: the (master) symbol's own name
                 if v is None: v = ''                                   # Revit shows an empty label when the value is missing (sample text only in the family editor)
                 if isinstance(v, float):
                     if any(w in nm for w in ('Length', 'Width', 'Height', 'Elevation', 'Offset', 'Thickness', 'Depth', 'Perimeter')): v = units.fmt_length(v, {'m_bUseDefault': 1}, units.length_format(self.f))

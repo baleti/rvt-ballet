@@ -157,3 +157,7 @@ before the shaded renderer went in for standalone views: Back Yard 0.18, {3D} 0.
   model lines); compare_dxf applies masks like the SVG renderer. Regression table: remote-host job sheets-dxf3 (out/dxf3), not yet read.
 - remote-host sheets-dxf3 (after the parapet fixes): Commercial sections 0.83/0.80 (was 0.81/0.77), Residential sections 0.80/0.82, plans unchanged
   (Residential 0.82/0.88, Commercial 0.84/0.91). No regression.
+- Compound layers of cut floors/roofs drawn like walls (roof layers top-down at the type's widths): Commercial 'Typ. Canopy/Flat Roof' 195606 DXF P/R 0.70/0.44 -> 0.77/0.66 (A-ROOF recall 0.44 -> 0.78).
+- Spot elevations (plans/sections; draft without Revit reference: target, leader, mm text from the style options): Snowdon Structural L1 draws 30, whole file 315 (nothing before).
+- IndependentTag 2024 layout (m_taggedEntitiesCell.m_taggedEntities[].m_taggedId) + Type Name (-1002001) from the symbol chain: Snowdon Structural L1 beam/column tags were 66 empty boxes, now 'W14x109', 'CB24x24'...
+  Needs Revit exports of Snowdon Structural to verify (NEEDS-FROM-ORACLE 2026-10-15 c4-sheets request).
