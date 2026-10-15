@@ -98,7 +98,9 @@ class ViewDrawer:
         if kind == 'plan' and v.get('range'):
             r = v['range']
             wc = r['cut'] - O[2] if Z[2] > 0 else O[2] - r['cut']
-            far = min(r['depth'], r['bottom'])
+            # reflected ceiling plans look up from the cut plane to the view depth (2020 Residential 'attic' RCP: depth unlimited, Revit
+            # shows nothing but markers; 'first floor' RCP: cut 7.5, depth 9.0 = the attic level)
+            far = r['depth'] if r.get('plan_view_type') == 2 else min(r['depth'], r['bottom'])
             wf = far - O[2] if Z[2] > 0 else O[2] - far
             return wc, wf, Z * (1 if Z[2] > 0 else 1)
         if kind == 'section' and crop.get('basis'):
@@ -116,6 +118,8 @@ class ViewDrawer:
         scale = v.get('scale') or 100
         if v.get('kind') == 'sheet': scale = 1
         O, X, Y, Z = self.frame(v)
+        is_rcp = v.get('kind') == 'plan' and (v.get('range') or {}).get('plan_view_type') == 2
+        if is_rcp and Z[2] > 0: Z = -Z                                # looking up: depth axis flipped, plan x/y unchanged
         Mv = np.stack([X, Y, Z])                                     # world -> view rows
         wc, wf, _ = self.planes(v, O, Z)
         is_section = v['kind'] == 'section' and v.get('class') == 'DBViewSection'
@@ -135,6 +139,7 @@ class ViewDrawer:
         W.invisible_gs = {g for g, st in self.doc['gstyles'].items() if 'nvisible' in str((self.doc['categories'].get(st.get('cat')) or {}).get('name'))}
         W.is_2d = lambda e: v['kind'] == 'drafting' or _is_anno(e) or self.vis.info.info.get(e, {}).get('cat') == -2002000     # detail items
         res = Resolver(self.doc, ev, scale)
+        rcp_under = self.underlay_range(v, O, Z) if is_rcp else None
         elems = self.vis.elements(vid)
         prims = []; solids = []      # per element: (eid, cat, tris_uvw, gs)
         topo = []                    # topography surfaces (meshes, no solids): poche in sections
@@ -196,8 +201,15 @@ class ViewDrawer:
                 if info['cls'] in ('SiteSurface', 'TopographySurface') and v['kind'] in ('section', '3d'): continue   # contour/surface curves are not drawn in elevations (the ground profile comes from the mesh)
                 pts = (np.asarray(c['pts'], float) - O) @ Mv.T
                 if cut_w is not None and not is_section and (pts[:, 2] > cut_w + 1e-6).all() and False: continue
-                st = res.line(c.get('gs'), cid, 'proj', eid, ov=ov, annotation=anno)
-                pr = {'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': 'symbolic'}
+                lay = 'symbolic'
+                if is_rcp and not anno and cut_w is not None and (pts[:, 2] > cut_w + 1e-6).all():
+                    # family plan symbols below a ceiling plan's cut (furniture, fixtures): only in the underlay, halftone
+                    if rcp_under is None: continue
+                    zc = -pts[:, 2]
+                    if zc.max() < rcp_under[0] - 1e-6 or zc.min() > rcp_under[1] + 1e-6: continue
+                    lay = 'underlay'
+                st = res.line(c.get('gs'), cid, 'proj', eid, ov=dict(ov, halftone=True) if lay == 'underlay' else ov, annotation=anno)
+                pr = {'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': lay}
                 if is_section and not anno and len(pts) > 1: pr['_w'] = pts             # depth-tested below (elevations/sections)
                 prims.append(pr)
             for fl in pieces['fills']:
@@ -253,12 +265,14 @@ class ViewDrawer:
         # underlay (plan views with an underlay level): bodies wholly below the view depth that reach into the underlay range are drawn
         # halftone in projection, hidden only by each other (Revit draws the underlay below the model: the level 2 floor does not hide it)
         under = []
-        uw = self.underlay_range(v, O, Z) if v['kind'] == 'plan' and wf is not None and wf > -1e8 else None
-        if uw is not None:
+        uw = self.underlay_range(v, O, Z) if v['kind'] == 'plan' else None
+        lim = (uw[2] * wc if is_rcp else wf) if uw is not None and wc is not None else None     # main range starts at: plan bottom / RCP cut
+        if lim is not None and lim > -1e8:
             rest = []
             for sol in solids:
-                w = sol[2][:, :, 2]
-                if w.max() < wf - 1e-3 and w.max() >= uw[0] - 1e-6 and w.min() <= uw[1] + 1e-6: under.append(sol)
+                z = sol[2][:, :, 2] * uw[2]                           # heights above the view origin
+                if z.max() < lim - 1e-3 and z.max() >= uw[0] - 1e-6 and z.min() <= uw[1] + 1e-6:
+                    T = sol[2].copy(); T[:, :, 2] = z; under.append((sol[0], sol[1], T) + tuple(sol[3:]))
                 else: rest.append(sol)
             solids = rest
             if under: prims += self.underlay(under, uw, px_mm, scale, res)
@@ -272,7 +286,7 @@ class ViewDrawer:
             if wf is not None and wf > -1e8:
                 # plans: floors, stairs and ramps stay visible down to 4 ft below the bottom of the view range (Revit's view range
                 # exception; writer test file Plan L2 shows the level 2 floor whose top lies on the view's bottom)
-                if not (v['kind'] == 'plan' and cid in BELOW_RANGE_CATS and T[:, :, 2].max() >= wf - 4.0):
+                if not (v['kind'] == 'plan' and not is_rcp and cid in BELOW_RANGE_CATS and T[:, :, 2].max() >= wf - 4.0):
                     T2 = _clip_tris_halfspace(T2, np.array([0, 0, -1.0]), -wf)
             if len(T2): clipped.append((eid, cid, T2, uvw, fid, gs, ov)); allp.append(T2.reshape(-1, 3))
         if not allp:
@@ -378,9 +392,9 @@ class ViewDrawer:
     def underlay_range(self, v, O, Z):
         r = v.get('range') or {}
         ub = r.get('underlay_bottom'); ut = r.get('underlay_top')
-        if ub is None or ut is None or abs(ub) > 1e8 or abs(ut) > 1e8 or Z[2] <= 0: return None
+        if ub is None or ut is None or abs(ub) > 1e8 or abs(ut) > 1e8: return None
         lo, hi = sorted((ub - O[2], ut - O[2]))
-        return lo, hi
+        return lo, hi, (1.0 if Z[2] > 0 else -1.0)                     # heights above the origin; sign of the view depth axis (RCP: -1)
 
     def underlay(self, under, uw, px_mm, scale, res):
         """projected edges of underlay bodies (halftone), hidden-line removal among themselves"""
