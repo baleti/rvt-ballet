@@ -5,7 +5,7 @@ for p in $FILES; do
   F=~/rvt-research/corpus/2020/$p.rvt; G=~/rvt-research/gt_views/2020_$p
   for v in $(python3 -c "
 import json
-for l in open('$repo/out/fid9/2020_$p/results.jsonl'):
+for l in open('$repo/tools/views/2020_$p.jsonl'):
     d=json.loads(l)
     if d['class']=='$CLS': print(d['id'])"); do
     [ -f $G/$v.dxf ] || continue
