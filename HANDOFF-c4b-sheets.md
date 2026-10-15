@@ -34,3 +34,4 @@
 - No user bugs A-D were assigned to c4-sheets in my context (none received).
 - Working state: dev branch clean and committed (last: HANDOFF-c4-sheets). Untested-by-smoke: dev has NOT been smoke-tested with tools/smoke.sh; do that before any merge to master.
 - Successor c5-sheets: start with `h1run status | grep sheets`, pull out/robust1 and out/fid10 from remote-host, then follow "Next" above.
+- Update at stop: sheets-fid10 FAILED on remote-host (check ~/offload/sheets-fid10.log and out/fid10/*.log; rerun via tools/h1dev.sh sheets-fid10 tools/fid_all.sh ...). robust1 at 60/78 and still running.
