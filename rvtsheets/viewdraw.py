@@ -459,17 +459,21 @@ class ViewDrawer:
             from scipy.interpolate import BSpline
             return BSpline(np.array([0, 0, 0, 0, 1, 2, 2, 2, 2.0]), np.asarray(c, float), 3)(np.linspace(0, 2, m)).tolist()
         loc = lambda pts: [P(t, s_) for t, s_ in pts]
+        # phase: the pattern starts on the -n side at the lower end of the curve (2020 Residential wall run downwards: its end; 2020
+        # Commercial parapet runs upwards: its start; both vs Revit's DXF splines); horizontal runs: the left end (?)
+        lower_end = (Bp[1] < A[1] - 1e-9) or (abs(Bp[1] - A[1]) <= 1e-9 and Bp[0] < A[0])
+        ph = k if lower_end else 0
         curves = []
         # points: cusp side at t = L - 2jq, scallop side at t = L - q - 2jq (anchored at the curve end as in Revit's export)
         for i in range(k):                       # segment between t_i = i q and t_i+1
             ta, tb = i * q, (i + 1) * q
-            a_cusp = (k - i) % 2 == 0           # point at ta on the -n side
+            a_cusp = (ph - i) % 2 == 0          # point at ta on the -n side
             sa, sb = (sL, sR) if a_cusp else (sR, sL)
             c = (sb - sa) * 0.343
             curves.append(loc(bez([(ta, sa), (ta, sa + c), (tb, sb - c), (tb, sb)])))
         e1, e2 = 0.0786 * W, 0.2553 * W
         for side, sv in ((1, sR), (-1, sL)):
-            pts = [i * q for i in range(k + 1) if ((k - i) % 2 == 1) == (side == 1)]
+            pts = [i * q for i in range(k + 1) if ((ph - i) % 2 == 1) == (side == 1)]
             for ta, tb in zip(pts, pts[1:]):
                 curves.append(loc(bsp([(ta, sv), (ta, sv + side * e1), ((ta + tb) / 2, sv + side * e2), (tb, sv + side * e1), (tb, sv)])))
             for t_r, t_end in ((pts[0], 0.0), (pts[-1], L)) if pts else ():
