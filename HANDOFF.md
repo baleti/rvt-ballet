@@ -1,10 +1,9 @@
 # rvt-sheets handoff
-**CURRENT (2026-10-15 ~06:45, c2-sheets on account claude2): master has today's fixes (PROGRESS.md 2026-10-15: plan underlay, 4 ft
-floor/stair rule, RCPs, markers by discipline, callouts, insulation, datum crop rule, compare_dxf registration fix). Caches: Residential,
-Commercial, 2026 template were warmed + smoke OK at ea09cb7; drawing code changed since (9fc8b46..df584a3) -> re-warm on remote-host
-(`./rvt-sheets warm --remote-host FILES`) + smoke + move tag demo-ready before a demo. Snowdon 2024 warm was being retried by another session.
-Sweeps/multi-view comparisons run ONLY on remote-host (orchestrator 2026-10-15): tools/dxf_table.sh via h1run (jobs sheets-sec1 = Commercial sections
-table -> out/sec_com.txt, sheets-prof1 = cProfile of Commercial 196826, 297 s render -> out/prof_196826.txt; pull with h1run pull).
+**CURRENT (2026-10-15 ~07:00, c2-sheets): TWO TREES. ~/src/rvt-sheets = DEMO tree (branch master = ea09cb7, caches warmed for that
+code e8db1a447664: Residential, Commercial, 2026 template; smoke OK). ~/src/rvt-sheets-dev = DEV worktree (branch dev, all newer fixes:
+PROGRESS.md 2026-10-15). Develop and measure ONLY in the dev tree; to release: merge dev into master in the demo tree, warm the demo files
+on remote-host (`./rvt-sheets warm --remote-host FILES`), smoke each, move tag demo-ready. remote-host jobs from the dev tree: tools/h1dev.sh NAME CMD...
+(rsyncs the dev tree, which h1run does not sync). Sweeps/multi-view comparisons only on remote-host (orchestrator 2026-10-15).
 Older context: HANDOFF-c4-sheets.md.**
 
 Last good commit: `git log -1` (tag demo-ready = last smoke-tested commit). Demo: `~/src/rvt-viewer/bin/rvt-view FILE.rvt --sheets`
