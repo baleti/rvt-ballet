@@ -140,3 +140,48 @@ before the shaded renderer went in for standalone views: Back Yard 0.18, {3D} 0.
 - Spot slopes (triangle + rise/run text), section markers and callouts in section views (marker_in_section): Residential building
   section 228085 DXF P/R 0.60/0.72 -> 0.61/0.79 (A-ANNO-SYMB 0.04 -> 0.85, G-ANNO-SYMB 0.06 -> 0.93). 2026 IndependentTag layout (wall tags).
 - Tried and reverted: '<Beyond>' hidden only by non-floor bodies (Residential plan 32 recall up, precision down, F1 flat).
+- Hatching clipped to the view crop: Commercial 'Typ. Wall at Grade' (1:8) render 569 s -> 2.7 s (profile: 30 M shapely segments from
+  surface/topography hatches over whole surfaces), results unchanged.
+- remote-host tables 2026-10-15 (job sheets-dxf1/2, dev code; DXF P/R means):
+  | file | class | n | P / R | fid9 (2026-10-14) |
+  |---|---|---|---|---|
+  | Residential | sections/elevations/details | 10 | 0.80 / 0.81 | 0.61 / 0.63 |
+  | Commercial | sections/elevations/details | 13 | 0.81 / 0.77 | 0.57 / 0.53 |
+  | Commercial | plans | 7 | 0.84 / 0.91 | 0.78 / 0.86 |
+  Weakest: Commercial Typ. Parapet 196813 0.49/0.53, Canopy/Flat Roof 195606 0.70/0.44, Typical Wall Section 195581 0.59/0.81,
+  Residential typ. door head 237863 0.49/0.51.
+- 2026-10-15 (c4-sheets, new session): Commercial Typ. Parapet 196813 DXF P/R 0.59/0.67 -> 0.71/0.87. Causes: (1) 2D family region boundary edges
+  (flags 6/14, not only bit 0) with visible line styles are drawn (Revit: C studs, deck, brick, break lines); styles of category -2000064
+  (invisible lines, unnamed in this file) skipped; (2) GArray nodes (repeating details, e.g. brick coursing: m_numInstances copies stepped by
+  m_stepTrf) walked; (3) with no stored draw order, view-owned elements paint over the model in id order when a masking region exists (mask hides
+  model lines); compare_dxf applies masks like the SVG renderer. Regression table: remote-host job sheets-dxf3 (out/dxf3), not yet read.
+- remote-host sheets-dxf3 (after the parapet fixes): Commercial sections 0.83/0.80 (was 0.81/0.77), Residential sections 0.80/0.82, plans unchanged
+  (Residential 0.82/0.88, Commercial 0.84/0.91). No regression.
+- Compound layers of cut floors/roofs drawn like walls (roof layers top-down at the type's widths): Commercial 'Typ. Canopy/Flat Roof' 195606 DXF P/R 0.70/0.44 -> 0.77/0.66 (A-ROOF recall 0.44 -> 0.78).
+- Spot elevations (plans/sections; draft without Revit reference: target, leader, mm text from the style options): Snowdon Structural L1 draws 30, whole file 315 (nothing before).
+- IndependentTag 2024 layout (m_taggedEntitiesCell.m_taggedEntities[].m_taggedId) + Type Name (-1002001) from the symbol chain: Snowdon Structural L1 beam/column tags were 66 empty boxes, now 'W14x109', 'CB24x24'...
+  Needs Revit exports of Snowdon Structural to verify (NEEDS-FROM-ORACLE 2026-10-15 c4-sheets request).
+
+## 2026-10-15 (c5-sheets, continuing c4/c2; task C Snowdon L2 parity)
+Compared the user's Revit sheet (sheet_L2_revit_original.png) with ours; all fixes in dev (commits e899c32..):
+- Grids: ExtentElem values run along -axis (free = -env hi, bubble = -env lo); 2D ends (m_freeEnd/m_bubbleEnd) win when set; 3D-extent grids in a
+  cropped plan are clipped to the annotation crop (crop + offsets x scale) with the bubble at the clipped end. Snowdon L2 now matches Revit's layout
+  (bubbles 1-9 top, E-A right); Commercial plan 32 S-GRID-IDEN recall 0.93 -> 1.00.
+- View filters: inverse rule decoded (m_oInnerRule), 'Family and Type' resolved ('Views - Sheets' = NOT contains '_Working' hides every section marker
+  in L2), missing parameter = no match for inverse rules; filters hide annotation/marker elements (marker category Sections -2000200 / Callouts
+  -2000537 / Elevations -2000535) and are applied in visibility.elements (Revit's collector honours them): Snowdon plans FP 444 -> 417, no recall change;
+  section viewer-flag rule dropped (Top of Footing lists all 6 sections).
+- Tags: orientation 1/2 rotation (2024 cell and 2020 element field), label frame of 'Structural Framing Tag' not drawn, static family text in tags
+  ('x' between width/height), built-in type params under unsigned ids (door tags Width/Height). Residential plan 32 text recall 0.43 -> 0.83.
+- Units: Revit 2022+ m_formatOptionsMap (units.du_of) - 2024/2026 dimension/spot/tag text was mm before.
+- Spot elevations without leader: bare text at origin + m_ArrSegInfo offset, rotated along the picked beam; framing wholly above the cut plane hidden in
+  structural plans; hidden subcategory (V/G) lines and solids not drawn (Location Lines, Light Source); elevation marker detail/sheet number labels.
+- Colour scheme legends (ColorFillLegend), text-note wrapping by width, annotations kept whole when touching the annotation crop (sheets).
+- Topography profile clipped to the crop by interpolation: ground poche back in elevations. Residential east DXF P/R 0.85/0.77 -> 0.90/0.85.
+- DXF P/R now: Residential plan 32 0.876/0.942, building section 0.626/0.793, east 0.899/0.851, south 0.860/0.849, cross 0.853/0.931; Commercial plan 32 0.910/0.961.
+- Not solved: Snowdon L2 dims 595385/6 and beam 640539 absent from Revit's collector for unknown reasons (beam handled by an above-cut rule for
+  structural plans); level head quadrant fills (not in the saved head graphics); stairs path UP/DN text; family labels of appliances ('REF.', 'DW');
+  Snowdon Revit exports (job 0190) still pending for a numeric check.
+- FEATURE-AUDIT.md written (done/partial/missing per view-dependence feature).
+
+SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..7860505) 78/78 files OK (rme_advanced 2017/05 needs the 4.5 GB cap: peak RSS 5.5 GB, was 3.6 GB in robust1; likely the underlay occluder meshes - TODO). Demo files warmed on remote-host (Residential, Commercial, 2026 template, Snowdon 2024 Structural, Snowdon 2026 Facades; 0 failed) and smoke OK on the dev code. No remote-host jobs of mine running: remote-host is free for c5-geometry.
