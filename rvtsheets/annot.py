@@ -340,6 +340,17 @@ class Tags:
                     out.append({'t': 'line', 'pts': [q[:2] for q in pts], 'style': res.line(p.get('gs'), None, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation'})
                 elif p['t'] == 'fill' and p.get('loops'):
                     out.append({'t': 'fill', 'loops': [[q[:2] for q in gfx.transform_pts(l, R, o)] for l in p['loops']], 'color': p.get('color'), 'elem': eid, 'layer': 'symbolic_fill'})
+                elif p['t'] == 'text' and p.get('text') and p.get('origin') is not None:
+                    # static family text (door tag 'x' between width and height): paper size x scale, rotated with the tag
+                    q = dict(p); q['origin'] = gfx.transform_pts([p['origin']], R, o)[0][:2]
+                    M_ = np.asarray(R, float) / scale
+                    q['x'] = (M_ @ np.asarray(p['x'] or [1, 0, 0], float))[:2].tolist()
+                    q['y'] = (M_ @ np.asarray(p['y'] or [0, 1, 0], float))[:2].tolist() if p.get('y') else None
+                    q['size'] = (p.get('size') or 0.0078) * scale
+                    for k_ in ('box', 'text_box', 'text_off'):
+                        if q.get(k_): q[k_] = [a_ * scale for a_ in q[k_]]
+                    q.update(elem=eid, layer='text')
+                    out.append(q)
         sym = self.d.dec.titleblock_symbol(sid)
         for lab in (sym or {}).get('labels', []):
             parts = []
