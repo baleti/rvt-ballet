@@ -6,15 +6,14 @@ Older context: HANDOFF-c4b-sheets.md, HANDOFF-c4-sheets.md, HANDOFF-c2-sheets.md
 - ~/src/rvt-sheets-dev = dev worktree (branch dev, all c5 work committed; HEAD "underlay: plan symbols ..."). Caches are keyed by file + drawing code,
   not by path, so warming from the dev tree fills the key master will have after the merge.
 
-## State right now
-- Running: out/c5/warm_all.sh (remote-host, nice 19, `./rvt-sheets warm FILE --workers 2 --mem 3G`, one file at a time: Residential, Commercial, 2026
-  Construction template, Snowdon 2024 Structural, Snowdon 2026 Facades) -> out/c5/warm_all.log ends with ALLDONE. DO NOT edit rvtsheets/*.py while it
-  runs (changes the cache key; drawings.py, warm.py, cache.py, server.py, pdf.py, __init__.py are exempt).
-- Release steps once ALLDONE and no failed drawings: (1) smoke each demo file: `systemd-run --user --scope -p MemoryMax=3G -p CPUQuota=300% tools/smoke.sh FILE`
-  (run from the dev tree on the dev code), (2) in ~/src/rvt-sheets: `git merge dev`, check `./rvt-sheets` cache.json says current key for the 5 files,
-  smoke again from the demo tree, (3) `git tag -f demo-ready`. Orchestrator rule: do NOT merge before the smoke test passes.
-- remote-host: h1dev.sh jobs (dxf1 table, later a robust sweep of the final code: tools/robust_all.sh) wait for remote-host MemAvailable >= 11 GB (fid9/par3 of
-  c5-geometry hold it). robust1 (78 files, older dev code) was clean 78/78.
+## State right now (2026-10-15 19:35)
+- RELEASED: dev merged into master (fd065c3), demo-ready moved to fd065c3. All 5 demo files warmed with the current key (Residential a56d7da3, Commercial b788dee0,
+  2026 template 5e97765b, Snowdon 2024 Structural 81d21e1f, Snowdon 2026 Facades 9cc04a85), 0 failed, smoke OK from the demo tree. ANY edit to
+  rvtsheets/*.py (except server.py, warm.py, cache.py, drawings.py, pdf.py, __init__.py) changes the key: re-warm (`out/c5/warm_all.sh`, remote-host nice 19, ~35 min,
+  or `./rvt-sheets warm --remote-host FILES`) + smoke + `git tag -f demo-ready` before the next demo.
+- Robust sweep of the released code: 78/78 OK (rme_advanced 2017/05 peak RSS 5.5 GB: TODO check underlay occluder / mesh memory).
+- Other agents: c2-annot works in ~/src/rvt-sheets-annot (branch annot from dev; tags/text/dims/fonts + CONTROL-API.md): merge its commits into dev when asked.
+  c2-vctl = viewer control panel (~/src/rvt-viewer-vctl).
 
 ## Next (biggest first)
 1. Finish release (above). Then robust sweep of the final code on remote-host (`tools/h1dev.sh sheets-robust2 tools/robust_all.sh $PWD/out/robust2/robust.jsonl`).
