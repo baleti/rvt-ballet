@@ -1,0 +1,9 @@
+.venv/
+out/
+__pycache__/
+*.png
+*.svg
+*.dxf
+*.rvt
+*.rte
+cache/
