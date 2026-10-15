@@ -137,3 +137,6 @@ before the shaded renderer went in for standalone views: Back Yard 0.18, {3D} 0.
   | 2020 Residential | sections/elevations/details | 10 | 0.74 / 0.75 | 0.61 / 0.63 |
   | 2020 Commercial | plans (incl. RCPs) | 7 | 0.85 / 0.89 | 0.78 / 0.86 |
   Worst Residential sections: 'typ. door head' 237863 0.45/0.48 (wall/door head cut differs), 'typ. eave' 237841 0.51/0.40, building section 0.60/0.72.
+- Spot slopes (triangle + rise/run text), section markers and callouts in section views (marker_in_section): Residential building
+  section 228085 DXF P/R 0.60/0.72 -> 0.61/0.79 (A-ANNO-SYMB 0.04 -> 0.85, G-ANNO-SYMB 0.06 -> 0.93). 2026 IndependentTag layout (wall tags).
+- Tried and reverted: '<Beyond>' hidden only by non-floor bodies (Residential plan 32 recall up, precision down, F1 flat).
