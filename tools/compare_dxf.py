@@ -24,7 +24,7 @@ def dxf_segments(fn):
     def walk(ents):
         for e in ents:
             t = e.dxftype()
-            if t == 'INSERT':
+            if t in ('INSERT', 'DIMENSION'):                 # dimensions: their anonymous block (lines, ticks)
                 try: walk(e.virtual_entities())
                 except Exception: pass
             elif t in ('LINE', 'LWPOLYLINE', 'POLYLINE', 'ARC', 'CIRCLE', 'ELLIPSE', 'SPLINE'): emit(e, e.dxf.layer)

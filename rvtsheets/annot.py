@@ -262,7 +262,7 @@ class Markers:
         R = np.eye(3) * scale
         if g and g.get('class') == 'GElement':
             for p in gfx.Collector(self.f).collect(g):
-                if p['t'] == 'line' and p.get('gs') not in (None, -1): out.append({'t': 'line', 'pts': [q[:2] for q in gfx.transform_pts(p['pts'], R, c)], 'style': res.line(p.get('gs'), -2000535, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation'})
+                if p['t'] == 'line' and p.get('gs') not in (None, -1) and self.d.drawable_gs(p['gs']): out.append({'t': 'line', 'pts': [q[:2] for q in gfx.transform_pts(p['pts'], R, c)], 'style': res.line(p.get('gs'), -2000535, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation'})
         rad = (af.get('m_width') or 0.041) / 2 * scale; half = af.get('m_ahAngleDouble') or math.pi / 4
         if not out:
             out.append({'t': 'line', 'pts': [(c[:2] + rad * np.array([math.cos(t), math.sin(t)])).tolist() for t in np.linspace(0, 2 * math.pi, 49)], 'style': st, 'elem': eid, 'layer': 'annotation'})
@@ -273,11 +273,18 @@ class Markers:
             if not bs.get('m_basis'): continue
             d = (Mv @ np.asarray(bs['m_basis'][2], float))[:2]
             if np.linalg.norm(d) < 1e-9: continue
-            d /= np.linalg.norm(d); tip = c[:2] + d * rad / math.cos(half)
-            ang = math.atan2(d[1], d[0])
-            arc = [(c[:2] + rad * np.array([math.cos(t), math.sin(t)])).tolist() for t in np.linspace(ang - (math.pi / 2 - half), ang + (math.pi / 2 - half), 9)]
-            loop = [tip.tolist()] + arc[::-1] + [tip.tolist()]
-            out.append({'t': 'fill', 'loops': [loop], 'color': [0, 0, 0], 'elem': eid, 'layer': 'annotation_fill'})
+            d /= np.linalg.norm(d)
+            if af.get('m_shape') == 0:
+                # square body (2020 Residential '1/2" Square'): triangle on the side the arrow looks to, base = that side, apex angle 2 x half
+                n = np.array([-d[1], d[0]]); tip = c[:2] + d * (rad + rad / math.tan(half))
+                loop = [tip.tolist(), (c[:2] + d * rad + n * rad).tolist(), (c[:2] + d * rad - n * rad).tolist(), tip.tolist()]
+            else:
+                tip = c[:2] + d * rad / math.cos(half)
+                ang = math.atan2(d[1], d[0])
+                arc = [(c[:2] + rad * np.array([math.cos(t), math.sin(t)])).tolist() for t in np.linspace(ang - (math.pi / 2 - half), ang + (math.pi / 2 - half), 9)]
+                loop = [tip.tolist()] + arc[::-1] + [tip.tolist()]
+            if af.get('m_ahFilled', 1): out.append({'t': 'fill', 'loops': [loop], 'color': [0, 0, 0], 'elem': eid, 'layer': 'annotation_fill'})
+            else: out.append({'t': 'line', 'pts': loop, 'style': st, 'elem': eid, 'layer': 'annotation'})
         return out
 
 

@@ -451,6 +451,7 @@ class ViewDrawer:
         st = self.doc['gstyles'].get(gs)
         if not st: return True
         c = st.get('cat')
+        if c == -2000083: return False          # family reference lines (green dashed, unnamed in projects: 2020 Residential elevation tag)
         return c is None or c >= 0 or c in CAT_TYPES or str(c) in self.dec.cat_names
 
     def text_note(self, eid, O, Mv, scale):
