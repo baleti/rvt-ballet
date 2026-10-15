@@ -123,3 +123,17 @@ before the shaded renderer went in for standalone views: Back Yard 0.18, {3D} 0.
   0.799/0.940, attic RCP 9952 0.14 -> 0.38; Commercial RCP 36 0.713/0.850 -> 0.739/0.971, Mezzanine RCP 214395 0.713 -> 0.818.
   All 14 Residential/Commercial plans with DXF exports equal or better (table in the c2 scratch run, plans.sh).
 - Open: writer test file doors/windows absent from Revit's exports (NEEDS-FROM-ORACLE 2026-10-15); attic RCP markers ('A-4' elevation tag shape).
+- Elevation tags: square body + outline triangle (m_shape 0, m_ahFilled 0), family reference lines (cat -2000083) never drawn: Residential attic
+  RCP 9952 DXF 1.00/1.00. compare_dxf now explodes DIMENSION entities (Revit exports dimensions as DIMENSION; our dimension lines counted as
+  false ink before): Residential plan 32 0.67/0.89 -> 0.87/0.93 (dimension recall 0.99).
+- Open (study): Residential plan 32 layer A-DETL-MBND (<Beyond>, recall 0.45) = some basement walls (e.g. 157245, z -8..-1) drawn by Revit
+  through the first-floor slab 160217 (z -1..0) while other basement walls stay hidden; rule unknown (probe: scratch probe.py).
+- Callouts drawn in their parent views; batt insulation as Revit's spline chain; datum heads without family reference lines; datums that miss an
+  active crop region hidden; compare_dxf registration cell 2 paper mm (was >= 0.25 ft: 1:8 details misregistered).
+- DXF P/R means 2026-10-15 (hatch-free, dimensions exploded, fine registration) vs fid9 (2026-10-14):
+  | file | class | n | now P / R | fid9 P / R |
+  |---|---|---|---|---|
+  | 2020 Residential | plans (incl. RCPs) | 7 | 0.82 / 0.88 | 0.60 / 0.82 |
+  | 2020 Residential | sections/elevations/details | 10 | 0.74 / 0.75 | 0.61 / 0.63 |
+  | 2020 Commercial | plans (incl. RCPs) | 7 | 0.85 / 0.89 | 0.78 / 0.86 |
+  Worst Residential sections: 'typ. door head' 237863 0.45/0.48 (wall/door head cut differs), 'typ. eave' 237841 0.51/0.40, building section 0.60/0.72.

@@ -1,8 +1,10 @@
 # rvt-sheets handoff
-**CURRENT (2026-10-15, c2-sheets on account claude2): work on branch `c2-work` (plan underlay, 4 ft floor/stair rule, grid bubble default,
-markers by discipline, full-circle arcs, RCPs; see PROGRESS.md 2026-10-15). master = demo state (tag demo-ready). Merge c2-work into master only
-after `./rvt-sheets warm` of the 4 demo files (Residential, Commercial, Snowdon 2024 Structural via --remote-host, 2026 77_Construction template) +
-tools/smoke.sh on each, then move the tag. Older context: HANDOFF-c4-sheets.md.**
+**CURRENT (2026-10-15 ~07:00, c2-sheets): TWO TREES. ~/src/rvt-sheets = DEMO tree (branch master = ea09cb7, caches warmed for that
+code e8db1a447664: Residential, Commercial, 2026 template; smoke OK). ~/src/rvt-sheets-dev = DEV worktree (branch dev, all newer fixes:
+PROGRESS.md 2026-10-15). Develop and measure ONLY in the dev tree; to release: merge dev into master in the demo tree, warm the demo files
+on remote-host (`./rvt-sheets warm --remote-host FILES`), smoke each, move tag demo-ready. remote-host jobs from the dev tree: tools/h1dev.sh NAME CMD...
+(rsyncs the dev tree, which h1run does not sync). Sweeps/multi-view comparisons only on remote-host (orchestrator 2026-10-15).
+Older context: HANDOFF-c4-sheets.md.**
 
 Last good commit: `git log -1` (tag demo-ready = last smoke-tested commit). Demo: `~/src/rvt-viewer/bin/rvt-view FILE.rvt --sheets`
 (or `./rvt-sheets serve FILE.rvt --port 8810` -> /sheets/#local). Prep: `./rvt-sheets warm FILE...` (then instant), `tools/smoke.sh FILE` = headless check.
