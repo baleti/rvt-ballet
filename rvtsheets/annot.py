@@ -146,6 +146,9 @@ class Annotations:
         r = self.f.rec(eid, 'LinearDimString')
         if not r: return []
         fl = r['fields']
+        wr = fl.get('m_witnessRefs') or []
+        if wr and all(self.f.eid(((ob(ob(w).get('m_pWitnessRef') or {}) or {}).get('m_geomRef') or {}).get('m_elemId')) in (None, INVALID, -1) for w in wr):
+            return []            # every witness reference points at no element (Snowdon L2 dimension 595385): Revit does not draw it
         dl = ob(fl.get('m_pDimLine')) or {}
         if not dl.get('m_origin'): return []
         P = lambda p: ((np.asarray(p, float) - O) @ Mv.T)[:2]
