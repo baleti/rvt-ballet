@@ -1034,12 +1034,27 @@ class ViewDrawer:
 
     HOST_CATS = {-2000011, -2000032, -2000035, -2000038, -2000040}       # walls, floors, roofs, ceilings, ? (compound structures)
 
+    def _compound_of(self, eid):
+        r = self.f.rec(eid)
+        if not r: return None
+        import re as _re
+        for k_, v_ in r['fields'].items():
+            if _re.fullmatch(r'm_\w*Attr(ibutes)?Id', k_) and v_ is not None:
+                t = self.f.rec(self.f.eid(v_))
+                cs = ob((t or {}).get('fields', {}).get('m_pCompoundStructure')) if t else None
+                if cs: return cs
+        return None
+
     def cut_fill(self, eid, cid, gs, ov, detail):
         """cut pattern of an element: override > coarse fill of the type (coarse detail, host objects) > material of the cut body > category material"""
         if ov.get('cut_fg_visible') is False: return None
         if ov.get('cut_fg_pattern') is not None: return {'pattern': ov['cut_fg_pattern'], 'color': ov.get('cut_fg_color') or [0, 0, 0]}
         info = self.vis.info.info.get(eid) or {}
         if detail == 1 and cid in self.HOST_CATS:            # coarse: host objects show their type's coarse fill (or nothing); families keep material patterns
+            cs_ = self._compound_of(eid)
+            if cs_ is not None:                              # the coarse fill lives in the type's compound structure (basement concrete walls)
+                pid_ = self.f.eid(cs_.get('m_coarseScaleFillPatternElemId'))
+                if pid_ not in (None, -1, INVALID): return {'pattern': pid_, 'color': self._rgb(cs_.get('m_coarseScaleFillColor')) or [0, 0, 0]}
             t = self.type_params(eid)
             if t is not None:
                 pid = t.get(-1002106)
