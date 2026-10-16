@@ -20,3 +20,5 @@ Method that found most of it: side-by-side of our SVG/sheet with Revit's own PNG
 Open: section marker ends across views (data in PROGRESS.md), joist system notes (need a Revit export of Snowdon L2), Commercial area tag value (Area element not decoded), room fill stipple / counter hatches (surface patterns, c5-sheets), legend 'Calculating...' row, detail level-head side rule is inferred from 3 views.
 
 Regression check for annotation work: tools/annot_regress.sh (10 golden views, ~6 min on remote-host single-view renders) vs tools/annot_regress.baseline.
+
+Demo view guard: tools/snowdon_l2_check.py (run after any datum / plan-view change).
