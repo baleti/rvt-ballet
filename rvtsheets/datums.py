@@ -104,6 +104,13 @@ class Datums:
                 if t_b or t_f:
                     Xr = Mv[0]
                     lvl_ext = (((o + Xr * t_b - O) @ Mv.T)[:2], ((o + Xr * t_f - O) @ Mv.T)[:2])
+                    if not self._meets_crop(v, lvl_ext[0], lvl_ext[1]):
+                        # the extents miss the crop region (1:24 detail): the level is still drawn across the crop, head at its right end
+                        from .compose import crop_rect_uv
+                        cr_ = crop_rect_uv(v)
+                        if cr_ is not None:
+                            m_ = 0.5 / 12 * (v.get('scale') or 100); vv = lvl_ext[0][1]
+                            lvl_ext = (np.array([cr_[2] + m_, vv]), np.array([cr_[0] - m_, vv]))
             if lvl_ext is not None:
                 uv_b, uv_f = lvl_ext
                 p0 = o; p1 = o          # placeholders: uv set below
@@ -118,10 +125,12 @@ class Datums:
                     if L > 1e-9 and abs(d2[1]) < 1e-6 * L:
                         u0 = ((p0 - O) @ Mv.T)[0]; k = (p1 - p0) / ((p1 - O) @ Mv.T - (p0 - O) @ Mv.T)[0]
                         ua, ub_ = sorted([u0, ((p1 - O) @ Mv.T)[0]])
+                        ac_ = self.annotation_rect(v, scale)                           # the line spans crop + the annotation offsets (1" each side, active or not: rst basic section 1:50);
+                        if ac_ is not None: cr = ac_; m = 0.0                           # the envelope may be shorter (Residential building section, Commercial Mezzanine)
                         lo_, hi_ = max(ua, cr[0] - m), min(ub_, cr[2] + m)         # clipped to the crop + 1/2" (the envelope may be shorter: Commercial Mezzanine)
-                        if hi_ > lo_:
-                            pa, pb = p0 + k * (lo_ - u0), p0 + k * (hi_ - u0)
-                            p0, p1 = (pa, pb) if u0 <= ((p1 - O) @ Mv.T)[0] else (pb, pa)
+                        if hi_ <= lo_: lo_, hi_ = cr[0] - m, cr[2] + m                # the envelope misses the crop: Revit still draws the level across it (Commercial Typical Wall Section, Mezzanine)
+                        pa, pb = p0 + k * (lo_ - u0), p0 + k * (hi_ - u0)
+                        p0, p1 = (pa, pb) if u0 <= ((p1 - O) @ Mv.T)[0] else (pb, pa)
             if r['class'] == 'Level':
                 # level line: horizontal in the view at the level elevation; endpoints projected
                 pass
@@ -154,13 +163,8 @@ class Datums:
             if grid_ext is not None: pass
             elif r['class'] == 'Grid' and v.get('kind') == 'section' and uv0[1] < uv1[1]:
                 uv0, uv1 = uv1, uv0                                  # grids in sections/elevations: the head is at the top end
-            elif r['class'] == 'Grid' and not e and v.get('kind') == 'plan':
-                # no per-view extent: default bubble at the north end of N-S lines and the west end of E-W lines (Revit's export of the
-                # writer's GA/GB grids and Commercial grid 2 / lettered grids; with extents the stored ends decide, as before)
-                dv = uv1 - uv0
-                if abs(dv[1]) >= abs(dv[0]):
-                    if uv0[1] < uv1[1]: uv0, uv1 = uv1, uv0
-                elif uv0[0] > uv1[0]: uv0, uv1 = uv1, uv0
+            # plan grids without per-view extents: the bubble sits at the envelope's low end along the line (p0): Commercial (north / west ends) and
+            # rst basic (lettered grids D-H at their east ends, xVec -1) in Revit's DXF, all 20 checked grids
             ends = [(uv0, uv0 - uv1)]
             if (e.get('m_endBubbleOverrides') or 0) & 1: ends.append((uv1, uv1 - uv0))
             if r['class'] == 'Level': ends = [(uv1, uv1 - uv0)]
