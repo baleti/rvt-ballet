@@ -145,7 +145,7 @@ def wrap_text(txt, width, em, name, bold=False):
     return '\n'.join(out)
 
 
-ANNO_FILTER_CLASSES = ('Section', 'LinearDimString', 'SpotElevation', 'InteriorElev', 'IndependentTag', 'RoomTag', 'SpaceTag', 'AreaTag')
+ANNO_FILTER_CLASSES = ('Section', 'LinearDimString', 'SpotElevation', 'InteriorElev', 'IndependentTag', 'BeamSystemTag', 'RoomTag', 'SpaceTag', 'AreaTag')
 
 
 class ViewDrawer:
@@ -330,7 +330,7 @@ class ViewDrawer:
                     try: prims += _hang(section_marker(self, eid, O, Mv, scale, res, vid)); self.stats['section_markers'] += 1
                     except Exception: self.stats['marker_error'] += 1
                 continue
-            if info['cls'] in ('IndependentTag', 'RoomTag', 'SpaceTag', 'AreaTag'):
+            if info['cls'] in ('IndependentTag', 'BeamSystemTag', 'RoomTag', 'SpaceTag', 'AreaTag'):
                 try: prims += self.tags.tag(eid, O, Mv, scale, res); self.stats['tags'] += 1
                 except Exception as ex: self.stats['tag_error'] += 1
                 continue
