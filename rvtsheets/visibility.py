@@ -240,7 +240,11 @@ class Visibility:
         if kind == '3d' and sb and sb.get('on'):
             return self._crop_test(dict(sb), use_z=True, xy=True, z='all')
         if kind in ('section', 'plan') and crop.get('basis'):
-            return self._crop_test(crop, use_z=kind == 'section', xy=crop.get('crop_active'), near0=kind == 'section' and v.get('id') not in self._callout_views())
+            near = None
+            cu = (v.get('cutters') or {}).get('Cutter')
+            if kind == 'section' and cu and cu.get('origin') is not None and os.environ.get('RVT_CUTTER', '1') == '1':
+                near = float((np.asarray(cu['origin'], float) - np.asarray(crop['origin'], float)) @ np.asarray(crop['basis'][2], float))       # the view's own cut plane (callouts of a jogged section sit on different pieces)
+            return self._crop_test(crop, use_z=kind == 'section', xy=crop.get('crop_active'), near0=kind == 'section' and near is None and v.get('id') not in self._callout_views(), near=near)
         return lambda bb: True
 
     def _callout_views(self):
@@ -249,10 +253,11 @@ class Visibility:
             self._cv = {self.dec.f.eid(r['fields'].get('m_dbViewId')) for r in self.dec.f.recs('Section') if r['fields'].get('m_sectionCreationMethod') == 202}
         return self._cv
 
-    def _crop_test(self, crop, use_z=True, xy=True, z=True, near0=False):
+    def _crop_test(self, crop, use_z=True, xy=True, z=True, near0=False, near=None):
         """oriented box test in the crop frame: x/y = crop region (when xy), z: near plane (bounds min) always for sections, far plane (bounds max) when active"""
         o = np.asarray(crop['origin'], float); B = np.asarray(crop['basis'], float); b = crop['bounds']
         lo = np.array([b[i][1] for i in range(3)], float); hi = np.array([b[i][0] for i in range(3)], float)
+        if use_z and near is not None: lo[2] = near
         if use_z and near0 and os.environ.get('RVT_NEAR0', '1') == '1': lo[2] = max(lo[2], 0.0)       # the cut plane is the near clip of a section: nothing between it and the viewer is drawn (Residential building section: stairs / doors 1.5-13 ft in front, 80% of their ink absent from Revit's DXF)
         act = crop.get('active') or [[1, 1]] * 3
         use_lo = np.array([xy, xy, use_z]); use_hi = np.array([xy, xy, use_z and bool(act[2][0]) if z != 'all' else True])

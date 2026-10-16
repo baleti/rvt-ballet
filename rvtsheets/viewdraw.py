@@ -174,6 +174,8 @@ class ViewDrawer:
         if kind == 'section' and crop.get('basis'):
             B = np.asarray(crop['basis'], float); co = np.asarray(crop['origin'], float); b = crop['bounds']
             near = co + B[2] * b[2][1]; farp = co + B[2] * b[2][0]
+            cu = (v.get('cutters') or {}).get('Cutter')
+            if cu and cu.get('origin') is not None and os.environ.get('RVT_CUTTER', '1') == '1': near = np.asarray(cu['origin'], float)       # the view's own cut plane
             wc = float((near - O) @ Z)
             wf = float((farp - O) @ Z) if (crop.get('active') or [[1, 1]] * 3)[2][0] else -1e9
             return wc, wf, Z
