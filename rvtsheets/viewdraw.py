@@ -352,6 +352,13 @@ class ViewDrawer:
             if anno and info['cls'] == 'FamilyInstance':
                 try: prims += self.tags.instance_labels(eid, O, Mv)
                 except Exception: self.stats['label_error'] += 1
+                try:                                                      # leaders of generic annotations / keynote notes: anchor -> elbow -> end (Residential details 4 and 5 of sheet A-2)
+                    for lo_ in (self.f.rec(eid)['fields'].get('m_leaders') or []):
+                        l_ = ob(lo_); pts_ = [((np.asarray(l_[k_], float) - O) @ Mv.T)[:2] for k_ in ('m_anchor', 'm_elbow', 'm_end') if l_.get(k_)]
+                        if len(pts_) == 3:
+                            prims.append({'t': 'line', 'pts': [q_.tolist() for q_ in pts_], 'style': res.line(None, cid, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation', 'part': 'leader'})
+                            self.stats['annotation_leaders'] += 1
+                except Exception: self.stats['leader_error'] += 1
             for tx_ in pieces['texts']:
                 q = dict(tx_); q['origin'] = ((np.asarray(q['origin'], float) - O) @ Mv.T)[:2].tolist(); q['layer'] = 'text'
                 if q.get('x') is not None:                       # instance transform carries the annotation scale: direction in view coordinates, size x scale (Help Button '?')
