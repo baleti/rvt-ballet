@@ -74,7 +74,7 @@ def view_svg(drawing, scale, margin_mm=5, crop=None, hang=True):
     if hang and hg and crop is None:                                  # dimension chains, tags, notes and marker heads outside the model extents are part of Revit's picture (Residential plan 32 PNG)
         hb = bounds(hg, False)
         if hb is not None:
-            pad = 90.0 / (FT_MM / scale)
+            pad = 1e4 / (FT_MM / scale)                              # no limit: Revit's view picture holds every annotation (colour scheme legend 100 mm right of the plan)
             (a0, b0), (a1, b1) = hb
             u0 = min(u0, max(a0, u0 - pad)); v0 = min(v0, max(b0, v0 - pad)); u1 = max(u1, min(a1, u1 + pad)); v1 = max(v1, min(b1, v1 + pad))
     if crop is not None:
@@ -108,8 +108,15 @@ def text_svg(p, tx, scale):
         pass
     lines = p['text'].split('\n'); lh = size_mm * LINE_PITCH
     ha = {0: 'start', 1: 'middle', 2: 'end'}.get(p.get('halign') or 0, 'start')
-    asc = size_mm * 0.9; n = len(lines)
-    first = {0: asc, 1: asc - ((n - 1) * lh + asc) / 2, 2: -(n - 1) * lh}.get(p.get('valign') or 0, asc)
-    tsp = ''.join('<tspan x="0" dy="%.3f">%s</tspan>' % ((first if i == 0 else lh), html.escape(l)) for i, l in enumerate(lines))
+    asc = size_mm * 0.9; n = len(lines); dx = 0.0
+    if p.get('anchor') and 'rtf' not in p: first = {0: asc, 1: asc - ((n - 1) * lh + asc) / 2, 2: -(n - 1) * lh}.get(p.get('valign') or 0, asc)
+    else:
+        # saved-graphics rich text (family labels such as the Help Button '?'): origin = top-left of the layout box, alignment inside the box
+        bw = (p.get('box') or [0, 0])[0] * FT_MM / scale
+        dx = {0: 0.0, 1: bw / 2, 2: bw}.get(p.get('halign') or 0, 0.0) if bw else 0.0
+        first = size_mm
+    tsp = ''.join('<tspan x="%.3f" dy="%.3f">%s</tspan>' % (dx, (first if i == 0 else lh), html.escape(l)) for i, l in enumerate(lines))
     wt = ' font-weight="bold"' if p.get('bold') else ''
-    return '<text xml:space="preserve" transform="translate(%.3f %.3f) rotate(%.3f)" font-family="%s, sans-serif" font-size="%.3f" text-anchor="%s"%s data-e="%s">%s</text>' % (x, y, ang, html.escape(p.get('font') or 'Arial'), size_mm, ha, wt, p.get('elem'), tsp)
+    c = p.get('color'); fill = ''
+    if isinstance(c, int) and 0 < c < 1 << 24: fill = ' fill="#%02x%02x%02x"' % (c & 255, (c >> 8) & 255, (c >> 16) & 255)       # text colour (BGR int): the Help Button '?' is light grey on blue
+    return '<text xml:space="preserve" transform="translate(%.3f %.3f) rotate(%.3f)" font-family="%s, sans-serif" font-size="%.3f" text-anchor="%s"%s%s data-e="%s">%s</text>' % (x, y, ang, html.escape(p.get('font') or 'Arial'), size_mm, ha, wt, fill, p.get('elem'), tsp)

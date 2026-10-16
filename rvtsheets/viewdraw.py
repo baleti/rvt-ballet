@@ -350,6 +350,15 @@ class ViewDrawer:
                 except Exception: self.stats['label_error'] += 1
             for tx_ in pieces['texts']:
                 q = dict(tx_); q['origin'] = ((np.asarray(q['origin'], float) - O) @ Mv.T)[:2].tolist(); q['layer'] = 'text'
+                if q.get('x') is not None:                       # instance transform carries the annotation scale: direction in view coordinates, size x scale (Help Button '?')
+                    xv = (Mv @ np.asarray(q['x'], float))[:2]; k_ = float(np.linalg.norm(xv))
+                    if k_ > 1e-9:
+                        q['x'] = (xv / k_).tolist()
+                        if q.get('y') is not None: q['y'] = ((Mv @ np.asarray(q['y'], float))[:2] / k_).tolist()
+                        if abs(k_ - 1.0) > 1e-6:
+                            q['size'] = (q.get('size') or 0.0078) * k_
+                            for kk_ in ('box', 'text_box', 'text_off'):
+                                if q.get(kk_): q[kk_] = [a_ * k_ for a_ in q[kk_]]
                 prims.append(q)
             under_occ = None
             if v['kind'] == 'plan' and v.get('range') and info['owner'] == INVALID and not is_rcp:
@@ -406,6 +415,9 @@ class ViewDrawer:
                         if np.hypot(dv[0], dv[1]) > 1e-9: rot = math.atan2(dv[1], dv[0])
                     prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale, view_rot=rot), 'style': {'w': 0.1, 'rgb': col if isinstance(col, list) else [0, 0, 0], 'dash': None},
                                   'elem': eid, 'layer': 'symbolic_fill'})
+                elif 'placer' in fl and fl.get('edge_gs') not in (None, -1) and fl['edge_gs'] not in W.invisible_gs and self._region_rgb(fl['edge_gs'], res) not in (None, [255, 255, 255]):
+                    # filled region type with a visible line style: its colour is the style's (Commercial 'Help Button' Solid Blue / Solid Black regions)
+                    prims.append({'t': 'fill', 'loops': loops, 'color': self._region_rgb(fl['edge_gs'], res), 'pattern': pid, 'gs': fl['edge_gs'], 'elem': eid, 'layer': 'symbolic_fill'})
                 elif 'placer' in fl:
                     # solid / pattern-less fill inside a detail or annotation family: a masking region (white) that hides what is drawn
                     # before it in the view's draw order (2020 Residential 'at grade' vs Revit's DXF: lines cut where components overlap)
@@ -956,6 +968,10 @@ class ViewDrawer:
             out.append({'t': 'text', 'text': txt, 'origin': org.tolist(), 'x': [1.0, 0.0], 'size': size, 'font': font.get('name') or 'Arial', 'halign': halign, 'valign': 0,
                         'anchor': True, 'elem': eid, 'layer': 'text', 'part': 'text'})
         return out
+
+    def _region_rgb(self, gs, res):
+        st = res.line(gs, None, 'proj', None)
+        return list(st.get('rgb') or [0, 0, 0]) if st else None
 
     def text_note_leaders(self, eid, O, Mv, scale, res, cat):
         """text note leaders: anchor -> elbow -> end (polyline) or, with m_bArcLeaders, the circle arc through the three points; arrow head
