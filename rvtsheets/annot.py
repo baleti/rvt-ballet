@@ -15,6 +15,22 @@ def typ_params(a, tf):
     return ob(tf.get('m_pParamValueSetElementId')) or {}
 
 
+def _property_line_value(tr, pid):
+    """property line segment tag labels: -1012616 bearing (degrees, minutes, seconds from the N/S axis), -1012614 distance (decimal feet, 2 places),
+    -1012615 N/S, -1012617 E/W (quadrant bearing of the curve direction; Commercial site plan: N 0 59 39 W 242.80')"""
+    try:
+        c = ob(tr['fields'].get('m_curve')) or {}
+        d = np.asarray(c.get('m_dirVec'), float); ep = c.get('m_endParams') or [0.0, 0.0]
+        if pid == -1012614: return "%.2f'" % abs(float(ep[1]) - float(ep[0]))
+        if pid == -1012615: return 'N' if d[1] >= -1e-9 else 'S'
+        if pid == -1012617: return 'E' if d[0] >= 0 else 'W'
+        if pid == -1012616:
+            deg = math.degrees(math.atan2(abs(d[0]), abs(d[1])))
+            sec = int(round(deg * 3600)); return "%d\u00b0 %02d' %02d\"" % (sec // 3600, sec % 3600 // 60, sec % 60)
+    except Exception: return None
+    return None
+
+
 class Annotations:
     def __init__(self, drawer):
         self.d = drawer; self.f = drawer.f; self.doc = drawer.doc
@@ -49,6 +65,31 @@ class Annotations:
                     'halign': 0 if dx > 0 else 2, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
         out.append({'t': 'text', 'text': ctxt, 'origin': [(a[0] + b[0]) / 2, a[1] + 1.5 * gap], 'x': [1.0, 0.0], 'size': size, 'font': font.get('name') or 'Arial',
                     'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text'})
+        return out
+
+    def contour_labels(self, eid, O, Mv, scale, res, crop=None):
+        """topography contour labels (ContourLabelingElem): one text per m_textPos (x, y, elevation) along the contour, rotated with m_textDir (kept
+        readable), the elevation in the labelling attribute's format and font (Commercial site: '1' - 0"' at 1/16" Arial)"""
+        r = self.f.rec(eid, 'ContourLabelingElem')
+        if not r: return []
+        ud = ob(path(r['fields'], 'm_data', 'm_oUserData')) or {}
+        pos = ud.get('m_textPos') or []; dirs = ud.get('m_textDir') or []
+        at = self.f.rec(self.f.eid(r['fields'].get('m_attrId')))
+        af = at['fields'] if at else {}
+        la = ob(af.get('m_lineAndTextAttr')) or {}
+        font = self.doc['fonts'].get(self.f.eid(la.get('m_fontId'))) or {}
+        size = (font.get('size') or 1 / 16 * IN) * scale
+        opt = ob(af.get('m_pFormatOptions')) or {'m_bUseDefault': 1}
+        out = []
+        for k, p_ in enumerate(pos):
+            a = ((np.asarray(p_, float) * [1, 1, 0] - O) @ Mv.T)[:2]
+            if crop is not None and not (crop[0] <= a[0] <= crop[2] and crop[1] <= a[1] <= crop[3]): continue       # labels beyond the crop region are not in Revit's view (Commercial site: 3 of 4)
+            d = (Mv @ np.asarray(dirs[k] if k < len(dirs) else [1, 0, 0], float))[:2]
+            ang = math.atan2(d[1], d[0])
+            if abs(ang) > math.pi / 2: ang += math.pi
+            txt = units.fmt_length(float(p_[2]), opt, self.proj_len)
+            out.append({'t': 'text', 'text': txt, 'origin': a.tolist(), 'x': [math.cos(ang), math.sin(ang)], 'size': size, 'font': font.get('name') or 'Arial',
+                        'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
 
     def spot_coordinate(self, eid, fl, tf, O, Mv, scale, res):
@@ -462,6 +503,14 @@ class Tags:
             if ang:
                 ca, sa = math.cos(ang), math.sin(ang)
                 R = np.array([[ca, -sa, 0], [sa, ca, 0], [0, 0, 1]]) * scale
+        if tr and tr['class'] == 'PropertyLineSegment':       # property line tags run along their segment, flipped to read left to right / bottom to top (Commercial site DXF: -89, 0, 88, -2 degrees)
+            try:
+                dv = (Mv @ np.asarray((ob(tr['fields'].get('m_curve')) or {}).get('m_dirVec'), float))[:2]
+                ang = math.atan2(dv[1], dv[0])
+                while ang > math.pi / 2 + 1e-6: ang -= math.pi
+                while ang <= -math.pi / 2 + 1e-6: ang += math.pi
+                ca, sa = math.cos(ang), math.sin(ang); R = np.array([[ca, -sa, 0], [sa, ca, 0], [0, 0, 1]]) * scale
+            except Exception: pass
         out = []
         g = self.f.graphics(sid)
         if g and g.get('class') == 'GElement':
@@ -512,6 +561,8 @@ class Tags:
                             fl_ = T_[(np.abs(T_[:, :, 2] - T_[:, :, 2].min()) < 1e-3).all(1)]
                             if len(fl_): v = float(sum(np.linalg.norm(np.cross(t_[1] - t_[0], t_[2] - t_[0])) / 2 for t_ in fl_))
                     except Exception: v = None
+                if v is None and tr and tr['class'] == 'PropertyLineSegment' and isinstance(prm.get('param'), int):
+                    v = _property_line_value(tr, prm['param'])                     # bearing / distance / N-S / E-W of the segment (Commercial site plan)
                 if v is None and nm == 'Default Thickness': v = vals.get('Foundation Thickness')           # floor type default thickness (stored under that name)
                 if v is None and nm == 'Elevation at Top' and tr and tr['class'] == 'Floor':               # floor top = level elevation + height offset (Snowdon span direction symbols 'TOS(5'-6")')
                     lv = vals.get('Level'); le = self.params_of(lv).get('Elevation') if isinstance(lv, int) else None
