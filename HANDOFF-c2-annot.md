@@ -22,3 +22,6 @@ Open: section marker ends across views (data in PROGRESS.md), joist system notes
 Regression check for annotation work: tools/annot_regress.sh (10 golden views, ~6 min on remote-host single-view renders) vs tools/annot_regress.baseline.
 
 Demo view guard: tools/snowdon_l2_check.py (run after any datum / plan-view change).
+
+## STOPPED 2026-10-16 (orchestrator: claude2 needed by the user)
+Worktree clean, everything committed on branch annot (last: tools/snowdon_l2_check.py + HANDOFF notes). c5-sheets merges annot into dev; unmerged at stop time: section/elevation marker clip at the crop (inset), family-lines-above-cut exemption for structural columns (URGENT: dev's 6b0188d hides all Snowdon L2 column symbols), snowdon_l2_check.py, annot_regress baseline. Next steps for whoever resumes: run tools/snowdon_l2_check.py and tools/annot_regress.sh after merging; open items listed above (section marker ends rule, joist system notes, Area element value, legend 'Calculating...' row, level-head side rule in details).
