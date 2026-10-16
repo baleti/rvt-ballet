@@ -161,13 +161,8 @@ class Datums:
             if grid_ext is not None: pass
             elif r['class'] == 'Grid' and v.get('kind') == 'section' and uv0[1] < uv1[1]:
                 uv0, uv1 = uv1, uv0                                  # grids in sections/elevations: the head is at the top end
-            elif r['class'] == 'Grid' and not e and v.get('kind') == 'plan':
-                # no per-view extent: default bubble at the north end of N-S lines and the west end of E-W lines (Revit's export of the
-                # writer's GA/GB grids and Commercial grid 2 / lettered grids; with extents the stored ends decide, as before)
-                dv = uv1 - uv0
-                if abs(dv[1]) >= abs(dv[0]):
-                    if uv0[1] < uv1[1]: uv0, uv1 = uv1, uv0
-                elif uv0[0] > uv1[0]: uv0, uv1 = uv1, uv0
+            # plan grids without per-view extents: the bubble sits at the envelope's low end along the line (p0): Commercial (north / west ends) and
+            # rst basic (lettered grids D-H at their east ends, xVec -1) in Revit's DXF, all 20 checked grids
             ends = [(uv0, uv0 - uv1)]
             if (e.get('m_endBubbleOverrides') or 0) & 1: ends.append((uv1, uv1 - uv0))
             if r['class'] == 'Level': ends = [(uv1, uv1 - uv0)]
