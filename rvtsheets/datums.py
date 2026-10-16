@@ -113,6 +113,10 @@ class Datums:
                             lvl_ext = (np.array([cr_[2] + m_, vv]), np.array([cr_[0] - m_, vv]))
             if lvl_ext is not None:
                 uv_b, uv_f = lvl_ext
+                from .compose import crop_rect_uv as _cru
+                cr2 = _cru(v)
+                if cr2 is not None and cr2[0] <= uv_b[0] <= cr2[2] and not (cr2[0] <= uv_f[0] <= cr2[2]):
+                    uv_b, uv_f = uv_f, uv_b          # details: the bubble end lies inside the crop, the free end outside it: the head goes to the end outside (Commercial 1:8 / 1:24 wall details)
                 p0 = o; p1 = o          # placeholders: uv set below
             if r['class'] == 'Level' and not e and v.get('kind') == 'section':
                 # no per-view extents: Revit draws the level across the crop region plus about 1/2" of paper on each side
@@ -238,6 +242,6 @@ class Datums:
             org = gfx.transform_pts([lab['origin']], R, o)[0]
             xd = (np.asarray(R, float) @ np.asarray(lab['base'], float))[:2]
             out.append({'t': 'text', 'text': txt, 'origin': org[:2], 'x': [1.0, 0.0], 'size': (font.get('size') or 0.0078) * scale,
-                        'font': font.get('name') or 'Arial', 'halign': SheetComposer._halign(lab['flags'] or 0), 'valign': SheetComposer._valign(lab['flags'] or 0), 'anchor': True,
-                        'elem': eid, 'layer': 'text'})
+                        'font': font.get('name') or 'Arial', 'halign': ({0: 2, 2: 0}.get(SheetComposer._halign(lab['flags'] or 0), 1) if (level and xd[0] < -0.5) else SheetComposer._halign(lab['flags'] or 0)),
+                        'valign': SheetComposer._valign(lab['flags'] or 0), 'anchor': True, 'elem': eid, 'layer': 'text'})      # a head on the left end is mirrored: its text stays upright and reads to the right of the marker
         return out
