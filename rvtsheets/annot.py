@@ -4,6 +4,7 @@ witness lines (gap / extension), tick marks (LeaderStyle of the dimension type),
 Sizes are paper sizes (feet of paper) x view scale. Defaults where the type does not store a value are Revit's out-of-the-box
 type values (?): witness gap 1/16", extension 3/32", tick 3/64" diagonal, text offset 1/32"."""
 import math
+import os
 import numpy as np
 from .reader import ob, path, INVALID
 from . import units
@@ -13,6 +14,40 @@ IN = 1 / 12.0
 
 def typ_params(a, tf):
     return ob(tf.get('m_pParamValueSetElementId')) or {}
+
+
+def f_isarea(tags, tr):
+    return tags.f.eid(tr['fields'].get('m_areaSchemeId')) not in (None, INVALID, -1)
+
+
+def _area_of_scheme_region(drawer, area_rec):
+    """area (square feet) of an Area element: the region of its area scheme's boundary lines (CurveElem category -2000079, m_areaSchemeId) that
+    contains the Area's point (Residential area plan: 1310 SF)"""
+    try:
+        from shapely.geometry import Point
+        from shapely.ops import unary_union, polygonize
+        from shapely.geometry import LineString
+        f = drawer.f; sch = f.eid(area_rec['fields'].get('m_areaSchemeId'))
+        c = getattr(drawer, '_area_cache', None)
+        if c is None: c = drawer._area_cache = {}
+        if sch not in c:
+            segs = []
+            for e, i in drawer.vis.info.info.items():
+                if i['cls'] != 'CurveElem' or i['cat'] != -2000079: continue
+                r = f.rec(e)
+                if f.eid(r['fields'].get('m_areaSchemeId')) != sch: continue
+                cr = ob(path(ob(r['fields'].get('m_pCurveDriver')) or {}, 'm_pCrv')) or {}
+                o = np.asarray(cr.get('m_origin') or [], float); d = np.asarray(cr.get('m_dirVec') or [], float); ep = cr.get('m_endParams')
+                if len(o) < 2 or len(d) < 2 or not ep: continue
+                segs.append(LineString([tuple(np.round((o + d * ep[0])[:2], 5)), tuple(np.round((o + d * ep[1])[:2], 5))]))
+            c[sch] = list(polygonize(unary_union(segs))) if segs else []
+        pt = area_rec['fields'].get('m_point')
+        if not pt: return None
+        P = Point(pt[0], pt[1])
+        for poly in c[sch]:
+            if poly.contains(P): return float(poly.area)
+    except Exception: return None
+    return None
 
 
 def _property_line_value(tr, pid):
@@ -569,6 +604,7 @@ class Tags:
                 v = raw.get(prm.get('param')) if isinstance(prm.get('param'), int) and prm.get('param') < 0 else None
                 if v is None: v = vals.get(nm)
                 if prm.get('param') == -1002001 and not v and tsym not in (None, INVALID): v = self.type_name(tsym)       # Type Name: the (master) symbol's own name
+                if v is None and nm == 'Area' and tr and tr['class'] == 'RoomElem' and f_isarea(self, tr) and os.environ.get('RVTSHEETS_AREA_POLY'): v = _area_of_scheme_region(self.d, tr)      # off by default: polygon of the boundary lines gives 1277 SF where Revit prints 1310 (Residential area plan)
                 if v is None and nm == 'Area' and tr and tr['class'] == 'RoomElem':      # room area: Revit computes it from the boundary; here the floor face of the room volume
                     try:
                         import rvt_elemmesh as E

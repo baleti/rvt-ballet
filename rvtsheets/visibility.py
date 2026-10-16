@@ -283,7 +283,13 @@ class Visibility:
             if e['cls'] in NEVER_CLASSES: why[eid] = 'never_drawn_class'; continue
             if e['cls'] in ('Viewport', 'GCSViewport') and e['owner'] != vid: why[eid] = 'viewport_not_on_this_sheet'; continue
             if e['cat'] in SKETCH_CATS: why[eid] = 'sketch_line'; continue
-            if e['cat'] == AREA_BOUNDARY and v.get('class') != 'DBViewPlan' or (e['cat'] == AREA_BOUNDARY and (v.get('range') or {}).get('plan_view_type') != 4): why[eid] = 'area_boundary_outside_area_plan'; continue
+            if e['cat'] == AREA_BOUNDARY:
+                ok_ = v.get('class') == 'DBViewPlan' and (v.get('range') or {}).get('plan_view_type') == 4
+                vt_ = self.dec.f.rec(v.get('view_type')) if v.get('view_type') not in (None, INVALID, -1) else None
+                if vt_ is not None and vt_['class'] == 'DBViewTypeAreaPlan':       # area plan (Residential 'first floor' area plan): the boundaries of its own area scheme
+                    sch_ = self.dec.f.eid(vt_['fields'].get('m_areaMeasureElemId')); cr_ = self.dec.f.rec(eid)
+                    ok_ = ok_ or (cr_ is not None and self.dec.f.eid(cr_['fields'].get('m_areaSchemeId')) == sch_)
+                if not ok_: why[eid] = 'area_boundary_outside_area_plan'; continue
             if e['cls'] == 'Level' and v['kind'] in ('plan', '3d'): why[eid] = 'level_in_plan_or_3d'; continue
             if e['cls'] in ('Grid', 'RefPlane') and v['kind'] == '3d': why[eid] = 'datum_in_3d'; continue
             if eid in hidden_el: why[eid] = 'hidden_element'; continue

@@ -264,7 +264,7 @@ class ViewDrawer:
                     prims += sp
                 except Exception: self.stats['spot_error'] += 1
                 continue
-            if info['cls'] == 'FamilyInstance' and v['kind'] == 'plan':
+            if info['cls'] == 'FamilyInstance' and v['kind'] == 'plan' and (ev.get('detail_level') or 2) >= 2:       # family text labels only at medium / fine detail (Residential area plan and attic at coarse detail show none: REF. / DW / W)
                 try: prims += self.family_label(eid, O, Mv, scale)
                 except Exception as ex_: self.stats['family_label_error'] += 1; self.__dict__.setdefault('_fle', repr(ex_))
             if info['cls'] == 'InteriorElev':
