@@ -1,6 +1,6 @@
 """unm_dxf.py FILE VIEWID DXF [LAYERS] : our line prims (layers symbolic/projection/cut...) that have no Revit DXF line within 0.01 ft, grouped by element (class, category, unmatched / total length ft).
 Offset 0 (views whose compare_dxf registration offset is 0). Prints the worst 15 elements."""
-import sys, collections
+import sys, os, collections
 sys.path.insert(0, __file__.rsplit('/', 2)[0])
 import numpy as np, ezdxf
 from shapely.geometry import LineString
@@ -43,5 +43,11 @@ for p in dr['prims']:
         k = p.get('elem'); tot[k] += L
         if not ok: bad[k] += L
 info = d.vis.info.info
-for k, v in bad.most_common(15):
-    i = info.get(k) or {}; print(k, i.get('cls'), (doc['categories'].get(i.get('cat')) or {}).get('name'), round(v, 1), '/', round(tot[k], 1))
+Mv = np.stack([X, Y, Z])
+def depth(e):
+    bb = d.vis.info.bbox(e)
+    if bb is None: return None
+    c = np.array([[bb[i][0], bb[j][1], bb[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)]); loc = (c - O) @ Mv.T
+    return round(float(loc[:, 2].max()), 1), round(float(loc[:, 2].min()), 1)
+for k, v in bad.most_common(int(os.environ.get('TOPN', '15'))):
+    i = info.get(k) or {}; print(k, i.get('cls'), (doc['categories'].get(i.get('cat')) or {}).get('name'), round(v, 1), '/', round(tot[k], 1), 'depth', depth(k))
