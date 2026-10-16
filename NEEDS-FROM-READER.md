@@ -20,3 +20,6 @@ symbol_params(Residential, 166714) misses Width/Height: master type 159300's m_p
 (4293965995 = -1001301 Width 2.5, 4293965996 = -1001300 Height 4.0, 4293964796 = assembly code 'B2020100', ...), next to family params
 (ParamElemFamily ids). rvt-sheets parses them itself now (schedule.py _type_params); worth adding to symbol_params for the viewer too.
 Also: window Head Height (-1001362) is not stored; Revit shows FamilyInstance.m_elevation (sill, 3.0) + type Height (4.0) = 7'-0".
+
+## 2026-10-16 (c2-annot): room 157325 of 2020 Commercial returns no mesh
+rvt_elemmesh.element_mesh(doc, 157325) is empty (the other 7 rooms of the file give meshes). Revit shows its area as '12299 SF' on the room tag of 'Level 1' (view 157296, DXF layer A-AREA-IDEN); the area is not stored in the record (m_areaSpaceElemId only). Needed: the room volume or at least its floor boundary / area for this room (annot reads the lowest face of the mesh for tag 'Area' labels, annot HEAD).
