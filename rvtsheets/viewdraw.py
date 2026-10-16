@@ -59,11 +59,11 @@ OCCLUDER_CATS = {-2000011, -2000032, -2000035, -2000038}          # walls, floor
 
 def _feature_edges(T, fid=None):
     """edges between triangles of different faces (B-rep edges), boundary edges, and sharp edges"""
-    key = lambda p: tuple(np.round(p, 6))
+    R = np.round(np.asarray(T, float), 6).tolist()
     E = {}
-    for i, t in enumerate(T):
+    for i, t in enumerate(R):
         for a, b in ((0, 1), (1, 2), (2, 0)):
-            ka, kb = key(t[a]), key(t[b])
+            ka, kb = tuple(t[a]), tuple(t[b])
             k = (ka, kb) if ka < kb else (kb, ka)
             E.setdefault(k, []).append(i)
     N = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); nl = np.linalg.norm(N, axis=1); nl[nl == 0] = 1; N = N / nl[:, None]
