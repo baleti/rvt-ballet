@@ -352,4 +352,11 @@ class Visibility:
                     if cz is not None and bb[0][2] >= cz - 1e-6: why[eid] = 'above_cut_lighting'; continue
                 if bb is None and e['cls'] not in DATUM_CLASSES and e['cls'] not in ('Viewer3d', 'ExtentElem', 'ModelClipBox'): why[eid] = 'no_graphics_no_bbox'; continue
             out[eid] = st
+        if os.environ.get('RVT_TAG_HOST', '1') == '1':
+            for eid in [k for k in out if self.info.info[k]['cls'] == 'IndependentTag']:           # a tag whose tagged element is not in the view is not listed either
+                try:
+                    h = self.dec.f.eid(ob((self.dec.f.rec(eid)['fields'].get('m_taggedElementId')) or {}).get('m_linkInstOrHostId'))
+                except Exception: continue
+                if h not in (None, INVALID) and h in self.info.info and self.info.info[h]['owner'] == INVALID and h not in out:
+                    del out[eid]; why[eid] = 'tagged_element_not_in_view'
         return (out, why) if explain else out
