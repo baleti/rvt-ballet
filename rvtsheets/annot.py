@@ -400,6 +400,10 @@ class Tags:
         if tr:
             ii = ob(tr['fields'].get('m_pInstanceInfo')) or {}
             sym = self.f.eid(ii.get('m_symbolId')) if ii else None
+            if sym in (None, INVALID):                         # system families (walls, floors...): the type element sits in an '...AttributesId' field
+                import re as _re
+                for k_, v_ in tr['fields'].items():
+                    if _re.fullmatch(r'm_\w*Attr(ibutes)?Id', k_) and v_ is not None and self.f.eid(v_) not in (None, INVALID, -1) and self.f.rec(self.f.eid(v_)): sym = self.f.eid(v_); break
             tsym = sym
             if sym not in (None, INVALID):
                 for k, v in self.params_of(sym).items(): vals.setdefault(k, v)
@@ -451,22 +455,26 @@ class Tags:
             if bb is not None: anchor = ((np.asarray(bb[0], float) + np.asarray(bb[1], float)) / 2).tolist()
         except Exception: anchor = None
         for lab in (sym or {}).get('labels', []):
-            parts = []
+            parts = []; seps = []
             for prm in lab.get('params') or []:
                 nm = prm.get('name') or ''
                 v = raw.get(prm.get('param')) if isinstance(prm.get('param'), int) and prm.get('param') < 0 else None
                 if v is None: v = vals.get(nm)
                 if prm.get('param') == -1002001 and not v and tsym not in (None, INVALID): v = self.type_name(tsym)       # Type Name: the (master) symbol's own name
                 if v is None: v = ''                                   # Revit shows an empty label when the value is missing (sample text only in the family editor)
+                if isinstance(v, float) and prm.get('fmt'):
+                    v = units.fmt_length(v, dict(prm['fmt'], m_displayUnits=units.du_of(prm['fmt'])), units.length_format(self.f))      # the label's own number format (CW12")
+                    if (ob(prm['fmt'].get('m_symbolTypeId') if isinstance(prm['fmt'].get('m_symbolTypeId'), dict) else {}) or {}).get('m_typeId', '') == '': pass
                 if isinstance(v, float):
                     if any(w in nm for w in ('Length', 'Width', 'Height', 'Elevation', 'Offset', 'Thickness', 'Depth', 'Perimeter')): v = units.fmt_length(v, {'m_bUseDefault': 1}, units.length_format(self.f))
                     elif 'Area' in nm: v = ('%d SF' % round(v)) if units.is_imperial(self.f) else ('%.2f m²' % (v * 0.09290304))
                     else: v = '%g' % v
                 parts.append((prm.get('prefix') or '') + str(v) + (prm.get('suffix') or ''))
+                seps.append('\n' if prm.get('linebreak') else ' ' * int(prm.get('spaces') if prm.get('spaces') is not None else 1))
             tt = self.doc['text_types'].get(lab['type']) or {}
             font = self.doc['fonts'].get(tt.get('font')) or {}
             org = gfx.transform_pts([lab['origin']], R, o)[0]
-            txt_ = ' '.join(parts)
+            txt_ = ''.join((seps[k_] if k_ else '') + pt_ for k_, pt_ in enumerate(parts))      # separators between label parameters: line break or the stored number of spaces (Snowdon CW12\")
             if lab.get('width') and not lab.get('nowrap') and txt_:           # label width (paper): Revit wraps the label text at it (rst basic beam tags: '... CHS-Circular / Hollow / Sections ...')
                 from .viewdraw import wrap_text
                 txt_ = wrap_text(txt_, lab['width'] * scale, (font.get('size') or 0.0078) * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')))

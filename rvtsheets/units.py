@@ -51,7 +51,7 @@ def fmt_length(ft, opt, project=None):
         elif i == 0 and opt.get('m_bSuppressTrailingZeros') and f_ > 0: s = "%d'" % f_
         else: s = '%d\'%s%s"' % (f_, sep, istr)
     elif du == 5:
-        inches = _round(ft * 12, acc * 12); fr = Fraction(inches).limit_denominator(256); whole = int(fr); rem = fr - whole
+        inches = _round(ft * 12, acc if opt.get('m_unitTypeId') else acc * 12); fr = Fraction(inches).limit_denominator(256); whole = int(fr); rem = fr - whole       # 2022+ unit ids: accuracy in inches
         s = ('%d' % whole if rem == 0 else '%d %s' % (whole, rem)) + '"'
     elif du == 3: s = _fix(_round(ft, acc), acc)
     elif du == 6: s = _fix(_round(ft * 12, acc), acc) + '"'
