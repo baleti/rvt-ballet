@@ -11,6 +11,10 @@ from . import units
 IN = 1 / 12.0
 
 
+def typ_params(a, tf):
+    return ob(tf.get('m_pParamValueSetElementId')) or {}
+
+
 class Annotations:
     def __init__(self, drawer):
         self.d = drawer; self.f = drawer.f; self.doc = drawer.doc
@@ -47,6 +51,45 @@ class Annotations:
                     'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
 
+    def spot_coordinate(self, eid, fl, tf, O, Mv, scale, res):
+        """spot coordinate (dimension style type 5): filled arrow at the reference point, leader a -> bend (m_bendOrPosPtOffset) -> end (+ m_horizLeaderLength),
+        the type's target symbol (circle + cross + underline) at the leader end, text 'N <north>' / 'E <east>' above it (values m_values[2] / [1] of the
+        first segment, the style's length format); layout read off the rst basic Level 2 DXF (leader end E: text left 0.5 in, top 0.34 in of paper from E)"""
+        P = np.asarray(fl['m_refPnts'][0], float); a = ((P - O) @ Mv.T)[:2]
+        off = np.asarray(fl.get('m_bendOrPosPtOffset') or [0, 0, 0], float)
+        b = a + (Mv @ off)[:2]; dx = 1.0 if b[0] >= a[0] else -1.0
+        hl = float(fl.get('m_horizLeaderLength') or 0.0); c = b + [dx * hl, 0.0]
+        line = res.line(None, -2000260, 'proj', eid, annotation=True)
+        out = [{'t': 'line', 'pts': [a.tolist(), b.tolist(), c.tolist()], 'style': line, 'elem': eid, 'layer': 'annotation', 'part': 'leader'}]
+        # arrowhead of the type's leader style (filled): length = style size, full angle = style angle
+        ang, size = 15 * math.pi / 180, 1 / 16 * IN
+        ls = self.f.rec(self.f.eid(tf.get('m_arrowHeadStyleId')))
+        if ls:
+            for x in path(ls['fields'], 'm_pParamValueSetDouble', 'm_paramSet') or []:
+                if x.get('m_paramId') == 4293960870: ang = x['m_value']
+                elif x.get('m_paramId') == 4293960882: size = x['m_value']
+        u = (b - a); u = u / (np.linalg.norm(u) or 1.0); n = np.array([-u[1], u[0]])
+        L = size * scale; w = L * math.tan(ang / 2)
+        out.append({'t': 'fill', 'loops': [[a.tolist(), (a + u * L + n * w).tolist(), (a + u * L - n * w).tolist(), a.tolist()]], 'color': [0, 0, 0], 'elem': eid, 'layer': 'annotation_fill', 'part': 'arrow'})
+        sym = None
+        for x in path(typ_params(self, tf), 'm_paramSet') or []:
+            if x.get('m_paramId') == 4293960860: sym = self.f.eid(x.get('m_value'))
+        if sym not in (None, INVALID, -1):
+            out += symbol_prims(self.d, sym, np.eye(3) * scale, np.array([c[0], c[1], 0.0]), eid, res, -2000260)
+        la = ob(tf.get('m_pLineAndTextAttr')) or {}
+        font = self.doc['fonts'].get(self.f.eid(la.get('m_fontId'))) or {}
+        fs = (font.get('size') or 3 / 32 * IN) * scale
+        seg = ob((fl.get('m_ArrSegInfo') or [None])[0]) or {}
+        vals = [(q.get('m_value') if isinstance(q, dict) else None) for q in seg.get('m_values') or []]
+        opt = ob(tf.get('m_oLinFormatOptions')) or {}
+        lines = []
+        if len(vals) >= 3 and vals[2] is not None: lines.append('%s %s' % (tf.get('m_seIndNS') or 'N', units.fmt_length(float(vals[2]), opt, self.proj_len)))
+        if len(vals) >= 2 and vals[1] is not None: lines.append('%s %s' % (tf.get('m_seIndEW') or 'E', units.fmt_length(float(vals[1]), opt, self.proj_len)))
+        if lines:
+            out.append({'t': 'text', 'text': '\n'.join(lines), 'origin': [c[0] - 0.5 * IN * scale if dx > 0 else c[0] + 0.5 * IN * scale, c[1] + 0.34 * IN * scale], 'x': [1.0, 0.0], 'size': fs,
+                        'font': font.get('name') or 'Arial', 'halign': 0 if dx > 0 else 2, 'valign': 0, 'anchor': True, 'elem': eid, 'layer': 'text', 'part': 'text'})
+        return out
+
     def spot_elevation(self, eid, O, Mv, scale, res):
         """spot elevation in plans/sections (draft, no Revit reference yet): target symbol (circle + cross) at the reference point, leader to
         the bend point (m_bendOrPosPtOffset, model units), shoulder (style m_leaderShoulderLength, paper) and the elevation text (reference z
@@ -54,6 +97,8 @@ class Annotations:
         r = self.f.rec(eid, 'SpotElevation')
         if not r: return []
         fl = r['fields']; ts = ob(fl.get('m_oTypeState')) or {}
+        typ_ = self.f.rec(self.f.eid(fl.get('m_styleSymbolId')))
+        if typ_ and typ_['fields'].get('m_dimensionStyleType') == 5 and fl.get('m_refPnts'): return self.spot_coordinate(eid, fl, typ_['fields'], O, Mv, scale, res)
         if ts.get('m_slopeRep') == 1 or not fl.get('m_refPnts') or not fl.get('m_displayElevation'): return []
         P = np.asarray(fl['m_refPnts'][0], float)
         a = ((P - O) @ Mv.T)[:2]
