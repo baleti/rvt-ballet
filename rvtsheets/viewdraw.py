@@ -262,6 +262,9 @@ class ViewDrawer:
                     prims += sp
                 except Exception: self.stats['spot_error'] += 1
                 continue
+            if info['cls'] == 'FamilyInstance' and v['kind'] == 'plan':
+                try: prims += self.family_label(eid, O, Mv, scale)
+                except Exception as ex_: self.stats['family_label_error'] += 1; self.__dict__.setdefault('_fle', repr(ex_))
             if info['cls'] == 'InteriorElev':
                 from .compose import crop_rect_uv as _cru
                 cr = _cru(v) if v['kind'] == 'plan' else None
@@ -1144,6 +1147,40 @@ class ViewDrawer:
                     pts = np.array([C + r * (math.cos(t) * X + math.sin(t) * Y) for t in th])
                 out.append({'pts': pts, 'gs': gs})
         return out
+
+    def _label_param_ids(self):
+        c = self.__dict__.get('_lblp')
+        if c is None:
+            c = self._lblp = set()
+            for r in self.f.recs('ParamElemFamily'):
+                d = (ob_(r['fields'].get('m_pParamDef')) or {})
+                if d.get('m_caption') == 'Label': c.add(r['id'])
+        return c
+
+    def family_label(self, eid, O, Mv, scale):
+        """family text label bound to the string parameter 'Label' ('REF.', 'DW' of appliances): the label element is not in the saved symbol graphics;
+        Revit draws it 3/32\" Arial centred on the symbol's bounding box (2020 Residential plan 32 DXF A-ANNO-NOTE)"""
+        ids = self._label_param_ids()
+        if not ids: return []
+        r = self.f.rec(eid)
+        fl = r['fields']; sym = self.f.eid(fl.get('m_masterSymbolId'))
+        if sym in (None, 4294967295): return []
+        txt = None
+        for rec in (self.f.rec(sym), self.f.rec(self.f.eid((self.f.rec(sym) or {'fields': {}})['fields'].get('m_familyId'))) if False else None):
+            if not rec: continue
+            for k, val in self.tags.fam_values(rec).items():
+                if int(k) in ids and isinstance(val, str) and val.strip(): txt = val.strip(); break
+            if txt: break
+        if not txt: return []
+        gb = (self.f.g.res.get(sym) or {}).get('bbox')
+        trf = (ob_(fl.get('m_pInstanceInfo')) or {}).get('m_Trf') or {}
+        if not gb or not trf.get('m_3x3'): return []
+        M = np.asarray(trf['m_3x3'], float); o = np.asarray(trf['m_or'], float)
+        ctr = o + M @ ((np.asarray(gb[0], float) + np.asarray(gb[1], float)) / 2)
+        uv = ((ctr - O) @ Mv.T)[:2]
+        font = self.doc['fonts'].get(next(iter(self.doc['fonts']), None)) or {}
+        return [{'t': 'text', 'text': txt, 'origin': uv.tolist(), 'x': [1.0, 0.0], 'size': 3 / 32 / 12 * scale, 'font': 'Arial', 'halign': 1, 'valign': 1,
+                 'anchor': True, 'elem': eid, 'layer': 'text'}]
 
     def stairs_path_text(self, eid, O, Mv, scale, v):
         """'UP' at the start riser of a run that starts at the view's level, 'DN' at the end riser of a run that ends there: baseline-left text at the
