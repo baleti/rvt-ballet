@@ -225,6 +225,12 @@ class Annotations:
         wr = fl.get('m_witnessRefs') or []
         if wr and all(self.f.eid(((ob(ob(w).get('m_pWitnessRef') or {}) or {}).get('m_geomRef') or {}).get('m_elemId')) in (None, INVALID, -1) for w in wr):
             return []            # every witness reference points at no element (Snowdon L2 dimension 595385): Revit does not draw it
+        vs = getattr(self.d, '_vis_elems', None)
+        if vs is not None:           # Revit omits a dimension when a referenced element is not in the view (Snowdon L2 38'-7" dim: its wall 587033 lies outside the view volume)
+            for w in wr:
+                e_ = self.f.eid(((ob(ob(w).get('m_pWitnessRef') or {}) or {}).get('m_geomRef') or {}).get('m_elemId'))
+                if e_ not in (None, INVALID, -1) and e_ not in vs and self.f.rec(e_):
+                    self.d.stats['dim_hidden_ref'] += 1; return []
         dl = ob(fl.get('m_pDimLine')) or {}
         if not dl.get('m_origin'): return []
         P = lambda p: ((np.asarray(p, float) - O) @ Mv.T)[:2]
@@ -298,17 +304,21 @@ class Annotations:
             org = sg.get('m_origin')
             pos = P(org) if org and any(org) else o + d * (ts[i] + ts[i + 1]) / 2
             out.append({'t': 'text', 'text': txt, 'origin': (pos + np.array([-d_txt[1], d_txt[0]]) * size * 0.3).tolist(), 'x': d_txt.tolist(), 'size': size,
-                        'font': font.get('name') or 'Arial', 'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text'})
-            if not eq and tf.get('m_alternateUnits') == 2 and (ob(tf.get('m_oLinFormatOptionsAlternate')) or {}).get('m_accuracy', 1) >= 1e-4:                  # alternate units below the primary text (rst basic 3000 / 9' - 10": 2.27 ft = 2.91 text heights at 1:100)
+                        'font': font.get('name') or 'Arial', 'bold': bool(la.get('m_bBold')), 'italic': bool(la.get('m_bItalic')), 'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text'})
+            if not eq and tf.get('m_alternateUnits') == 2:                  # alternate units below the primary text (rst basic 3000 / 9' - 10": 2.27 ft = 2.91 text heights at 1:100)
                 aopt = ob(tf.get('m_oLinFormatOptionsAlternate')) or {}
-                atxt = (tf.get('m_alternateUnitsPrefix') or '') + units.fmt_length(val, aopt, self.proj_len) + (tf.get('m_alternateUnitsSuffix') or '')
-                out.append({'t': 'text', 'text': atxt, 'origin': (pos + np.array([-d_txt[1], d_txt[0]]) * size * (0.3 - 2.91)).tolist(), 'x': d_txt.tolist(), 'size': size,
-                            'font': font.get('name') or 'Arial', 'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text', 'part': 'alt_text'})
+                if (aopt.get('m_accuracy') or 1) < 1e-6 and units.du_of(aopt) in (0, 1, 2, 3, 6):      # unrestricted accuracy (Snowdon '_Working' styles: '236.5' under 19'-8 1/2"): all decimals, trailing zeros dropped, no unit symbol
+                    k_ = {0: 0.3048, 1: 30.48, 2: 304.8, 3: 1.0, 6: 12.0}[units.du_of(aopt)]
+                    am = ('%.4f' % (val * k_)).rstrip('0').rstrip('.')
+                else: am = units.fmt_length(val, aopt, self.proj_len)
+                atxt = (tf.get('m_alternateUnitsPrefix') or '') + am + (tf.get('m_alternateUnitsSuffix') or '')
+                out.append({'t': 'text', 'text': atxt, 'origin': (pos + np.array([-d_txt[1], d_txt[0]]) * size * (0.3 - (1.73 if (aopt.get('m_accuracy') or 1) < 1e-6 else 2.91))).tolist(), 'x': d_txt.tolist(), 'size': size,
+                            'font': font.get('name') or 'Arial', 'bold': bool(la.get('m_bBold')), 'italic': bool(la.get('m_bItalic')), 'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text', 'part': 'alt_text'})
         if not segs:
             txt = units.fmt_length(t1 - t0, ob(tf.get('m_oLinFormatOptions')) or {}, self.proj_len)
             pos = o + d * (t0 + t1) / 2
             out.append({'t': 'text', 'text': txt, 'origin': (pos + np.array([-d_txt[1], d_txt[0]]) * size * 0.3).tolist(), 'x': d_txt.tolist(), 'size': size,
-                        'font': font.get('name') or 'Arial', 'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text'})
+                        'font': font.get('name') or 'Arial', 'bold': bool(la.get('m_bBold')), 'italic': bool(la.get('m_bItalic')), 'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
 
 
