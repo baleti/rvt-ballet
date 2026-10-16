@@ -402,7 +402,11 @@ class Tags:
             tt = self.doc['text_types'].get(lab['type']) or {}
             font = self.doc['fonts'].get(tt.get('font')) or {}
             org = gfx.transform_pts([lab['origin']], R, o)[0]
-            out.append({'t': 'text', 'text': ' '.join(parts), 'origin': org[:2], 'x': [math.cos(ang), math.sin(ang)], 'size': (font.get('size') or 0.0078) * scale,
+            txt_ = ' '.join(parts)
+            if lab.get('width') and not lab.get('nowrap') and txt_:           # label width (paper): Revit wraps the label text at it (rst basic beam tags: '... CHS-Circular / Hollow / Sections ...')
+                from .viewdraw import wrap_text
+                txt_ = wrap_text(txt_, lab['width'] * scale, (font.get('size') or 0.0078) * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')))
+            out.append({'t': 'text', 'text': txt_, 'origin': org[:2], 'x': [math.cos(ang), math.sin(ang)], 'size': (font.get('size') or 0.0078) * scale,
                         'font': font.get('name') or 'Arial', 'bold': tt.get('bold'), 'halign': SheetComposer._halign(lab['flags'] or 0), 'valign': SheetComposer._valign(lab['flags'] or 0),
                         'anchor': True, 'elem': eid, 'layer': 'text'})
         if anchor is not None:
