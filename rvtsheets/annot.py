@@ -67,6 +67,31 @@ class Annotations:
                     'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
 
+    def contour_labels(self, eid, O, Mv, scale, res, crop=None):
+        """topography contour labels (ContourLabelingElem): one text per m_textPos (x, y, elevation) along the contour, rotated with m_textDir (kept
+        readable), the elevation in the labelling attribute's format and font (Commercial site: '1' - 0"' at 1/16" Arial)"""
+        r = self.f.rec(eid, 'ContourLabelingElem')
+        if not r: return []
+        ud = ob(path(r['fields'], 'm_data', 'm_oUserData')) or {}
+        pos = ud.get('m_textPos') or []; dirs = ud.get('m_textDir') or []
+        at = self.f.rec(self.f.eid(r['fields'].get('m_attrId')))
+        af = at['fields'] if at else {}
+        la = ob(af.get('m_lineAndTextAttr')) or {}
+        font = self.doc['fonts'].get(self.f.eid(la.get('m_fontId'))) or {}
+        size = (font.get('size') or 1 / 16 * IN) * scale
+        opt = ob(af.get('m_pFormatOptions')) or {'m_bUseDefault': 1}
+        out = []
+        for k, p_ in enumerate(pos):
+            a = ((np.asarray(p_, float) * [1, 1, 0] - O) @ Mv.T)[:2]
+            if crop is not None and not (crop[0] <= a[0] <= crop[2] and crop[1] <= a[1] <= crop[3]): continue       # labels beyond the crop region are not in Revit's view (Commercial site: 3 of 4)
+            d = (Mv @ np.asarray(dirs[k] if k < len(dirs) else [1, 0, 0], float))[:2]
+            ang = math.atan2(d[1], d[0])
+            if abs(ang) > math.pi / 2: ang += math.pi
+            txt = units.fmt_length(float(p_[2]), opt, self.proj_len)
+            out.append({'t': 'text', 'text': txt, 'origin': a.tolist(), 'x': [math.cos(ang), math.sin(ang)], 'size': size, 'font': font.get('name') or 'Arial',
+                        'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
+        return out
+
     def spot_coordinate(self, eid, fl, tf, O, Mv, scale, res):
         """spot coordinate (dimension style type 5): filled arrow at the reference point, leader a -> bend (m_bendOrPosPtOffset) -> end (+ m_horizLeaderLength),
         the type's target symbol (circle + cross + underline) at the leader end, text 'N <north>' / 'E <east>' above it (values m_values[2] / [1] of the

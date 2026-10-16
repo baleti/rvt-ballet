@@ -334,6 +334,12 @@ class ViewDrawer:
                 try: prims += self.tags.tag(eid, O, Mv, scale, res); self.stats['tags'] += 1
                 except Exception as ex: self.stats['tag_error'] += 1
                 continue
+            if info['cls'] == 'ContourLabelingElem':
+                try:
+                    from .compose import crop_rect_uv as _cru3
+                    prims += self.ann.contour_labels(eid, O, Mv, scale, res, _cru3(v))
+                except Exception: self.stats['contour_label_error'] += 1
+                continue
             if info['owner'] == vid and info['cls'] == 'TextNote':
                 tp = self.text_note(eid, O, Mv, scale)
                 if tp:
