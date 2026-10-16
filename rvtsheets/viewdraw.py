@@ -360,6 +360,7 @@ class ViewDrawer:
             for c in curves_:
                 if not self.drawable_gs(c.get('gs')): continue
                 if self._gs_hidden(ev, c.get('gs')): self.stats['hidden_subcategory_lines'] += 1; continue
+                if v['kind'] == 'plan' and self._elevation_swing(c.get('gs')): self.stats['elevation_swing_skipped'] += 1; continue      # door/window 'Elevation Swing' lines show only in elevations/sections (Residential plan 32: Revit DXF has none)
                 if info['cls'] in ('SiteSurface', 'TopographySurface') and v['kind'] in ('section', '3d'): continue   # contour/surface curves are not drawn in elevations (the ground profile comes from the mesh)
                 pts = (np.asarray(c['pts'], float) - O) @ Mv.T
                 if cut_w is not None and not is_section and (pts[:, 2] > cut_w + 1e-6).all() and False: continue
@@ -750,6 +751,13 @@ class ViewDrawer:
         if not st: return False
         c = st.get('cat')
         return c in hc[1]
+
+    def _elevation_swing(self, gs):
+        c = self.__dict__.setdefault('_esw', {})
+        if gs not in c:
+            st = self.doc['gstyles'].get(gs) or {}
+            c[gs] = ((self.doc['categories'].get(st.get('cat')) or {}).get('name') == 'Elevation Swing')
+        return c[gs]
 
     def drawable_gs(self, gs):
         """geometry styled with an internal (non-API) category - wall layer/reference planes, location lines - is never drawn"""
