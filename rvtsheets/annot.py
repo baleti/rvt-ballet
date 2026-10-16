@@ -471,7 +471,7 @@ class Tags:
             for p in coll:
                 if p['t'] == 'line' and not frame:
                     pts = gfx.transform_pts(p['pts'], R, o)
-                    out.append({'t': 'line', 'pts': [q[:2] for q in pts], 'style': res.line(p.get('gs'), None, 'proj', eid, annotation=True), 'gs': p.get('gs'), 'elem': eid, 'layer': 'annotation'})
+                    out.append({'t': 'line', 'pts': [q[:2] for q in pts], 'style': (dict(res.line(p.get('gs'), None, 'proj', eid, annotation=True), rgb=[0, 0, 0]) if r['class'] == 'SpanDirectionSymbol' else res.line(p.get('gs'), None, 'proj', eid, annotation=True)), 'gs': p.get('gs'), 'elem': eid, 'layer': 'annotation'})
                 elif p['t'] == 'fill' and p.get('loops'):
                     out.append({'t': 'fill', 'loops': [[q[:2] for q in gfx.transform_pts(l, R, o)] for l in p['loops']], 'color': p.get('color'), 'elem': eid, 'layer': 'symbolic_fill'})
                 elif p['t'] == 'text' and p.get('text') and p.get('origin') is not None:
