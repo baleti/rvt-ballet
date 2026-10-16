@@ -222,6 +222,7 @@ class ViewDrawer:
         res = Resolver(self.doc, ev, scale)
         rcp_under = self.underlay_range(v, O, Z) if is_rcp else None
         elems = self.vis.elements(vid)
+        self._vis_elems = set(elems)                 # tags of elements that are not in this view are not drawn (rst basic cross section: CHS / foundation tags)
         prims = []; solids = []      # per element: (eid, cat, tris_uvw, gs)
         occ_owner = []; carve_boxes = {}
         topo = []                    # topography surfaces (meshes, no solids): poche in sections
