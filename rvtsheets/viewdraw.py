@@ -11,7 +11,7 @@ from .scene import Walker, ViewCtx
 from .hlr import DepthBuffer
 from .style import Resolver
 from .visibility import Visibility
-from . import patterns
+from . import patterns, gfx
 from .visibility import CAT_TYPES, PHASE_IDX
 from . import gfx
 
@@ -398,6 +398,7 @@ class ViewDrawer:
                 try: curves_ = self.rebar_bars(eid, curves_) or curves_
                 except Exception: self.stats['rebar_error'] += 1
             for c in curves_:
+                if 'pts' not in c: continue                  # image placements etc. (drawn by the sheet / title block code)
                 if not self.drawable_gs(c.get('gs')): continue
                 if self._gs_hidden(ev, c.get('gs')): self.stats['hidden_subcategory_lines'] += 1; continue
                 if v['kind'] == 'plan' and self._elevation_swing(c.get('gs')): self.stats['elevation_swing_skipped'] += 1; continue      # door/window 'Elevation Swing' lines show only in elevations/sections (Residential plan 32: Revit DXF has none)
@@ -594,6 +595,10 @@ class ViewDrawer:
                     except Exception: self.stats['layer_error'] += 1
                 prims.append(prim)
                 self.stats['cut_elements'] += 1
+        if topo and v['kind'] == 'plan' and not is_rcp:
+            for eid, cid, ov in topo:
+                try: self.topo_boundary(eid, cid, ov, O, Mv, res, prims)
+                except Exception: self.stats['topo_boundary_error'] += 1
         if cut_w is not None and topo and v["kind"] == "section":
             for eid, cid, ov in topo:
                 try:
@@ -656,6 +661,7 @@ class ViewDrawer:
             vis = [(a, b) for a, b in db.visible_parts(E, max(eps_s, p.pop('_eps', 0.0))) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
             if vis: out.append(dict(p, t='segs', segs=[[a[:2].tolist(), b[:2].tolist()] for a, b in vis], pts=None))
         prims = out
+        for k_, v_ in gfx.UNKNOWN_CLASSES.items(): self.stats['unknown_gnode ' + k_] = v_
         self.stats['seconds'] = round(time.time() - t0, 1)
         return {'prims': self._finish(prims, O, Mv), 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
 
@@ -1121,6 +1127,28 @@ class ViewDrawer:
     def _rgb(v):
         from .decode import color
         return color(v) if isinstance(v, int) else v
+
+    def topo_boundary(self, eid, cid, ov, O, Mv, res, prims):
+        """plan views: the outline of a topography surface (edges used by one triangle of its mesh: outer boundary, sub-region and pad holes) as lines in the
+        Topography style; Revit's plan shows no contours here (Residential first floor DXF C-TOPO: the site rectangle, pad / driveway / path outlines)"""
+        import rvt_elemmesh as E
+        m = E.element_mesh(self.f.g, eid)
+        T = np.asarray(m.get('tris') or [], float).reshape(-1, 3, 3)
+        if not len(T): return
+        key = lambda p: (round(float(p[0]), 4), round(float(p[1]), 4), round(float(p[2]), 4))
+        cnt = collections.Counter(); ends = {}
+        for t in T:
+            for a, b in ((0, 1), (1, 2), (2, 0)):
+                ka, kb = key(t[a]), key(t[b]); k = (ka, kb) if ka < kb else (kb, ka)
+                cnt[k] += 1; ends[k] = (t[a], t[b])
+        segs = [ends[k] for k, n in cnt.items() if n == 1]
+        if not segs: return
+        st = res.line(None, cid, 'proj', eid, ov=ov)
+        uv = [(((np.asarray(a) - O) @ Mv.T)[:2], ((np.asarray(b) - O) @ Mv.T)[:2]) for a, b in segs]
+        for pl in self._loops([(np.append(a, 0.0), np.append(b, 0.0)) for a, b in uv], 1e-4):
+            P = np.asarray(pl, float)[:, :2]
+            if len(P) > 1: prims.append({'t': 'line', 'pts': P.tolist(), 'style': st, 'elem': eid, 'layer': 'projection'})
+        self.stats['topo_boundary'] += 1
 
     def topo_poche(self, eid, cid, ov, O, Mv, cut_w, scale, res, prims, crop=None):
         """topography cut by a section: the surface mesh (reader polymesh) meets the cut plane in a profile; Revit fills below it down to
