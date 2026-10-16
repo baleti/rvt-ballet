@@ -268,13 +268,29 @@ class Visibility:
             return bool(np.all((~use_hi | (mn <= hi + 1e-6)) & (~use_lo | (mx >= lo - 1e-6))))
         return test
 
+    def _level_z(self, eid):
+        """a level's view-vertical coordinate (along the view's up axis from the view origin)"""
+        r = self.dec.f.rec(eid, 'Level')
+        if not r: return None
+        srf = ob(r['fields'].get('m_pSurface')) or {}
+        if not srf.get('m_origin'): return None
+        v = self._cur_view
+        return float((np.asarray(srf['m_origin'], float) - np.asarray(v['origin'], float)) @ np.asarray(v['up'], float))
+
     def elements(self, vid, explain=False):
         v0 = self.doc['views'].get(vid) or self.doc['views'].get(str(vid))
-        v = self.effective(v0)
+        v = self.effective(v0); self._cur_view = v0
         hid, xflags = self.hidden_categories(v)
         hidden_el = set(v0.get('hidden_elements') or [])
         pf = self.pfilters.get(v.get('phase_filter'))
         vol = self.volume(v)
+        crop_v = None
+        if v['kind'] == 'section' and (v.get('crop') or {}).get('crop_active'):
+            try:
+                from .compose import crop_rect_uv
+                cr_ = crop_rect_uv(v)
+                if cr_ is not None: crop_v = (float(cr_[1]), float(cr_[3]))
+            except Exception: crop_v = None
         out = {}; why = {}
         for eid, e in self.info.info.items():
             if not e['has_header'] and e['cls'] in ('Level', 'Grid') and not e['type']:
@@ -285,6 +301,9 @@ class Visibility:
             if v['kind'] in OWNED_ONLY_KINDS and e['owner'] != vid: continue
             if v['kind'] == '3d' and e['cls'] in MARKER_CLASSES: why[eid] = 'marker_in_3d'; continue
             if e['cls'] == 'ModelClipBox' and (v.get('section_box') or {}).get('id') != eid: why[eid] = 'other_views_section_box'; continue
+            if e['cls'] == 'Level' and v['kind'] == 'section' and crop_v is not None:
+                lz = self._level_z(eid)
+                if lz is not None and not (crop_v[0] - 1e-6 <= lz <= crop_v[1] + 1e-6): why[eid] = 'level_outside_crop'; continue     # a level appears in a section / elevation only when its elevation lies in the crop's vertical range (all views of 4 samples)
             if e['cls'] in NEVER_CLASSES: why[eid] = 'never_drawn_class'; continue
             if e['cls'] in ('Viewport', 'GCSViewport') and e['owner'] != vid: why[eid] = 'viewport_not_on_this_sheet'; continue
             if e['cat'] in SKETCH_CATS: why[eid] = 'sketch_line'; continue
