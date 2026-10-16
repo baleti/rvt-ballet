@@ -398,6 +398,7 @@ class ViewDrawer:
                 try: curves_ = self.rebar_bars(eid, curves_) or curves_
                 except Exception: self.stats['rebar_error'] += 1
             for c in curves_:
+                if 'pts' not in c: continue                  # image placements etc. (drawn by the sheet / title block code)
                 if not self.drawable_gs(c.get('gs')): continue
                 if self._gs_hidden(ev, c.get('gs')): self.stats['hidden_subcategory_lines'] += 1; continue
                 if v['kind'] == 'plan' and self._elevation_swing(c.get('gs')): self.stats['elevation_swing_skipped'] += 1; continue      # door/window 'Elevation Swing' lines show only in elevations/sections (Residential plan 32: Revit DXF has none)
