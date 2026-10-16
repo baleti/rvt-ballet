@@ -11,7 +11,7 @@ from .scene import Walker, ViewCtx
 from .hlr import DepthBuffer
 from .style import Resolver
 from .visibility import Visibility
-from . import patterns
+from . import patterns, gfx
 from .visibility import CAT_TYPES, PHASE_IDX
 from . import gfx
 
@@ -660,6 +660,7 @@ class ViewDrawer:
             vis = [(a, b) for a, b in db.visible_parts(E, max(eps_s, p.pop('_eps', 0.0))) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
             if vis: out.append(dict(p, t='segs', segs=[[a[:2].tolist(), b[:2].tolist()] for a, b in vis], pts=None))
         prims = out
+        for k_, v_ in gfx.UNKNOWN_CLASSES.items(): self.stats['unknown_gnode ' + k_] = v_
         self.stats['seconds'] = round(time.time() - t0, 1)
         return {'prims': self._finish(prims, O, Mv), 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
 

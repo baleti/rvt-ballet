@@ -85,6 +85,10 @@ def _index_fn():
     return _IDX[1]
 
 
+import collections as _co
+UNKNOWN_CLASSES = _co.Counter()          # graphic node classes the collector does not know (reported in the view stats)
+
+
 class Collector:
     def __init__(self, f, cond_ok=None):
         self.f = f; self.prims = []; self.unknown = {}
@@ -174,6 +178,7 @@ class Collector:
             return                     # B-rep holder (faces referenced by GFilling); solids handled by the 3D path
         else:
             self.unknown[cls] = self.unknown.get(cls, 0) + 1
+            UNKNOWN_CLASSES[cls] += 1
 
     def face_loops(self, face):
         """planar face (Face -> EdgeLoops -> Edges) -> 3D loops via the reader's planar B-rep helper"""
