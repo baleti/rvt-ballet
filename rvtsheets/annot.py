@@ -15,6 +15,22 @@ def typ_params(a, tf):
     return ob(tf.get('m_pParamValueSetElementId')) or {}
 
 
+def _property_line_value(tr, pid):
+    """property line segment tag labels: -1012616 bearing (degrees, minutes, seconds from the N/S axis), -1012614 distance (decimal feet, 2 places),
+    -1012615 N/S, -1012617 E/W (quadrant bearing of the curve direction; Commercial site plan: N 0 59 39 W 242.80')"""
+    try:
+        c = ob(tr['fields'].get('m_curve')) or {}
+        d = np.asarray(c.get('m_dirVec'), float); ep = c.get('m_endParams') or [0.0, 0.0]
+        if pid == -1012614: return "%.2f'" % abs(float(ep[1]) - float(ep[0]))
+        if pid == -1012615: return 'N' if d[1] >= -1e-9 else 'S'
+        if pid == -1012617: return 'E' if d[0] >= 0 else 'W'
+        if pid == -1012616:
+            deg = math.degrees(math.atan2(abs(d[0]), abs(d[1])))
+            sec = int(round(deg * 3600)); return "%d\u00b0 %02d' %02d\"" % (sec // 3600, sec % 3600 // 60, sec % 60)
+    except Exception: return None
+    return None
+
+
 class Annotations:
     def __init__(self, drawer):
         self.d = drawer; self.f = drawer.f; self.doc = drawer.doc
@@ -512,6 +528,8 @@ class Tags:
                             fl_ = T_[(np.abs(T_[:, :, 2] - T_[:, :, 2].min()) < 1e-3).all(1)]
                             if len(fl_): v = float(sum(np.linalg.norm(np.cross(t_[1] - t_[0], t_[2] - t_[0])) / 2 for t_ in fl_))
                     except Exception: v = None
+                if v is None and tr and tr['class'] == 'PropertyLineSegment' and isinstance(prm.get('param'), int):
+                    v = _property_line_value(tr, prm['param'])                     # bearing / distance / N-S / E-W of the segment (Commercial site plan)
                 if v is None and nm == 'Default Thickness': v = vals.get('Foundation Thickness')           # floor type default thickness (stored under that name)
                 if v is None and nm == 'Elevation at Top' and tr and tr['class'] == 'Floor':               # floor top = level elevation + height offset (Snowdon span direction symbols 'TOS(5'-6")')
                     lv = vals.get('Level'); le = self.params_of(lv).get('Elevation') if isinstance(lv, int) else None
