@@ -125,6 +125,8 @@ class Datums:
                     if L > 1e-9 and abs(d2[1]) < 1e-6 * L:
                         u0 = ((p0 - O) @ Mv.T)[0]; k = (p1 - p0) / ((p1 - O) @ Mv.T - (p0 - O) @ Mv.T)[0]
                         ua, ub_ = sorted([u0, ((p1 - O) @ Mv.T)[0]])
+                        ac_ = self.annotation_rect(v, scale)                           # the line spans crop + the annotation offsets (1" each side, active or not: rst basic section 1:50);
+                        if ac_ is not None: cr = ac_; m = 0.0                           # the envelope may be shorter (Residential building section, Commercial Mezzanine)
                         lo_, hi_ = max(ua, cr[0] - m), min(ub_, cr[2] + m)         # clipped to the crop + 1/2" (the envelope may be shorter: Commercial Mezzanine)
                         if hi_ <= lo_: lo_, hi_ = cr[0] - m, cr[2] + m                # the envelope misses the crop: Revit still draws the level across it (Commercial Typical Wall Section, Mezzanine)
                         pa, pb = p0 + k * (lo_ - u0), p0 + k * (hi_ - u0)
