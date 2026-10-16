@@ -71,12 +71,22 @@ def view_svg(drawing, scale, margin_mm=5, crop=None, hang=True):
     if b is None: return '<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm"/>'
     (u0, v0), (u1, v1) = b
     hg = [p for p in drawing['prims'] if p.get('hang') or p.get('layer') in ('annotation', 'annotation_fill', 'text') and p.get('elem') is not None]
-    if hang and hg and crop is None:                                  # dimension chains, tags, notes and marker heads outside the model extents are part of Revit's picture (Residential plan 32 PNG)
+    hb_all = None
+    if hang and hg:                                  # dimension chains, tags, notes and marker heads outside the model extents are part of Revit's picture (Residential plan 32 PNG)
         hb = bounds(hg, False)
+        tp = []                                                          # text extents: origin and an estimated end of the longest line
+        for q in hg:
+            if q.get('t') == 'text' and q.get('origin') is not None and q.get('text'):
+                o_ = np.asarray(q['origin'][:2], float); xd = np.asarray(q.get('x') or [1.0, 0.0], float)[:2]; wd = max(len(l) for l in q['text'].split('\n')) * 0.55 * (q.get('size') or 0.01) / 0.72
+                tp += [o_, o_ + xd / (np.linalg.norm(xd) or 1.0) * wd * (-1 if q.get('halign') == 2 else 1), o_ + [0.0, -(q.get('size') or 0.01) * 1.2 * q['text'].count('\n')]]
+        if tp:
+            T_ = np.asarray(tp, float)
+            hb = (T_.min(0), T_.max(0)) if hb is None else (np.minimum(hb[0], T_.min(0)), np.maximum(hb[1], T_.max(0)))
         if hb is not None:
             pad = 1e4 / (FT_MM / scale)                              # no limit: Revit's view picture holds every annotation (colour scheme legend 100 mm right of the plan)
             (a0, b0), (a1, b1) = hb
-            u0 = min(u0, max(a0, u0 - pad)); v0 = min(v0, max(b0, v0 - pad)); u1 = max(u1, min(a1, u1 + pad)); v1 = max(v1, min(b1, v1 + pad))
+            hb_all = (a0, b0, a1, b1)
+            if crop is None: u0 = min(u0, max(a0, u0 - pad)); v0 = min(v0, max(b0, v0 - pad)); u1 = max(u1, min(a1, u1 + pad)); v1 = max(v1, min(b1, v1 + pad))
     if crop is not None:
         cu0, cv0, cu1, cv1 = crop
         if max(u0, cu0) < min(u1, cu1) and max(v0, cv0) < min(v1, cv1):
@@ -89,6 +99,8 @@ def view_svg(drawing, scale, margin_mm=5, crop=None, hang=True):
                     pad = 70.0 / (FT_MM / scale)                         # heads sit within ~70 mm of paper of the crop
                     (a0, b0), (a1, b1) = db
                     u0 = min(u0, max(a0, cu0 - pad)); v0 = min(v0, max(b0, cv0 - pad)); u1 = max(u1, min(a1, cu1 + pad)); v1 = max(v1, min(b1, cv1 + pad))
+    if crop is not None and hb_all is not None:                  # annotations outside the crop region (colour scheme legend, tags, dimension chains) stay in the picture
+        u0 = min(u0, hb_all[0]); v0 = min(v0, hb_all[1]); u1 = max(u1, hb_all[2]); v1 = max(v1, hb_all[3])
     k = FT_MM / scale
     W = (u1 - u0) * k + 2 * margin_mm; H = (v1 - v0) * k + 2 * margin_mm
     tx = lambda u, v: ((u - u0) * k + margin_mm, (v1 - v) * k + margin_mm)
