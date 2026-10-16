@@ -88,7 +88,9 @@ class Visibility:
                 o = np.asarray(bs['m_orig'], float); B = np.asarray(bs['m_basis'], float); bo = bs['m_boundOffset']
                 zs = [float((o + B[0] * x + B[1] * y)[2]) for x in bo[0] for y in bo[1]]
                 rg = v['range']; top = rg.get('top'); bot = rg.get('bottom')
-                if top is not None and bot is not None and (top < min(zs) - 0.01 or bot > max(zs) + 0.01): return False
+                if os.environ.get('RVT_SECCUT', '1') == '1' and rg.get('cut') is not None and rg.get('plan_view_type') != 2:
+                    if not (min(zs) - 0.01 <= rg['cut'] <= max(zs) + 0.01): return False          # the plan's CUT plane must lie in the section's vertical extent (2026 rosetta: 'Level 2' cut 17.1 / 'Site' cut 32.8 against 18..30 hide the marker, 'VR plan' cut 24 shows it)
+                elif top is not None and bot is not None and (top < min(zs) - 0.01 or bot > max(zs) + 0.01): return False
             # an active plan crop must contain part of the section line
             cp = (v.get('crop') or {})
             pts = fl.get('m_frontCut') or []
