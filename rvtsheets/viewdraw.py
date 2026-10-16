@@ -309,7 +309,9 @@ class ViewDrawer:
                         if sp_:
                             pts_ = sp_[0]
                             from .datums import Datums
-                            ar_ = Datums.annotation_rect(v, scale)
+                            from .compose import crop_rect_uv as _cru2
+                            ar_ = _cru2(v)                              # cut at the crop region (Residential East elevation: the A-2 head sits at the crop top), inset like plan markers
+                            if ar_ is not None: i_ = 0.2375 / 12 * scale; ar_ = (ar_[0] + i_, ar_[1] + i_, ar_[2] - i_, ar_[3] - i_)
                             if ar_ is not None:                       # the marker line is cut at the annotation crop region (rst basic longitudinal section: S202 line ended 400 px below the view)
                                 P_ = np.asarray([((np.asarray(q, float) - O) @ Mv.T)[:2] for q in pts_]); vis_ = []
                                 for a_, b_ in zip(P_[:-1], P_[1:]):
