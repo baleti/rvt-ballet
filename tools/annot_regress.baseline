@@ -1,20 +1,10 @@
 2020/20_Residential_Sample_Project VIEW 32 first floor  PASS SCORE 91.6 /100 summary {'ssim': 0.812, 'ink_P3': 0.897, 'ink_R3': 0.782, 'text_recall': 0.984}  
-
 2020/20_Residential_Sample_Project VIEW 36 first floor  PASS SCORE 94.6 /100 summary {'ssim': 0.8733, 'ink_P3': 0.86, 'ink_R3': 0.913, 'text_recall': 1.0}  
-
 2020/20_Residential_Sample_Project VIEW 156499 basement  FAIL SCORE 60.2 /100 summary {'ssim': 0.8042, 'ink_P3': 0.526, 'ink_R3': 0.406, 'text_recall': 0.867}  
-
 2020/20_Residential_Sample_Project VIEW 228085 building section  FAIL SCORE 83.2 /100 summary {'ssim': 0.6472, 'ink_P3': 0.59, 'ink_R3': 0.776, 'text_recall': None}  
-
 2020/19_Commercial_Sample_Project VIEW 32 Level 1  FAIL SCORE 83.1 /100 summary {'ssim': 0.7817, 'ink_P3': 0.935, 'ink_R3': 0.721, 'text_recall': 0.955}  
-
 2020/19_Commercial_Sample_Project VIEW 173631 Building Section  FAIL SCORE 87.9 /100 summary {'ssim': 0.7733, 'ink_P3': 0.886, 'ink_R3': 0.755, 'text_recall': 1.0}  
-
-2020/19_Commercial_Sample_Project VIEW 195581 Typical Wall Section  FAIL SCORE 29.9 /100 summary {'ssim': 0.8505, 'ink_P3': 0.036, 'ink_R3': 0.089, 'text_recall': 0.833}  
-
+2020/19_Commercial_Sample_Project VIEW 195581 Typical Wall Section  FAIL SCORE 66.9 /100 summary {'ssim': 0.7871, 'ink_P3': 0.048, 'ink_R3': 0.148, 'text_recall': 0.889}  
 2020/18_rst_basic_sample_project VIEW 1064656 Level 1  PASS SCORE 92.6 /100 summary {'ssim': 0.7475, 'ink_P3': 0.828, 'ink_R3': 0.806, 'text_recall': 1.0}  
-
 2020/18_rst_basic_sample_project VIEW 1251893 Longitudinal Section  FAIL SCORE 81.2 /100 summary {'ssim': 0.7836, 'ink_P3': 0.798, 'ink_R3': 0.676, 'text_recall': 1.0}  
-
 2020/18_rst_basic_sample_project VIEW 245443 Level 2  FAIL SCORE 91.4 /100 summary {'ssim': 0.742, 'ink_P3': 0.733, 'ink_R3': 0.908, 'text_recall': 0.944}  
-
