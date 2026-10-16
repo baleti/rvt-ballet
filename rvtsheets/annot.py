@@ -492,6 +492,20 @@ class Tags:
             out.append({'t': 'text', 'text': txt_, 'origin': org[:2], 'x': [math.cos(ang), math.sin(ang)], 'size': (font.get('size') or 0.0078) * scale,
                         'font': font.get('name') or 'Arial', 'bold': tt.get('bold'), 'halign': SheetComposer._halign(lab['flags'] or 0), 'valign': SheetComposer._valign(lab['flags'] or 0),
                         'anchor': True, 'elem': eid, 'layer': 'text'})
+        if r['class'] == 'IndependentTag' and fl.get('m_leader') and anchor is not None:
+            # leader (2020 layout): straight line from the head to the tagged element's centre (rst basic section tags: vertical leaders down to the joist / beam)
+            try:
+                end = ((np.asarray(anchor, float) + np.asarray(fl.get('m_endOffset') or [0, 0, 0], float) - O) @ Mv.T)[:2]
+                bb_ = self.d.vis.info.bbox(tagged)
+                if bb_ is not None:                              # long thin elements (joists, beams): the leader meets the element straight below / beside the head
+                    cs_ = np.asarray([((np.asarray([x_, y_, z_], float) - O) @ Mv.T)[:2] for x_ in (bb_[0][0], bb_[1][0]) for y_ in (bb_[0][1], bb_[1][1]) for z_ in (bb_[0][2], bb_[1][2])])
+                    lo_, hi_ = cs_.min(0), cs_.max(0); wd_, ht_ = hi_ - lo_
+                    if wd_ > 2 * ht_: end = np.array([min(max(o[0], lo_[0]), hi_[0]), (lo_[1] + hi_[1]) / 2])
+                    elif ht_ > 2 * wd_: end = np.array([(lo_[0] + hi_[0]) / 2, min(max(o[1], lo_[1]), hi_[1])])
+                cat_ = self.d.vis.info.info.get(eid, {}).get('cat')
+                if np.linalg.norm(end - o[:2]) > 1e-6:
+                    out.append({'t': 'line', 'pts': [o[:2].tolist(), end.tolist()], 'style': res.line(None, cat_, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation', 'part': 'leader'})
+            except Exception: pass
         if anchor is not None:
             for p_ in out: p_['anchor'] = anchor; p_['host'] = tagged       # anchor: world feet (a text prim's old boolean 'anchor' is replaced; both truthy)
         return out
