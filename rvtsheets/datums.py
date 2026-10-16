@@ -7,8 +7,13 @@ from .reader import ob, path, INVALID
 from . import gfx
 
 
-def fmt_elev(ft, imperial):
+def fmt_elev(ft, imperial, f=None):
     if imperial:
+        if f is not None and abs(abs(ft) * 12 % 1.0 - 0.0) > 1e-6 and abs(abs(ft) * 12 % 1.0 - 1.0) > 1e-6:       # fractional inches: the project length format (Snowdon level '-3'-5 1/2"')
+            try:
+                from . import units
+                return units.fmt_length(ft, {'m_bUseDefault': 1}, units.length_format(f))
+            except Exception: pass
         sgn = '-' if ft < 0 else ''; ft = abs(ft); f = int(ft + 1e-9); inch = round(max(ft - f, 0.0) * 12, 2) + 0.0
         if inch >= 12: f += 1; inch = 0
         i = ('%g' % inch)
@@ -172,7 +177,7 @@ class Datums:
             prims.append({'t': 'line', 'pts': [uv0.tolist(), uv1.tolist()], 'style': st, 'elem': eid, 'layer': 'datum', 'part': 'line'})
             # heads
             name = fl.get('m_text') or ''
-            vals = {'Name': name, 'Elevation': fmt_elev(float(o[2]), imperial)}
+            vals = {'Name': name, 'Elevation': fmt_elev(float(o[2]), imperial, self.f)}
             ends = []
             # bubble at end 1 (envelope low end, verified against Revit's S101 export); per-view ExtentElem m_endBubbleOverrides bit 0 adds end 2
             if grid_ext is not None: pass

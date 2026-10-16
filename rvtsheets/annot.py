@@ -91,8 +91,9 @@ class Annotations:
         return out
 
     def _spot_z(self, fl, P):
-        """elevation shown by a spot elevation on a picked element: the stored point sits on the element's bounding box top, Revit reads the up-facing
-        face under the point (Snowdon L2 beams: 7'-4 1/2" where the stored z says 7'-7"; the nearest up-facing face within 1 ft of the stored z)"""
+        """elevation shown by a spot elevation on a picked element: the stored point sits on the element's bounding box top, Revit reads the face under
+        the point (Snowdon L2 beams: 7'-4 1/2" where the stored z says 7'-7"; sloped beams in L1: -4'-3 1/2" at mid span of a beam whose box top is -3'-5 1/2"):
+        z of the highest non-vertical face triangle covering the point (plane interpolation), within 1.5 ft of the stored z"""
         try:
             pk = ((ob(fl.get('m_pPick')) or {}).get('m_elemPicks') or [None])[0]
             e = self.f.eid((ob(pk) or {}).get('m_elemId')) if pk else None
@@ -100,21 +101,24 @@ class Annotations:
             import rvt_elemmesh as E
             T = np.asarray(E.element_mesh(self.f.g, e).get('tris') or [], float).reshape(-1, 3, 3)
             if not len(T): return float(P[2])
-            n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); up = n[:, 2] / (np.linalg.norm(n, axis=1) + 1e-12) > 0.9
-            T = T[up]
+            n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); nl = np.linalg.norm(n, axis=1) + 1e-12
+            flat = np.abs(n[:, 2]) / nl > 0.5
+            T = T[flat]; n = n[flat]
             if not len(T): return float(P[2])
             a, b, c = T[:, 0, :2], T[:, 1, :2], T[:, 2, :2]; q = np.asarray(P[:2], float)
             d = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
             ok = np.abs(d) > 1e-12; d = np.where(ok, d, 1.0)
             l1 = ((b[:, 1] - c[:, 1]) * (q[0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (q[1] - c[:, 1])) / d
             l2 = ((c[:, 1] - a[:, 1]) * (q[0] - c[:, 0]) + (a[:, 0] - c[:, 0]) * (q[1] - c[:, 1])) / d
-            hit = ok & (l1 >= -1e-9) & (l2 >= -1e-9) & (1 - l1 - l2 >= -1e-9)
+            l3 = 1 - l1 - l2
+            hit = ok & (l1 >= -1e-9) & (l2 >= -1e-9) & (l3 >= -1e-9)
             if not hit.any():                                                  # point beside the faces (coped beam end): the beam's own top level near the stored z
                 zs = T[:, :, 2].max(1); zs = zs[np.abs(zs - P[2]) <= 1.0]
                 return float(zs.max()) if len(zs) else float(P[2])
-            zs = T[hit][:, :, 2].mean(1); zs = zs[np.abs(zs - P[2]) <= 1.0]
-            return float(zs.max()) if len(zs) else float(P[2])
-        except Exception as ex_:
+            z = l1 * T[:, 0, 2] + l2 * T[:, 1, 2] + l3 * T[:, 2, 2]
+            z = z[hit]; z = z[np.abs(z - P[2]) <= 1.5]
+            return float(z.max()) if len(z) else float(P[2])
+        except Exception:
             import os
             if os.environ.get('RVTSHEETS_DEBUG'): raise
             return float(P[2])
