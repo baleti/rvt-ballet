@@ -293,11 +293,13 @@ class Annotations:
             if vals and vals[0].get('m_value', -1) >= 0: val = vals[0]['m_value']
             if val is None: val = abs(ts[i + 1] - ts[i])
             txt = units.fmt_length(val, ob(tf.get('m_oLinFormatOptions')) or {}, self.proj_len)
+            eq = bool((fl.get('m_flags') or 0) & 0x80) and len(ts) > 2          # equality display (flag 0x80 of the dimension): every segment reads 'EQ' (rst basic cross section roof dimension)
+            if eq: txt = tf.get('m_equalityText') or 'EQ'
             org = sg.get('m_origin')
             pos = P(org) if org and any(org) else o + d * (ts[i] + ts[i + 1]) / 2
             out.append({'t': 'text', 'text': txt, 'origin': (pos + np.array([-d_txt[1], d_txt[0]]) * size * 0.3).tolist(), 'x': d_txt.tolist(), 'size': size,
                         'font': font.get('name') or 'Arial', 'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text'})
-            if tf.get('m_alternateUnits') == 2 and (ob(tf.get('m_oLinFormatOptionsAlternate')) or {}).get('m_accuracy', 1) >= 1e-4:                  # alternate units below the primary text (rst basic 3000 / 9' - 10": 2.27 ft = 2.91 text heights at 1:100)
+            if not eq and tf.get('m_alternateUnits') == 2 and (ob(tf.get('m_oLinFormatOptionsAlternate')) or {}).get('m_accuracy', 1) >= 1e-4:                  # alternate units below the primary text (rst basic 3000 / 9' - 10": 2.27 ft = 2.91 text heights at 1:100)
                 aopt = ob(tf.get('m_oLinFormatOptionsAlternate')) or {}
                 atxt = (tf.get('m_alternateUnitsPrefix') or '') + units.fmt_length(val, aopt, self.proj_len) + (tf.get('m_alternateUnitsSuffix') or '')
                 out.append({'t': 'text', 'text': atxt, 'origin': (pos + np.array([-d_txt[1], d_txt[0]]) * size * (0.3 - 2.91)).tolist(), 'x': d_txt.tolist(), 'size': size,
@@ -478,6 +480,9 @@ class Tags:
             off = fl.get('m_tagOffset')
             if off and pos: pos = (np.asarray(pos, float) + np.asarray(off, float)).tolist()
         if pos is None: return []
+        vs = getattr(self.d, '_vis_elems', None)
+        if r['class'] in ('IndependentTag', 'BeamSystemTag') and vs is not None and tagged not in (None, INVALID, -1) and tagged not in vs and self.f.rec(tagged):
+            self.d.stats['tag_hidden_host'] += 1; return []           # the tagged element is not shown in this view (outside the range / crop volume, hidden)
         vals = dict(self.params_of(tagged)); raw = self.raw_params(tagged)
         # type parameters of the tagged element (Type Mark, Type Name...)
         tr = self.f.rec(tagged); tsym = None
