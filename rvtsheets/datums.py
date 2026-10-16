@@ -134,6 +134,8 @@ class Datums:
                     ac3 = self.annotation_rect(v, scale)
                     if ac3 is not None:
                         right = uv_b[0] >= uv_f[0]
+                        if not (min(uv_b[0], uv_f[0]) < ac3[0] and max(uv_b[0], uv_f[0]) > ac3[2]): ac3 = None
+                    if ac3 is not None:
                         lo3, hi3 = max(min(uv_b[0], uv_f[0]), ac3[0]), min(max(uv_b[0], uv_f[0]), ac3[2])
                         if hi3 > lo3:
                             yy = uv_b[1]; ends = (np.array([hi3, yy]), np.array([lo3, yy]))
