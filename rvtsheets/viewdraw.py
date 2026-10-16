@@ -278,6 +278,9 @@ class ViewDrawer:
                 continue
             if info['cls'] == 'InteriorElevArrow': continue
             if info['cls'] == 'StairsPathElement':
+                try: stl = self.f.eid(self.f.rec(eid, 'StairsPathElement')['fields']['m_stairsLinkElementId']['m_linkInstOrHostId'])
+                except Exception: stl = None
+                if stl is not None and stl not in elems: self.stats['stair_paths_hidden'] += 1; continue          # the stair itself is not shown in this view (rst basic Level 2): no path
                 try: prims += self.stairs_path(eid, v, O, Mv, scale, res, info['cat']); self.stats['stair_paths'] += 1
                 except Exception: self.stats['stair_path_error'] += 1
                 continue
