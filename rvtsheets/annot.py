@@ -509,7 +509,7 @@ class Tags:
                     elif ht_ > 2 * wd_: end = np.array([(lo_[0] + hi_[0]) / 2, min(max(o[1], lo_[1]), hi_[1])])
                 cat_ = self.d.vis.info.info.get(eid, {}).get('cat')
                 if np.linalg.norm(end - o[:2]) > 1e-6:
-                    out.append({'t': 'line', 'pts': [o[:2].tolist(), end.tolist()], 'style': res.line(None, cat_, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation', 'part': 'leader'})
+                    out.append({'t': 'line', 'pts': [o[:2].tolist(), end.tolist()], 'style': res.line(None, cat_, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation', 'part': 'leader', '_tagged': tagged})
             except Exception: pass
         if anchor is not None:
             for p_ in out: p_['anchor'] = anchor; p_['host'] = tagged       # anchor: world feet (a text prim's old boolean 'anchor' is replaced; both truthy)

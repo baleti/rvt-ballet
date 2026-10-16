@@ -306,7 +306,22 @@ class ViewDrawer:
                     from .annot import section_marker
                     try:
                         sp_ = self.vis.section_plane_line(eid, v)
-                        if sp_: prims += _hang(section_marker(self, eid, O, Mv, scale, res, vid, pts=sp_[0])); self.stats['section_markers'] += 1
+                        if sp_:
+                            pts_ = sp_[0]
+                            from .datums import Datums
+                            ar_ = Datums.annotation_rect(v, scale)
+                            if ar_ is not None:                       # the marker line is cut at the annotation crop region (rst basic longitudinal section: S202 line ended 400 px below the view)
+                                P_ = np.asarray([((np.asarray(q, float) - O) @ Mv.T)[:2] for q in pts_]); vis_ = []
+                                for a_, b_ in zip(P_[:-1], P_[1:]):
+                                    sg_ = Datums._clip(a_, b_, ar_)
+                                    if sg_ is not None: vis_.append(sg_)
+                                if not vis_: continue
+                                Q_ = [vis_[0][0]]
+                                for a_, b_ in vis_:
+                                    if np.linalg.norm(a_ - Q_[-1]) > 1e-6: Q_.append(a_)
+                                    Q_.append(b_)
+                                pts_ = [np.asarray(O) + np.asarray(Mv.T @ np.array([q[0], q[1], 0.0])) for q in Q_]
+                            prims += _hang(section_marker(self, eid, O, Mv, scale, res, vid, pts=pts_)); self.stats['section_markers'] += 1
                     except Exception: self.stats['marker_error'] += 1
                 elif v.get('kind') == 'plan':
                     from .annot import section_marker
@@ -830,6 +845,25 @@ class ViewDrawer:
         paper (sizes are paper sizes: grow with the view scale), part (sub-part of the element: text | line | leader | arrow | witness | head | frame ...),
         anchor (world feet point the annotation sits at: its first point)"""
         info = self.vis.info.info; first = {}
+        lead = [p for p in prims if p.get('_tagged') is not None]
+        if lead:                                                  # tag leaders end on the tagged element's drawn geometry, nearest to the tag head
+            byel = {}
+            for p in prims:
+                if p.get('elem') is not None and p.get('layer') in ('cut', 'projection', 'symbolic', 'cut_fill', 'underlay') and p['t'] in ('line', 'segs', 'cut'):
+                    byel.setdefault(p['elem'], []).append(p)
+            for p in lead:
+                tg = p.pop('_tagged'); pl = byel.get(tg)
+                if not pl: continue
+                h = np.asarray(p['pts'][0], float); best = None
+                for q in pl:
+                    for sg in ([q['pts']] if q['t'] == 'line' else q['segs']):
+                        A = np.asarray(sg, float)[:, :2]
+                        for a_, b_ in zip(A[:-1], A[1:]):
+                            ab = b_ - a_; L2 = float(ab @ ab)
+                            t_ = 0.0 if L2 < 1e-12 else min(max(float((h - a_) @ ab) / L2, 0.0), 1.0)
+                            c_ = a_ + ab * t_; dd = float(np.linalg.norm(c_ - h))
+                            if best is None or dd < best[0]: best = (dd, c_)
+                if best is not None: p['pts'][1] = best[1].tolist()
         for p in prims:
             e = p.get('elem')
             if e is None: continue

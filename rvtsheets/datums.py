@@ -142,7 +142,7 @@ class Datums:
             if lvl_ext is not None: uv0, uv1 = uv_f, uv_b
             if r['class'] == 'Level' and lvl_ext is None and v.get('kind') == 'section' and uv0[0] > uv1[0]: uv0, uv1 = uv1, uv0     # no stored bubble end: head at the right end (Commercial building section, Mezzanine)
             if v.get('kind') in ('section', 'plan') and not self._meets_crop(v, uv0, uv1): continue      # outside an active crop: hidden
-            if r['class'] == 'Grid' and grid_ext is None and v.get('kind') == 'plan':
+            if r['class'] == 'Grid' and grid_ext is None and v.get('kind') in ('plan', 'section'):
                 # 3D-extent grid in a cropped view: drawn to the annotation crop region (crop + offsets x scale), the bubble moves there
                 # (Snowdon L2: vertical grids end 8 ft outside the crop at 1:96, bubbles at the new ends)
                 ac = self.annotation_rect(v, scale)
