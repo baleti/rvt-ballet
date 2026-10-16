@@ -334,7 +334,10 @@ class ViewDrawer:
                 except Exception: self.stats['insulation_error'] += 1
             if info['cls'] in NO_SOLID_CLASSES: self.stats['spatial_skipped'] += 1; continue     # rooms/spaces/areas: drawn through their sub-categories (interior fill, reference), stage 5
             try: pieces = W.walk_record(eid)
-            except Exception as ex: self.stats['walk_error'] += 1; continue
+            except Exception as ex:
+                self.stats['walk_error'] += 1
+                if os.environ.get('RVT_DEBUG'): import traceback; traceback.print_exc()
+                continue
             cid = info['cat']
             fvis, fovs = self.fe.view_filters(ev, eid, cid, (self.doc['categories'].get(cid) or {}).get('parent', INVALID)) if ev.get('filters') else (True, [])
             if not fvis: self.stats['hidden_by_filter'] += 1; continue
