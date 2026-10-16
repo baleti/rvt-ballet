@@ -204,7 +204,7 @@ class Datums:
             for p in coll:
                 if p['t'] == 'line' and p.get('gs') not in (None, -1) and self.d.drawable_gs(p['gs']):     # not the family's reference lines
                     pts = gfx.transform_pts(p['pts'], R, o)
-                    out.append({'t': 'line', 'pts': [q[:2] for q in pts], 'style': res.line(p.get('gs'), None, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'datum'})
+                    out.append({'t': 'line', 'pts': [q[:2] for q in pts], 'style': res.line(p.get('gs'), None, 'proj', eid, annotation=True), 'gs': p.get('gs'), 'elem': eid, 'layer': 'datum'})
                 elif p['t'] == 'fill' and p.get('loops') and p.get('gs') not in (None, -1) and self.d.drawable_gs(p['gs']):      # filled quadrants of the level head
                     out.append({'t': 'fill', 'loops': [[q[:2] for q in gfx.transform_pts(l, R, o)] for l in p['loops']], 'color': p.get('color') or [0, 0, 0], 'elem': eid, 'layer': 'datum'})
             if level and not any(p['t'] == 'fill' for p in coll) and any(p['t'] == 'line' and p.get('gs') in (None, -1) for p in coll):

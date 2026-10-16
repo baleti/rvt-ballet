@@ -437,7 +437,7 @@ class Tags:
             for p in coll:
                 if p['t'] == 'line' and not frame:
                     pts = gfx.transform_pts(p['pts'], R, o)
-                    out.append({'t': 'line', 'pts': [q[:2] for q in pts], 'style': res.line(p.get('gs'), None, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation'})
+                    out.append({'t': 'line', 'pts': [q[:2] for q in pts], 'style': res.line(p.get('gs'), None, 'proj', eid, annotation=True), 'gs': p.get('gs'), 'elem': eid, 'layer': 'annotation'})
                 elif p['t'] == 'fill' and p.get('loops'):
                     out.append({'t': 'fill', 'loops': [[q[:2] for q in gfx.transform_pts(l, R, o)] for l in p['loops']], 'color': p.get('color'), 'elem': eid, 'layer': 'symbolic_fill'})
                 elif p['t'] == 'text' and p.get('text') and p.get('origin') is not None:
@@ -512,7 +512,7 @@ class Markers:
         R = np.eye(3) * scale
         if g and g.get('class') == 'GElement':
             for p in gfx.Collector(self.f).collect(g):
-                if p['t'] == 'line' and p.get('gs') not in (None, -1) and self.d.drawable_gs(p['gs']): out.append({'t': 'line', 'pts': [q[:2] for q in gfx.transform_pts(p['pts'], R, c)], 'style': res.line(p.get('gs'), -2000535, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation'})
+                if p['t'] == 'line' and p.get('gs') not in (None, -1) and self.d.drawable_gs(p['gs']): out.append({'t': 'line', 'pts': [q[:2] for q in gfx.transform_pts(p['pts'], R, c)], 'style': res.line(p.get('gs'), -2000535, 'proj', eid, annotation=True), 'gs': p.get('gs'), 'elem': eid, 'layer': 'annotation'})
         rad = (af.get('m_width') or 0.041) / 2 * scale; half = af.get('m_ahAngleDouble') or math.pi / 4
         if not out:
             out.append({'t': 'line', 'pts': [(c[:2] + rad * np.array([math.cos(t), math.sin(t)])).tolist() for t in np.linspace(0, 2 * math.pi, 49)], 'style': st, 'elem': eid, 'layer': 'annotation'})
@@ -684,7 +684,7 @@ def symbol_prims(drawer, sid, R, o, eid, res, cat):
     pc = W.walk_record(sid, np.asarray(R, float), np.asarray(o, float))
     out = []
     for p in pc['curves']:
-        if p.get('pts'): out.append({'t': 'line', 'pts': [q[:2] for q in p['pts']], 'style': res.line(p.get('gs'), cat, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation'})
+        if p.get('pts'): out.append({'t': 'line', 'pts': [q[:2] for q in p['pts']], 'style': res.line(p.get('gs'), cat, 'proj', eid, annotation=True), 'gs': p.get('gs'), 'elem': eid, 'layer': 'annotation'})
     for p in pc['fills']:
         pat = drawer.doc['fill_patterns'].get(p.get('pattern'))
         if p.get('loops') and (pat is None or pat.get('solid')) and not ((p.get('fill_flags') or 0) & 4 and False):
