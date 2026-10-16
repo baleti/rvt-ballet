@@ -104,6 +104,13 @@ class Datums:
                 if t_b or t_f:
                     Xr = Mv[0]
                     lvl_ext = (((o + Xr * t_b - O) @ Mv.T)[:2], ((o + Xr * t_f - O) @ Mv.T)[:2])
+                    if not self._meets_crop(v, lvl_ext[0], lvl_ext[1]):
+                        # the extents miss the crop region (1:24 detail): the level is still drawn across the crop, head at its right end
+                        from .compose import crop_rect_uv
+                        cr_ = crop_rect_uv(v)
+                        if cr_ is not None:
+                            m_ = 0.5 / 12 * (v.get('scale') or 100); vv = lvl_ext[0][1]
+                            lvl_ext = (np.array([cr_[2] + m_, vv]), np.array([cr_[0] - m_, vv]))
             if lvl_ext is not None:
                 uv_b, uv_f = lvl_ext
                 p0 = o; p1 = o          # placeholders: uv set below
@@ -119,9 +126,9 @@ class Datums:
                         u0 = ((p0 - O) @ Mv.T)[0]; k = (p1 - p0) / ((p1 - O) @ Mv.T - (p0 - O) @ Mv.T)[0]
                         ua, ub_ = sorted([u0, ((p1 - O) @ Mv.T)[0]])
                         lo_, hi_ = max(ua, cr[0] - m), min(ub_, cr[2] + m)         # clipped to the crop + 1/2" (the envelope may be shorter: Commercial Mezzanine)
-                        if hi_ > lo_:
-                            pa, pb = p0 + k * (lo_ - u0), p0 + k * (hi_ - u0)
-                            p0, p1 = (pa, pb) if u0 <= ((p1 - O) @ Mv.T)[0] else (pb, pa)
+                        if hi_ <= lo_: lo_, hi_ = cr[0] - m, cr[2] + m                # the envelope misses the crop: Revit still draws the level across it (Commercial Typical Wall Section, Mezzanine)
+                        pa, pb = p0 + k * (lo_ - u0), p0 + k * (hi_ - u0)
+                        p0, p1 = (pa, pb) if u0 <= ((p1 - O) @ Mv.T)[0] else (pb, pa)
             if r['class'] == 'Level':
                 # level line: horizontal in the view at the level elevation; endpoints projected
                 pass
