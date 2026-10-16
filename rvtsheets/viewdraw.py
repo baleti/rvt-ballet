@@ -594,6 +594,10 @@ class ViewDrawer:
                     except Exception: self.stats['layer_error'] += 1
                 prims.append(prim)
                 self.stats['cut_elements'] += 1
+        if topo and v['kind'] == 'plan' and not is_rcp:
+            for eid, cid, ov in topo:
+                try: self.topo_boundary(eid, cid, ov, O, Mv, res, prims)
+                except Exception: self.stats['topo_boundary_error'] += 1
         if cut_w is not None and topo and v["kind"] == "section":
             for eid, cid, ov in topo:
                 try:
@@ -1121,6 +1125,28 @@ class ViewDrawer:
     def _rgb(v):
         from .decode import color
         return color(v) if isinstance(v, int) else v
+
+    def topo_boundary(self, eid, cid, ov, O, Mv, res, prims):
+        """plan views: the outline of a topography surface (edges used by one triangle of its mesh: outer boundary, sub-region and pad holes) as lines in the
+        Topography style; Revit's plan shows no contours here (Residential first floor DXF C-TOPO: the site rectangle, pad / driveway / path outlines)"""
+        import rvt_elemmesh as E
+        m = E.element_mesh(self.f.g, eid)
+        T = np.asarray(m.get('tris') or [], float).reshape(-1, 3, 3)
+        if not len(T): return
+        key = lambda p: (round(float(p[0]), 4), round(float(p[1]), 4), round(float(p[2]), 4))
+        cnt = collections.Counter(); ends = {}
+        for t in T:
+            for a, b in ((0, 1), (1, 2), (2, 0)):
+                ka, kb = key(t[a]), key(t[b]); k = (ka, kb) if ka < kb else (kb, ka)
+                cnt[k] += 1; ends[k] = (t[a], t[b])
+        segs = [ends[k] for k, n in cnt.items() if n == 1]
+        if not segs: return
+        st = res.line(None, cid, 'proj', eid, ov=ov)
+        uv = [(((np.asarray(a) - O) @ Mv.T)[:2], ((np.asarray(b) - O) @ Mv.T)[:2]) for a, b in segs]
+        for pl in self._loops([(np.append(a, 0.0), np.append(b, 0.0)) for a, b in uv], 1e-4):
+            P = np.asarray(pl, float)[:, :2]
+            if len(P) > 1: prims.append({'t': 'line', 'pts': P.tolist(), 'style': st, 'elem': eid, 'layer': 'projection'})
+        self.stats['topo_boundary'] += 1
 
     def topo_poche(self, eid, cid, ov, O, Mv, cut_w, scale, res, prims, crop=None):
         """topography cut by a section: the surface mesh (reader polymesh) meets the cut plane in a profile; Revit fills below it down to
