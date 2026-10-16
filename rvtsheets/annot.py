@@ -109,10 +109,15 @@ class Annotations:
             l1 = ((b[:, 1] - c[:, 1]) * (q[0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (q[1] - c[:, 1])) / d
             l2 = ((c[:, 1] - a[:, 1]) * (q[0] - c[:, 0]) + (a[:, 0] - c[:, 0]) * (q[1] - c[:, 1])) / d
             hit = ok & (l1 >= -1e-9) & (l2 >= -1e-9) & (1 - l1 - l2 >= -1e-9)
-            if not hit.any(): return float(P[2])
+            if not hit.any():                                                  # point beside the faces (coped beam end): the beam's own top level near the stored z
+                zs = T[:, :, 2].max(1); zs = zs[np.abs(zs - P[2]) <= 1.0]
+                return float(zs.max()) if len(zs) else float(P[2])
             zs = T[hit][:, :, 2].mean(1); zs = zs[np.abs(zs - P[2]) <= 1.0]
             return float(zs.max()) if len(zs) else float(P[2])
-        except Exception: return float(P[2])
+        except Exception as ex_:
+            import os
+            if os.environ.get('RVTSHEETS_DEBUG'): raise
+            return float(P[2])
 
     def spot_elevation(self, eid, O, Mv, scale, res):
         """spot elevation in plans/sections (draft, no Revit reference yet): target symbol (circle + cross) at the reference point, leader to
@@ -403,11 +408,11 @@ class Tags:
     def tag(self, eid, O, Mv, scale, res):
         from . import gfx
         from .sheet import SheetComposer
-        r = self.f.rec(eid, ('IndependentTag', 'BeamSystemTag', 'RoomTag', 'SpaceTag', 'AreaTag'))
+        r = self.f.rec(eid, ('IndependentTag', 'BeamSystemTag', 'SpanDirectionSymbol', 'RoomTag', 'SpaceTag', 'AreaTag'))
         if not r: return []
         fl = r['fields']
         sid = self.f.eid(fl.get('m_symbolId'))
-        if r['class'] in ('IndependentTag', 'BeamSystemTag'):
+        if r['class'] in ('IndependentTag', 'BeamSystemTag', 'SpanDirectionSymbol'):
             pos = fl.get('m_absHeadPos'); tagged = self.f.eid(path(fl, 'm_taggedElementId', 'm_linkInstOrHostId'))
             if pos is None:
                 # 2026 layout (writer test file): head in m_oTagOrientationCell, tagged element in the first reference of the cell list
@@ -443,7 +448,7 @@ class Tags:
         o = ((np.asarray(pos, float) - O) @ Mv.T)
         R = np.eye(3) * scale
         ang = 0.0
-        if r['class'] in ('IndependentTag', 'BeamSystemTag'):
+        if r['class'] in ('IndependentTag', 'BeamSystemTag', 'SpanDirectionSymbol'):
             oc = ob(fl.get('m_oTagOrientationCell')) or {'m_orientation': fl.get('m_orientation'), 'm_rotationAngle': fl.get('m_rotationAngle')}      # 2020 layout: orientation on the element
             # tag orientation: 0 horizontal, 1 vertical, 2 model (rotation angle): Snowdon L2 column tags at 45 deg, beam tags at 90 deg
             if oc.get('m_orientation') == 1: ang = math.pi / 2
@@ -459,7 +464,7 @@ class Tags:
             lines_ = [p for p in coll if p['t'] == 'line']
             sp_ = self.params_of(sid)
             frame = False
-            if r['class'] in ('IndependentTag', 'BeamSystemTag') and len(lines_) == 4 and len(coll) == 4 and any(sp_.get(k) for k in ('Left', 'Right', 'Top', 'Bottom')):
+            if r['class'] in ('IndependentTag', 'BeamSystemTag', 'SpanDirectionSymbol') and len(lines_) == 4 and len(coll) == 4 and any(sp_.get(k) for k in ('Left', 'Right', 'Top', 'Bottom')):
                 # 'Structural Framing Tag' (Left/Right/Top/Bottom text margins): its only geometry is the label frame rectangle; Revit's sheets show the bare text
                 xs = sorted({round(q[0], 5) for p in lines_ for q in p['pts']}); ys = sorted({round(q[1], 5) for p in lines_ for q in p['pts']})
                 frame = len(xs) == 2 and len(ys) == 2
@@ -501,6 +506,10 @@ class Tags:
                             fl_ = T_[(np.abs(T_[:, :, 2] - T_[:, :, 2].min()) < 1e-3).all(1)]
                             if len(fl_): v = float(sum(np.linalg.norm(np.cross(t_[1] - t_[0], t_[2] - t_[0])) / 2 for t_ in fl_))
                     except Exception: v = None
+                if v is None and nm == 'Default Thickness': v = vals.get('Foundation Thickness')           # floor type default thickness (stored under that name)
+                if v is None and nm == 'Elevation at Top' and tr and tr['class'] == 'Floor':               # floor top = level elevation + height offset (Snowdon span direction symbols 'TOS(5'-6")')
+                    lv = vals.get('Level'); le = self.params_of(lv).get('Elevation') if isinstance(lv, int) else None
+                    if isinstance(le, (int, float)): v = float(le) + float(vals.get('Height Offset From Level') or 0.0)
                 if isinstance(v, int) and not isinstance(v, bool) and v > 0 and 'Type' in nm and self.f.rec(v):
                     try: v = self.type_name(v) or v                       # ElementId-valued type parameter (JoistSystem 'Beam Type' = the beam type element: '18LH04')
                     except Exception: pass
@@ -524,7 +533,7 @@ class Tags:
             out.append({'t': 'text', 'text': txt_, 'origin': org[:2], 'x': [math.cos(ang), math.sin(ang)], 'size': (font.get('size') or 0.0078) * scale,
                         'font': font.get('name') or 'Arial', 'bold': tt.get('bold'), 'halign': SheetComposer._halign(lab['flags'] or 0), 'valign': SheetComposer._valign(lab['flags'] or 0),
                         'anchor': True, 'elem': eid, 'layer': 'text'})
-        if r['class'] in ('IndependentTag', 'BeamSystemTag') and fl.get('m_leader') and anchor is not None:
+        if r['class'] in ('IndependentTag', 'BeamSystemTag', 'SpanDirectionSymbol') and fl.get('m_leader') and anchor is not None:
             # leader (2020 layout): straight line from the head to the tagged element's centre (rst basic section tags: vertical leaders down to the joist / beam)
             try:
                 end = ((np.asarray(anchor, float) + np.asarray(fl.get('m_endOffset') or [0, 0, 0], float) - O) @ Mv.T)[:2]
