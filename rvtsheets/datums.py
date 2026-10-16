@@ -150,6 +150,10 @@ class Datums:
             st = res.line(None, cid, 'proj', eid, annotation=True)
             t = self.f.rec(self.f.eid(fl.get('m_attrId'))) or {'fields': {}}
             tf = t['fields']
+            if r['class'] == 'Level':                      # level line style of the type (LevelAttributes.m_lineAndTextAttr category -> graphic style: 'Center' dash-dot in Revit's Residential / Commercial / rst basic pictures)
+                lc = self.f.rec(self.f.eid((tf.get('m_lineAndTextAttr') or {}).get('m_categoryId')))
+                gsl = (lc or {}).get('fields', {}).get('m_gstyleIds') or []
+                if gsl: st = res.line(self.f.eid(gsl[0]), cid, 'proj', eid, annotation=True)
             cseg = self.f.eid(tf.get('m_categoryForCenterSegment'))
             if cseg not in (None, INVALID):
                 st2 = res.line(None, cseg, 'proj', eid, annotation=True)
