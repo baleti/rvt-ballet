@@ -26,7 +26,7 @@ class ElementInfo:
         for eid, rs in f.byid.items():
             r = rs[0]; fl = r['fields']
             h = f.eh.get(eid) or {}
-            is_type = 'm_symbolInfo' in fl or r['class'].endswith(('Symbol', 'Type'))
+            is_type = 'm_symbolInfo' in fl or (r['class'].endswith(('Symbol', 'Type')) and r['class'] != 'SpanDirectionSymbol')       # SpanDirectionSymbol is an instance (floor span annotation)
             self.info[eid] = {'cls': r['class'], 'cat': E(h.get('m_categroryId')) if h else INVALID, 'owner': E(h.get('m_ownerViewId', fl.get('m_ownerDBViewId'))),
                               'dopt': E(h.get('m_designOptionId', fl.get('m_designOptionId'))), 'created': E(fl.get('m_createdPhaseId')), 'demolished': E(fl.get('m_demolishedPhaseId')),
                               'type': is_type, 'vflags': path(h, 'm_viewRules', 'm_nVisibleViewFlags'), 'has_header': bool(h)}
