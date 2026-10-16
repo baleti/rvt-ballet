@@ -225,6 +225,12 @@ class Annotations:
         wr = fl.get('m_witnessRefs') or []
         if wr and all(self.f.eid(((ob(ob(w).get('m_pWitnessRef') or {}) or {}).get('m_geomRef') or {}).get('m_elemId')) in (None, INVALID, -1) for w in wr):
             return []            # every witness reference points at no element (Snowdon L2 dimension 595385): Revit does not draw it
+        vs = getattr(self.d, '_vis_elems', None)
+        if vs is not None:           # Revit omits a dimension when a referenced element is not in the view (Snowdon L2 38'-7" dim: its wall 587033 lies outside the view volume)
+            for w in wr:
+                e_ = self.f.eid(((ob(ob(w).get('m_pWitnessRef') or {}) or {}).get('m_geomRef') or {}).get('m_elemId'))
+                if e_ not in (None, INVALID, -1) and e_ not in vs and self.f.rec(e_):
+                    self.d.stats['dim_hidden_ref'] += 1; return []
         dl = ob(fl.get('m_pDimLine')) or {}
         if not dl.get('m_origin'): return []
         P = lambda p: ((np.asarray(p, float) - O) @ Mv.T)[:2]
