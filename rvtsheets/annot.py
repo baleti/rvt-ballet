@@ -95,6 +95,8 @@ class Annotations:
         the point (Snowdon L2 beams: 7'-4 1/2" where the stored z says 7'-7"; sloped beams in L1: -4'-3 1/2" at mid span of a beam whose box top is -3'-5 1/2"):
         z of the highest non-vertical face triangle covering the point (plane interpolation), within 1.5 ft of the stored z"""
         try:
+            pn = fl.get('m_planeNormal')
+            if pn is not None and abs(float(pn[2])) < 0.9: return float(P[2])        # spots in elevations / sections read vertical faces: keep the stored value
             pk = ((ob(fl.get('m_pPick')) or {}).get('m_elemPicks') or [None])[0]
             e = self.f.eid((ob(pk) or {}).get('m_elemId')) if pk else None
             if e in (None, INVALID, -1): return float(P[2])
