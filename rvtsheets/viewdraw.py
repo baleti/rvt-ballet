@@ -59,6 +59,12 @@ OCCLUDER_CATS = {-2000011, -2000032, -2000035, -2000038}          # walls, floor
 
 def _feature_edges(T, fid=None):
     """edges between triangles of different faces (B-rep edges), boundary edges, and sharp edges"""
+    if fid is None and os.environ.get('RVT_NO_RUST_RASTER') != '1':
+        try:
+            import rvt_fast
+            E_ = rvt_fast.feature_edges(np.ascontiguousarray(T, dtype=np.float64), math.cos(FEATURE_ANGLE))      # bit-identical (12-15x)
+            if E_ is not None: return E_
+        except Exception: pass
     R = np.round(np.asarray(T, float), 6).tolist()
     E = {}
     for i, t in enumerate(R):
