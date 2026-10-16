@@ -503,6 +503,14 @@ class Tags:
             if ang:
                 ca, sa = math.cos(ang), math.sin(ang)
                 R = np.array([[ca, -sa, 0], [sa, ca, 0], [0, 0, 1]]) * scale
+        if tr and tr['class'] == 'PropertyLineSegment':       # property line tags run along their segment, flipped to read left to right / bottom to top (Commercial site DXF: -89, 0, 88, -2 degrees)
+            try:
+                dv = (Mv @ np.asarray((ob(tr['fields'].get('m_curve')) or {}).get('m_dirVec'), float))[:2]
+                ang = math.atan2(dv[1], dv[0])
+                while ang > math.pi / 2 + 1e-6: ang -= math.pi
+                while ang <= -math.pi / 2 + 1e-6: ang += math.pi
+                ca, sa = math.cos(ang), math.sin(ang); R = np.array([[ca, -sa, 0], [sa, ca, 0], [0, 0, 1]]) * scale
+            except Exception: pass
         out = []
         g = self.f.graphics(sid)
         if g and g.get('class') == 'GElement':
