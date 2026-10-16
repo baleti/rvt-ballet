@@ -86,19 +86,26 @@ class DepthBuffer:
         L = np.linalg.norm(segs[:, 1, :2] - segs[:, 0, :2], axis=1)
         n = int(min(max(4, (L.max() / self.px) * 1.5), 400))
         vis = np.zeros((len(segs), n), dtype=np.bool_)
-        _visible(segs, n, self.u0, self.v0, self.px, self.zb, eps, vis)
+        ok = False
+        try:
+            import rvt_fast
+            ok = os.environ.get('RVT_NO_RUST_RASTER') != '1' and rvt_fast.hlr_visible(segs, n, self.u0, self.v0, self.px, self.zb, eps, vis)     # bit-identical to _visible, segments in parallel
+        except Exception: pass
+        if not ok: _visible(segs, n, self.u0, self.v0, self.px, self.zb, eps, vis)
         out = []
+        allv = vis.all(1); anyv = vis.any(1)
+        part = np.nonzero(anyv & ~allv)[0]
+        runs = {}
+        if len(part):                                   # run starts / ends of the partially visible segments in one pass
+            pad = np.zeros((len(part), n + 2), dtype=np.int8); pad[:, 1:-1] = vis[part]
+            dd = np.diff(pad, axis=1)
+            rs, cs = np.nonzero(dd == 1); re_, ce = np.nonzero(dd == -1)
+            for r_, c0, c1 in zip(rs.tolist(), cs.tolist(), ce.tolist()): runs.setdefault(r_, []).append((c0, c1))
+        pidx = {int(sg): k for k, sg in enumerate(part)}
         for s in range(len(segs)):
-            row = vis[s]
-            if row.all(): out.append((segs[s, 0], segs[s, 1])); continue
-            if not row.any(): continue
-            k = 0
-            while k < n:
-                if row[k]:
-                    j = k
-                    while j + 1 < n and row[j + 1]: j += 1
-                    t0 = k / n; t1 = (j + 1) / n
-                    out.append((segs[s, 0] + t0 * (segs[s, 1] - segs[s, 0]), segs[s, 0] + t1 * (segs[s, 1] - segs[s, 0])))
-                    k = j + 1
-                else: k += 1
+            if allv[s]: out.append((segs[s, 0], segs[s, 1])); continue
+            if not anyv[s]: continue
+            d = segs[s, 1] - segs[s, 0]
+            for k0, k1 in runs[pidx[s]]:
+                out.append((segs[s, 0] + (k0 / n) * d, segs[s, 0] + (k1 / n) * d))
         return out

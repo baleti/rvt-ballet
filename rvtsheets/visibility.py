@@ -88,7 +88,9 @@ class Visibility:
                 o = np.asarray(bs['m_orig'], float); B = np.asarray(bs['m_basis'], float); bo = bs['m_boundOffset']
                 zs = [float((o + B[0] * x + B[1] * y)[2]) for x in bo[0] for y in bo[1]]
                 rg = v['range']; top = rg.get('top'); bot = rg.get('bottom')
-                if top is not None and bot is not None and (top < min(zs) - 0.01 or bot > max(zs) + 0.01): return False
+                if os.environ.get('RVT_SECCUT', '1') == '1' and rg.get('cut') is not None and rg.get('plan_view_type') != 2:
+                    if not (min(zs) - 0.01 <= rg['cut'] <= max(zs) + 0.01): return False          # the plan's CUT plane must lie in the section's vertical extent (2026 rosetta: 'Level 2' cut 17.1 / 'Site' cut 32.8 against 18..30 hide the marker, 'VR plan' cut 24 shows it)
+                elif top is not None and bot is not None and (top < min(zs) - 0.01 or bot > max(zs) + 0.01): return False
             # an active plan crop must contain part of the section line
             cp = (v.get('crop') or {})
             pts = fl.get('m_frontCut') or []
@@ -240,7 +242,11 @@ class Visibility:
         if kind == '3d' and sb and sb.get('on'):
             return self._crop_test(dict(sb), use_z=True, xy=True, z='all')
         if kind in ('section', 'plan') and crop.get('basis'):
-            return self._crop_test(crop, use_z=kind == 'section', xy=crop.get('crop_active'), near0=kind == 'section' and v.get('id') not in self._callout_views())
+            near = None
+            cu = (v.get('cutters') or {}).get('Cutter')
+            if kind == 'section' and cu and cu.get('origin') is not None and os.environ.get('RVT_CUTTER', '1') == '1':
+                near = float((np.asarray(cu['origin'], float) - np.asarray(crop['origin'], float)) @ np.asarray(crop['basis'][2], float))       # the view's own cut plane (callouts of a jogged section sit on different pieces)
+            return self._crop_test(crop, use_z=kind == 'section', xy=crop.get('crop_active'), near0=kind == 'section' and near is None and v.get('id') not in self._callout_views(), near=near)
         return lambda bb: True
 
     def _callout_views(self):
@@ -249,10 +255,11 @@ class Visibility:
             self._cv = {self.dec.f.eid(r['fields'].get('m_dbViewId')) for r in self.dec.f.recs('Section') if r['fields'].get('m_sectionCreationMethod') == 202}
         return self._cv
 
-    def _crop_test(self, crop, use_z=True, xy=True, z=True, near0=False):
+    def _crop_test(self, crop, use_z=True, xy=True, z=True, near0=False, near=None):
         """oriented box test in the crop frame: x/y = crop region (when xy), z: near plane (bounds min) always for sections, far plane (bounds max) when active"""
         o = np.asarray(crop['origin'], float); B = np.asarray(crop['basis'], float); b = crop['bounds']
         lo = np.array([b[i][1] for i in range(3)], float); hi = np.array([b[i][0] for i in range(3)], float)
+        if use_z and near is not None: lo[2] = near
         if use_z and near0 and os.environ.get('RVT_NEAR0', '1') == '1': lo[2] = max(lo[2], 0.0)       # the cut plane is the near clip of a section: nothing between it and the viewer is drawn (Residential building section: stairs / doors 1.5-13 ft in front, 80% of their ink absent from Revit's DXF)
         act = crop.get('active') or [[1, 1]] * 3
         use_lo = np.array([xy, xy, use_z]); use_hi = np.array([xy, xy, use_z and bool(act[2][0]) if z != 'all' else True])
@@ -263,13 +270,29 @@ class Visibility:
             return bool(np.all((~use_hi | (mn <= hi + 1e-6)) & (~use_lo | (mx >= lo - 1e-6))))
         return test
 
+    def _level_z(self, eid):
+        """a level's view-vertical coordinate (along the view's up axis from the view origin)"""
+        r = self.dec.f.rec(eid, 'Level')
+        if not r: return None
+        srf = ob(r['fields'].get('m_pSurface')) or {}
+        if not srf.get('m_origin'): return None
+        v = self._cur_view
+        return float((np.asarray(srf['m_origin'], float) - np.asarray(v['origin'], float)) @ np.asarray(v['up'], float))
+
     def elements(self, vid, explain=False):
         v0 = self.doc['views'].get(vid) or self.doc['views'].get(str(vid))
-        v = self.effective(v0)
+        v = self.effective(v0); self._cur_view = v0
         hid, xflags = self.hidden_categories(v)
         hidden_el = set(v0.get('hidden_elements') or [])
         pf = self.pfilters.get(v.get('phase_filter'))
         vol = self.volume(v)
+        crop_v = None
+        if v['kind'] == 'section' and (v.get('crop') or {}).get('crop_active'):
+            try:
+                from .compose import crop_rect_uv
+                cr_ = crop_rect_uv(v)
+                if cr_ is not None: crop_v = (float(cr_[1]), float(cr_[3]))
+            except Exception: crop_v = None
         out = {}; why = {}
         for eid, e in self.info.info.items():
             if not e['has_header'] and e['cls'] in ('Level', 'Grid') and not e['type']:
@@ -280,6 +303,9 @@ class Visibility:
             if v['kind'] in OWNED_ONLY_KINDS and e['owner'] != vid: continue
             if v['kind'] == '3d' and e['cls'] in MARKER_CLASSES: why[eid] = 'marker_in_3d'; continue
             if e['cls'] == 'ModelClipBox' and (v.get('section_box') or {}).get('id') != eid: why[eid] = 'other_views_section_box'; continue
+            if e['cls'] == 'Level' and v['kind'] == 'section' and crop_v is not None:
+                lz = self._level_z(eid)
+                if lz is not None and not (crop_v[0] - 1e-6 <= lz <= crop_v[1] + 1e-6): why[eid] = 'level_outside_crop'; continue     # a level appears in a section / elevation only when its elevation lies in the crop's vertical range (all views of 4 samples)
             if e['cls'] in NEVER_CLASSES: why[eid] = 'never_drawn_class'; continue
             if e['cls'] in ('Viewport', 'GCSViewport') and e['owner'] != vid: why[eid] = 'viewport_not_on_this_sheet'; continue
             if e['cat'] in SKETCH_CATS: why[eid] = 'sketch_line'; continue
@@ -334,4 +360,11 @@ class Visibility:
                     if cz is not None and bb[0][2] >= cz - 1e-6: why[eid] = 'above_cut_lighting'; continue
                 if bb is None and e['cls'] not in DATUM_CLASSES and e['cls'] not in ('Viewer3d', 'ExtentElem', 'ModelClipBox'): why[eid] = 'no_graphics_no_bbox'; continue
             out[eid] = st
+        if os.environ.get('RVT_TAG_HOST', '1') == '1':
+            for eid in [k for k in out if self.info.info[k]['cls'] == 'IndependentTag']:           # a tag whose tagged element is not in the view is not listed either
+                try:
+                    h = self.dec.f.eid(ob((self.dec.f.rec(eid)['fields'].get('m_taggedElementId')) or {}).get('m_linkInstOrHostId'))
+                except Exception: continue
+                if h not in (None, INVALID) and h in self.info.info and self.info.info[h]['owner'] == INVALID and h not in out:
+                    del out[eid]; why[eid] = 'tagged_element_not_in_view'
         return (out, why) if explain else out

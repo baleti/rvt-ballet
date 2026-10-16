@@ -850,6 +850,26 @@ def _section_visible(P, bs, O, Mv, v, scale):
     return np.asarray(Q)
 
 
+def section_head_extent(drawer, eid):
+    """outward extent (paper feet) of the section type's head symbol along its local -x axis (the direction away from the line): where the line must stop for the symbol to lie inside a clip rectangle"""
+    c = drawer.__dict__.setdefault('_hext', {})
+    f = drawer.f; doc = drawer.doc
+    r = f.rec(eid, 'Section')
+    if not r: return None
+    fl = r['fields']; tv = f.eid(fl.get('m_dbViewId')); vrec = f.rec(tv)
+    vt = f.rec(f.eid(vrec['fields'].get('m_dbViewTypeId'))) if vrec else None
+    at = f.rec(f.eid(vt['fields'].get('m_sectionAttrId'))) if vt else None
+    sid = f.eid(((at or {}).get('fields') or {}).get('m_sectionHeadFamilyTagId'))
+    if sid in (None, INVALID): return None
+    if sid not in c:
+        class _R:
+            def line(self, *a, **k): return {'w': 0.1}
+        sp = symbol_prims(drawer, sid, np.eye(3), np.zeros(3), eid, _R(), -2000200)
+        pts = [q for p in sp for q in (p.get('pts') or [q for l in p.get('loops', []) for q in l])]
+        c[sid] = float(-np.asarray(pts, float)[:, 0].min()) if pts else None
+    return c[sid]
+
+
 def symbol_prims(drawer, sid, R, o, eid, res, cat):
     """2D symbol graphics (annotation family type) placed with R (3x3, includes the paper->model scale) at o, through the scene walker in 2D
     mode: reference planes skipped, filled regions (face fills) as fills + styled boundaries, nested symbols followed"""
