@@ -28,3 +28,4 @@ Older context: HANDOFF-c4b-sheets.md, HANDOFF-c4-sheets.md, HANDOFF-c2-sheets.md
 - single view: `.venv/bin/python tools/view_svg.py FILE VID out.svg` (then rsvg-convert -w 1800 -b white out.svg out.png); sheet: tools/sheet_full.py FILE OUTDIR SHEETNO
 - QA: out/c5/qa.sh FILE VID (render + qa-view + missing/extra text by layer); DXF P/R: tools/compare_dxf.py FILE VID REVIT.dxf --register; overlay: tools/dxf_overlay.py
 - element sets: tools/check_elements.py FILE [VID]; out/c5/ce_all.sh (4 files, baseline out/c5/ce_base.txt: ALL P 0.9678/R 0.9736 -> 0.9691/0.9737)
+- Release smoke additionally: .venv/bin/python tools/snowdon_l2_check.py (numeric guard of the Snowdon L2 demo view, ~15 s; ALL OK on dev 2026-10-16) and qa-regress --dev.
