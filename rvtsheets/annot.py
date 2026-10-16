@@ -129,12 +129,31 @@ class Annotations:
         out = []
         t0, t1 = min(ts), max(ts)
         out.append({'t': 'line', 'pts': [(o + d * t0).tolist(), (o + d * t1).tolist()], 'style': line, 'elem': eid, 'layer': 'annotation', 'part': 'line'})
-        for p, t in zip(refs, ts):
+        # references to family instances (window/door centre planes) take the type's centerline tick mark ('Dot Open 1/16"') instead of the linear tick
+        wr = fl.get('m_witnessRefs') or []
+        cen = set()
+        if len(wr) == len(refs):
+            for i_, w_ in enumerate(wr):
+                try:
+                    g_ = ob(w_['m_pWitnessRef'])['m_geomRef']; r_ = self.f.rec(self.f.eid(g_['m_elemId']))
+                    if r_ and r_['class'] == 'FamilyInstance': cen.add(i_)
+                except Exception: pass
+        cdia = 1 / 16 * IN * scale
+        cst = self.f.rec(self.f.eid(tf.get('m_centerlineTickMarkStyleId')))
+        if cst:
+            import re as _re
+            m_ = _re.search(r'(\d+)/(\d+)"', path(cst['fields'], 'm_symbolInfo', 'm_name') or '')
+            if m_: cdia = int(m_.group(1)) / int(m_.group(2)) * IN * scale
+        for i_, (p, t) in enumerate(zip(refs, ts)):
             q = o + d * t                       # foot on the dimension line
             v = q - p; L = np.linalg.norm(v)
             if L > gap:
                 u = v / L
                 out.append({'t': 'line', 'pts': [(p + u * gap).tolist(), (q + u * ext).tolist()], 'style': line, 'elem': eid, 'layer': 'annotation', 'part': 'witness'})
+            if i_ in cen:
+                th = np.linspace(0, 2 * math.pi, 25)
+                out.append({'t': 'line', 'pts': [(q + (d * math.cos(x) + n * math.sin(x)) * cdia / 2).tolist() for x in th], 'style': dict(tickst, w=line['w']), 'elem': eid, 'layer': 'annotation', 'part': 'arrow'})
+                continue
             a = (d + n) / math.sqrt(2) * tick / 2
             out.append({'t': 'line', 'pts': [(q - a).tolist(), (q + a).tolist()], 'style': dict(tickst, w=max(tickst['w'], line['w'] * 2)), 'elem': eid, 'layer': 'annotation', 'part': 'arrow'})
         # segment texts
