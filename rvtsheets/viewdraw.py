@@ -472,7 +472,7 @@ class ViewDrawer:
                         if part.geom_type == 'LineString' and len(part.coords) > 1:
                             prims.append({'t': 'line', 'pts': [list(q) for q in part.coords], 'style': st, 'elem': eid, 'layer': lay})
                     continue
-                if v['kind'] == 'section' and cid == -2001320 and (c.get('flags') or 0) in (0x1088004, 0x1088204, 0x10880e0) and ((v.get('display') or {}).get('m_model') or {}).get('m_showHiddenLinesVal') != 2:
+                if (v['kind'] == 'section' or (v['kind'] == 'plan' and v.get('discipline') != 2)) and cid == -2001320 and (c.get('flags') or 0) in (0x1088004, 0x1088204, 0x10880e0) and ((v.get('display') or {}).get('m_model') or {}).get('m_showHiddenLinesVal') != 2:
                     self.stats['framing_hidden_style_skipped'] += 1; continue      # the family's hidden-line geometry (S-BEAM-HDLN in Revit's DXF) is only drawn when the view shows hidden lines (m_showHiddenLinesVal 2: Snowdon Longitudinal); Cross Section P .837 -> .958
                 pr = {'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': lay}
                 if is_section and not anno and len(pts) > 1 and cid not in UNOBSCURED_CATS:
