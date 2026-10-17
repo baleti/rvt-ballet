@@ -307,3 +307,4 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - 2026-10-17 NOTE: the gt_views PNGs are rendered from the DXF with the DXF layer colours (S-BEAM brown, A-ANNO-DIMS orange): colour differences against them are not Revit's real colours (do not chase them); qa ink scores of Snowdon plans (L4 62) are image-registration effects while DXF P/R is .97/.98.
 - 2026-10-17 GConditionCut nodes follow the cut plane (scene.py marks solids 'cutnode'; viewdraw shifts them onto the cut plane in plans); sweep dxf_all7.tsv.
 - 2026-10-17 hidden-line gate for framing extended to plans of discipline != Structural.
+- 2026-10-17 generic model families hidden-line geometry gated in plans.
