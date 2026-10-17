@@ -1,0 +1,7 @@
+[
+ {"label":"2020_Residential","results":"~/src/rvt-qa/out3/20_Residential_Sample_Project.rvt","rvt":"~/rvt-research/corpus/2020/20_Residential_Sample_Project.rvt","per_type":{"sheet":3,"plan":3,"section":2,"elevation":2,"detail":2}},
+ {"label":"2020_Commercial","results":"~/src/rvt-qa/out3/19_Commercial_Sample_Project.rvt","rvt":"~/rvt-research/corpus/2020/19_Commercial_Sample_Project.rvt","per_type":{"sheet":3,"plan":3,"section":2,"elevation":1,"detail":2}},
+ {"label":"2020_rst_basic","results":"~/src/rvt-qa/out3/18_rst_basic_sample_project.rvt","rvt":"~/rvt-research/corpus/2020/18_rst_basic_sample_project.rvt","per_type":{"sheet":2,"plan":2,"section":2,"detail":1}},
+ {"label":"2024_Snowdon_Structural","results":"~/src/rvt-qa/out6/43_Snowdon_Towers_Sample_Structural.rvt","rvt":"~/rvt-research/corpus/2024/43_Snowdon_Towers_Sample_Structural.rvt","per_type":{"sheet":4,"plan":4,"elevation":1,"section":1,"detail":2}},
+ {"label":"2026_Snowdon_Structural","results":"~/src/rvt-qa/out6/55_Snowdon_Towers_Sample_Structural.rvt","rvt":"~/rvt-research/corpus/2026/55_Snowdon_Towers_Sample_Structural.rvt","per_type":{"sheet":2,"plan":2}}
+]
