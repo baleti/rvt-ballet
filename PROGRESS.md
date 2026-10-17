@@ -297,3 +297,4 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - 2026-10-17 AngularDim drawn (Snowdon: 44 elements, 13 views); RadialDim still not (Snowdon L3 TOS 1; Commercial's 17 are in no view).
 - 2026-10-17 span direction symbol / BeamSystemTag: m_actualSymbolId (instance symbol copy with parameters applied) instead of the shared type symbol; Revit's arrows reach the floor boundary (Left/Right/Top/Bottom x scale).
 - 2026-10-17 foundation unobscured in plans (<= 12 ft below the cut, heuristic); Snowdon DXF sweep (26 views, snw_old/new.tsv) used for the check.
+- 2026-10-17 framing below a floor in discipline != Structural plans is occluded by the floors above (under_occ).
