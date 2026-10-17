@@ -29,3 +29,9 @@ Older context: HANDOFF-c4b-sheets.md, HANDOFF-c4-sheets.md, HANDOFF-c2-sheets.md
 - QA: out/c5/qa.sh FILE VID (render + qa-view + missing/extra text by layer); DXF P/R: tools/compare_dxf.py FILE VID REVIT.dxf --register; overlay: tools/dxf_overlay.py
 - element sets: tools/check_elements.py FILE [VID]; out/c5/ce_all.sh (4 files, baseline out/c5/ce_base.txt: ALL P 0.9678/R 0.9736 -> 0.9691/0.9737)
 - Release smoke additionally: .venv/bin/python tools/snowdon_l2_check.py (numeric guard of the Snowdon L2 demo view, ~15 s; ALL OK on dev 2026-10-16) and qa-regress --dev.
+
+## State 2026-10-17 (c5-sheets)
+- master = release 17 (c45fb15), tag demo-ready on it; all 5 demo files warm (cache key = file + drawing code), smoke OK, tools/snowdon_l2_check.py ALL OK.
+- Release routine: see memory sheets_c5_state (merge annot into dev -> qa-regress --dev + snowdon_l2_check -> out/c5/warm_h1.sh on remote-host (new log name each time) -> smoke from dev (3.4 s = cache hit) -> merge dev into ~/src/rvt-sheets -> smoke + check -> git tag -f demo-ready).
+- Open (see PROGRESS.md): parametric family curves (column height, anchor bolt, door/window symbolic lengths); Commercial detail callout stair/railing offset (196826); surface-pattern clipping in elevations (PNG tier); graphical column schedules; rosetta section 303741 in East/West; 'Ref Beam system' level and '88.9x5.0CHS' tag in rst Cross Section; Commercial floor 216070 / building pads in elevations (over-drawing ranking in NEEDS-FROM-QA.md); topography contours; perspective 3D; linked models.
+- Peers: c2-annot (~/src/rvt-sheets-annot, branch annot: tags/text/dims/markers/datums, wall layers), c5-qa / c3-qa (~/src/rvt-qa: qa-view, qa-regress, qaall), c5-rust / c3-rust (rvt_fast drop-ins).

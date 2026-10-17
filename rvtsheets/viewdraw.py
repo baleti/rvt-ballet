@@ -564,6 +564,7 @@ class ViewDrawer:
         # cut regions
         if cut_w is not None:
             for eid, cid, T2, uvw, fid, gs, ov in clipped:
+                if cid == -2003500 and v['kind'] in ('section', 'plan') and os.environ.get('RVT_STACKCUT', '0') == '0': continue      # stacked-wall parents duplicate their child walls: their cut outlines are not drawn (Commercial Typ. Parapet precision .688 -> .966, Typ. Wall at Grade .621 -> .804; plans: Level 1 .933 -> .988, plan 36 .757 -> .953, Mezzanine .943 -> .984)
                 segs = _plane_section(uvw, np.array([0, 0, 1.0]), cut_w)
                 if not segs: continue
                 st = res.line(gs, cid, 'cut', eid, ov=ov)
