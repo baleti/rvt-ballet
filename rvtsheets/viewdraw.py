@@ -258,6 +258,7 @@ class ViewDrawer:
         wc, wf, _ = self.planes(v, O, Z)
         is_section = v['kind'] == 'section' and v.get('class') == 'DBViewSection'
         cut_w = wc
+        self._cut_w = cut_w
         ctx = ViewCtx(Z, detail=ev.get('detail_level') or 2, cut_origin=(O + Z * wc) if wc is not None else None, cut_normal=Z if wc is not None else None, kind=v['kind'], scale=scale)
         W = Walker(self.f, ctx)
         from .annot import Annotations
@@ -491,6 +492,8 @@ class ViewDrawer:
                 if 'pts' not in c: continue                  # image placements etc. (drawn by the sheet / title block code)
                 if not self.drawable_gs(c.get('gs')): continue
                 if self._gs_hidden(ev, c.get('gs')): self.stats['hidden_subcategory_lines'] += 1; continue
+                if v['kind'] == 'section' and v.get('view_type') != -1 and (res.gs.get(c.get('gs')) or {}).get('cat') == -2001335 and os.environ.get('RVT_COLLOC', '1') == '1':
+                    self.stats['column_location_line_skipped'] += 1; continue      # structural column subcategory -2001335 (thick centre line): not in Revit's DXF of sections (Commercial canopy detail 195606: S-COLS has only the edge pair)
                 if v['kind'] == 'plan' and self._elevation_swing(c.get('gs')): self.stats['elevation_swing_skipped'] += 1; continue      # door/window 'Elevation Swing' lines show only in elevations/sections (Residential plan 32: Revit DXF has none)
                 if info['cls'] in ('SiteSurface', 'TopographySurface') and v['kind'] in ('section', '3d'): continue   # contour/surface curves are not drawn in elevations (the ground profile comes from the mesh)
                 pts = (np.asarray(c['pts'], float) - O) @ Mv.T
@@ -659,6 +662,23 @@ class ViewDrawer:
                         Lp = np.asarray(l, float)[:, :2]; per = float(np.linalg.norm(np.diff(Lp, axis=0), axis=1).sum())
                         if np.linalg.norm(Lp[0] - Lp[-1]) < 0.2 * per: l.append(list(l[0]))
                 closed2 = [l for l in loops2 if len(l) > 3 and np.allclose(l[0], l[-1], atol=1e-6)]
+                if not closed2 and len(loops2) > 1 and scale <= 24 and os.environ.get('RVT_CUTPOLY', '1') == '1':      # detail views only (building sections at 1:96 lose recall: Residential 228085 R .865 -> .858)
+                    # a wall solid missing several faces gives open chains that together bound the section (Commercial 'Typ. Wall at Grade' CMU wall: three chains):
+                    # polygonize their union into closed faces and take the union of the faces as the cut region
+                    try:
+                        from shapely.geometry import LineString
+                        from shapely.ops import unary_union, polygonize
+                        faces = list(polygonize(unary_union([LineString([q[:2] for q in l]) for l in loops2 if len(l) > 1])))
+                        if faces:
+                            u_ = unary_union(faces); nl = []
+                            for pg in getattr(u_, 'geoms', [u_]):
+                                if pg.geom_type != 'Polygon' or pg.area < 1e-6: continue
+                                nl.append([list(q) for q in pg.exterior.coords]); nl += [[list(q) for q in r_.coords] for r_ in pg.interiors]
+                            if nl:
+                                keep_segs_ = [(np.array(a_[:2]), np.array(b_[:2])) for l in loops2 for a_, b_ in zip(l, l[1:])]
+                                closed2 = loops2 = nl; self.stats['cut_polygonized'] += 1
+                                segs = keep_segs_ if os.environ.get('RVT_CUTPOLY') == '2' else [(np.array(a_), np.array(b_)) for l in loops2 for a_, b_ in zip(l, l[1:])]
+                    except Exception: self.stats['cut_polygonize_error'] += 1
                 if closed2:                     # open fragments next to closed loops come from faces touching the plane: drop them
                     loops2 = closed2
                     segs = [(np.array(a), np.array(b)) for l in loops2 for a, b in zip(l, l[1:])]
@@ -720,6 +740,30 @@ class ViewDrawer:
                                 if vis_: prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis_], 'style': res.line(None, cid, 'proj', eid, ov=ov), 'elem': eid, 'layer': 'projection'})
                     except Exception: self.stats['topo_silhouette_error'] += 1
         prims = self.merge_cut_outlines(prims)
+        if v['kind'] == 'section' and os.environ.get('RVT_WALLWINS', '1') == '1':
+            # joined cut regions: where a wall's cut overlaps a floor / foundation sweep, the wall wins (Revit 'Typ. Wall at Grade': the CMU wall runs through the slab and footing
+            # without the slab's outline or concrete stipple across it)
+            try:
+                from shapely.geometry import LineString
+                from shapely.ops import unary_union
+                inf_ = self.vis.info.info
+                wr = [patterns.region([l for l in p_['loops'] if len(l) > 3]) for p_ in prims if p_.get('t') == 'cut' and p_.get('cat') == -2000011 and p_.get('loops')]
+                wr = [g for g in wr if g is not None and not g.is_empty]
+                if wr:
+                    wall_reg = unary_union(wr).buffer(-1e-3)
+                    for p_ in prims:
+                        if p_.get('layer') not in ('cut', 'cut_fill') or p_.get('t') not in ('cut', 'segs') or not p_.get('segs'): continue
+                        if (inf_.get(p_.get('elem')) or {}).get('cat') not in (-2000032, -2001392, -2001263, -2001340): continue
+                        ns = []
+                        for a_, b_ in p_['segs']:
+                            ls = LineString([a_, b_])
+                            if not ls.intersects(wall_reg): ns.append([a_, b_]); continue
+                            d_ = ls.difference(wall_reg)
+                            for g in getattr(d_, 'geoms', [d_]):
+                                if g.geom_type == 'LineString' and not g.is_empty and g.length > 1e-6:
+                                    c_ = list(g.coords); ns.append([list(c_[0]), list(c_[-1])])
+                        p_['segs'] = ns
+            except Exception: self.stats['wall_wins_error'] += 1
         # cut caps (the cut faces at the cut plane) hide what lies below them
         for loops2 in caps:
             reg = patterns.region([l for l in loops2 if len(l) > 3 and np.allclose(l[0], l[-1], atol=1e-6)])
@@ -1658,7 +1702,8 @@ class ViewDrawer:
                 patterns.ANCHOR = (nr, float(edges[i] + (c @ nr))) if os.environ.get('RVT_PAT_ANCHOR', '1') == '1' else None
                 try: hs_ = patterns.hatch(piece, pat, scale)
                 finally: patterns.ANCHOR = None
-                prims.append({'t': 'segs', 'segs': hs_, 'style': {'w': 0.1, 'rgb': cp.get('color') or [0, 0, 0], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
+                hw_ = st['w'] if pat.get('target', 0) != 0 and os.environ.get('RVT_MODELPAT_W', '1') == '1' else 0.1      # model patterns (Brick courses) are drawn at the category's cut line weight, drafting patterns at pen 1 (Revit Typ. Parapet: bricks outlined as heavily as the wall)
+                prims.append({'t': 'segs', 'segs': hs_, 'style': {'w': hw_, 'rgb': cp.get('color') or [0, 0, 0], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
             if i:                                                       # interface line between layers
                 a = c + ax * a0 + nr * edges[i]; b = c + ax * a1 + nr * edges[i]
                 seg = reg.intersection(Polygon([a - nr * 1e-4, b - nr * 1e-4, b + nr * 1e-4, a + nr * 1e-4]).buffer(1e-6))
@@ -1693,6 +1738,8 @@ class ViewDrawer:
             mids = S.mean(1)
             w = self._depth_at(uvw[idx], mids)
             ok = ~np.isnan(w)
+            cw_ = getattr(self, '_cut_w', None)
+            if cw_ is not None: ok &= ~(w > cw_ + 1e-6)             # the part of the face in front of the cut plane is removed (Revit shows the roof beyond a section cut without its surface pattern: Commercial canopy detail)
             if not ok.any(): continue
             seg3 = np.concatenate([S[ok], np.repeat(w[ok][:, None, None], 2, 1)], 2)
             vis = db.visible_parts(seg3, eps * 1.5)
