@@ -313,3 +313,4 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - 2026-10-17 witness gap per reference (m_gapToElt): windows 0.027-0.030 paper ft.
 - 2026-10-17 RadialDim (Snowdon L3 TOS, 1 element): Revit block = radius line from m_center to the point on the circle (m_refPnts[0]), a short arc on the circle near the point, filled arrowhead at the point, primary text (radius, lockedValue) and an alternate-unit text; not implemented (one element in the corpus).
 - 2026-10-17 VolumeOfInterest (scope boxes) skipped in drawing.
+- 2026-10-17 above-cut framing hidden in all plan disciplines; NOTE for c5-sheets: visibility.elements still lists them (FP framing z 3..7.6 above cut 0.1 in L1_43_High, 206 elements) - the Revit collector omits them.
