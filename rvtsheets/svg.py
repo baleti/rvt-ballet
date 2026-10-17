@@ -8,7 +8,7 @@ FONT_MAP = {'Arial': "Arial, 'Liberation Sans', Arimo, Helvetica, sans-serif", '
             'Arial Black': "'Arial Black', Arial, 'Liberation Sans', sans-serif",
             'Trebuchet MS': "'Trebuchet MS', 'Noto Sans', 'Open Sans', Arial, sans-serif", 'Verdana': "Verdana, 'DejaVu Sans', sans-serif",
             'Georgia': "Georgia, 'Liberation Serif', Tinos, 'Times New Roman', serif", 'Times New Roman': "'Times New Roman', 'Liberation Serif', Tinos, serif",
-            'Swis721 Lt BT': "'Swis721 Lt BT', Arial, 'Liberation Sans', sans-serif", 'ARchitxt': "ARchitxt, Arial, 'Liberation Sans', sans-serif"}     # explicit fallback stacks (metric-compatible open fonts after the Revit font); proprietary fonts are never shipped
+            'Swis721 Lt BT': "'Swis721 Lt BT', Arial, 'Liberation Sans', sans-serif", 'ARchitxt': "Arial, 'Liberation Sans', sans-serif"}     # explicit fallback stacks (metric-compatible open fonts after the Revit font); proprietary fonts are never shipped
 
 
 def revit_pt(size_mm):
