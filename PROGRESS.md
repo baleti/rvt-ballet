@@ -320,3 +320,9 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - 2026-10-17 MEP plan peak (2017 rme_basic 378466, 3.9 GB) is cumulative, not one spike: Doc + visibility bbox walk ~1.5 GB, tessellation ~2.5 GB, whole-file params extract (filters) +0.8 GB, hlr_raster +0.5 GB. Under the 4.5 GB cap; no single allocator to cut (tools/view_peak_where.py).
 - 2026-10-17 golden regress9 (annot head after merge dev): all 10 views within +-0.7 of regress8 (Residential first floor 92.9, 36 93.5, Typical Wall Section 85.9, rst Level 1 93.3).
 - 2026-10-17 Snowdon Facades DXF sweep cannot run on remote-host under the 3 GB cap (the scope is killed at view 3, 1389016); needs a remote-host job (h1run, 9 GB slice) if wanted. Facades has no oracle element list either.
+
+## 2026-10-17 (c3-sheets, claude3 takeover)
+- Task C re-measured: Snowdon Structural L2 (124194) now renders grids 1-9 / A-E with bubbles at the Revit ends, tags, joist notes, spot elevations; DXF P/R vs Revit: symbolic .966, annotation .904, datum/cut/projection 1.0 (tools/compare_dxf.py --register). The screenshot in ~/demo-state/dir/img/sheet_L2_rvt_viewer.png is from an older build.
+- Cover sheet S000 (Snowdon): sheet-index table fits and overlaps nothing (schedule fit change). NOTE: schedule.py IS in the cache key (code_version hashes every rvtsheets/*.py except NOT_DRAWING), so the schedule change needs a warm; the server serves the stale master cache until then (by design).
+- Warm of the 5 demo files from dev queued on remote-host (out/c5/warm_h1w.log); release = merge dev into master + smoke + snowdon_l2_check + tag after it finishes.
+- Items (1) warm/READY/cache.json/badge/prefetch, (4) PDF, (5) present mode (p, arrows, index with thumbnails) already exist in the tree.
