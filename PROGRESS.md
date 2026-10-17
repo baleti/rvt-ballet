@@ -302,3 +302,4 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - 2026-10-17 section marker viewerFlags rule (!= 7 instead of bit 2).
 - 2026-10-17 framing hidden-line geometry gated by display.m_showHiddenLinesVal == 2 in sections.
 - 2026-10-17 generalising the hidden-line gate to every family category (flags 0x1088000 without 0x8000000) loses recall (Snowdon East .959 -> .823); only framing is gated.
+- 2026-10-17 golden regress on merged state (regress8.txt): all views equal or better (Typical Wall Section 66.9 -> 85.9, building section 87.4 -> 86.6).
