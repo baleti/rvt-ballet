@@ -84,6 +84,24 @@ def _feature_edges(T, fid=None):
     return np.array(out, float).reshape(-1, 2, 3)
 
 
+def info_cls_topo(self, eid):
+    return (self.vis.info.info.get(eid) or {}).get('cls') in ('SiteSurface', 'TopographySurface')
+
+
+def _silhouette_edges(T):
+    """edges shared by two triangles that face opposite ways along the view depth (T: n x 3 x 3 in view coordinates, w = depth)"""
+    T = np.asarray(T, float)
+    N = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])[:, 2]
+    R = np.round(T, 5)
+    E = {}
+    for i in range(len(T)):
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            ka, kb = tuple(R[i, a]), tuple(R[i, b])
+            E.setdefault((ka, kb) if ka < kb else (kb, ka), []).append(i)
+    out = [(ka, kb) for (ka, kb), ts in E.items() if len(ts) == 2 and N[ts[0]] * N[ts[1]] < 0]
+    return np.array(out, float).reshape(-1, 2, 3)
+
+
 BELOW_RANGE_CATS = {-2000032, -2000120, -2000919, -2000920, -2000180}     # floors, stairs (runs, landings), ramps
 
 
@@ -626,6 +644,17 @@ class ViewDrawer:
                     from .compose import crop_rect_uv
                     caps += self.topo_poche(eid, cid, ov, O, Mv, cut_w, scale, res, prims, crop_rect_uv(v))
                 except Exception: self.stats['topo_error'] += 1
+                if os.environ.get('RVT_TOPO_SIL', '1') == '1':
+                    try:                                                      # the ground beyond the plane: its silhouette edges with hidden-line removal (Residential west elevation: Revit draws several ground lines, ours only the profile)
+                        import rvt_elemmesh as E_
+                        T_ = np.asarray(E_.element_mesh(self.f.g, eid).get('tris') or [], float).reshape(-1, 3, 3)
+                        if len(T_):
+                            T_ = _clip_tris_halfspace((T_ - O) @ Mv.T, np.array([0, 0, 1.0]), cut_w)
+                            if len(T_):
+                                Es_ = _silhouette_edges(T_)
+                                vis_ = [(a, b) for a, b in db.visible_parts(Es_, px * 2.0) if np.hypot(*(b[:2] - a[:2])) > px * 0.5] if len(Es_) else []
+                                if vis_: prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis_], 'style': res.line(None, cid, 'proj', eid, ov=ov), 'elem': eid, 'layer': 'projection'})
+                    except Exception: self.stats['topo_silhouette_error'] += 1
         prims = self.merge_cut_outlines(prims)
         # cut caps (the cut faces at the cut plane) hide what lies below them
         for loops2 in caps:
