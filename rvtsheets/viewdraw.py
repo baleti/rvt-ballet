@@ -1456,6 +1456,30 @@ class ViewDrawer:
         return self._tg
 
     def wall_layers(self, eid, loops, Mv, scale, res, ov, prims, st, cid=-2000011):
+        if self._wall_layers(eid, loops, Mv, scale, res, ov, prims, st, cid) is not False or cid == -2000011: return
+        # roofs / floors whose cut is a chevron or a stepped slab (Commercial typ. canopy: slope, flat top, slope): split at the vertices where the top boundary
+        # turns and layer every piece on its own (Revit draws the layer lines in all of them)
+        try:
+            from shapely.geometry import Polygon, box
+            pg = Polygon([q[:2] for q in loops[0]])
+            if not pg.is_valid or len(loops) != 1: return
+            C = np.asarray(pg.exterior.coords)[:-1]; n = len(C); xs = set()
+            for i in range(n):
+                a, b, c = C[i - 1], C[i], C[(i + 1) % n]
+                u, w = b - a, c - b
+                if abs(u[0]) < 1e-6 or abs(w[0]) < 1e-6: continue
+                if abs(math.atan2(u[1], u[0]) - math.atan2(w[1], w[0])) > math.radians(5): xs.add(round(float(b[0]), 4))
+            xs = sorted(xs)
+            if len(xs) < 2: return
+            xs = [C[:, 0].min() - 1] + xs + [C[:, 0].max() + 1]
+            for x0, x1 in zip(xs[:-1], xs[1:]):
+                pc = pg.intersection(box(x0, C[:, 1].min() - 1, x1, C[:, 1].max() + 1))
+                for g in getattr(pc, 'geoms', [pc]):
+                    if g.geom_type == 'Polygon' and g.area > 1e-6:
+                        self._wall_layers(eid, [[list(q) for q in g.exterior.coords]], Mv, scale, res, ov, prims, st, cid)
+        except Exception: self.stats['layer_split_error'] += 1
+
+    def _wall_layers(self, eid, loops, Mv, scale, res, ov, prims, st, cid=-2000011):
         """compound wall cut: strips of the cut region along the wall normal, one per layer of the wall type
         (CompoundStructure m_layers: width, material; exterior first = the side the wall's orientation points to, m_isFlipped swaps it),
         hatched with the layer material's cut pattern and separated by thin lines. Only straight cut regions (rectangular loops)."""
@@ -1477,7 +1501,7 @@ class ViewDrawer:
         ax = np.array([math.cos(math.radians(best)), math.sin(math.radians(best))]); nr = np.array([-ax[1], ax[0]])   # long axis, wall normal
         tot = sum(l['m_layerWidth'] for l in layers)
         d = (P - c) @ nr; lo, hi = d.min(), d.max()
-        if abs((hi - lo) - tot) > 0.15 * tot + 0.02: return             # not a plain straight cut of this wall type
+        if abs((hi - lo) - tot) > 0.15 * tot + 0.02: return False       # not a plain straight cut of this wall type
         # which side is the exterior: wall orientation vs view: use the wall's world normal from its curve driver is not decoded yet;
         # layer 0 (exterior) on the side away from the building = the side with lower |view-depth| of the wall centre... fall back: +nr
         flip = bool(r['fields'].get('m_isFlipped'))
