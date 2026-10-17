@@ -28,10 +28,13 @@ def region(loops):
     return g
 
 
+WORLD_UV = None      # (u, v) of the world origin in the current view: model patterns (target != 0) keep their phase relative to it (Commercial 'Brick' parapet: head joints fall outside the 0.3 ft layer)
+ANCHOR = None         # (unit normal, offset) set by ViewDrawer._wall_layers around the hatch of one layer strip
 CLIP = None         # shapely geometry set by ViewDrawer.draw while drawing a cropped view: hatching stops at the crop (+5%)
 
 
 MAX_DASHES = 600000
+DOT_MM = 0.15          # a zero-length dash (stipple dot) is drawn as a 0.15 mm paper dash: with the round cap of the 0.1 mm pen Revit's dots (~0.3 mm) are matched; 1e-4 model ft made faint 0.1 mm specks
 SKIPPED = __import__('collections').Counter()
 
 
@@ -62,6 +65,9 @@ def hatch(geom, pattern, scale, view_rot=0.0):
         off = abs(g['offset']) * k; shift = g['shift'] * k
         if off <= 1e-12: continue
         o = np.array(g['origin'][:2], float) * k
+        if WORLD_UV is not None and pattern.get('target', 0) != 0 and not view_rot: o = o + np.array(WORLD_UV)
+        if ANCHOR is not None and pattern.get('target', 0) != 0:        # wall layer strip: the model pattern starts at the layer's face along the wall normal (Revit 'Brick' on the 0.3 ft parapet layer shows no head joints)
+            n_, e_ = ANCHOR; o = o - n_ * float(o @ n_) + n_ * e_
         # lines: o + j*(offset*nrm + shift*d) + t*d
         jc = float((np.array([cx, cy]) - o) @ nrm) / off
         n = int(R / off) + 2
@@ -87,7 +93,7 @@ def hatch(geom, pattern, scale, view_rot=0.0):
                     for i, s_ in enumerate(segs):
                         L = abs(s_)
                         if i % 2 == 0:                                  # dash (a zero-length dash is a dot)
-                            ends.append((base + t * d, base + (t + max(L, 1e-4 * k)) * d))
+                            ends.append((base + t * d, base + (t + (L if L > 1e-6 * k else DOT_MM / 304.8 * scale)) * d))
                         t += L
             lines_arr = np.asarray(ends, float).reshape(-1, 2, 2)
         if not len(lines_arr): continue

@@ -61,7 +61,7 @@ class Schedules:
                 'sort': [(path(s, 'm_fieldId', 'm_id'), (ob(s) or {}).get('m_sortOrder', 0)) for s in sch.get('m_sortFieldArr') or []],
                 'all_fields': all_fields, 'header_set': {h.get('m_id'): h.get('m_caption') or '' for h in (ob(x) for x in sch.get('m_headerSet') or []) if h},
                 'fonts': {k: self.font(fl.get(k)) for k in ('m_titleTextTypeId', 'm_headerTextTypeId', 'm_bodyTextTypeId')},
-                'grid_gs': self.sc.cat_gstyle(self.f.eid(sch.get('m_bodyGridCategoryId'))), 'tb_inst': self.f.eid(sch.get('m_titleBlockInstId'))}
+                'grid_gs': self.sc.cat_gstyle(self.f.eid(sch.get('m_bodyGridCategoryId'))), 'outline_gs': self.sc.cat_gstyle(self.f.eid(sch.get('m_outlineGridCategoryId'))), 'medium_gs': self.sc.cat_gstyle(-2000043), 'tb_inst': self.f.eid(sch.get('m_titleBlockInstId'))}
 
     def rows(self, d, sheet_id=None):
         """element rows: elements of the category (instances unless a type schedule); revision schedules: revisions shown on the sheet (?)"""
@@ -192,9 +192,10 @@ class Schedules:
         W = sum(f['width'] for f in d['fields'])
         rows = [] if d['tb_inst'] not in (None, INVALID) else self.rows(d, sheet_id)       # title block revision schedules: issued revisions (none in the samples)
         out = []; y = y0
-        def line(a, b):
+        def line(a, b, heavy=False):
             if d.get('grid_lines') == 0: return
-            out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': d['grid_gs'], 'cond': [], 'elem': sched_id})
+            gs_ = d['medium_gs'] if heavy == 'mid' and d.get('outline') and d.get('medium_gs') is not None and os.environ.get('RVT_SCHED_OUTLINE', '1') == '1' else d['outline_gs'] if heavy and d.get('outline') and d.get('outline_gs') is not None and os.environ.get('RVT_SCHED_OUTLINE', '1') == '1' else d['grid_gs']
+            out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': gs_, 'cond': [], 'elem': sched_id})
         def text(s, x, yy, w, h, font, halign=1):
             size, name, bold = font
             size *= 0.72 * self.em_k(d)
@@ -203,7 +204,7 @@ class Schedules:
         if d['show_title']:
             h = d['title_h']; text(d['title'], x0, y, W, h, d['fonts']['m_titleTextTypeId'])
             if d.get('grid_lines', 1) and os.environ.get('RVT_SCHED_FIT', '1') == '1':          # the title row is boxed by the grid (Revit Window Schedule export: lines at the title's top, left and right edges)
-                line((x0, y), (x0 + W, y)); line((x0, y), (x0, y - h)); line((x0 + W, y), (x0 + W, y - h))
+                line((x0, y), (x0 + W, y), True); line((x0, y), (x0, y - h), True); line((x0 + W, y), (x0 + W, y - h), True); line((x0, y - h), (x0 + W, y - h), 'mid')
             y -= h
         hb = d['body_h'] or d['fonts']['m_bodyTextTypeId'][0] * 2.2
         if d.get('grid_lines') == 0: hb = max(hb, d['fonts']['m_bodyTextTypeId'][0] * 1.2 * 0.72 * 1.8)   # gridless lists: rows follow the larger text
@@ -213,7 +214,7 @@ class Schedules:
         if d['show_headers'] and any(f.get('groups') for f in d['fields']):
             # grouped headings (m_headerSet, field m_headerIds): group captions over their columns, other headings span both rows
             h = hb; x = x0; hf = d['fonts']['m_headerTextTypeId']; i = 0; fs = d['fields']
-            line((x0, y), (x0 + W, y))
+            line((x0, y), (x0 + W, y), 'mid')
             while i < len(fs):
                 g = fs[i]['groups'][0] if fs[i].get('groups') else None
                 if g is None:
@@ -233,11 +234,11 @@ class Schedules:
                     text(f['heading'], xx, y - h, f['width'], h, hf); xx += f['width']
                     if xx < x + gw - 1e-9: inner.add(round(xx, 9))
                 x += gw; i = j
-            y -= 2 * h; line((x0, y), (x0 + W, y)); header_top = y + 2 * h
+            y -= 2 * h; line((x0, y), (x0 + W, y), 'mid'); header_top = y + 2 * h
         elif d['show_headers']:
             h = hb; x = x0
             for f in d['fields']: text(f['heading'], x, y, f['width'], h, d['fonts']['m_headerTextTypeId']); x += f['width']
-            line((x0, y), (x0 + W, y)); y -= h; line((x0, y), (x0 + W, y))
+            line((x0, y), (x0 + W, y), 'mid'); y -= h; line((x0, y), (x0 + W, y), 'mid')
         gap = None
         if d['show_headers'] and d.get('grid_lines', 1) and d.get('initial_spacer') and os.environ.get('RVT_SCHED_FIT', '1') == '1':
             gap = y; y -= hb; line((x0, y), (x0 + W, y))                  # 'blank row before data': one body-height row without grid between the headings and the first row (Revit Window Schedule export)
@@ -248,11 +249,12 @@ class Schedules:
             if i < len(rows):
                 x = x0
                 for f, v in zip(d['fields'], rows[i]): text(v, x, y, f['width'], hb, d['fonts']['m_bodyTextTypeId'], halign=0); x += f['width']
-            y -= hb; line((x0, y), (x0 + W, y))
+            y -= hb; line((x0, y), (x0 + W, y), i == n - 1)
         x = x0
         for f in d['fields'] + [None]:
             # inside a header group the column line starts below the group caption
-            if gap is None: line((x, top_grid - (hb if round(x, 9) in inner else 0)), (x, y))
-            else: line((x, top_grid - (hb if round(x, 9) in inner else 0)), (x, gap)); line((x, gap - hb), (x, y))
+            hv = f is None or x == x0
+            if gap is None: line((x, top_grid - (hb if round(x, 9) in inner else 0)), (x, y), hv)
+            else: line((x, top_grid - (hb if round(x, 9) in inner else 0)), (x, gap), hv); line((x, gap), (x, gap - hb), hv); line((x, gap - hb), (x, y), hv)
             if f: x += f['width']
         return out
