@@ -37,7 +37,7 @@ def _raster(tx, ty, tz, col, alpha, W, H, zb, img):
 
 
 def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, perspective=True, ortho_half=None, centre=(0.0, 0.0), sun=(-0.4, -0.5, 0.75),
-           sky=((176, 197, 218), (232, 238, 244)), ground=(150, 150, 150), gain=1.0, plan=False, caster=None):
+           sky=((176, 197, 218), (232, 238, 244)), ground=(150, 150, 150), gain=1.0, plan=False, caster=None, horizon=False):
     """tris (n,3,3) world feet, colors (n,3) 0..255 base colours. tan_x/tan_y: half field of view tangents (perspective) or None.
     Returns (png bytes, width, height). Camera looks along fwd; right/up orthonormal."""
     if perspective:
@@ -69,6 +69,14 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
     # background: sky gradient (top -> horizon), ground below the horizon when the camera is level-ish
     t = np.linspace(0, 1, H)[:, None, None]
     img[:] = (np.array(sky[0]) * (1 - t) + np.array(sky[1]) * t).astype(np.uint8)
+    if horizon and perspective:
+        # per-row elevation of the camera ray: sky gradient (zenith -> horizon) above the horizon, ground colour below it
+        yv = (0.5 - (np.arange(H) + 0.5) / H) * 2 * tan_y + centre[1]
+        dz = fwd[2] + yv * up[2]
+        tt = np.clip(1 - dz / 0.38, 0, 1)[:, None]
+        rows = (np.array(sky[0]) * (1 - tt) + np.array(sky[1]) * tt)
+        rows[dz < 0] = ground
+        img[:] = rows[:, None, :].astype(np.uint8)
     if len(px):
         _raster(np.ascontiguousarray(px), np.ascontiguousarray(py), np.ascontiguousarray(iz), np.ascontiguousarray(col), np.ascontiguousarray(alphas), W, H, zb, img)
     if plan and os.environ.get('RVT_PLAN_SHADOW', '1') == '1' and len(px):
@@ -101,16 +109,53 @@ SHADOW_DARK = 0.42
 SITE_CATS = {-2001340, -2001360}                                   # topography, planting?: green when no material colour
 
 
+def view_background(drawer, vid):
+    """ViewDisplayMgr.m_background of a view (m_type 0 none, 257 / 512 sky), {} when absent"""
+    try: return dict(drawer.f.rec(vid)['fields']['m_pViewDisplayMgr']['obj'].get('m_background') or {})
+    except Exception: return {}
+
+
+def has_sky(drawer, v):
+    """perspective 3D view with a sky background (Commercial 'Section Perspective': hidden-line style in the file, Revit's sheet export shows grey shaded surfaces under a dark blue sky)"""
+    return v.get('kind') == '3d' and (v.get('crop') or {}).get('proj_method') == 2 and view_background(drawer, v['id']).get('m_type') == 512 and os.environ.get('RVT_SKYVIEW', '1') == '1'
+
+
+def _clip_section_box(v, T, C, A):
+    """cut triangles at the section box planes, keeping each triangle's colour / alpha (groups by colour)"""
+    sb = v.get('section_box') or {}
+    if not sb.get('on'): return T, C, A
+    from .viewdraw import _clip_tris_halfspace
+    o = np.asarray(sb['origin'], float); B = np.asarray(sb['basis'], float)
+    key = np.concatenate([C, A[:, None]], 1); uk, inv = np.unique(key, axis=0, return_inverse=True)
+    outT, outC, outA = [], [], []
+    for g in range(len(uk)):
+        t = T[inv.ravel() == g]
+        for i in range(3):
+            hi, lo = sb['bounds'][i]; n = B[i]
+            t = _clip_tris_halfspace(t, n, float(o @ n + hi))
+            if len(t): t = _clip_tris_halfspace(t, -n, float(-(o @ n + lo)))
+            if not len(t): break
+        if len(t): outT.append(t); outC.append(np.tile(uk[g][:3], (len(t), 1))); outA.append(np.full(len(t), uk[g][3]))
+    if not outT: return T[:0], C[:0], A[:0]
+    return np.concatenate(outT), np.concatenate(outC), np.concatenate(outA)
+
+
 def view_image(drawer, vid, width_px=1600, max_tris=2_000_000):
     """shaded image of 3D view `vid` through the ViewDrawer machinery: (png, w, h)"""
     got = collect(drawer, vid, max_tris)
     if got is None: return None
     T, C, A, (O, X, Y, Z, c, persp), _K = got
+    v_ = drawer.doc['views'][vid]
+    T, C, A = _clip_section_box(v_, T, C, A)
+    if not len(T): return None
+    hlr_sky = view_background(drawer, vid).get('m_type') == 512
+    if hlr_sky: C = np.full_like(C, 255.0)           # hidden-line style: surfaces are neutral (white, shaded by the light) not material coloured
+    sky = ((36, 62, 112), (125, 155, 195)) if hlr_sky else ((176, 197, 218), (232, 238, 244))      # Revit's 'sky' background: dark blue at the zenith fading to the horizon
     b = c.get('bounds') or [[1, -1], [1, -1], [0, 0]]
     if persp:
         # crop bounds of a perspective view = tangents on the unit-distance plane: [[right, left], [top, bottom], ...]
         pd = c.get('proj_dist') or 0.1                           # distance of the crop plane from the eye (feet)
-        png, w, h = render(T, C, A, O, X, Y, Z, (b[0][0] - b[0][1]) / 2 / pd, (b[1][0] - b[1][1]) / 2 / pd, width_px, True,
+        png, w, h = render(T, C, A, O, X, Y, Z, (b[0][0] - b[0][1]) / 2 / pd, (b[1][0] - b[1][1]) / 2 / pd, width_px, True, sky=sky, horizon=hlr_sky, ground=(160, 160, 150),
                            centre=((b[0][0] + b[0][1]) / 2 / pd, (b[1][0] + b[1][1]) / 2 / pd))
     else:
         half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2)
