@@ -894,7 +894,7 @@ class ViewDrawer:
         eps = px * 2.0
         for eid, cid, T2, uvw, fid, gs, ov in clipped:
             E = _feature_edges(T2, None)
-            if cid == -2000126 and v['kind'] == 'section' and os.environ.get('RVT_RAILSIL', '1') == '1':
+            if (cid == -2000126 or os.environ.get('RVT_ALLSIL', '1') == '1') and v['kind'] == 'section' and os.environ.get('RVT_RAILSIL', '1') == '1':
                 # railing rods are smooth cylinders: only their end rings are feature edges; Revit draws the rod silhouettes (long lines: Commercial Building Section A-FLOR-HRAL)
                 try:
                     Es = _silhouette_edges(T2)
