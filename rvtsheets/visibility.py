@@ -425,4 +425,9 @@ class Visibility:
                 except Exception: continue
                 if h not in (None, INVALID) and h in self.info.info and self.info.info[h]['owner'] == INVALID and h not in out:
                     del out[eid]; why[eid] = 'tagged_element_not_in_view'
+        if os.environ.get('RVT_CGL_HOST', '1') == '1':
+            for eid in [k for k in out if self.info.info[k]['cls'] == 'CurtainGridLine']:       # a curtain grid line is listed only with its curtain wall (Commercial detail views: 18 grid lines of walls outside the view)
+                try: h = self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_hostId'))
+                except Exception: continue
+                if h in self.info.info and h not in out: del out[eid]; why[eid] = 'host_not_in_view'
         return (out, why) if explain else out
