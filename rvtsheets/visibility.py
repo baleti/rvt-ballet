@@ -43,7 +43,7 @@ class ElementInfo:
         return bb
 
 
-ABOVE_CUT_CATS = {-2001320, -2001330, -2009000, -2001300, -2009030, -2000032}
+ABOVE_CUT_CATS = ({-2000011} if os.environ.get('RVT_WALL_ABOVE', '1') == '1' else set()) | {-2001320, -2001330, -2009000, -2001300, -2009030, -2000032}
 
 
 class Visibility:
