@@ -300,3 +300,4 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - 2026-10-17 framing below a floor in discipline != Structural plans is occluded by the floors above (under_occ).
 - 2026-10-17 L1_43_High (579516) framing: occluder variants (slack above the cut, floor top at or above beam top) do not help (P .686 -> .673 at best); joists at z -6..-3.5 sit under floor 670327 (z -4.3..-3.5) and Revit still omits their symbolic lines; rule unknown.
 - 2026-10-17 section marker viewerFlags rule (!= 7 instead of bit 2).
+- 2026-10-17 framing hidden-line geometry gated by display.m_showHiddenLinesVal == 2 in sections.
