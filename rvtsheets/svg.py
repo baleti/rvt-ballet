@@ -21,6 +21,23 @@ def revit_pt(size_mm):
     return math.floor(pt / q + 0.5 + 1e-9) * q * 25.4 / 72
 
 
+# baseline of the first text line relative to the anchor, in em, as Revit's PDF export places it (Snowdon sheet / view PDFs vs the SVG anchor, per vertical alignment):
+# top: baseline 1.03 em below the anchor (Trebuchet, titleblock labels), middle: 0.43 em, bottom: the descent above the anchor (Trebuchet 0.22, Arial 0.15)
+BASE_OFF = {'trebuchet': (1.03, 0.43, 0.22), 'arial': (1.0, 0.44, 0.20)}
+
+
+def first_baseline(valign, n, lh, em, font=None):
+    """dy of the first line (mm) for an anchored text block: valign 0 top, 1 middle, 2 bottom"""
+    import os
+    if os.environ.get('RVT_TEXTBASE', '0') != '1':
+        asc = em * 0.9
+        return {0: asc, 1: asc - ((n - 1) * lh + asc) / 2, 2: -(n - 1) * lh}.get(valign or 0, asc)
+    top, mid, bot = BASE_OFF['trebuchet' if 'trebuchet' in (font or '').lower() else 'arial']
+    if (valign or 0) == 1: return mid * em - (n - 1) * lh / 2
+    if valign == 2: return -(n - 1) * lh - bot * em
+    return top * em
+
+
 def font_stack(name):
     import os
     if name == 'Arial Narrow' and os.environ.get('RVT_ARIAL_NARROW', 'arial') == 'arial': name = 'Arial'      # the Revit machines that exported the reference PDFs have no Arial Narrow and print Arial (dimension texts of Snowdon L4: widths equal Arial Bold Italic, not the 18 % narrower Narrow); RVT_ARIAL_NARROW=real keeps the narrow face
@@ -80,8 +97,8 @@ class SVG:
         if p.get('anchor') and 'rtf' not in p:           # (a list-valued anchor = the control API's world point, not the alignment flag; saved-graphics rich text carries 'rtf')
             # notes/labels: origin is the anchor point on the alignment side; vertical: top / middle / bottom of the text block
             dx = 0.0
-            n = len(lines); asc = size_mm * 0.9
-            first = {0: asc, 1: asc - ((n - 1) * lh + asc) / 2, 2: -(n - 1) * lh}.get(p.get('valign') or 0, asc)
+            n = len(lines)
+            first = first_baseline(p.get('valign'), n, lh, size_mm, p.get('font'))
         else:
             # saved-graphics rich text: origin = top-left of the layout box (?), alignment inside the box
             bw = (p.get('box') or [0, 0])[0] * FT_MM
