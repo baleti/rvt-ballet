@@ -320,6 +320,12 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - 2026-10-17 MEP plan peak (2017 rme_basic 378466, 3.9 GB) is cumulative, not one spike: Doc + visibility bbox walk ~1.5 GB, tessellation ~2.5 GB, whole-file params extract (filters) +0.8 GB, hlr_raster +0.5 GB. Under the 4.5 GB cap; no single allocator to cut (tools/view_peak_where.py).
 - 2026-10-17 golden regress9 (annot head after merge dev): all 10 views within +-0.7 of regress8 (Residential first floor 92.9, 36 93.5, Typical Wall Section 85.9, rst Level 1 93.3).
 - 2026-10-17 Snowdon Facades DXF sweep cannot run on remote-host under the 3 GB cap (the scope is killed at view 3, 1389016); needs a remote-host job (h1run, 9 GB slice) if wanted. Facades has no oracle element list either.
+- 2026-10-17 planting (-2001360) family curves with flags 0x1088004 gated in plans: Residential site plan recall .993 -> .890 (the outline shares the flag): not usable.
+- 2026-10-17 planting: dropping the 2-point straight lines (the 'diameters') of flags 0x1088004 also costs recall (.993 -> .912): Revit draws some of them; not usable.
+- 2026-10-17 planting diameters dropped (2-point lines whose interior passes the symbol centre); the earlier 'drop all 2-point lines' failed because the spokes start at the centre and are drawn.
+- 2026-10-17 Residential site plan: remaining unmatched = topography subregion outlines, basement stairs 366293 (109 ft, depth -8), railings; below-range stair exception is not the cause (no change when switched off).
+- 2026-10-17 stairs symbol occluded by floors above (stair wholly below the cut).
+- 2026-10-17 rst Foundation plan rebar close look (x 58..76 overlay): Revit draws the longitudinal bars and dots (vertical bars seen end-on, stirrup legs) while we also draw the cross lines between them (hoop / hook legs lying below the cut, ~80 sets at x 62-72 fully unmatched, the same-z sets at x -37 matched). Revit seems to draw only parts of a set (bars crossing the cut as dots + longitudinal bars), per-bar not per-set; per-curve rules tried earlier lose recall: needs the bar-level view flags (unknown).
 
 ## 2026-10-17 (c3-sheets, claude3 takeover)
 - Task C re-measured: Snowdon Structural L2 (124194) now renders grids 1-9 / A-E with bubbles at the Revit ends, tags, joist notes, spot elevations; DXF P/R vs Revit: symbolic .966, annotation .904, datum/cut/projection 1.0 (tools/compare_dxf.py --register). The screenshot in ~/demo-state/dir/img/sheet_L2_rvt_viewer.png is from an older build.
