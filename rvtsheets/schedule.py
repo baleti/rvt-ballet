@@ -3,6 +3,7 @@ Definition (DBViewSchedule): m_pSchema {m_pFields [heading, column width, param 
 m_bInstanceSchedule, m_showTitle, m_showHeaders, m_bFixedHeight, m_altScheduleTitle}, m_pData (section row heights), m_segmentRecords
 (fixed height), title/header/body text types. Rows are computed from the elements of the category (instances or types), values from the
 reader's parameter values by parameter name. Layout: ScheduleInstance origin = top-left corner (checked against the oracle bbox)."""
+import os
 import numpy as np
 from .reader import ob, path, INVALID
 
@@ -17,6 +18,16 @@ class Schedules:
             try: self._params = self.f.params()
             except Exception: self._params = {}
         return self._params
+
+    def em_k(self, d):
+        """text em / type size in a schedule: Revit 2022+ files draw schedule text at size / 0.72 like notes (Snowdon PDF: header 15.6 pt vs 3/32in note 11.85 pt = 1.32 ~ 1.33), 2020 files at 1.2 x (Window Schedule PNG: 'x\' - x\"' ink width)"""
+        if os.environ.get('RVT_SCHED_FIT', '1') != '1': return 0.8 if d.get('grid_lines', 1) else 1.2
+        if d.get('grid_lines') == 0: return 1.2
+        try:
+            from .units import is_2022_plus
+            if is_2022_plus(self.f): return 1 / 0.72
+        except Exception: pass
+        return 1.2
 
     def font(self, tid):
         tt = self.doc['text_types'].get(self.f.eid(tid)) or {}
@@ -186,13 +197,14 @@ class Schedules:
             out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': d['grid_gs'], 'cond': [], 'elem': sched_id})
         def text(s, x, yy, w, h, font, halign=1):
             size, name, bold = font
-            size *= 0.72 * (0.8 if d.get('grid_lines', 1) else 1.2)      # cell-fitted sizes with grid (Window Schedule export); gridless sheet lists use the type size
+            size *= 0.72 * self.em_k(d)
             out.append({'t': 'text', 'text': s, 'origin': [x + (w / 2 if halign == 1 else 0.004), yy - h / 2, 0], 'x': [1, 0, 0], 'size': size, 'font': name, 'bold': bold,
                         'halign': halign, 'valign': 1, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
         if d['show_title']:
             h = d['title_h']; text(d['title'], x0, y, W, h, d['fonts']['m_titleTextTypeId']); y -= h
         hb = d['body_h'] or d['fonts']['m_bodyTextTypeId'][0] * 2.2
         if d.get('grid_lines') == 0: hb = max(hb, d['fonts']['m_bodyTextTypeId'][0] * 1.2 * 0.72 * 1.8)   # gridless lists: rows follow the larger text
+        elif os.environ.get('RVT_SCHED_FIT', '1') == '1': hb = max(hb, 1.59 * d['fonts']['m_bodyTextTypeId'][0] * self.em_k(d))   # Revit's rows follow the text (2020 Window Schedule export: pitch 0.0199 ft vs stored 0.0139)
         top_grid = y
         inner = set()                                    # x of column boundaries inside a header group (no line through the group row)
         if d['show_headers'] and any(f.get('groups') for f in d['fields']):
