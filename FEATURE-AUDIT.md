@@ -17,8 +17,8 @@ Evidence: tools/check_elements.py (element sets vs FilteredElementCollector), to
 | scale-dependent line weights / patterns | done | model pens per scale, pattern scale |
 | detail level (coarse/medium/fine) | done | conditions in family graphics |
 | underlay | done (plans) | |
-| linked models (RvtLinkInstance) | missing | Snowdon Structural has 6 links; needs reader support for link documents |
-| worksets | partial | visibility not modelled (all worksets shown) |
+| linked models (RvtLinkInstance) | partial | per-view display settings decoded (vg/links.py: visible, halftone, underlay, custom per-category; mode names by host / by linked view / custom unverified); report lists them; link CONTENT not drawn (needs the linked documents: the 6 Snowdon targets are in the corpus, multi-file loading missing). Revit never lists link instances in view lists (0 of 1035 view/link pairs) |
+| worksets | missing (no data) | no corpus sample stores workset visibility (all WorksetVisibilitySettingsElem empty, no per-view settings); needs an oracle scene (NEEDS-FROM-ORACLE.md scene 2) |
 | design options | partial | primary = DesignOptionSet.m_mainDesignOption (2026-10-17 fix, it never matched before), per-view option choice decoded (unverified: no sample view has one) |
 | grids | done | 2D/3D extents along -axis (Snowdon, Commercial), bubble end, annotation-crop clip, heads at paper size; multi-segment grids missing |
 | levels | partial | extents/heads in sections done; plan hidden; head symbol with cross + NW/SE black quadrants (2020 families) |
@@ -77,3 +77,6 @@ Reference: Revit PNG (3000 px) and, since 2026-10-17, PDF 206143.pdf (gt_views).
 | 3D viewport 2 (shaded white building on sky blue) | shaded + sky | hidden-line wireframe, white background | open (c3-viewer hidden-line default branch hl / shaded3d + a sky gradient behind shaded 3D viewports) |
 | site plan (white paving, drive aisles, parking stripes, car symbol, colour trees, property line) | see left | grey / green fills over the whole site | open: toposurface subregions / materials and site-component z-order (c3-geometry reply in NEEDS-FROM-READER.md tail), planting symbols done |
 | help icons, view titles / bubbles | ok | ok ('?' icon drawn) | ok |
+
+## c3-vg measured list agreement (2026-10-17, element lists vs Revit's FilteredElementCollector, tools/check_elements.py)
+Snowdon 2024/2026 P .9939 R .9984; Residential P .949 R .983; Commercial P .962 R .995; rst_basic P .986 R .982. Mechanisms added: design options (primary from DesignOptionSet), perpendicular + in-crop datums in sections, 3D grids/levels clipped by section box (2022+), view meta elements (extent, active section boxes), rooms across the cut, ceiling-plan volume, dimension reference rules, scope boxes not in sections. Open: elevation markers in template rosetta plan, CoordinateSystemDisplayElem rule, property lines outside range, hidden-line transparency semantics (needs Revit PNG compare).
