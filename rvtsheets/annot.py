@@ -561,6 +561,9 @@ class Tags:
         if not r: return []
         fl = r['fields']
         sid = self.f.eid(fl.get('m_symbolId'))
+        if r['class'] in ('SpanDirectionSymbol', 'BeamSystemTag') and os.environ.get('RVT_ACTUAL_SYM', '1') == '1':
+            sa_ = self.f.eid(fl.get('m_actualSymbolId'))          # the instance's own symbol copy: its geometry has the Left / Right / Top / Bottom parameters applied (Snowdon Parking 582085: arrows 90 ft long)
+            if sa_ not in (None, INVALID, -1) and self.f.rec(sa_): sid = sa_
         if r['class'] in ('IndependentTag', 'BeamSystemTag', 'SpanDirectionSymbol'):
             pos = fl.get('m_absHeadPos'); tagged = self.f.eid(path(fl, 'm_taggedElementId', 'm_linkInstOrHostId'))
             if pos is None:
