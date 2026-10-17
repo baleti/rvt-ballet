@@ -16,6 +16,7 @@ SKETCH_CATS = {-2000045, -2000954}            # <Sketch> lines, railing path ext
 AREA_BOUNDARY = -2000079
 TYPE_FLAG = {'Annotation': 'm_annotationsExcluded', 'Model': 'm_modelsExcluded', 'AnalyticalModel': 'm_analyticalModelsExcluded'}
 
+TOUCH = float(os.environ.get('RVT_TOUCH', '-1e-6'))
 PHASE_IDX = {'existing': 2, 'demolished': 3, 'new': 4, 'temporary': 5}
 DONT_SHOW, BY_CATEGORY, OVERRIDDEN = 0, 1, 2
 
@@ -263,7 +264,7 @@ class Visibility:
             if crop.get('crop_active'):
                 cut = self._crop_test(crop, use_z=False)
             def test(bb):
-                if bb[1][2] < zlo - 1e-6 or bb[0][2] > zhi + 1e-6: return False
+                if bb[1][2] < zlo + TOUCH or bb[0][2] > zhi + 1e-6: return False         # an element whose top only touches the bottom of the range (floors on the level below, stair runs ending at the level) is outside it
                 return cut(bb) if cut else True
             return test
         sb = v.get('section_box')
