@@ -653,7 +653,7 @@ class ViewDrawer:
                     except Exception: self.stats['layer_error'] += 1
                 prims.append(prim)
                 self.stats['cut_elements'] += 1
-        if topo and v['kind'] == 'plan' and not is_rcp:
+        if topo and v['kind'] == 'plan' and not is_rcp and os.environ.get('RVT_TOPO_OUTLINE', '1') == '1':
             for eid, cid, ov in topo:
                 try: self.topo_boundary(eid, cid, ov, O, Mv, res, prims)
                 except Exception: self.stats['topo_boundary_error'] += 1
