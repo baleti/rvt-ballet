@@ -273,6 +273,7 @@ class ViewDrawer:
             info = self.vis.info.info[eid]
             if info['cls'] in skip_classes or info['cat'] in skip_cats: continue
             if info['cls'] == 'VolumeOfInterest' and os.environ.get('RVT_SCOPEBOX', '1') == '1': self.stats['scope_box_skipped'] += 1; continue      # scope boxes: not in Revit's element lists (Snowdon East / Parking: FP) nor in its DXF
+            if info['cls'] in ('Rebar', 'RebarInSystem', 'AreaReinforcement', 'PathReinforcement') and v['kind'] == 'section' and v.get('view_type') == -1 and os.environ.get('RVT_ELEV_REBAR', '0') != '1': self.stats['rebar_in_elevation_skipped'] += 1; continue      # elevations (view type -1): Revit's DXFs of the Snowdon East / West / North / South carry no rebar, sections and plans do
             if info['cls'] == 'JoistSystem': self.stats['joist_system_skipped'] += 1; continue          # the system's boundary / layout sketch (cyan dashes) is not drawn by Revit (rst basic Level 1, Snowdon L2)
             if ev.get('filters') and info['cls'] in ANNO_FILTER_CLASSES and info['cat'] != INVALID:
                 # view filters hide annotation elements too (Snowdon L2: 'Views - Sheets' = NOT Family and Type contains '_Working' hides every section marker)
