@@ -322,3 +322,4 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - 2026-10-17 planting (-2001360) family curves with flags 0x1088004 gated in plans: Residential site plan recall .993 -> .890 (the outline shares the flag): not usable.
 - 2026-10-17 planting: dropping the 2-point straight lines (the 'diameters') of flags 0x1088004 also costs recall (.993 -> .912): Revit draws some of them; not usable.
 - 2026-10-17 planting diameters dropped (2-point lines whose interior passes the symbol centre); the earlier 'drop all 2-point lines' failed because the spokes start at the centre and are drawn.
+- 2026-10-17 Residential site plan: remaining unmatched = topography subregion outlines, basement stairs 366293 (109 ft, depth -8), railings; below-range stair exception is not the cause (no change when switched off).
