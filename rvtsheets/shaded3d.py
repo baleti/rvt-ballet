@@ -61,7 +61,7 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
     if perspective:
         px = ((X / D - centre[0]) / tan_x * 0.5 + 0.5) * W; py = (0.5 - (Y / D - centre[1]) / tan_y * 0.5) * H; iz = 1.0 / D
     else:
-        px = (X / ortho_half[0] * 0.5 + 0.5) * W; py = (0.5 - Y / ortho_half[1] * 0.5) * H; iz = 1.0 / np.maximum(D, 0.1)
+        px = ((X - centre[0]) / ortho_half[0] * 0.5 + 0.5) * W; py = (0.5 - (Y - centre[1]) / ortho_half[1] * 0.5) * H; iz = 1.0 / np.maximum(D, 0.1)
     zb = np.full((H, W), -1.0); img = np.zeros((H, W, 3), np.uint8)
     # background: sky gradient (top -> horizon), ground below the horizon when the camera is level-ish
     t = np.linspace(0, 1, H)[:, None, None]
@@ -157,6 +157,27 @@ def collect(drawer, vid, max_tris=2_000_000):
     res = (T, C, A, (O, X, Y, Z, c, persp), K)
     drawer._collect_cache = ((vid, max_tris), res)
     return res
+
+
+def plan_image(drawer, vid, width_px=2400, max_tris=2_000_000):
+    """shaded top view of a plan with a shaded visual style (Revit fills surfaces with their material colours, e.g. the Commercial site plan):
+    (png, w, h) covering the view's crop rectangle, or None"""
+    got = collect(drawer, vid, max_tris)
+    if got is None: return None
+    T, C, A, (O, X, Y, Z, c, persp), K = got
+    b = c.get('bounds')
+    if not b or not len(T): return None
+    # collect() flips the stored direction for 3D views (which point at the eye); a plan's already looks down -Z after the same flip
+    eye = np.array([O[0], O[1], float(T[:, :, 2].max()) + 10.0]); fwd = np.array([0.0, 0.0, -1.0])
+    half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2); ctr = ((b[0][0] + b[0][1]) / 2, (b[1][0] + b[1][1]) / 2)
+    png, w, h = render(T, C, A, eye, X, Y, fwd, None, None, width_px, False, ortho_half=half, centre=ctr,
+                       sky=((255, 255, 255), (255, 255, 255)))
+    return png, w, h
+
+
+def is_shaded_plan(v):
+    """plan drawn with a shaded style (ViewDisplayMgr.m_model.m_surfaces 3..6)"""
+    return v.get('kind') == 'plan' and ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces') in (3, 4, 5, 6)
 
 
 def is_shaded(v):
