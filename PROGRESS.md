@@ -295,3 +295,4 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - 2026-10-17 topography silhouette edges in sections (dxf_all6.tsv).
 - 2026-10-17 family curve flag bits in sections (0x80000, 0x1000000, 0x200): skipping any combination trades precision (+0.5..+5.5) for recall (-0.4..-1.8) on Residential sections; no clean separator found (tested per-mask on 29191 29154 29181 228085 237764); reverted.
 - 2026-10-17 AngularDim drawn (Snowdon: 44 elements, 13 views); RadialDim still not (Snowdon L3 TOS 1; Commercial's 17 are in no view).
+- 2026-10-17 span direction symbol / BeamSystemTag: m_actualSymbolId (instance symbol copy with parameters applied) instead of the shared type symbol; Revit's arrows reach the floor boundary (Left/Right/Top/Bottom x scale).
