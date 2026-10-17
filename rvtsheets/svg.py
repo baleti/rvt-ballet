@@ -22,14 +22,14 @@ def revit_pt(size_mm):
 
 
 # baseline of the first text line relative to the anchor, in em, as Revit's PDF export places it (Snowdon sheet / view PDFs vs the SVG anchor, per vertical alignment):
-# top: baseline 1.03 em below the anchor (Trebuchet, titleblock labels), middle: 0.43 em, bottom: the descent above the anchor (Trebuchet 0.22, Arial 0.15)
-BASE_OFF = {'trebuchet': (1.03, 0.43, 0.22), 'arial': (1.0, 0.44, 0.20)}
+# top: baseline 0.98 em below the anchor, middle: 0.337 em ((ascent - descent) / 2), bottom: the descent above the anchor (Arial 0.225, Trebuchet 0.247)
+BASE_OFF = {'trebuchet': (0.98, 0.335, 0.247), 'arial': (0.98, 0.338, 0.225)}      # absolute registration (sheet pages coincide): view titles Arial bottom 0.225, grid bubble digits middle 0.338, titleblock labels top 0.98
 
 
 def first_baseline(valign, n, lh, em, font=None):
     """dy of the first line (mm) for an anchored text block: valign 0 top, 1 middle, 2 bottom"""
     import os
-    if os.environ.get('RVT_TEXTBASE', '0') != '1':
+    if os.environ.get('RVT_TEXTBASE', '1') != '1':
         asc = em * 0.9
         return {0: asc, 1: asc - ((n - 1) * lh + asc) / 2, 2: -(n - 1) * lh}.get(valign or 0, asc)
     top, mid, bot = BASE_OFF['trebuchet' if 'trebuchet' in (font or '').lower() else 'arial']
