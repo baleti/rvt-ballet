@@ -66,6 +66,16 @@ def _property_line_value(tr, pid):
     return None
 
 
+def label_str(v):
+    """text of a label parameter value: an ElementId value (decoded EID) prints nothing (invalid -1) -- never its repr"""
+    if v is None: return ''
+    if isinstance(v, bool): return str(v)
+    r = type(v).__name__
+    if r == 'EID' or repr(v).startswith('EID('):
+        return ''
+    return str(v)
+
+
 class Annotations:
     def __init__(self, drawer):
         self.d = drawer; self.f = drawer.f; self.doc = drawer.doc
@@ -487,7 +497,7 @@ class Tags:
                 v = vals.get(prm.get('param'))
                 if v is None: v = ''
                 if isinstance(v, float): v = '%g' % v
-                parts.append((prm.get('prefix') or '') + str(v) + (prm.get('suffix') or ''))
+                parts.append((prm.get('prefix') or '') + label_str(v) + (prm.get('suffix') or ''))
             txt = ' '.join(parts).strip()
             if not txt: continue
             tt = self.doc['text_types'].get(lab['type']) or {}
@@ -688,7 +698,7 @@ class Tags:
                     if any(w in nm for w in ('Length', 'Width', 'Height', 'Elevation', 'Offset', 'Thickness', 'Depth', 'Perimeter')): v = units.fmt_length(v, {'m_bUseDefault': 1}, units.length_format(self.f))
                     elif 'Area' in nm: v = ('{:,} SF'.format(int(round(v)))) if units.is_imperial(self.f) else ('%.2f m²' % (v * 0.09290304))
                     else: v = '%g' % v
-                parts.append((prm.get('prefix') or '') + str(v) + (prm.get('suffix') or ''))
+                parts.append((prm.get('prefix') or '') + label_str(v) + (prm.get('suffix') or ''))
                 seps.append('\n' if prm.get('linebreak') else ' ' * int(prm.get('spaces') if prm.get('spaces') is not None else 1))
             tt = self.doc['text_types'].get(lab['type']) or {}
             font = self.doc['fonts'].get(tt.get('font')) or {}
@@ -861,7 +871,7 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
         sp = symbol_prims(drawer, sid, R, o, eid, res, -2000200)
         out += sp
         labs = [lab for lab in (drawer.dec.titleblock_symbol(sid) or {}).get('labels', [])
-                if ' '.join(str(vals.get(prm.get('name'), '')) for prm in lab.get('params') or []).strip()]
+                if ' '.join(label_str(vals.get(prm.get('name'), '')) for prm in lab.get('params') or []).strip()]
         # Revit keeps the head's labels upright and stacked: the anchor (centre of the labels) turns with the line, the offsets do not
         L = np.asarray([lab['origin'][:2] for lab in labs], float) if labs else np.zeros((0, 2))
         c = L.mean(0) if len(L) else np.zeros(2)
@@ -873,7 +883,7 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
                 ymid = cw[1] + (np.median(ys) - c[1]) * scale
                 out.append({'t': 'line', 'pts': [[cw[0] - rad, ymid], [cw[0] + rad, ymid]], 'style': res.line(None, -2000200, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation'})
         for lab in labs:
-            txt = ' '.join(str(vals.get(prm.get('name'), '')) for prm in lab.get('params') or []).strip()
+            txt = ' '.join(label_str(vals.get(prm.get('name'), '')) for prm in lab.get('params') or []).strip()
             if not txt: continue
             tt = doc['text_types'].get(lab['type']) or {}
             font = doc['fonts'].get(tt.get('font')) or {}
@@ -1025,7 +1035,7 @@ def callout(drawer, eid, O, Mv, scale, res, vid):
     vals = {'Detail Number': (vp or {}).get('detail_number') or '', 'Sheet Number': (sheet or {}).get('sheetNumber') or '',
             'Reference Label': (((f.rec(f.eid((f.rec(tv) or {'fields': {}})['fields'].get('m_dbViewTypeId'))) or {'fields': {}})['fields'].get('m_refLabelStr') or '') if fl.get('m_bIsViewerReference') else '')}      # reference callouts show their view type's label ('typ.')
     for lab in (drawer.dec.titleblock_symbol(sid) or {}).get('labels', []):
-        txt = ' '.join(str(vals.get(prm.get('name'), '')) for prm in lab.get('params') or []).strip()
+        txt = ' '.join(label_str(vals.get(prm.get('name'), '')) for prm in lab.get('params') or []).strip()
         if not txt: continue
         tt = doc['text_types'].get(lab['type']) or {}
         font = doc['fonts'].get(tt.get('font')) or {}
