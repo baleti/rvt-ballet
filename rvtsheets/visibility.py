@@ -399,6 +399,10 @@ class Visibility:
                 bb_ = self._datum_bbox(eid)
                 if bb_ is not None and not vol(bb_): why[eid] = 'datum_outside_section_box'; continue
             if eid in hidden_el: why[eid] = 'hidden_element'; continue
+            if e['cls'] == 'RoomElem' and os.environ.get('RVT_ROOMS', '1') == '1':
+                if v['kind'] == '3d': why[eid] = 'room_in_3d'; continue                  # Residential: 0 rooms in 6 of 6 3D lists (102 predicted)
+                bb_ = self.info.bbox(eid); rg_ = v.get('range') or {}
+                if v['kind'] == 'plan' and bb_ is not None and rg_.get('bottom') is not None and rg_.get('top') is not None and (bb_[1][2] < rg_['bottom'] - 1e-6 or bb_[0][2] > rg_['top'] + 1e-6): why[eid] = 'room_outside_primary_range'; continue      # rooms follow the primary range (bottom..top), not the view depth
             if v['kind'] == 'section' and e['cls'] == 'VolumeOfInterest' and os.environ.get('RVT_VOI_SECTION', '1') == '1': why[eid] = 'scope_box_in_section'; continue       # Snowdon: 0 of 20 section lists hold a scope box (12 predicted)
             if v['kind'] == '3d' and e['cls'] in NOT_IN_3D and os.environ.get('RVT_NOT_IN_3D', '1') == '1' and self._is22(): why[eid] = 'not_in_3d'; continue
             if e['cls'] == 'RefPlane' and self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_designOptionId')) == -4: why[eid] = 'refplane_dopt4'; continue       # reference planes with design option id -4 (Commercial 52, Residential 8) are in no Revit list; those with -1 are (rst_basic 21, Snowdon 16, Residential 2)
