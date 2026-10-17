@@ -354,6 +354,9 @@ class Visibility:
             if e['owner'] == INVALID:
                 bb = self.info.bbox(eid)
                 if bb is not None and not vol(bb): why[eid] = 'outside_view_volume'; continue
+                if bb is not None and e['cat'] == -2001320 and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and os.environ.get('RVT_FRAME_ABOVE', '1') == '1':
+                    cz_ = v['range'].get('cut')
+                    if cz_ is not None and bb[0][2] >= cz_ - 1e-6: why[eid] = 'framing_above_cut'; continue          # structural framing wholly above the plan's cut plane is not in Revit's list (Snowdon L1_43_High: 206 elements)
                 if bb is not None and e['cat'] == -2001120 and v['kind'] == 'plan' and v.get('range') and (v['range'].get('plan_view_type') != 2):
                     # ceiling-hosted lighting fixtures wholly above the cut plane are not in a floor plan (Residential plans 32 / 180203 / basement: collector lists none; the ceiling plan, whose cut plane is at the ceiling, lists them)
                     cz = v['range'].get('cut')
