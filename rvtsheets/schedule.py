@@ -208,12 +208,16 @@ class Schedules:
             y -= h
         hb = d['body_h'] or d['fonts']['m_bodyTextTypeId'][0] * 2.2
         if d.get('grid_lines') == 0: hb = max(hb, d['fonts']['m_bodyTextTypeId'][0] * 1.2 * 0.72 * 1.8)   # gridless lists: rows follow the larger text
-        elif os.environ.get('RVT_SCHED_FIT', '1') == '1': hb = max(hb, 1.59 * d['fonts']['m_bodyTextTypeId'][0] * self.em_k(d))   # Revit's rows follow the text (2020 Window Schedule export: pitch 0.0199 ft vs stored 0.0139)
+        elif os.environ.get('RVT_SCHED_FIT', '1') == '1': hb = max(hb, 1.597 * d['fonts']['m_bodyTextTypeId'][0] * self.em_k(d))   # Revit's rows follow the text (2020 Window Schedule export: pitch 0.0199 ft vs stored 0.0139)
+        hh = hb
+        if d.get('grid_lines') != 0 and os.environ.get('RVT_SCHED_FIT', '1') == '1' and os.environ.get('RVT_SCHED_HDR', '1') == '1':
+            bs_, hs_ = d['fonts']['m_bodyTextTypeId'][0], d['fonts']['m_headerTextTypeId'][0]
+            if bs_ and hs_ and hs_ > bs_: hh = hb * hs_ / bs_      # heading rows follow the (larger) heading text like the body rows follow theirs (Commercial Door Schedule PDF: 2 x 6.09 mm heading rows vs 4.57 mm body rows)
         top_grid = y
         inner = set()                                    # x of column boundaries inside a header group (no line through the group row)
         if d['show_headers'] and any(f.get('groups') for f in d['fields']):
             # grouped headings (m_headerSet, field m_headerIds): group captions over their columns, other headings span both rows
-            h = hb; x = x0; hf = d['fonts']['m_headerTextTypeId']; i = 0; fs = d['fields']
+            h = hh; x = x0; hf = d['fonts']['m_headerTextTypeId']; i = 0; fs = d['fields']
             line((x0, y), (x0 + W, y), 'mid')
             while i < len(fs):
                 g = fs[i]['groups'][0] if fs[i].get('groups') else None
@@ -236,7 +240,7 @@ class Schedules:
                 x += gw; i = j
             y -= 2 * h; line((x0, y), (x0 + W, y), 'mid'); header_top = y + 2 * h
         elif d['show_headers']:
-            h = hb; x = x0
+            h = hh; x = x0
             for f in d['fields']: text(f['heading'], x, y, f['width'], h, d['fonts']['m_headerTextTypeId']); x += f['width']
             line((x0, y), (x0 + W, y), 'mid'); y -= h; line((x0, y), (x0 + W, y), 'mid')
         gap = None
@@ -254,7 +258,7 @@ class Schedules:
         for f in d['fields'] + [None]:
             # inside a header group the column line starts below the group caption
             hv = f is None or x == x0
-            if gap is None: line((x, top_grid - (hb if round(x, 9) in inner else 0)), (x, y), hv)
-            else: line((x, top_grid - (hb if round(x, 9) in inner else 0)), (x, gap), hv); line((x, gap), (x, gap - hb), hv); line((x, gap - hb), (x, y), hv)
+            if gap is None: line((x, top_grid - (hh if round(x, 9) in inner else 0)), (x, y), hv)
+            else: line((x, top_grid - (hh if round(x, 9) in inner else 0)), (x, gap), hv); line((x, gap), (x, gap - hb), hv); line((x, gap - hb), (x, y), hv)
             if f: x += f['width']
         return out
