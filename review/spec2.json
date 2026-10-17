@@ -1,0 +1,9 @@
+[
+ {"label":"2024_Snowdon_Structural","results":"~/src/rvt-qa/out6/43_Snowdon_Towers_Sample_Structural.rvt","rvt":"~/rvt-research/corpus/2024/43_Snowdon_Towers_Sample_Structural.rvt","per_type":{"sheet":4,"plan":4,"elevation":1,"section":1,"detail":2}},
+ {"label":"2026_Snowdon_Structural","results":"~/src/rvt-qa/out6/55_Snowdon_Towers_Sample_Structural.rvt","rvt":"~/rvt-research/corpus/2026/55_Snowdon_Towers_Sample_Structural.rvt","per_type":{"sheet":3,"plan":3,"elevation":1,"section":1,"detail":1}},
+ {"label":"2026_Snowdon_Facades","results":"~/src/rvt-qa/out6/58_Snowdon_Towers_Sample_Facades.rvt","rvt":"~/rvt-research/corpus/2026/58_Snowdon_Towers_Sample_Facades.rvt","per_type":{"sheet":2,"plan":2,"elevation":2}},
+ {"label":"2026_rosetta_section_schedule","results":"~/src/rvt-qa/out4/2026_view_l_section_schedule_var.rte","rvt":"~/rvt-research/rosetta/2026_view_l_section_schedule_var.rte","per_type":{"sheet":2,"plan":2,"section":3,"elevation":2,"schedule":2}},
+ {"label":"2026_rosetta_sheet_var","results":"~/src/rvt-qa/out4/2026_view_sheet_var.rte","rvt":"~/rvt-research/rosetta/2026_view_sheet_var.rte","per_type":{"sheet":3,"plan":2,"section":1}},
+ {"label":"2026_rosetta_detail_var","results":"~/src/rvt-qa/out4/2026_view_i_detail_var.rte","rvt":"~/rvt-research/rosetta/2026_view_i_detail_var.rte","per_type":{"sheet":1,"plan":1,"detail":2,"section":1}},
+ {"label":"2026_rosetta_annotations","results":"~/src/rvt-qa/out4/2026_view_k_annotations_base.rte","rvt":"~/rvt-research/rosetta/2026_view_k_annotations_base.rte","per_type":{"sheet":1,"plan":2,"section":1,"elevation":1}}
+]
