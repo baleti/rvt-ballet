@@ -83,6 +83,7 @@ class Datums:
             # datum line in this view = intersection of the datum plane with the view plane: direction perpendicular to both normals
             dline = np.cross(n, Z)
             if np.linalg.norm(dline) < 1e-6: continue                   # datum plane parallel to the view: not shown
+            if v.get('kind') == 'section' and abs(float(n @ Z)) / (np.linalg.norm(n) or 1.0) > 0.05: continue      # sections / elevations show only datum planes perpendicular to the view (Snowdon Structural: the 7.5 degree grid 598948 is absent from Revit's North / Longitudinal DXF, the 82 degree one from East)
             dline /= np.linalg.norm(dline)
             if v.get('kind') == 'section' and (v.get('crop') or {}).get('far_clip_active'):
                 # datum planes are finite (envelope): with an active far clip only those that reach the view's depth slab are shown (Snowdon Facades Block 43 elevation:
