@@ -115,6 +115,10 @@ class SVG:
             # saved-graphics rich text: origin = top-left of the layout box (?), alignment inside the box
             bw = (p.get('box') or [0, 0])[0] * FT_MM
             dx = {0: 0, 1: bw / 2, 2: bw}.get(p.get('halign') or 0, 0) if bw else 0
+            to_ = p.get('text_off') or [0, 0]; tbx = p.get('text_box') or [0, 0]
+            if len(lines) == 1 and tbx[0] > 0 and to_[0] and os.environ.get('RVT_TB_TEXTOFF', '1') == '1':
+                dx = to_[0] * FT_MM; ha = 'start'                 # Revit stores the aligned text's left edge inside the layout box (cover sheet URL: centred in the cell, not right-aligned)
+            if len(lines) > 1 and tbx[1] > 0 and os.environ.get('RVT_TB_TEXTOFF', '1') == '1': lh = tbx[1] * FT_MM / len(lines)      # line pitch from the stored text height (consultant blocks 1.56 x size: 64 px not 69 px of the 3000 px cover sheet export)
             first = rtf_first(size_mm, p.get('font'))
             if bw > 1.0 and not p.get('nowrap') and p['text'].count(' ') >= 3:      # short labels ('Drawn By') overflow in a fallback font like Revit's does not wrap them
                 # rich text in a layout box (title block labels): lines wrap at the box width like Revit's text
