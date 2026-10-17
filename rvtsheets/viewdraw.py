@@ -873,6 +873,8 @@ class ViewDrawer:
         paper (sizes are paper sizes: grow with the view scale), part (sub-part of the element: text | line | leader | arrow | witness | head | frame ...),
         anchor (world feet point the annotation sits at: its first point)"""
         info = self.vis.info.info; first = {}
+        for p in prims:
+            if '_tagged' in p and p['_tagged'] is None: del p['_tagged']
         lead = [p for p in prims if p.get('_tagged') is not None]
         if lead:                                                  # tag leaders end on the tagged element's drawn geometry, nearest to the tag head
             byel = {}
@@ -882,7 +884,7 @@ class ViewDrawer:
             for p in lead:
                 tg = p.pop('_tagged'); pl = byel.get(tg)
                 if not pl: continue
-                h = np.asarray(p['pts'][0], float); best = None
+                h = np.asarray(p['pts'][-2], float); best = None
                 for q in pl:
                     for sg in ([q['pts']] if q['t'] == 'line' else q['segs']):
                         A = np.asarray(sg, float)[:, :2]
@@ -891,7 +893,7 @@ class ViewDrawer:
                             t_ = 0.0 if L2 < 1e-12 else min(max(float((h - a_) @ ab) / L2, 0.0), 1.0)
                             c_ = a_ + ab * t_; dd = float(np.linalg.norm(c_ - h))
                             if best is None or dd < best[0]: best = (dd, c_)
-                if best is not None: p['pts'][1] = best[1].tolist()
+                if best is not None: p['pts'][-1] = best[1].tolist()
         for p in prims:
             e = p.get('elem')
             if e is None: continue
