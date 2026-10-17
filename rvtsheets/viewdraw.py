@@ -476,7 +476,7 @@ class ViewDrawer:
                 if bb_ is not None and rg.get('top') is not None and bb_[1][2] < zlo_ - 1e-6 and not anno:
                     under_occ = self._underlay_occluder(v, O, Mv, elems, bb_[1][2])
                 elif (bb_ is not None and rg.get('top') is not None and not anno and cid == -2001320 and v.get('discipline') != 2 and rg.get('cut') is not None
-                      and bb_[1][2] < rg['cut'] - 0.01 and os.environ.get('RVT_FRAME_OCC', '1') == '1'):
+                      and bb_[1][2] < rg['cut'] - 0.01 and os.environ.get('RVT_FRAME_OCC', '1') == '1' and not (os.environ.get('RVT_OCC_BOTTOM', '1') == '1' and rg.get('bottom') is not None and bb_[0][2] <= rg['bottom'] + float(os.environ.get('RVT_OCC_BOT_TOL', '0.2')))):      # beams at / crossing the view range's bottom plane stay visible (Snowdon L2 / L3: recall .35 / .25 -> .86 / .75)
                     under_occ = self._underlay_occluder(v, O, Mv, elems, bb_[1][2])      # framing under a floor in a non-structural plan: the floor hides its symbolic lines (Snowdon L4 / L5: Revit's DXF has none)
             curves_ = pieces['curves']
             if info['cls'] in ('Rebar', 'RebarInSystem'):
@@ -968,6 +968,7 @@ class ViewDrawer:
             if inf.get('cat') not in (-2000032, -2000035, -2000038): continue          # floors, roofs, ceilings
             bb = self.vis.info.bbox(e)
             if bb is None or bb[0][2] < ztop - 1e-6 or bb[0][2] > (v['range'].get('top') or 1e9): continue
+            if os.environ.get('RVT_OCC_CUT', '1') == '1' and v['range'].get('cut') is not None and bb[0][2] > v['range']['cut'] + 0.01: continue      # a floor wholly above the cut plane is not displayed, so it cannot hide the beams below (Snowdon L2 / L3 recall .35 / .25 -> back to .86 / .75 without losing L4 / L5)
             try: T = np.asarray(E.element_mesh(self.f.g, e).get('tris') or [], float).reshape(-1, 3, 3)
             except Exception: continue
             for t in ((T - O) @ Mv.T)[:, :, :2]:
