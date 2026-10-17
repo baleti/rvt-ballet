@@ -275,6 +275,15 @@ class Visibility:
             return self._crop_test(crop, use_z=kind == 'section', xy=crop.get('crop_active'), near0=kind == 'section' and near is None and v.get('id') not in self._callout_views(), near=near)
         return lambda bb: True
 
+    def _datum_perpendicular(self, eid, v):
+        """sections / elevations list only datum planes perpendicular to the view plane (|n.dir| <= 0.05; Snowdon 7.5 degree grid, rst_basic angled section 'Section Wall2': 21 reference planes + 16 grids unlisted)"""
+        r = self.dec.f.rec(eid)
+        srf = ob((r or {}).get('fields', {}).get('m_pSurface')) or {}
+        if not srf.get('m_xVec') or not srf.get('m_yVec'): return True
+        n = np.cross(np.asarray(srf['m_xVec'], float), np.asarray(srf['m_yVec'], float)); Z = np.asarray(v['dir'], float)
+        nn = np.linalg.norm(n) * np.linalg.norm(Z)
+        return nn < 1e-9 or abs(float(n @ Z)) / nn <= 0.05
+
     def _callout_views(self):
         """views that are callouts (Section records with creation method 202): their crop keeps the stored near bound"""
         if getattr(self, '_cv', None) is None:
@@ -345,6 +354,7 @@ class Visibility:
             if e['cls'] == 'Level' and v['kind'] in ('plan', '3d'): why[eid] = 'level_in_plan_or_3d'; continue
             if e['cls'] in ('Grid', 'RefPlane') and v['kind'] == '3d': why[eid] = 'datum_in_3d'; continue
             if eid in hidden_el: why[eid] = 'hidden_element'; continue
+            if v['kind'] == 'section' and e['cls'] in DATUM_CLASSES and v.get('dir') and not self._datum_perpendicular(eid, v): why[eid] = 'datum_not_perpendicular'; continue
             c = e['cat']
             if v.get('filters') and (e['cls'] in ('Section', 'InteriorElev') or c != INVALID) and self._filter_hidden(v, eid, self._filter_cat(eid, e)):
                 why[eid] = 'filter_hidden'; continue
