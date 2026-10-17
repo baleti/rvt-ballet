@@ -58,6 +58,13 @@ def resolve_view(dec, doc, vid, vis=None, explain=False):
            'filters': [{'id': vf['filter'], 'name': (doc['filters'].get(vf['filter']) or {}).get('name'), 'visible': vf.get('visible'), 'enabled': vf.get('enabled'),
                         'overrides': vf.get('overrides')} for vf in v.get('filters') or []],
            'hidden_categories': sorted(vis.hidden_categories(v)[0]), 'elements': out}
+    try:
+        from . import links as L
+        lt = L.link_types(dec.f)
+        if lt:
+            vl = L.view_links(dec.f, dec.f.rec(vid)['fields']); inst = L.link_instances(dec.f)
+            rep['links'] = [dict(vl.get(i['symbol'], {}), instance=iid, symbol=i['symbol'], name=lt.get(i['symbol'], {}).get('name'), origin=i['origin']) for iid, i in inst.items()]
+    except Exception as ex: rep['links_error'] = repr(ex)[:200]
     if explain:
         import collections
         rep['excluded'] = dict(collections.Counter(why.values()))
