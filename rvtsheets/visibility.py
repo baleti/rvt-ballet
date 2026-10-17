@@ -7,6 +7,7 @@ from .reader import ob, path, INVALID
 
 CAT_TYPES = {int(k): v for k, v in json.load(open(os.path.join(os.path.dirname(__file__), 'data', 'category_types.json'))).items()}
 NEVER_CLASSES = {'GStyleElem', 'PipeSegment', 'Alignment', 'ReferencePoint', 'FormElem', 'ProfileRefPlane'}     # styles / data / constraint elements (ProfileRefPlane: sketch planes of railings/stairs): never drawn in a view
+NOT_IN_3D = {'BasePoint', 'CoordinateSystemDisplayElem', 'CurveElem'}      # project base / survey point, coordinate display and these curves are in no Snowdon 3D list (0 of 13 views, Revit 2024)
 PLAN_MARKERS = {'InteriorElev', 'InteriorElevArrow', 'Section'}
 OWNED_ONLY_KINDS = {'drafting', 'anon_drafting', 'legend', 'rendering', 'schedule', 'graphical_column_schedule', 'sheet'}
 MARKER_CLASSES = {'Section', 'InteriorElevArrow', 'InteriorElev', 'CalloutTag'}
@@ -376,7 +377,7 @@ class Visibility:
             if e['owner'] not in (INVALID, vid): continue
             if v['kind'] in OWNED_ONLY_KINDS and e['owner'] != vid: continue
             if v['kind'] == '3d' and e['cls'] in MARKER_CLASSES: why[eid] = 'marker_in_3d'; continue
-            if e['cls'] == 'ModelClipBox' and eid in self._active_clip_boxes() and v['kind'] not in OWNED_ONLY_KINDS and os.environ.get('RVT_VIEW_META', '1') == '1': out[eid] = None; continue      # one project-wide clip box (lowest id) is listed in every model view
+            if e['cls'] == 'ModelClipBox' and eid in self._active_clip_boxes() and e['cat'] not in hid and v['kind'] not in OWNED_ONLY_KINDS and os.environ.get('RVT_VIEW_META', '1') == '1': out[eid] = None; continue      # one project-wide clip box (lowest id) is listed in every model view
             if e['cls'] == 'ModelClipBox' and (v.get('section_box') or {}).get('id') != eid: why[eid] = 'other_views_section_box'; continue
             if e['cls'] == 'Level' and v['kind'] == 'section' and crop_v is not None:
                 lz = self._level_z(eid)
@@ -394,9 +395,11 @@ class Visibility:
             if e['cls'] == 'Level' and (v['kind'] == 'plan' or (v['kind'] == '3d' and (os.environ.get('RVT_3D_DATUMS', '1') != '1' or not self._is22()))): why[eid] = 'level_in_plan_or_3d'; continue
             if v['kind'] == '3d' and e['cls'] in ('Grid', 'RefPlane', 'Level'):
                 if e['cls'] == 'RefPlane' or os.environ.get('RVT_3D_DATUMS', '1') != '1' or not self._is22(): why[eid] = 'datum_in_3d'; continue         # 3D views list grids and levels (Snowdon 'Structure Only' 34), never reference planes
+                if e['cls'] == 'Grid' and (v.get('section_box') or {}).get('on') and os.environ.get('RVT_BOX_GRIDS', '0') != '1': why[eid] = 'grid_in_section_box_view'; continue       # Snowdon: the 6 boxed 3D views list their 2-4 levels, never a grid (grids are 2D-extent datums: their 3D line is outside the box)
                 bb_ = self._datum_bbox(eid)
                 if bb_ is not None and not vol(bb_): why[eid] = 'datum_outside_section_box'; continue
             if eid in hidden_el: why[eid] = 'hidden_element'; continue
+            if v['kind'] == '3d' and e['cls'] in NOT_IN_3D and os.environ.get('RVT_NOT_IN_3D', '1') == '1' and self._is22(): why[eid] = 'not_in_3d'; continue
             if e['cls'] == 'RefPlane' and self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_designOptionId')) == -4: why[eid] = 'refplane_dopt4'; continue       # reference planes with design option id -4 (Commercial 52, Residential 8) are in no Revit list; those with -1 are (rst_basic 21, Snowdon 16, Residential 2)
             if v['kind'] == 'section' and e['cls'] in DATUM_CLASSES and v.get('dir') and not self._datum_perpendicular(eid, v): why[eid] = 'datum_not_perpendicular'; continue
             if v['kind'] == 'section' and e['cls'] in ('Grid', 'RefPlane') and not self._datum_meets_crop(eid, v): why[eid] = 'datum_outside_crop'; continue
