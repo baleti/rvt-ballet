@@ -180,6 +180,13 @@ class ViewDrawer:
         from .filters import FilterEval
         self.fe = FilterEval(dec, doc)
 
+    def _rvt22(self):
+        c = self.__dict__.get('_r22')
+        if c is None:
+            from .units import is_2022_plus
+            c = self._r22 = bool(is_2022_plus(self.f))        # the framing hidden-line gate is a 2022+ writer behaviour (2020 rst basic draws that geometry in every section)
+        return c
+
     def frame(self, v):
         O = np.asarray(v['origin'], float); X = np.asarray(v['right'], float); Y = np.asarray(v['up'], float); Z = np.asarray(v['dir'], float)
         return O, X, Y, Z
@@ -472,7 +479,7 @@ class ViewDrawer:
                         if part.geom_type == 'LineString' and len(part.coords) > 1:
                             prims.append({'t': 'line', 'pts': [list(q) for q in part.coords], 'style': st, 'elem': eid, 'layer': lay})
                     continue
-                if v['kind'] == 'section' and cid == -2001320 and (c.get('flags') or 0) in (0x1088004, 0x1088204, 0x10880e0) and ((v.get('display') or {}).get('m_model') or {}).get('m_showHiddenLinesVal') != 2:
+                if os.environ.get('RVT_FRAMEGATE', '1') == '1' and self._rvt22() and v['kind'] == 'section' and cid == -2001320 and (c.get('flags') or 0) in (0x1088004, 0x1088204, 0x10880e0) and ((v.get('display') or {}).get('m_model') or {}).get('m_showHiddenLinesVal') != 2:
                     self.stats['framing_hidden_style_skipped'] += 1; continue      # the family's hidden-line geometry (S-BEAM-HDLN in Revit's DXF) is only drawn when the view shows hidden lines (m_showHiddenLinesVal 2: Snowdon Longitudinal); Cross Section P .837 -> .958
                 pr = {'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': lay}
                 if is_section and not anno and len(pts) > 1 and cid not in UNOBSCURED_CATS:
