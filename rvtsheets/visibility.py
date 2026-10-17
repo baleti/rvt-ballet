@@ -275,6 +275,11 @@ class Visibility:
             cu = (v.get('cutters') or {}).get('Cutter')
             if kind == 'section' and cu and cu.get('origin') is not None and os.environ.get('RVT_CUTTER', '1') == '1':
                 near = float((np.asarray(cu['origin'], float) - np.asarray(crop['origin'], float)) @ np.asarray(crop['basis'][2], float))       # the view's own cut plane (callouts of a jogged section sit on different pieces)
+            if kind == 'section' and not cu and v.get('class') == 'DBViewSection' and os.environ.get('RVT_JOG', '1') == '1':
+                pcs = self._jog_pieces(v, crop)
+                if pcs:
+                    tests = [self._crop_test(crop, use_z=True, xy=crop.get('crop_active'), near=nz, xr=xr) for nz, xr in pcs]
+                    return lambda bb: any(t(bb) for t in tests)
             return self._crop_test(crop, use_z=kind == 'section', xy=crop.get('crop_active'), near0=kind == 'section' and near is None and v.get('id') not in self._callout_views(), near=near)
         return lambda bb: True
 
@@ -331,11 +336,30 @@ class Visibility:
             self._cv = {self.dec.f.eid(r['fields'].get('m_dbViewId')) for r in self.dec.f.recs('Section') if r['fields'].get('m_sectionCreationMethod') == 202}
         return self._cv
 
-    def _crop_test(self, crop, use_z=True, xy=True, z=True, near0=False, near=None):
+    def _jog_pieces(self, v, crop):
+        """jogged section line (viewer m_frontCut): [(near plane z in the crop frame, (x0, x1) range in the crop frame)] per straight piece"""
+        try:
+            r = self.dec.f.rec(v['viewer']); fc = r['fields'].get('m_frontCut') if r else None
+        except Exception: return None
+        if not fc or len(fc) < 3: return None
+        O = np.asarray(v['origin'], float); X = np.asarray(v['right'], float); Z = np.asarray(v['dir'], float)
+        co = np.asarray(crop['origin'], float); B = np.asarray(crop['basis'], float)
+        P = [((np.asarray(q, float) - O) @ X, (np.asarray(q, float) - O) @ Z) for q in fc]
+        segs = sorted((min(a[0], b[0]), max(a[0], b[0]), 0.5 * (a[1] + b[1])) for a, b in zip(P, P[1:]) if abs(a[1] - b[1]) < 1e-6 and abs(a[0] - b[0]) > 1e-6)
+        if len(segs) < 2: return None
+        out = []
+        for i, (u0, u1, w) in enumerate(segs):
+            pt = O + Z * w
+            x0 = -1e9 if i == 0 else float((O + X * u0 - co) @ B[0]); x1 = 1e9 if i == len(segs) - 1 else float((O + X * u1 - co) @ B[0])
+            out.append((float((pt - co) @ B[2]), (min(x0, x1), max(x0, x1))))
+        return out
+
+    def _crop_test(self, crop, use_z=True, xy=True, z=True, near0=False, near=None, xr=None):
         """oriented box test in the crop frame: x/y = crop region (when xy), z: near plane (bounds min) always for sections, far plane (bounds max) when active"""
         o = np.asarray(crop['origin'], float); B = np.asarray(crop['basis'], float); b = crop['bounds']
         lo = np.array([b[i][1] for i in range(3)], float); hi = np.array([b[i][0] for i in range(3)], float)
         if use_z and near is not None: lo[2] = near
+        if xr is not None: lo[0] = max(lo[0], xr[0]); hi[0] = min(hi[0], xr[1])
         if use_z and near0 and os.environ.get('RVT_NEAR0', '1') == '1': lo[2] = max(lo[2], 0.0)       # the cut plane is the near clip of a section: nothing between it and the viewer is drawn (Residential building section: stairs / doors 1.5-13 ft in front, 80% of their ink absent from Revit's DXF)
         act = crop.get('active') or [[1, 1]] * 3
         use_lo = np.array([xy, xy, use_z]); use_hi = np.array([xy, xy, use_z and bool(act[2][0]) if z != 'all' else True])
