@@ -897,7 +897,7 @@ class ViewDrawer:
             if (cid == -2000126 or os.environ.get('RVT_ALLSIL', '1') == '1') and v['kind'] == 'section' and os.environ.get('RVT_RAILSIL', '1') == '1':
                 # railing rods are smooth cylinders: only their end rings are feature edges; Revit draws the rod silhouettes (long lines: Commercial Building Section A-FLOR-HRAL)
                 try:
-                    Es = _silhouette_edges(T2)
+                    Es = _silhouette_edges(T2) if len(T2) <= 150000 else np.zeros((0, 2, 3))      # pure-python edge map: skip huge single elements
                     if len(Es): E = np.concatenate([E, Es]) if len(E) else Es
                 except Exception: self.stats['railing_sil_error'] += 1
             if cut_w is not None: E = E[~((np.abs(E[:, 0, 2] - cut_w) < 1e-6) & (np.abs(E[:, 1, 2] - cut_w) < 1e-6))]       # edges ON the cut plane belong to the cut outline
