@@ -626,6 +626,7 @@ class ViewDrawer:
                     T2 = _clip_tris_halfspace(T2, np.array([0, 0, -1.0]), -wf)
             if len(T2): clipped.append((eid, cid, T2, uvw, fid, gs, ov)); allp.append(T2.reshape(-1, 3))
         if not allp:
+            self._apply_draw_order(v, vid, prims)
             for p in prims: p.pop('_w', None)
             return {'prims': self._finish(prims, O, Mv), 'stats': dict(self.stats)}
         P = np.concatenate(allp)
@@ -796,18 +797,7 @@ class ViewDrawer:
                 for eid, cid, T2, uvw, fid, gs, ov in clipped:
                     if ov.get('_frs') is not None: self.surface_hatch(eid, cid, uvw, ov['_frs'], db, eps, scale, prims, ov)
             except Exception: self.stats['surface_error'] += 1
-        dord = v.get('draw_order') or []
-        unlisted = -1
-        if not dord:
-            # no draw order stored (every 2020 Commercial view): view-specific elements still paint over the model in creation (id) order,
-            # so their masking regions hide model lines (parapet detail: wall/insulation below the break line); other elements stay model
-            owned = sorted({p.get('elem') for p in prims if p.get('elem') is not None and self.vis.info.info.get(p.get('elem'), {}).get('owner') == vid})
-            if any(p.get('layer') == 'mask' and p.get('elem') in set(owned) for p in prims): dord = owned; unlisted = -2
-        if dord:
-            rank = {e: i for i, e in enumerate(dord)}; top = len(dord)
-            for p in prims:
-                if p.get('layer') in ('cut', 'cut_fill', 'projection'): continue        # model content stays below detail items
-                p['order'] = rank.get(p.get('elem'), top if p.get('layer') in ('text', 'annotation', 'annotation_fill', 'datum') else unlisted)
+        self._apply_draw_order(v, vid, prims)
         # family symbolic lines in sections/elevations (door swings, window and furniture elevation symbols) are hidden by what is in
         # front of them like model edges (2020 Residential elevations showed every interior door through the walls); tolerance 3"
         eps_s = max(eps, 0.25)
@@ -822,6 +812,20 @@ class ViewDrawer:
         for k_, v_ in gfx.UNKNOWN_CLASSES.items(): self.stats['unknown_gnode ' + k_] = v_
         self.stats['seconds'] = round(time.time() - t0, 1)
         return {'prims': self._finish(prims, O, Mv), 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
+
+    def _apply_draw_order(self, v, vid, prims):
+        dord = v.get('draw_order') or []
+        unlisted = -1
+        if not dord:
+            # no draw order stored (every 2020 Commercial view): view-specific elements still paint over the model in creation (id) order,
+            # so their masking regions hide model lines (parapet detail: wall/insulation below the break line); other elements stay model
+            owned = sorted({p.get('elem') for p in prims if p.get('elem') is not None and self.vis.info.info.get(p.get('elem'), {}).get('owner') == vid})
+            if any(p.get('layer') == 'mask' and p.get('elem') in set(owned) for p in prims): dord = owned; unlisted = -2
+        if dord:
+            rank = {e: i for i, e in enumerate(dord)}; top = len(dord)
+            for p in prims:
+                if p.get('layer') in ('cut', 'cut_fill', 'projection'): continue        # model content stays below detail items
+                p['order'] = rank.get(p.get('elem'), top if p.get('layer') in ('text', 'annotation', 'annotation_fill', 'datum') else unlisted)
 
     def insulation(self, eid, O, Mv, res):
         """batt insulation (CurveElem, 'Insulation Batting Lines', m_data.m_oUserData: m_width W, m_scale = bulge ratio): Revit's export
