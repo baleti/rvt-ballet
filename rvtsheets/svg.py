@@ -23,7 +23,7 @@ def revit_pt(size_mm):
 
 # baseline of the first text line relative to the anchor, in em, as Revit's PDF export places it (Snowdon sheet / view PDFs vs the SVG anchor, per vertical alignment):
 # top: baseline 0.98 em below the anchor, middle: 0.337 em ((ascent - descent) / 2), bottom: the descent above the anchor (Arial 0.225, Trebuchet 0.247)
-BASE_OFF = {'trebuchet': (0.98, 0.335, 0.247), 'arial': (0.98, 0.338, 0.225)}      # absolute registration (sheet pages coincide): view titles Arial bottom 0.225, grid bubble digits middle 0.338, titleblock labels top 0.98
+BASE_OFF = {'trebuchet': (0.98, 0.335, 0.247), 'arial': (0.90, 0.338, 0.225)}      # absolute registration (sheet pages coincide): view titles Arial bottom 0.225, grid bubble digits middle 0.338, titleblock labels top 0.98
 
 
 def first_baseline(valign, n, lh, em, font=None):
@@ -36,6 +36,13 @@ def first_baseline(valign, n, lh, em, font=None):
     if (valign or 0) == 1: return mid * em - (n - 1) * lh / 2
     if valign == 2: return -(n - 1) * lh - bot * em
     return top * em
+
+
+def rtf_first(em, font=None):
+    """first baseline (mm) below the top of a saved-graphics rich-text box: Arial 0.90 em (Commercial cover sheet PDF), Trebuchet 0.99 em (Snowdon)"""
+    import os
+    if os.environ.get('RVT_TEXTBASE', '1') != '1': return em
+    return em * (0.99 if 'trebuchet' in (font or '').lower() else 0.90)
 
 
 def font_stack(name):
@@ -103,7 +110,7 @@ class SVG:
             # saved-graphics rich text: origin = top-left of the layout box (?), alignment inside the box
             bw = (p.get('box') or [0, 0])[0] * FT_MM
             dx = {0: 0, 1: bw / 2, 2: bw}.get(p.get('halign') or 0, 0) if bw else 0
-            first = size_mm
+            first = rtf_first(size_mm, p.get('font'))
             if bw > 1.0 and not p.get('nowrap') and p['text'].count(' ') >= 3:      # short labels ('Drawn By') overflow in a fallback font like Revit's does not wrap them
                 # rich text in a layout box (title block labels): lines wrap at the box width like Revit's text
                 from .viewdraw import wrap_text
