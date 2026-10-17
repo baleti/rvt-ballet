@@ -152,6 +152,7 @@ _SUBST = {'trebuchet ms': ('Noto Sans', 'regular', 1.068), 'georgia': ('Liberati
 
 
 def _font(name, bold):
+    if name == 'Arial Narrow' and os.environ.get('RVT_ARIAL_NARROW', 'arial') == 'arial': name = 'Arial'      # see svg.font_stack
     k = (name, bold)
     if k not in _FONTS:
         f = None
