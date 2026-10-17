@@ -1,8 +1,9 @@
 """drawing dict (sheet feet coordinates, y up) -> SVG in paper millimetres (y down)."""
-import html, math
+import html, math, os
 from .decode import FT_MM, color
 
 LINE_PITCH = 1.22      # baseline-to-baseline distance in em (measured on the 2026 rosetta sheet export)
+TOP_ADJ_FT = 0.0023      # Revit's first baseline sits 0.0023 ft (2 px of the 3000 px cover sheet export) higher than 0.9 em below the top anchor
 EM = 1 / 0.72          # Revit 'Text Size' -> font em size (RTF \fs of 229 notes = 1.388 x type size)
 FONT_MAP = {'Arial': "Arial, 'Liberation Sans', Arimo, Helvetica, sans-serif", 'Arial Narrow': "'Arial Narrow', 'Liberation Sans Narrow', 'Nimbus Sans Narrow', sans-serif",
             'Arial Black': "'Arial Black', Arial, 'Liberation Sans', sans-serif",
@@ -80,13 +81,18 @@ class SVG:
         if p.get('anchor') and 'rtf' not in p:           # (a list-valued anchor = the control API's world point, not the alignment flag; saved-graphics rich text carries 'rtf')
             # notes/labels: origin is the anchor point on the alignment side; vertical: top / middle / bottom of the text block
             dx = 0.0
-            n = len(lines); asc = size_mm * 0.9
+            n = len(lines); asc = size_mm * 0.9 - TOP_ADJ_FT * FT_MM
             first = {0: asc, 1: asc - ((n - 1) * lh + asc) / 2, 2: -(n - 1) * lh}.get(p.get('valign') or 0, asc)
+            if p.get('valign') == 2 and p.get('label') and os.environ.get('RVT_TB_BOTTOM', '1') == '1': first -= (0.0065 + 0.167 * (p.get('size') or 0.0098)) * FT_MM      # bottom-aligned title block labels sit a fixed margin above their anchor (Commercial cover sheet: 'Pharmacy' / 'A - 00' 10 px = 0.0117 ft lower in ours than Revit's export)
         else:
             # saved-graphics rich text: origin = top-left of the layout box (?), alignment inside the box
             bw = (p.get('box') or [0, 0])[0] * FT_MM
             dx = {0: 0, 1: bw / 2, 2: bw}.get(p.get('halign') or 0, 0) if bw else 0
-            first = size_mm
+            to_ = p.get('text_off') or [0, 0]; tbx = p.get('text_box') or [0, 0]
+            if len(lines) == 1 and tbx[0] > 0 and to_[0] and os.environ.get('RVT_TB_TEXTOFF', '1') == '1':
+                dx = to_[0] * FT_MM; ha = 'start'                 # Revit stores the aligned text's left edge inside the layout box (cover sheet URL: centred in the cell, not right-aligned)
+            if len(lines) > 1 and tbx[1] > 0 and os.environ.get('RVT_TB_TEXTOFF', '1') == '1': lh = tbx[1] * FT_MM / len(lines)      # line pitch from the stored text height (consultant blocks: 1.56 x size)
+            first = size_mm - TOP_ADJ_FT * FT_MM
             if bw > 1.0 and not p.get('nowrap') and p['text'].count(' ') >= 3:      # short labels ('Drawn By') overflow in a fallback font like Revit's does not wrap them
                 # rich text in a layout box (title block labels): lines wrap at the box width like Revit's text
                 from .viewdraw import wrap_text

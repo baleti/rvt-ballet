@@ -19,10 +19,16 @@ class Schedules:
             except Exception: self._params = {}
         return self._params
 
+    def em_row(self, d):
+        """row pitch factor (rows follow 1.59 x text size x 1.2 in 2020 exports, also where the text itself is drawn at 1/0.72: Commercial title block revision schedule rows 17.1 px = 0.0200 ft)"""
+        k = self.em_k(d)
+        return 1.2 if (d.get('tb_inst') not in (None, INVALID, -1) and k == 1 / 0.72 and os.environ.get('RVT_REVSCHED_EM', '1') == '1') else k
+
     def em_k(self, d):
         """text em / type size in a schedule: Revit 2022+ files draw schedule text at size / 0.72 like notes (Snowdon PDF: header 15.6 pt vs 3/32in note 11.85 pt = 1.32 ~ 1.33), 2020 files at 1.2 x (Window Schedule PNG: 'x\' - x\"' ink width)"""
         if os.environ.get('RVT_SCHED_FIT', '1') != '1': return 0.8 if d.get('grid_lines', 1) else 1.2
         if d.get('grid_lines') == 0: return 1.2
+        if d.get('tb_inst') not in (None, INVALID, -1) and os.environ.get('RVT_REVSCHED_EM', '1') == '1': return 1 / 0.72      # title block revision schedule: 'Description' 89 px vs 76 px at 1.2 in the 2020 Commercial cover sheet export
         try:
             from .units import is_2022_plus
             if is_2022_plus(self.f): return 1 / 0.72
@@ -208,12 +214,12 @@ class Schedules:
             y -= h
         hb = d['body_h'] or d['fonts']['m_bodyTextTypeId'][0] * 2.2
         if d.get('grid_lines') == 0: hb = max(hb, d['fonts']['m_bodyTextTypeId'][0] * 1.2 * 0.72 * 1.8)   # gridless lists: rows follow the larger text
-        elif os.environ.get('RVT_SCHED_FIT', '1') == '1': hb = max(hb, 1.59 * d['fonts']['m_bodyTextTypeId'][0] * self.em_k(d))   # Revit's rows follow the text (2020 Window Schedule export: pitch 0.0199 ft vs stored 0.0139)
+        elif os.environ.get('RVT_SCHED_FIT', '1') == '1': hb = max(hb, 1.59 * d['fonts']['m_bodyTextTypeId'][0] * self.em_row(d))   # Revit's rows follow the text (2020 Window Schedule export: pitch 0.0199 ft vs stored 0.0139)
         top_grid = y
         inner = set()                                    # x of column boundaries inside a header group (no line through the group row)
         if d['show_headers'] and any(f.get('groups') for f in d['fields']):
             # grouped headings (m_headerSet, field m_headerIds): group captions over their columns, other headings span both rows
-            h = hb; x = x0; hf = d['fonts']['m_headerTextTypeId']; i = 0; fs = d['fields']
+            hf = d['fonts']['m_headerTextTypeId']; h = max(hb, 1.59 * hf[0] * self.em_row(d)) if d.get('grid_lines', 1) and os.environ.get('RVT_SCHED_FIT', '1') == '1' else hb; x = x0; i = 0; fs = d['fields']
             line((x0, y), (x0 + W, y), 'mid')
             while i < len(fs):
                 g = fs[i]['groups'][0] if fs[i].get('groups') else None
@@ -236,7 +242,7 @@ class Schedules:
                 x += gw; i = j
             y -= 2 * h; line((x0, y), (x0 + W, y), 'mid'); header_top = y + 2 * h
         elif d['show_headers']:
-            h = hb; x = x0
+            hf_ = d['fonts']['m_headerTextTypeId']; h = max(hb, 1.59 * hf_[0] * self.em_row(d)) if d.get('grid_lines', 1) and os.environ.get('RVT_SCHED_FIT', '1') == '1' else hb; x = x0
             for f in d['fields']: text(f['heading'], x, y, f['width'], h, d['fonts']['m_headerTextTypeId']); x += f['width']
             line((x0, y), (x0 + W, y), 'mid'); y -= h; line((x0, y), (x0 + W, y), 'mid')
         gap = None
