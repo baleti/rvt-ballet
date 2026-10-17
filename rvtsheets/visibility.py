@@ -52,9 +52,21 @@ class Visibility:
         ph = doc['phases']; self.phase_index = {p['id']: i for i, p in enumerate(ph)}
         self.pfilters = {p['id']: p for p in doc['phase_filters']}
         self.primary_options = self._primary_options()
+        self.option_set = {r['id']: self.dec.f.eid(r['fields'].get('m_DesignOptionSetId')) for r in self.dec.f.recs('DesignOption')}
+
+    def shown_options(self, v):
+        """design options visible in view v: the primary option of every set, replaced by the view's own choice per set (View > Design Options)"""
+        chosen = set(self.primary_options)
+        for st, opt in v.get('design_options') or []:
+            chosen = {o for o in chosen if self.option_set.get(o) != st}
+            if opt not in (None, INVALID): chosen.add(opt)
+        return chosen
 
     def _primary_options(self):
         out = set()
+        for r in self.dec.f.recs('DesignOptionSet'):             # DesignOptionSet.m_mainDesignOption = the primary option (2020 rst_basic: option 1)
+            m = self.dec.f.eid(r['fields'].get('m_mainDesignOption'))
+            if m not in (None, INVALID): out.add(m)
         for r in self.dec.f.recs('DesignOption'):
             fl = r['fields']
             if fl.get('m_bPrimary') or fl.get('m_isPrimary') or fl.get('m_primary'): out.add(r['id'])
@@ -296,7 +308,7 @@ class Visibility:
     def elements(self, vid, explain=False):
         v0 = self.doc['views'].get(vid) or self.doc['views'].get(str(vid))
         v = self.effective(v0); self._cur_view = v0
-        hid, xflags = self.hidden_categories(v)
+        hid, xflags = self.hidden_categories(v); shown_opts = self.shown_options(v0)
         hidden_el = set(v0.get('hidden_elements') or [])
         pf = self.pfilters.get(v.get('phase_filter'))
         vol = self.volume(v)
@@ -364,7 +376,7 @@ class Visibility:
             if st in ('past', 'future'): why[eid] = 'phase_' + st; continue
             if st and pf and pf.get('presentation'):
                 if pf['presentation'][PHASE_IDX[st]] == DONT_SHOW: why[eid] = 'phase_filter_' + st; continue
-            if e['dopt'] not in (INVALID,) and e['dopt'] != -4 and self.primary_options and e['dopt'] not in self.primary_options: why[eid] = 'design_option'; continue
+            if e['dopt'] not in (INVALID,) and e['dopt'] != -4 and self.primary_options and e['dopt'] not in shown_opts: why[eid] = 'design_option'; continue
             if e['owner'] == INVALID:
                 bb = self.info.bbox(eid)
                 if bb is not None and not vol(bb): why[eid] = 'outside_view_volume'; continue

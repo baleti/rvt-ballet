@@ -277,6 +277,7 @@ class Decoder:
         ah = path(fl, 'm_oAdHocOverrides') or {}
         v['element_overrides'] = self._adhoc(ah)
         v['hidden_elements'] = sorted(set([E(x) for x in fl.get('m_explicitlyHiddenElements') or []] + [E(x) for x in path(fl, 'm_oHiddenElementsViewSettings', 'm_hiddenElements') or []]))
+        v['design_options'] = [[E(p['first']), E(p['second'])] for p in path(fl, 'm_oDesignOptionViewSettings', 'm_mOverridingOptions2') or [] if isinstance(p, dict) and 'first' in p]      # (option set, chosen option) pairs of View > Design Options; [] = automatic (primary of every set)
         v['draw_order'] = path(fl, 'm_pDetailDrawOrderMgr', 'm_aDrawOrder')
         vd = path(fl, 'm_pViewDisplayMgr') or {}
         v['display'] = {k: ob(vd.get(k)) for k in ('m_model',) if k in vd}
