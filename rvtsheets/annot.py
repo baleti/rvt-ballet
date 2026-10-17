@@ -644,6 +644,7 @@ class Tags:
                         'anchor': True, 'elem': eid, 'layer': 'text'})
         if r['class'] in ('IndependentTag', 'BeamSystemTag', 'SpanDirectionSymbol') and fl.get('m_leader') and anchor is not None:
             # leader (2020 layout): straight line from the head to the tagged element's centre (rst basic section tags: vertical leaders down to the joist / beam)
+            exact_ = False
             try:
                 end = ((np.asarray(anchor, float) + np.asarray(fl.get('m_endOffset') or [0, 0, 0], float) - O) @ Mv.T)[:2]
                 bb_ = self.d.vis.info.bbox(tagged)
@@ -651,10 +652,33 @@ class Tags:
                     cs_ = np.asarray([((np.asarray([x_, y_, z_], float) - O) @ Mv.T)[:2] for x_ in (bb_[0][0], bb_[1][0]) for y_ in (bb_[0][1], bb_[1][1]) for z_ in (bb_[0][2], bb_[1][2])])
                     lo_, hi_ = cs_.min(0), cs_.max(0); wd_, ht_ = hi_ - lo_
                     if wd_ > 2 * ht_: end = np.array([min(max(o[0], lo_[0]), hi_[0]), (lo_[1] + hi_[1]) / 2])
-                    elif ht_ > 2 * wd_: end = np.array([(lo_[0] + hi_[0]) / 2, min(max(o[1], lo_[1]), hi_[1])])
+                    elif ht_ > 2 * wd_:
+                        end = np.array([(lo_[0] + hi_[0]) / 2, min(max(o[1], lo_[1]), hi_[1])])
+                        if (self.d.vis.info.info.get(tagged) or {}).get('cat') in (-2001330, -2000100) and not np.any(fl.get('m_endOffset') or [0]): end = np.array([(lo_[0] + hi_[0]) / 2, hi_[1]]); exact_ = True      # columns: the leader meets the top of the column (rst basic detail 1253612: Revit target at the parapet level)
                 cat_ = self.d.vis.info.info.get(eid, {}).get('cat')
+                start = o[:2]; pts_ = None
+                tp_ = next((q for q in reversed(out) if q.get('t') == 'text' and q.get('text') and q.get('layer') == 'text'), None)
+                if tp_ is not None and abs(math.sin(ang)) < 1e-6 and os.environ.get('RVT_SHELF', '1') == '1':
+                    # elbow leader (rst basic detail 1253612 vs Revit's DXF): a horizontal shelf at the vertical middle of the label block, from the block edge facing
+                    # the target (shelf length ~ 8.8 mm of paper), then a straight line to the target
+                    from .viewdraw import _font
+                    sz_ = float(tp_['size']); em_ = sz_ / 0.72; lines_ = tp_['text'].split('\n'); n_ = len(lines_)
+                    fo_ = _font(tp_.get('font') or 'Arial', bool(tp_.get('bold')))
+                    wd_l = [(fo_.getlength(l_) / 200.0 * em_) if fo_ else len(l_) * 0.5 * em_ for l_ in lines_]
+                    W_ = max(wd_l); ox_, oy_ = tp_['origin'][:2]; ha_ = tp_.get('halign') or 0
+                    xl_ = {0: ox_, 1: ox_ - W_ / 2, 2: ox_ - W_}[ha_]; xr_ = xl_ + W_
+                    H_ = (n_ - 1) * em_ * 1.22 + 0.9 * em_
+                    yc_ = {0: oy_ - H_ / 2, 1: oy_, 2: oy_ + H_ / 2}[tp_.get('valign') or 0]
+                    side_ = 1.0 if end[0] > (xl_ + xr_) / 2 else -1.0
+                    sx_ = xr_ if side_ > 0 else xl_
+                    ex_ = sx_ + side_ * 0.0290 * scale
+                    eo_ = fl.get('m_elbowOffset')
+                    if eo_ is not None and not fl.get('m_bLeaderIsStraight') and pos is not None:
+                        eb_ = (((np.asarray(pos, float) + np.asarray(eo_, float)) - O) @ Mv.T)[:2]          # the elbow stored in the tag: head + m_elbowOffset (world feet)
+                        if abs(eb_[1] - o[1]) < 1e-3 * max(scale, 1): ex_ = float(eb_[0]); side_ = 1.0 if ex_ > o[0] else -1.0; sx_ = xr_ if side_ > 0 else xl_
+                    start = np.array([sx_, yc_]); pts_ = [start.tolist(), [ex_, yc_], end.tolist()]
                 if np.linalg.norm(end - o[:2]) > 1e-6:
-                    out.append({'t': 'line', 'pts': [o[:2].tolist(), end.tolist()], 'style': res.line(None, cat_, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation', 'part': 'leader', '_tagged': tagged})
+                    out.append({'t': 'line', 'pts': pts_ or [o[:2].tolist(), end.tolist()], 'style': res.line(None, cat_, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation', 'part': 'leader', '_tagged': None if exact_ else tagged})
             except Exception: pass
         if anchor is not None:
             for p_ in out: p_['anchor'] = anchor; p_['host'] = tagged       # anchor: world feet (a text prim's old boolean 'anchor' is replaced; both truthy)
