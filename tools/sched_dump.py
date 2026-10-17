@@ -12,8 +12,10 @@ for si in sheet.get('schedules') or []:
     if not d: continue
     pr = S.prims(si['schedule'], si['origin'] or [0, 0, 0], sid)
     sz = collections.Counter(round(p['size'], 5) for p in pr if p['t'] == 'text')
+    ys = [pt[1] for p in pr if p['t'] == 'line' for pt in p['pts']] + [p['origin'][1] for p in pr if p['t'] == 'text']; xs = [pt[0] for p in pr if p['t'] == 'line' for pt in p['pts']]
+    print('bbox ft x', round(min(xs or [0]), 3), round(max(xs or [0]), 3), 'y', round(min(ys or [0]), 3), round(max(ys or [0]), 3), 'stored height', d['height'], 'origin', si['origin'], 'sheet extent', sheet.get('extent'))
     print(si['schedule'], d['name'], 'grid', d['grid_lines'], 'title_h', d['title_h'], 'body_h', d['body_h'], 'fonts', d['fonts'], 'ours', dict(sz), 'rows', sum(1 for p in pr if p['t'] == 'text'))
-if len(sys.argv) > 3:
+if len(sys.argv) > 3 and sys.argv[3] != '-':
     import ezdxf
     dx = ezdxf.readfile(sys.argv[3]); K = {1: 1/12, 2: 1.0, 4: 1/304.8, 5: 1/30.48, 6: 1/0.3048}.get(dx.header.get('$INSUNITS', 0), 1.0)
     h = collections.Counter()
