@@ -1479,7 +1479,22 @@ class ViewDrawer:
         # which side is the exterior: wall orientation vs view: use the wall's world normal from its curve driver is not decoded yet;
         # layer 0 (exterior) on the side away from the building = the side with lower |view-depth| of the wall centre... fall back: +nr
         flip = bool(r['fields'].get('m_isFlipped'))
-        order = layers if not flip else layers[::-1]
+        if not slab:
+            # exterior (layer 0) = left of the location line direction (Revit draws walls left to right: exterior on top), m_isFlipped = right;
+            # layers run from lo to hi along nr, so layer 0 sits at lo when the exterior side points to -nr
+            try:
+                cd = ob_(r['fields'].get('m_pCurveDriver')) or {}
+                dv = ob_(cd.get('m_pCrv'))['m_dirVec']
+                dw = np.asarray(dv, float)
+                if cd.get('m_flip'): dw = -dw
+                ext = np.array([-dw[1], dw[0], 0.0]) * (-1.0 if flip else 1.0)
+                ev_ = (Mv @ ext)[:2]
+                if np.linalg.norm(ev_) > 1e-3:
+                    order = layers if float(ev_ @ nr) < 0 else layers[::-1]
+                    flip = None
+            except Exception:
+                pass
+        if flip is not None: order = layers if not flip else layers[::-1]
         if slab:
             if nr[1] < 0: nr = -nr; d = (P - c) @ nr; lo, hi = d.min(), d.max()
             order = layers[::-1]                  # edges run from the bottom (lo) up, so the bottom layer first
