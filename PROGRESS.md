@@ -315,3 +315,4 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - 2026-10-17 VolumeOfInterest (scope boxes) skipped in drawing.
 - 2026-10-17 above-cut framing hidden in all plan disciplines; NOTE for c5-sheets: visibility.elements still lists them (FP framing z 3..7.6 above cut 0.1 in L1_43_High, 206 elements) - the Revit collector omits them.
 - 2026-10-17 dims with RvtLinkInstance references (29 of 30 absent from Revit lists): already omitted by dim_hidden_ref, no drawing change.
+- 2026-10-17 walls/floors wholly above a plan's cut are FP in the element lists (Parking 23 walls) but the drawing already drops them (solids are clipped at the cut): no drawing change.
