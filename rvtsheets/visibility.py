@@ -301,6 +301,12 @@ class Visibility:
         uv = np.array([[(q - O) @ X, (q - O) @ Y] for q in pts]); tol = 0.25
         return bool(uv[:, 0].max() >= cr[0] - tol and uv[:, 0].min() <= cr[2] + tol and uv[:, 1].max() >= cr[1] - tol and uv[:, 1].min() <= cr[3] + tol)
 
+    def _active_clip_boxes(self):
+        """clip boxes of 3D views whose section box is switched on: listed in every model view (Snowdon: the 6 'Structure Only ...' boxes with sb on, none of the 7 off ones; Residential 157965)"""
+        if getattr(self, '_acb', None) is None:
+            self._acb = {(vv.get('section_box') or {}).get('id') for vv in self.doc['views'].values() if (vv.get('section_box') or {}).get('on')}
+        return self._acb
+
     def _callout_views(self):
         """views that are callouts (Section records with creation method 202): their crop keeps the stored near bound"""
         if getattr(self, '_cv', None) is None:
@@ -350,10 +356,12 @@ class Visibility:
             if not e['has_header'] and e['cls'] in ('Level', 'Grid') and not e['type']:
                 # some datums (2020 Residential level 'first floor') have no element header: category from the class, shown by default
                 e = dict(e, cat={'Level': -2000240, 'Grid': -2000220}[e['cls']], vflags=1, has_header=True)
+            if e['cls'] == 'ExtentElem' and e['owner'] == vid and os.environ.get('RVT_VIEW_META', '1') == '1': out[eid] = None; continue      # the view's own datum-extent element is in its list in every view (Residential 25/25, Commercial 24/24)
             if e['type'] or not e['has_header']: continue
             if e['owner'] not in (INVALID, vid): continue
             if v['kind'] in OWNED_ONLY_KINDS and e['owner'] != vid: continue
             if v['kind'] == '3d' and e['cls'] in MARKER_CLASSES: why[eid] = 'marker_in_3d'; continue
+            if e['cls'] == 'ModelClipBox' and eid in self._active_clip_boxes() and v['kind'] not in OWNED_ONLY_KINDS and os.environ.get('RVT_VIEW_META', '1') == '1': out[eid] = None; continue      # one project-wide clip box (lowest id) is listed in every model view
             if e['cls'] == 'ModelClipBox' and (v.get('section_box') or {}).get('id') != eid: why[eid] = 'other_views_section_box'; continue
             if e['cls'] == 'Level' and v['kind'] == 'section' and crop_v is not None:
                 lz = self._level_z(eid)
