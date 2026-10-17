@@ -4,7 +4,7 @@ Evidence: tools/check_elements.py (element sets vs FilteredElementCollector), to
 
 | area | status | notes |
 |---|---|---|
-| view template (V/G, filters, detail level, phase filter, discipline taken from template) | partial | settings decoded + applied; template-controlled-parameter list (TPLCTL) not used to decide what a view keeps of its own; drawing verified only on Snowdon L2 |
+| view template (V/G, filters, detail level, phase filter, discipline taken from template) | partial | settings decoded + applied; TPLCTL used (rvtsheets/vg/template.py, equals Revit's noncontrolled list); stored view values are the effective ones (6 files) |
 | category visibility (hidden categories, annotation/model/analytical/import flags) | done | element sets P/R 0.95-0.99 |
 | category overrides (weights, colours, patterns, halftone, transparency, cut/surface fill) | done | rosettas e |
 | subcategory overrides | partial | via category parent lookup |
@@ -19,7 +19,7 @@ Evidence: tools/check_elements.py (element sets vs FilteredElementCollector), to
 | underlay | done (plans) | |
 | linked models (RvtLinkInstance) | missing | Snowdon Structural has 6 links; needs reader support for link documents |
 | worksets | partial | visibility not modelled (all worksets shown) |
-| design options | partial | primary option only |
+| design options | partial | primary = DesignOptionSet.m_mainDesignOption (2026-10-17 fix, it never matched before), per-view option choice decoded (unverified: no sample view has one) |
 | grids | done | 2D/3D extents along -axis (Snowdon, Commercial), bubble end, annotation-crop clip, heads at paper size; multi-segment grids missing |
 | levels | partial | extents/heads in sections done; plan hidden; head symbol with cross + NW/SE black quadrants (2020 families) |
 | colour scheme legends | done | alphabetical entries, wrap, title; 'Calculating...' placeholder row not reproduced |
