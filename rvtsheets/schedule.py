@@ -22,7 +22,7 @@ class Schedules:
     def em_k(self, d):
         """text em / type size in a schedule: Revit 2022+ files draw schedule text at size / 0.72 like notes (Snowdon PDF: header 15.6 pt vs 3/32in note 11.85 pt = 1.32 ~ 1.33), 2020 files at 1.2 x (Window Schedule PNG: 'x\' - x\"' ink width)"""
         if os.environ.get('RVT_SCHED_FIT', '1') != '1': return 0.8 if d.get('grid_lines', 1) else 1.2
-        if d.get('grid_lines') == 0: return 1.2
+        if d.get('grid_lines') == 0: return 1 / 0.72 if (d['fonts']['m_bodyTextTypeId'][0] or 0) > 0.015 else 1.2      # Commercial Sheet List (1/4in body text) PDF: em 8.93 mm = size / 0.72; Residential's 1/8in list fits 1.2
         try:
             from .units import is_2022_plus
             if is_2022_plus(self.f): return 1 / 0.72
@@ -72,6 +72,12 @@ class Schedules:
                 n = fd.get('pname') or fd['heading']
                 if n in ('Sheet Number', 'Number'): return str(sh.get('sheetNumber') or '')
                 if n in ('Sheet Name', 'Name'): return str(sh.get('name') or '')
+                from .sheet import SHEET_FIELDS
+                k = SHEET_FIELDS.get(fd.get('param'))
+                if k:                                              # built-in sheet parameters live in the sheet's own record (Commercial Sheet List 'Approved By' = 'JLH')
+                    try: v = ((self.f.rec(sh['id']) or {}).get('fields') or {}).get(k)
+                    except Exception: v = None
+                    if isinstance(v, str): return v
                 return str((sh.get('params') or {}).get(n, ''))
             return [[cell(sh, fd) for fd in d['fields']] for sh in sheets]
         for eid, e in self.sc_vis_info().items():
@@ -207,7 +213,7 @@ class Schedules:
                 line((x0, y), (x0 + W, y), True); line((x0, y), (x0, y - h), True); line((x0 + W, y), (x0 + W, y - h), True); line((x0, y - h), (x0 + W, y - h), 'mid')
             y -= h
         hb = d['body_h'] or d['fonts']['m_bodyTextTypeId'][0] * 2.2
-        if d.get('grid_lines') == 0: hb = max(hb, d['fonts']['m_bodyTextTypeId'][0] * 1.2 * 0.72 * 1.8)   # gridless lists: rows follow the larger text
+        if d.get('grid_lines') == 0: hb = max(hb, d['fonts']['m_bodyTextTypeId'][0] * (1.9 if d['fonts']['m_bodyTextTypeId'][0] > 0.015 else 1.2 * 0.72 * 1.8))   # gridless lists: rows follow the larger text (Commercial Sheet List PDF pitch 12.07 mm = 1.9 x the 1/4in type size)
         elif os.environ.get('RVT_SCHED_FIT', '1') == '1': hb = max(hb, 1.597 * d['fonts']['m_bodyTextTypeId'][0] * self.em_k(d))   # Revit's rows follow the text (2020 Window Schedule export: pitch 0.0199 ft vs stored 0.0139)
         hh = hb
         if d.get('grid_lines') != 0 and os.environ.get('RVT_SCHED_FIT', '1') == '1' and os.environ.get('RVT_SCHED_HDR', '1') == '1':
