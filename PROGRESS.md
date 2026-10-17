@@ -294,3 +294,4 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - Commercial canopy 195606 S-COLS-HDLN: Revit's column lines run view v 0.54 .. 2.54 (x 35.2 .. 35.5) while our family symbolic lines of columns 182970 / 182968 end at v 0.5 / -1.4: the column symbolic geometry is parametric (column height / offsets), same limitation as the anchor-bolt dashed line in Residential A-2 detail 5: needs parameter-driven curve evaluation (family constraints), not a visibility issue.
 - 2026-10-17 topography silhouette edges in sections (dxf_all6.tsv).
 - 2026-10-17 family curve flag bits in sections (0x80000, 0x1000000, 0x200): skipping any combination trades precision (+0.5..+5.5) for recall (-0.4..-1.8) on Residential sections; no clean separator found (tested per-mask on 29191 29154 29181 228085 237764); reverted.
+- 2026-10-17 AngularDim drawn (Snowdon: 44 elements, 13 views); RadialDim still not (Snowdon L3 TOS 1; Commercial's 17 are in no view).
