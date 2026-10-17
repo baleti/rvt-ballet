@@ -38,3 +38,18 @@ Evidence: tools/check_elements.py (element sets vs FilteredElementCollector), to
 | 3D views | partial | software shaded; perspective empirical; no section box/crop frame |
 | sheets (title block, viewports, rotation) | done | |
 | PDF export | done | rvt-sheets pdf |
+
+## Fonts (c3-sheets, 2026-10-17)
+Cause of "grid bubble glyphs differ": checked on Snowdon L2 against Revit's own PDF (pdffonts / pdftohtml): Revit embeds **TrebuchetMS** (grid bubbles, beam-system / joist notes, level tags 'W18x55') and **ArialMT** (column tags 'W14x109'). Our SVG asks for the same families (font name from the TextElemType / family label font id). At 12000 px the bubble '1' has digit height / circle diameter 0.3746 (Revit PDF 0.3744), width 0.126 (0.128), ink share 0.0219 (0.0215): glyph shape, size and weight are the same. What the user sees at screen size is renderer anti-aliasing (Revit PNG = GDI grey-scale, browser / rsvg = different hinting) and, on a machine without Trebuchet MS, the browser's fallback.
+Fonts in the demo corpus (doc['fonts']): Residential Arial only; Commercial Arial + Arial Black (1); Snowdon Structural Arial 1018, Trebuchet MS 84, ARchitxt 45, Arial Narrow 19, Georgia 2, Swis721 Lt BT 1; Facades Arial 428, Trebuchet 252, ARchitxt 2, Georgia 1.
+| Revit font | remote-host (fc-match) | remote-host before | remote-host now | width error of the remote-host-before fallback vs the real font | free substitute (measured) |
+|---|---|---|---|---|---|
+| Arial | Arial (MS) | Liberation Sans (metric-compatible) | Arial | 0.0 % | Liberation Sans / Arimo |
+| Arial Black | Arial Black | DejaVu Sans | Arial Black | -6.8 % (sd 3.4) | DejaVu Sans Bold x1.03 (sd 2.2 %) |
+| Trebuchet MS | Trebuchet MS | DejaVu Sans | Trebuchet MS | +16.7 % (sd 3.7) | Noto Sans x1.068 (sd 2.7 %), Open Sans x1.06 |
+| Georgia | Georgia | DejaVu Serif | Georgia | +15.8 % (sd 7.4) | Liberation Serif x1.045 (sd 6.7 %) |
+| Verdana | Verdana | DejaVu Sans | Verdana | n/a | DejaVu Sans x1.013 (sd 1.6 %) |
+| Arial Narrow | Nimbus Sans Narrow | Liberation Sans Narrow (compatible) | same | not measured (no real file) | Liberation Sans Narrow |
+| ARchitxt, Swis721 Lt BT (Snowdon) | Noto Sans | DejaVu Sans | same | not measurable (no file; ARchitxt is a hand-lettering font, Swis721 = Helvetica Light) | Arial / Liberation Sans |
+Revit PDF text widths (pdftohtml) / (advance of the real font x size): Trebuchet 1.014 (sd 0.4 %), Arial 1.0 on unrotated runs: the installed Microsoft fonts reproduce Revit's text extents.
+Real consequence found: text measured by fc-match drives wrapping (text notes), leader shelf lengths and tag layout, so the remote-host warm (DejaVu for Trebuchet / Georgia) laid out different geometry than remote-host. Fix 1: the user's own Microsoft font files were copied to remote-host ~/.local/share/fonts/ms-local (outside every repo, local use only, fc-cache run). Fix 2 (viewdraw._font): when fontconfig has no real match for a Revit font, measure with the measured substitute scaled to the real widths (RVT_FONT_SUBST=0 disables). Open: SVG / viewer font-family stacks with open fallbacks and shipped open fonts (c3-annot, svg.py / viewsvg.py emit 'Name, sans-serif'); the proprietary files must not be shipped.

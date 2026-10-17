@@ -4,7 +4,15 @@ from .decode import FT_MM, color
 
 LINE_PITCH = 1.22      # baseline-to-baseline distance in em (measured on the 2026 rosetta sheet export)
 EM = 1 / 0.72          # Revit 'Text Size' -> font em size (RTF \fs of 229 notes = 1.388 x type size)
-FONT_MAP = {'Arial': 'Arial, Liberation Sans, Helvetica, sans-serif', 'Arial Narrow': "'Arial Narrow', 'Liberation Sans Narrow', sans-serif"}
+FONT_MAP = {'Arial': "Arial, 'Liberation Sans', Arimo, Helvetica, sans-serif", 'Arial Narrow': "'Arial Narrow', 'Liberation Sans Narrow', 'Nimbus Sans Narrow', sans-serif",
+            'Arial Black': "'Arial Black', Arial, 'Liberation Sans', sans-serif",
+            'Trebuchet MS': "'Trebuchet MS', 'Noto Sans', 'Open Sans', Arial, sans-serif", 'Verdana': "Verdana, 'DejaVu Sans', sans-serif",
+            'Georgia': "Georgia, 'Liberation Serif', Tinos, 'Times New Roman', serif", 'Times New Roman': "'Times New Roman', 'Liberation Serif', Tinos, serif",
+            'Swis721 Lt BT': "'Swis721 Lt BT', Arial, 'Liberation Sans', sans-serif", 'ARchitxt': "ARchitxt, Arial, 'Liberation Sans', sans-serif"}     # explicit fallback stacks (metric-compatible open fonts after the Revit font); proprietary fonts are never shipped
+
+
+def font_stack(name):
+    return FONT_MAP.get(name or 'Arial') or ("'%s', Arial, 'Liberation Sans', sans-serif" % name)
 
 
 def _rgb(c):
@@ -71,7 +79,7 @@ class SVG:
                 # rich text in a layout box (title block labels): lines wrap at the box width like Revit's text
                 from .viewdraw import wrap_text
                 lines = wrap_text('\n'.join(lines), bw, size_mm, p.get('font') or 'Arial', bool(p.get('bold'))).split('\n')
-        fam = FONT_MAP.get(p.get('font') or 'Arial', "'%s', sans-serif" % p.get('font'))
+        fam = font_stack(p.get('font'))
         wt = ' font-weight="bold"' if p.get('bold') else ''
         it = ' font-style="italic"' if p.get('italic') else ''
         tsp = ''.join('<tspan x="%.3f" dy="%.3f">%s</tspan>' % (dx, (first if i == 0 else lh), html.escape(l)) for i, l in enumerate(lines))
