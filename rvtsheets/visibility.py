@@ -1,3 +1,4 @@
+import os
 """Which elements a view shows (stage 1 validation target: Revit's FilteredElementCollector(doc, viewId)).
 Returns ids plus, for every element, the phase status (for phase graphic overrides) and the reason when excluded."""
 import json, os
@@ -159,7 +160,8 @@ class Visibility:
         r = self.section_plane_line(eid, v)
         if r is None: return False
         pts, t, bo = r
-        if not (min(bo[0]) - 1e-6 <= t <= max(bo[0]) + 1e-6) and v.get('id') not in self._elevation_views(): return False      # elevations list every section line crossing their plane (2020 Residential east/north/south)
+        tol = float(os.environ.get('RVT_SECTION_TOL', '9.5'))       # the plane may miss the section's own extent by up to ~8.3 ft and still list the marker (Residential A-2 in east/west: 8.3 ft out, Snowdon Longitudinal marker in 'Longitudinal': 8.3 ft out) but not by 10.9 ft (Snowdon Sawtooth in Cross Section) nor by 100+ ft (Snowdon elevations)
+        if not (min(bo[0]) - tol <= t <= max(bo[0]) + tol): return False      # elevations list every section line crossing their plane (2020 Residential east/north/south)
         from .compose import crop_rect_uv
         cr = crop_rect_uv(v)
         if cr is not None:
