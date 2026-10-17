@@ -301,6 +301,21 @@ class Visibility:
         uv = np.array([[(q - O) @ X, (q - O) @ Y] for q in pts]); tol = 0.25
         return bool(uv[:, 0].max() >= cr[0] - tol and uv[:, 0].min() <= cr[2] + tol and uv[:, 1].max() >= cr[1] - tol and uv[:, 1].min() <= cr[3] + tol)
 
+    def _is22(self):
+        if getattr(self, '_i22', None) is None:
+            from .units import is_2022_plus
+            self._i22 = bool(is_2022_plus(self.dec.f))
+        return self._i22
+
+    def _datum_bbox(self, eid):
+        """world bbox [[min],[max]] of a datum plane's finite envelope"""
+        r = self.dec.f.rec(eid); srf = ob((r or {}).get('fields', {}).get('m_pSurface')) or {}
+        env = path(srf, 'm_Envelope', 'm_corners')
+        if not (srf.get('m_origin') and srf.get('m_xVec') and srf.get('m_yVec') and env): return None
+        o = np.asarray(srf['m_origin'], float); x = np.asarray(srf['m_xVec'], float); y = np.asarray(srf['m_yVec'], float); (a0, b0), (a1, b1) = env
+        P = np.array([o + x * a + y * b for a in (a0, a1) for b in (b0, b1)])
+        return np.array([P.min(0), P.max(0)])
+
     def _active_clip_boxes(self):
         """clip boxes of 3D views whose section box is switched on: listed in every model view (Snowdon: the 6 'Structure Only ...' boxes with sb on, none of the 7 off ones; Residential 157965)"""
         if getattr(self, '_acb', None) is None:
@@ -376,8 +391,11 @@ class Visibility:
                     sch_ = self.dec.f.eid(vt_['fields'].get('m_areaMeasureElemId')); cr_ = self.dec.f.rec(eid)
                     ok_ = ok_ or (cr_ is not None and self.dec.f.eid(cr_['fields'].get('m_areaSchemeId')) == sch_)
                 if not ok_: why[eid] = 'area_boundary_outside_area_plan'; continue
-            if e['cls'] == 'Level' and v['kind'] in ('plan', '3d'): why[eid] = 'level_in_plan_or_3d'; continue
-            if e['cls'] in ('Grid', 'RefPlane') and v['kind'] == '3d': why[eid] = 'datum_in_3d'; continue
+            if e['cls'] == 'Level' and (v['kind'] == 'plan' or (v['kind'] == '3d' and (os.environ.get('RVT_3D_DATUMS', '1') != '1' or not self._is22()))): why[eid] = 'level_in_plan_or_3d'; continue
+            if v['kind'] == '3d' and e['cls'] in ('Grid', 'RefPlane', 'Level'):
+                if e['cls'] == 'RefPlane' or os.environ.get('RVT_3D_DATUMS', '1') != '1' or not self._is22(): why[eid] = 'datum_in_3d'; continue         # 3D views list grids and levels (Snowdon 'Structure Only' 34), never reference planes
+                bb_ = self._datum_bbox(eid)
+                if bb_ is not None and not vol(bb_): why[eid] = 'datum_outside_section_box'; continue
             if eid in hidden_el: why[eid] = 'hidden_element'; continue
             if e['cls'] == 'RefPlane' and self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_designOptionId')) == -4: why[eid] = 'refplane_dopt4'; continue       # reference planes with design option id -4 (Commercial 52, Residential 8) are in no Revit list; those with -1 are (rst_basic 21, Snowdon 16, Residential 2)
             if v['kind'] == 'section' and e['cls'] in DATUM_CLASSES and v.get('dir') and not self._datum_perpendicular(eid, v): why[eid] = 'datum_not_perpendicular'; continue
