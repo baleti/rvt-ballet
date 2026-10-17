@@ -611,8 +611,7 @@ class ViewDrawer:
                     if reg is not None and pat:
                         if pat.get('solid'): prim['fill'] = fill['color']
                         else: prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale), 'style': {'w': 0.1, 'rgb': fill['color'], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
-                # Revit still draws the layer pattern lines when the view's cut foreground override is off (Commercial Typ. Parapet recall .718 -> .875)
-                if cid in (-2000011, -2000032, -2000035) and closed2 and (ov.get('cut_fg_visible') is not False or os.environ.get('RVT_CUTFG_IGNORE', '1') == '1') and (ev.get('detail_level') or 2) != 1:
+                if cid in (-2000011, -2000032, -2000035) and closed2 and (ev.get('detail_level') or 2) != 1 and (ov.get('cut_fg_visible') is not False or os.environ.get('RVT_CUTSURF', '1') == '1'):
                     try: self.wall_layers(eid, closed2, Mv, scale, res, ov, prims, st, cid)
                     except Exception: self.stats['layer_error'] += 1
                 prims.append(prim)
@@ -1509,6 +1508,8 @@ class ViewDrawer:
         for i, l in enumerate(order):
             m = mats.get(self.f.eid(l.get('m_materialId'))) or {}
             cp = (m.get('cut_pattern') or {}); pat = self.doc['fill_patterns'].get(cp.get('id')) if cp.get('id') is not None else None
+            if ov.get('cut_fg_visible') is False:        # cut pattern switched off by the view: Revit still prints the material's surface (model) pattern in the layer (Commercial typ. parapet 196813: 'Brick' courses)
+                cp = (m.get('surface_pattern') or {}); pat = self.doc['fill_patterns'].get(cp.get('id')) if cp.get('id') is not None else None
             # strip polygon in (ax, nr) coordinates then back to view coordinates
             L = (P - c) @ ax; a0, a1 = L.min() - 1, L.max() + 1
             strip = Polygon([c + ax * a0 + nr * edges[i], c + ax * a1 + nr * edges[i], c + ax * a1 + nr * edges[i + 1], c + ax * a0 + nr * edges[i + 1]])
