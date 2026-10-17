@@ -3,7 +3,7 @@ import html, math, os
 from .decode import FT_MM, color
 
 LINE_PITCH = 1.22      # baseline-to-baseline distance in em (measured on the 2026 rosetta sheet export)
-TOP_ADJ_FT = 0.0023      # Revit's first baseline sits 0.0023 ft (2 px of the 3000 px cover sheet export) higher than 0.9 em below the top anchor
+SHEET_MIN_W = float(os.environ.get('RVT_SHEET_MIN_W', '0.13'))      # sheet-level hairlines (titleblock grids, schedule rules) never thinner than ~0.13 mm: Revit's PNG shows them 1 px black, 0.076 mm pens anti-alias to light grey
 EM = 1 / 0.72          # Revit 'Text Size' -> font em size (RTF \fs of 229 notes = 1.388 x type size)
 FONT_MAP = {'Arial': "Arial, 'Liberation Sans', Arimo, Helvetica, sans-serif", 'Arial Narrow': "'Arial Narrow', 'Liberation Sans Narrow', 'Nimbus Sans Narrow', sans-serif",
             'Arial Black': "'Arial Black', Arial, 'Liberation Sans', sans-serif",
@@ -13,17 +13,45 @@ FONT_MAP = {'Arial': "Arial, 'Liberation Sans', Arimo, Helvetica, sans-serif", '
 
 
 def revit_pt(size_mm):
-    """rendered font size (paper mm) as Revit's PDF export prints it: the em (type size x EM) in points snapped half-up to 0.5 pt below 30 pt and to 1 pt above
-    (Snowdon PDFs: 3/32\" -> 9.375 pt printed 9.5, 3/16\" 18.75 -> 19.0, 3/8\" 37.5 -> 38.0, 1/8\" 12.5 and 1/4\" 25.0 unchanged)"""
+    """rendered font size (paper mm) as Revit's PDF export prints it: the em (type size x EM) in points rounded UP to the next 0.5 pt (3/32" 9.375 -> 9.5,
+    3/16" 18.75 -> 19.0), exact half points stay (1/8" 12.5, 1/4" 25.0, Arial 3/8" 37.5) except from 45 pt up where they move up by 0.5 (1/2" 50 -> 50.5,
+    5/8" 62.5 -> 63.0, 1" 100 -> 100.5): measured on the Snowdon and Commercial PDFs (likely single-precision noise in Revit's conversion)"""
     import math, os
     if os.environ.get('RVT_PTSNAP', '1') != '1' or not size_mm: return size_mm
     pt = size_mm / (25.4 / 72)
-    q = 0.5 if pt < 30 else 1.0
-    return math.floor(pt / q + 0.5 + 1e-9) * q * 25.4 / 72
+    x2 = pt * 2
+    if abs(x2 - round(x2)) < 2e-3: q = round(x2) / 2 + (0.5 if pt >= 45 else 0.0)
+    else: q = math.ceil(x2) / 2
+    return q * 25.4 / 72
+
+
+# baseline of the first text line relative to the anchor, in em, as Revit's PDF export places it (Snowdon sheet / view PDFs vs the SVG anchor, per vertical alignment):
+# top: baseline 0.98 em below the anchor, middle: 0.337 em ((ascent - descent) / 2), bottom: the descent above the anchor (Arial 0.225, Trebuchet 0.247)
+BASE_OFF = {'trebuchet': (0.98, 0.335, 0.247), 'arial': (0.90, 0.338, 0.225)}      # absolute registration (sheet pages coincide): view titles Arial bottom 0.225, grid bubble digits middle 0.338, titleblock labels top 0.98
+
+
+def first_baseline(valign, n, lh, em, font=None):
+    """dy of the first line (mm) for an anchored text block: valign 0 top, 1 middle, 2 bottom"""
+    import os
+    if os.environ.get('RVT_TEXTBASE', '1') != '1':
+        asc = em * 0.9
+        return {0: asc, 1: asc - ((n - 1) * lh + asc) / 2, 2: -(n - 1) * lh}.get(valign or 0, asc)
+    top, mid, bot = BASE_OFF['trebuchet' if 'trebuchet' in (font or '').lower() else 'arial']
+    if (valign or 0) == 1: return mid * em - (n - 1) * lh / 2
+    if valign == 2: return -(n - 1) * lh - bot * em
+    return top * em
+
+
+def rtf_first(em, font=None):
+    """first baseline (mm) below the top of a saved-graphics rich-text box: Arial 0.90 em (Commercial cover sheet PDF), Trebuchet 0.99 em (Snowdon)"""
+    import os
+    if os.environ.get('RVT_TEXTBASE', '1') != '1': return em
+    return em * (0.99 if 'trebuchet' in (font or '').lower() else 0.90)
 
 
 def font_stack(name):
     import os
+    if name in ('ARchitxt', 'Swis721 Lt BT') and os.environ.get('RVT_ARIAL_NARROW', 'arial') == 'arial': name = 'Arial'      # the Revit reference machines lack these fonts too and print Arial (Snowdon weld-symbol texts: Revit PDF = ArialMT)
     if name == 'Arial Narrow' and os.environ.get('RVT_ARIAL_NARROW', 'arial') == 'arial': name = 'Arial'      # the Revit machines that exported the reference PDFs have no Arial Narrow and print Arial (dimension texts of Snowdon L4: widths equal Arial Bold Italic, not the 18 % narrower Narrow); RVT_ARIAL_NARROW=real keeps the narrow face
     return FONT_MAP.get(name or 'Arial') or ("'%s', Arial, 'Liberation Sans', sans-serif" % name)
 
@@ -53,7 +81,7 @@ class SVG:
         if t == 'line':
             st = style or (self.sty.line(p.get('gs')) if self.sty else {'w': 0.18, 'rgb': [0, 0, 0], 'dash': None})
             dash = ' stroke-dasharray="%s"' % ','.join('%.2f' % d for d in st['dash']) if st.get('dash') else ''
-            self.parts.append('<path d="%s" fill="none" stroke="%s" stroke-width="%.3f"%s stroke-linecap="round" stroke-linejoin="round"%s/>' % (self.path_d(p['pts']), _rgb(st['rgb']), max(st['w'], 0.05), dash, da))
+            self.parts.append('<path d="%s" fill="none" stroke="%s" stroke-width="%.3f"%s stroke-linecap="round" stroke-linejoin="round"%s/>' % (self.path_d(p['pts']), _rgb(st['rgb']), max(st['w'], SHEET_MIN_W), dash, da))
         elif t == 'fill':
             d = ' '.join(self.path_d(l, True) for l in (p.get('loops') or []) if l)
             if not d: return
@@ -81,18 +109,13 @@ class SVG:
         if p.get('anchor') and 'rtf' not in p:           # (a list-valued anchor = the control API's world point, not the alignment flag; saved-graphics rich text carries 'rtf')
             # notes/labels: origin is the anchor point on the alignment side; vertical: top / middle / bottom of the text block
             dx = 0.0
-            n = len(lines); asc = size_mm * 0.9 - TOP_ADJ_FT * FT_MM
-            first = {0: asc, 1: asc - ((n - 1) * lh + asc) / 2, 2: -(n - 1) * lh}.get(p.get('valign') or 0, asc)
-            if p.get('valign') == 2 and p.get('label') and os.environ.get('RVT_TB_BOTTOM', '1') == '1': first -= (0.0065 + 0.167 * (p.get('size') or 0.0098)) * FT_MM      # bottom-aligned title block labels sit a fixed margin above their anchor (Commercial cover sheet: 'Pharmacy' / 'A - 00' 10 px = 0.0117 ft lower in ours than Revit's export)
+            n = len(lines)
+            first = first_baseline(p.get('valign'), n, lh, size_mm, p.get('font'))
         else:
             # saved-graphics rich text: origin = top-left of the layout box (?), alignment inside the box
             bw = (p.get('box') or [0, 0])[0] * FT_MM
             dx = {0: 0, 1: bw / 2, 2: bw}.get(p.get('halign') or 0, 0) if bw else 0
-            to_ = p.get('text_off') or [0, 0]; tbx = p.get('text_box') or [0, 0]
-            if len(lines) == 1 and tbx[0] > 0 and to_[0] and os.environ.get('RVT_TB_TEXTOFF', '1') == '1':
-                dx = to_[0] * FT_MM; ha = 'start'                 # Revit stores the aligned text's left edge inside the layout box (cover sheet URL: centred in the cell, not right-aligned)
-            if len(lines) > 1 and tbx[1] > 0 and os.environ.get('RVT_TB_TEXTOFF', '1') == '1': lh = tbx[1] * FT_MM / len(lines)      # line pitch from the stored text height (consultant blocks: 1.56 x size)
-            first = size_mm - TOP_ADJ_FT * FT_MM
+            first = rtf_first(size_mm, p.get('font'))
             if bw > 1.0 and not p.get('nowrap') and p['text'].count(' ') >= 3:      # short labels ('Drawn By') overflow in a fallback font like Revit's does not wrap them
                 # rich text in a layout box (title block labels): lines wrap at the box width like Revit's text
                 from .viewdraw import wrap_text
