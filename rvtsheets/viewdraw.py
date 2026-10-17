@@ -237,8 +237,11 @@ class ViewDrawer:
             from shapely.geometry import box
             m = 0.05 * max(cr[2] - cr[0], cr[3] - cr[1])
             patterns.CLIP = box(cr[0] - m, cr[1] - m, cr[2] + m, cr[3] + m)
+        patterns.WORLD_UV = None
+        if v and os.environ.get('RVT_PAT_ORIGIN', '1') == '1' and v.get('kind') in ('plan', 'section'):
+            O_, X_, Y_, _ = self.frame(v); patterns.WORLD_UV = (float(-O_ @ X_), float(-O_ @ Y_))       # model patterns are anchored at the world origin, not the view origin
         try: return self._draw(vid, *a, **k)
-        finally: patterns.CLIP = None
+        finally: patterns.CLIP = None; patterns.WORLD_UV = None
 
     def _draw(self, vid, px_mm=0.25, max_elems=None, skip_classes=(), skip_cats=()):
         t0 = time.time()
@@ -1611,7 +1614,10 @@ class ViewDrawer:
             piece = reg.intersection(strip)
             if piece.is_empty: continue
             if pat is not None and not pat.get('solid'):
-                prims.append({'t': 'segs', 'segs': patterns.hatch(piece, pat, scale), 'style': {'w': 0.1, 'rgb': cp.get('color') or [0, 0, 0], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
+                patterns.ANCHOR = (nr, float(edges[i] + (c @ nr))) if os.environ.get('RVT_PAT_ANCHOR', '1') == '1' else None
+                try: hs_ = patterns.hatch(piece, pat, scale)
+                finally: patterns.ANCHOR = None
+                prims.append({'t': 'segs', 'segs': hs_, 'style': {'w': 0.1, 'rgb': cp.get('color') or [0, 0, 0], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
             if i:                                                       # interface line between layers
                 a = c + ax * a0 + nr * edges[i]; b = c + ax * a1 + nr * edges[i]
                 seg = reg.intersection(Polygon([a - nr * 1e-4, b - nr * 1e-4, b + nr * 1e-4, a + nr * 1e-4]).buffer(1e-6))
