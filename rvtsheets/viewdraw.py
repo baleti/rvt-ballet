@@ -139,6 +139,18 @@ def _tess_fn():
 _FONTS = {}
 
 
+class _ScaledFont:
+    """a substitute font whose advances are scaled to the missing font's (measured mean width ratio on typical Revit label strings)"""
+    def __init__(self, f, k): self.f, self.k = f, k
+    def getlength(self, t): return self.f.getlength(t) * self.k
+
+
+# Revit font -> (substitute family, weight, width ratio real / substitute) used only when fontconfig has no real match for the name (host without the Microsoft fonts);
+# ratios measured against the real files on remote-host (mean over 14 label strings, spread 2-7 %).  Proprietary fonts are installed per user (~/.local/share/fonts), never committed.
+_SUBST = {'trebuchet ms': ('Noto Sans', 'regular', 1.068), 'georgia': ('Liberation Serif', 'regular', 1.045), 'arial black': ('DejaVu Sans', 'bold', 1.032),
+          'verdana': ('DejaVu Sans', 'regular', 1.013)}
+
+
 def _font(name, bold):
     k = (name, bold)
     if k not in _FONTS:
@@ -146,8 +158,13 @@ def _font(name, bold):
         try:
             import subprocess
             from PIL import ImageFont
-            path = subprocess.run(['fc-match', '-f', '%{file}', '%s:%s' % (name, 'bold' if bold else 'regular')], capture_output=True, text=True, timeout=5).stdout
+            out = subprocess.run(['fc-match', '-f', '%{file}|%{family}', '%s:%s' % (name, 'bold' if bold else 'regular')], capture_output=True, text=True, timeout=5).stdout
+            path, fam = out.split('|', 1)
             f = ImageFont.truetype(path, 200)
+            sub = _SUBST.get(name.lower())
+            if sub and name.lower() not in fam.lower() and os.environ.get('RVT_FONT_SUBST', '1') == '1':      # fontconfig fell back to something else: use the measured substitute
+                p2 = subprocess.run(['fc-match', '-f', '%{file}', '%s:%s' % (sub[0], sub[1])], capture_output=True, text=True, timeout=5).stdout
+                f = _ScaledFont(ImageFont.truetype(p2, 200), sub[2])
         except Exception: f = None
         _FONTS[k] = f
     return _FONTS[k]
