@@ -60,3 +60,20 @@ Method: pymupdf span origin (= baseline), font name and size of the Snowdon view
 - Size: the em printed by Revit = type size x 1/0.72 snapped half-up to 0.5 pt below 30 pt and to 1 pt above (3/32" 9.375 -> 9.5 pt, 3/16" 18.75 -> 19.0, 3/8" 37.5 -> 38.0, 1/8" 12.5 and 1/4" 25.0 exact): svg.revit_pt; size ratio vs Revit 0.986 -> 1.000 (RVT_PTSNAP=0 disables).
 - Baseline vs anchor (em of the printed size), Revit: top-aligned +0.98 (titleblock labels), middle +0.335..0.338 ((ascent - descent) / 2), bottom -0.225 (Arial: viewport titles sit 0.88 mm = 0.2 em ABOVE their title line) / -0.247 (Trebuchet). Ours before: +0.90 / +0.45 / 0.0 (the title baseline lay on the line, ~1 mm too low). svg.first_baseline / BASE_OFF now implement the measured numbers (RVT_TEXTBASE=0 restores the old rule); dimension texts, which sat 0.3 size above the line to compensate, now sit on the line (DIM_TXT_OFF 0). Residual after: view L4 grid digits +0.11 mm, dimension text -0.11 mm; sheets S101 / S600 groups within 0.01 em (schedule header cells 'No.' / 'Description' +0.22 em still different: table cell alignment, open).
 - Table: Revit font | installed remote-host | installed remote-host | width error: see the earlier table (c3-sheets): Arial 0 %, Trebuchet / Georgia / Arial Black real fonts present on both hosts (0 %), Arial Narrow not available in Revit's references (Arial), ARchitxt / Swis721 Lt BT not installed anywhere (fallback Arial, no reference text to measure).
+
+## Cover sheet 206143 (Commercial), audit table (c3-sheets, from c3-qa AUDIT-206143.md + own measurements, 2026-10-17)
+Reference: Revit PNG (3000 px) and, since 2026-10-17, PDF 206143.pdf (gt_views). Status = state of dev f523bdb.
+| item | Revit | ours | status / owner |
+|---|---|---|---|
+| titleblock hairlines | 1 px black | 0.076 mm pens anti-alias light grey | min width 0.13 mm for sheet-level lines (svg.SHEET_MIN_W, RVT_SHEET_MIN_W): done, needs a warm to show in cached sheets; outer frame is a single black frame in Revit, ours double thin: open |
+| revision table header separator | present | missing | open (c3-sheets) |
+| text baselines (fields, Owner / Pharmacy / Cover Sheet, A - 00) | PDF | 4-10 px low, A - 00 35 px low | c3-annot baseline rule merged (within 0.2 mm of the PDFs); re-measure after the warm |
+| right-aligned values keep a ~1 mm margin | yes | flush to the frame | open |
+| Sheet List (gridless): em, pitch, 'Approved By' column | em 8.93 mm, pitch 12.07 mm, JLH column, blank row after the title | 7.59 / 9.88 mm, no column | em + pitch + column fixed (schedule.py); blank spacer row open |
+| How Do I / revision table grid weights, row pitch | black 1 px | grey 2-3 px, pitch drift | grid weights as titleblock; pitch open |
+| rotated date stamp | present | present (current date) | ok |
+| logo, consultant blocks | ok | ok | within 3 dE |
+| 3D viewport 1 (realistic render: brick / stucco textures, green roof, red 3D sign, sky, ground) | realistic | flat colours | open: needs the shading model (c3-viewer), textures / materials from c3-geometry (530/530 materials validated), our software shaded3d has no texture or sky |
+| 3D viewport 2 (shaded white building on sky blue) | shaded + sky | hidden-line wireframe, white background | open (c3-viewer hidden-line default branch hl / shaded3d + a sky gradient behind shaded 3D viewports) |
+| site plan (white paving, drive aisles, parking stripes, car symbol, colour trees, property line) | see left | grey / green fills over the whole site | open: toposurface subregions / materials and site-component z-order (c3-geometry reply in NEEDS-FROM-READER.md tail), planting symbols done |
+| help icons, view titles / bubbles | ok | ok ('?' icon drawn) | ok |
