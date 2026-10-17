@@ -253,6 +253,61 @@ class Annotations:
                     'halign': 0 if dx > 0 else 2, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
 
+    def angular_dimension(self, eid, O, Mv, scale, res):
+        """angular dimension (AngularDim): the arc through m_origin about the centre of m_pDimArc between the directions of the two reference points, a filled 15 degree
+        arrowhead (3 mm of paper) plus a radial tick of the same length at each arc end (pointing out of the arc), the value in degrees (style m_oAngFormatOptions) centred
+        1.13 text heights outside the arc midpoint (Snowdon L1_43_High 7.5 degrees vs Revit's DXF dimension block)"""
+        r = self.f.rec(eid, 'AngularDim')
+        if not r: return []
+        fl = r['fields']
+        arc = ob(fl.get('m_pDimArc')) or {}
+        refs = fl.get('m_refPnts') or []
+        if not arc.get('m_center') or len(refs) < 2 or not fl.get('m_origin'): return []
+        wr = fl.get('m_witnessRefs') or []
+        vs = getattr(self.d, '_vis_elems', None)
+        if vs is not None:
+            for w in wr:
+                e_ = self.f.eid(((ob(ob(w).get('m_pWitnessRef') or {}) or {}).get('m_geomRef') or {}).get('m_elemId'))
+                if e_ not in (None, INVALID, -1) and e_ not in vs and self.f.rec(e_): return []
+        P = lambda p: ((np.asarray(p, float) - O) @ Mv.T)[:2]
+        c = P(arc['m_center']); rad = float(np.linalg.norm(P(fl['m_origin']) - c))
+        if rad < 1e-6: return []
+        a1, a2 = (math.atan2(*(P(q) - c)[::-1]) for q in refs[:2])
+        d = (a2 - a1 + math.pi) % (2 * math.pi) - math.pi          # the short way round
+        typ = self.f.rec(self.f.eid(fl.get('m_styleSymbolId')))
+        tf = typ['fields'] if typ else {}
+        la = ob(tf.get('m_pLineAndTextAttr')) or {}
+        font = self.doc['fonts'].get(self.f.eid(la.get('m_fontId'))) or {}
+        size = (font.get('size') or 3 / 32 * IN) * scale
+        line = res.line(None, -2000260, 'proj', eid, annotation=True)
+        pt = lambda a: c + rad * np.array([math.cos(a), math.sin(a)])
+        angs = a1 + d * np.linspace(0, 1, max(8, int(abs(d) * 60)))
+        out = [{'t': 'line', 'pts': [pt(a).tolist() for a in angs], 'style': line, 'elem': eid, 'layer': 'annotation', 'part': 'line'}]
+        L = 0.003 * 3.28084 * scale * (1.0 if not units.is_imperial(self.f) else 1.0)         # 3 mm of paper
+        half = L * math.tan(math.radians(7.5))
+        for a, sgn in ((a1, 1.0), (a1 + d, -1.0)):
+            tip = pt(a); tang = np.array([-math.sin(a), math.cos(a)]) * (1 if d > 0 else -1) * sgn      # towards the other end
+            rd = np.array([math.cos(a), math.sin(a)]); base = tip + tang * L
+            tri = [tip.tolist(), (base + rd * half).tolist(), (base - rd * half).tolist(), tip.tolist()]
+            out.append({'t': 'fill', 'loops': [tri], 'color': [0, 0, 0], 'elem': eid, 'layer': 'annotation_fill', 'part': 'arrow'})
+            out.append({'t': 'line', 'pts': tri, 'style': line, 'elem': eid, 'layer': 'annotation', 'part': 'arrow'})
+            out.append({'t': 'line', 'pts': [(tip - rd * L / 2).tolist(), (tip + rd * L / 2).tolist()], 'style': line, 'elem': eid, 'layer': 'annotation', 'part': 'arrow'})
+        seg = (fl.get('m_ArrSegInfo') or [{}])[0]; vals = seg.get('m_values') or [{}]
+        val = vals[0].get('m_value')
+        if val is None or val < 0: val = abs(d)
+        deg = val * 180 / math.pi
+        ao = ob(tf.get('m_oAngFormatOptions')) or {}
+        acc = ao.get('m_accuracy') or 1.0
+        if acc < 1e-6: txt = ('%.4f' % deg).rstrip('0').rstrip('.')
+        else: txt = ('%.*f' % (max(0, -int(math.floor(math.log10(acc)))), round(deg / acc) * acc)).rstrip('0').rstrip('.') if acc < 1 else '%d' % round(deg / acc * acc)
+        txt += '\u00b0'
+        am = a1 + d / 2; rdm = np.array([math.cos(am), math.sin(am)])
+        tg = np.array([-rdm[1], rdm[0]])
+        if tg[0] < -1e-9 or (abs(tg[0]) < 1e-9 and tg[1] < 0): tg = -tg
+        out.append({'t': 'text', 'text': txt, 'origin': (pt(am) + rdm * size * 1.13).tolist(), 'x': tg.tolist(), 'size': size, 'font': font.get('name') or 'Arial',
+                    'bold': bool(la.get('m_bBold')), 'italic': bool(la.get('m_bItalic')), 'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
+        return out
+
     def dimension(self, eid, O, Mv, scale, res):
         r = self.f.rec(eid, 'LinearDimString')
         if not r: return []

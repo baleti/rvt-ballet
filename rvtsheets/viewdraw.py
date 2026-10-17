@@ -282,6 +282,10 @@ class ViewDrawer:
                 try: prims += self.ann.dimension(eid, O, Mv, scale, res); self.stats['dimensions'] += 1
                 except Exception as ex: self.stats['dimension_error'] += 1
                 continue
+            if info['cls'] == 'AngularDim':
+                try: prims += self.ann.angular_dimension(eid, O, Mv, scale, res); self.stats['angular_dimensions'] += 1
+                except Exception: self.stats['dimension_error'] += 1
+                continue
             if info['cls'] == 'SpotElevation':
                 try:
                     sp = self.ann.spot_slope(eid, O, Mv, scale, res)
