@@ -12,12 +12,12 @@ FONT_MAP = {'Arial': "Arial, 'Liberation Sans', Arimo, Helvetica, sans-serif", '
 
 
 def revit_pt(size_mm):
-    """rendered font size (paper mm) as Revit's PDF export prints it: the em (type size x EM) in points snapped half-up to 0.5 pt below 30 pt and to 1 pt above
+    """rendered font size (paper mm) as Revit's PDF export prints it: the em (type size x EM) in points snapped half-up to 0.5 pt (type size to 0.005 in)
     (Snowdon PDFs: 3/32\" -> 9.375 pt printed 9.5, 3/16\" 18.75 -> 19.0, 3/8\" 37.5 -> 38.0, 1/8\" 12.5 and 1/4\" 25.0 unchanged)"""
     import math, os
     if os.environ.get('RVT_PTSNAP', '1') != '1' or not size_mm: return size_mm
     pt = size_mm / (25.4 / 72)
-    q = 0.5 if pt < 30 else 1.0
+    q = 0.5          # step 0.5 pt = type size rounded to 0.005 in at every size (Arial 3/8\" stays 37.5 pt, Commercial cover sheet PDF; 63.0 pt exact)
     return math.floor(pt / q + 0.5 + 1e-9) * q * 25.4 / 72
 
 
