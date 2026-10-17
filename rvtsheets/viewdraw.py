@@ -266,7 +266,15 @@ class ViewDrawer:
                 if self.vis.info.info[eid]['cls'] != 'StairsElement': continue
                 try: sy = self.stairs_symbol(eid, v, O, Mv, scale, res)
                 except Exception: sy = None; self.stats['stair_symbol_error'] += 1
-                if sy is not None: prims += sy[0]; stair_skip |= sy[1]; self.stats['stair_symbols'] += 1
+                if sy is not None:
+                    sp_ = sy[0]
+                    bb_ = self.vis.info.bbox(eid)
+                    if bb_ is not None and v.get('range') and v['range'].get('cut') is not None and bb_[1][2] < v['range']['cut'] - 0.01 and os.environ.get('RVT_STAIROCC', '1') == '1':
+                        try:      # a stair wholly below the cut is hidden by the floors above it (Residential site plan: the basement stair is absent from Revit's DXF)
+                            occ_ = self._underlay_occluder(v, O, Mv, elems, bb_[1][2] + 0.5)
+                            if occ_ is not None and not occ_.is_empty: sp_ = self._subtract_region(sp_, occ_)
+                        except Exception: self.stats['stair_occ_error'] += 1
+                    prims += sp_; stair_skip |= sy[1]; self.stats['stair_symbols'] += 1
         for k, eid in enumerate(elems):
             if max_elems and k >= max_elems: break
             if eid in stair_skip: continue
@@ -855,6 +863,26 @@ class ViewDrawer:
                     segs += [[list(a), list(b)] for a, b in zip(c, c[1:])]
             keep.append({'t': 'cut', 'loops': loops, 'segs': segs, 'style': ps[0]['style'], 'elem': ps[0]['elem'], 'elems': [p['elem'] for p in ps], 'cat': k[0], 'layer': 'cut'})
         return keep
+
+    @staticmethod
+    def _subtract_region(prims, region):
+        """line / segs prims with the parts inside a shapely region removed"""
+        from shapely.geometry import LineString
+        out = []
+        for p in prims:
+            if p.get('t') == 'line' and p.get('pts') and len(p['pts']) > 1:
+                d = LineString([tuple(q[:2]) for q in p['pts']]).difference(region)
+                for g in getattr(d, 'geoms', [d]):
+                    if g.geom_type == 'LineString' and not g.is_empty: out.append(dict(p, pts=[list(q) for q in g.coords]))
+            elif p.get('t') == 'segs' and p.get('segs'):
+                segs = []
+                for a, b in p['segs']:
+                    d = LineString([tuple(a[:2]), tuple(b[:2])]).difference(region)
+                    for g in getattr(d, 'geoms', [d]):
+                        if g.geom_type == 'LineString' and not g.is_empty: segs.append([list(g.coords[0]), list(g.coords[-1])])
+                if segs: out.append(dict(p, segs=segs))
+            else: out.append(p)
+        return out
 
     def _underlay_occluder(self, v, O, Mv, elems, ztop):
         """plan-space union of the floors/roofs/ceilings of the view lying above z = ztop (shapely geometry or None), cached per (view, z band)"""
