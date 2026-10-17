@@ -7,6 +7,7 @@ from .reader import ob, path, INVALID
 
 CAT_TYPES = {int(k): v for k, v in json.load(open(os.path.join(os.path.dirname(__file__), 'data', 'category_types.json'))).items()}
 NEVER_CLASSES = {'GStyleElem', 'PipeSegment', 'Alignment', 'ReferencePoint', 'FormElem', 'ProfileRefPlane'}     # styles / data / constraint elements (ProfileRefPlane: sketch planes of railings/stairs): never drawn in a view
+NOT_IN_3D = {'BasePoint', 'CoordinateSystemDisplayElem', 'CurveElem'}      # project base / survey point, coordinate display and these curves are in no Snowdon 3D list (0 of 13 views, Revit 2024)
 PLAN_MARKERS = {'InteriorElev', 'InteriorElevArrow', 'Section'}
 OWNED_ONLY_KINDS = {'drafting', 'anon_drafting', 'legend', 'rendering', 'schedule', 'graphical_column_schedule', 'sheet'}
 MARKER_CLASSES = {'Section', 'InteriorElevArrow', 'InteriorElev', 'CalloutTag'}
@@ -397,6 +398,7 @@ class Visibility:
                 bb_ = self._datum_bbox(eid)
                 if bb_ is not None and not vol(bb_): why[eid] = 'datum_outside_section_box'; continue
             if eid in hidden_el: why[eid] = 'hidden_element'; continue
+            if v['kind'] == '3d' and e['cls'] in NOT_IN_3D and os.environ.get('RVT_NOT_IN_3D', '1') == '1' and self._is22(): why[eid] = 'not_in_3d'; continue
             if e['cls'] == 'RefPlane' and self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_designOptionId')) == -4: why[eid] = 'refplane_dopt4'; continue       # reference planes with design option id -4 (Commercial 52, Residential 8) are in no Revit list; those with -1 are (rst_basic 21, Snowdon 16, Residential 2)
             if v['kind'] == 'section' and e['cls'] in DATUM_CLASSES and v.get('dir') and not self._datum_perpendicular(eid, v): why[eid] = 'datum_not_perpendicular'; continue
             if v['kind'] == 'section' and e['cls'] in ('Grid', 'RefPlane') and not self._datum_meets_crop(eid, v): why[eid] = 'datum_outside_crop'; continue
