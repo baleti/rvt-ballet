@@ -243,7 +243,7 @@ class ViewDrawer:
 
     def _draw(self, vid, px_mm=0.25, max_elems=None, skip_classes=(), skip_cats=()):
         t0 = time.time()
-        self._cur_vid = vid
+        self._cur_vid = vid; self._rep_region = None; self._rep_ids = set()
         v = self.doc['views'].get(vid) or self.doc['views'].get(str(vid))
         ev = self.vis.effective(v)
         scale = v.get('scale') or 100
@@ -428,12 +428,19 @@ class ViewDrawer:
                     if ip is not None: prims += ip; self.stats['insulation'] += 1; continue
                 except Exception: self.stats['insulation_error'] += 1
             if info['cls'] in NO_SOLID_CLASSES: self.stats['spatial_skipped'] += 1; continue     # rooms/spaces/areas: drawn through their sub-categories (interior fill, reference), stage 5
-            try: pieces = W.walk_record(eid)
+            try: pieces = (self.repeating_detail(eid, W) if info['cls'] == 'CurveElem' and os.environ.get('RVT_REPDETAIL', '1') == '1' else None) or W.walk_record(eid)
             except Exception as ex:
                 self.stats['walk_error'] += 1
                 if os.environ.get('RVT_DEBUG'): import traceback; traceback.print_exc()
                 continue
             cid = info['cat']
+            if info['cls'] == 'CurveElem' and pieces.get('fills') and getattr(self, '_rep_ids', None) is not None and eid in self._rep_ids:
+                try:      # the area the repeating detail components cover replaces the wall layer's own surface pattern (Commercial parapet bricks)
+                    from shapely.geometry import Polygon
+                    from shapely.ops import unary_union
+                    pg_ = [Polygon([q[:2] for q in ((np.asarray(l, float) - O) @ Mv.T)]).buffer(0) for fl_ in pieces['fills'] for l in fl_.get('loops') or [] if l is not None and len(l) > 2]
+                    self._rep_region = unary_union([self._rep_region] + pg_) if getattr(self, '_rep_region', None) is not None else unary_union(pg_)
+                except Exception: self.stats['rep_region_error'] += 1
             fvis, fovs = self.fe.view_filters(ev, eid, cid, (self.doc['categories'].get(cid) or {}).get('parent', INVALID)) if ev.get('filters') else (True, [])
             if not fvis: self.stats['hidden_by_filter'] += 1; continue
             st_ = elems.get(eid) if isinstance(elems, dict) else None
@@ -498,7 +505,7 @@ class ViewDrawer:
                         if 0.15 < t_ < 0.85 and float(np.linalg.norm(a_ + ab_ * t_ - plant_c[0])) < 0.05 * plant_c[1] + 0.02:
                             self.stats['planting_diameter_skipped'] += 1; continue      # the symbol's straight lines through its centre (Revit draws the circle and the spokes from the centre, not the diameters)
                 if is_section and v['kind'] == 'section' and wf is not None and wf > -1e8 and pts[:, 2].max() < wf - 1e-6: self.stats['curves_beyond_far_clip'] += 1; continue
-                if is_section and v['kind'] == 'section' and cut_w is not None and pts[:, 2].min() > cut_w + 1e-6: self.stats['curves_before_cut'] += 1; continue      # symbol lines wholly in front of the section plane (planting 18 ft before the building section)      # family symbol lines (planting) behind the far clip are not drawn
+                if is_section and v['kind'] == 'section' and cut_w is not None and pts[:, 2].min() > cut_w + 1e-6 and not (cid == -2002000 and info['cls'] == 'CurveElem'): self.stats['curves_before_cut'] += 1; continue      # symbol lines wholly in front of the section plane (planting 18 ft before the building section)      # family symbol lines (planting) behind the far clip are not drawn
                 if cut_w is not None and not is_section and (pts[:, 2] > cut_w + 1e-6).all() and False: continue
                 lay = 'symbolic'
                 if v['kind'] == 'plan' and not anno and info['cls'] == 'FamilyInstance' and cid not in (-2001330, -2001320, -2001300) and cut_w is not None and (c.get('flags') or 0) & 0x80000 and not (c.get('flags') or 0) & 0x2a0 and (pts[:, 2] > cut_w + 1e-6).all():
@@ -924,6 +931,36 @@ class ViewDrawer:
                 if pg.is_valid and pg.area > 1e-6: polys.append(pg)
         cache[key] = unary_union(polys).buffer(0.01) if polys else None
         return cache[key]
+
+    def repeating_detail(self, eid, W):
+        """repeating detail component (a detail curve whose user data names a RepeatingDetailAttributes type: spacing, the detail family, m_number copies along the
+        curve; Commercial 'Brick' = family 224202 at 0.21875 ft along the parapet wall): the family's graphics placed at curve start + i * spacing, local x along the
+        boundary's first edge, local y along the curve (None when the curve is not a repeating detail)"""
+        r = self.f.rec(eid, 'CurveElem')
+        if not r: return None
+        u = ob_(ob_(r['fields'].get('m_data') or {}).get('m_oUserData') or {}) if r['fields'].get('m_data') else None
+        if not u or not u.get('m_symbolId'): return None
+        at = self.f.rec(self.f.eid(u.get('m_symbolId')), 'RepeatingDetailAttributes')
+        if not at: return None
+        af = at['fields']; sym = self.f.eid(af.get('m_detail')); sp = float(af.get('m_spacing') or 0); n = int(u.get('m_number') or 0)
+        crv = ob_(ob_(r['fields'].get('m_pCurveDriver') or {}).get('m_pCrv') or {})
+        if sym in (None, INVALID) or not sp or n < 1 or not crv.get('m_origin'): return None
+        d = np.asarray(crv['m_dirVec'], float); d /= np.linalg.norm(d)
+        p0 = np.asarray(crv['m_origin'], float) + d * float((crv.get('m_endParams') or [0.0])[0])
+        bx = None
+        for b in u.get('m_oBoundary') or []:
+            bo = ob_(b)
+            if bo.get('m_dirVec') and abs(float(np.dot(np.asarray(bo['m_dirVec'], float), d))) < 0.5: bx = np.asarray(bo['m_dirVec'], float); break
+        if bx is None: return None
+        bx /= np.linalg.norm(bx)
+        if u.get('m_bMirrored'): bx = -bx
+        Rm = np.stack([bx, d, np.cross(bx, d)], axis=1)           # columns: local x, y, z in world
+        out = {'curves': [], 'solids': [], 'texts': [], 'fills': [], 'instances': []}
+        for i in range(n):
+            W.walk_record(sym, Rm, p0 + d * (i * sp), 1, out)
+        self.stats['repeating_detail_copies'] += n
+        self.__dict__.setdefault('_rep_ids', set()).add(eid)
+        return out
 
     def _gs_hidden(self, ev, gs):
         """graphics style whose (sub)category is hidden in the view's V/G (Snowdon L2: structural framing 'Location Lines')"""
@@ -1651,6 +1688,9 @@ class ViewDrawer:
             strip = Polygon([c + ax * a0 + nr * edges[i], c + ax * a1 + nr * edges[i], c + ax * a1 + nr * edges[i + 1], c + ax * a0 + nr * edges[i + 1]])
             piece = reg.intersection(strip)
             if piece.is_empty: continue
+            if ov.get('cut_fg_visible') is False and getattr(self, '_rep_region', None) is not None and not self._rep_region.is_empty:
+                piece = piece.difference(self._rep_region)
+                if piece.is_empty: continue
             if pat is not None and not pat.get('solid'):
                 prims.append({'t': 'segs', 'segs': patterns.hatch(piece, pat, scale), 'style': {'w': 0.1, 'rgb': cp.get('color') or [0, 0, 0], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
             if i:                                                       # interface line between layers
