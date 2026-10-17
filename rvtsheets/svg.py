@@ -35,7 +35,16 @@ def revit_pt(size_mm):
 BASE_OFF = {'trebuchet': (0.95, 0.335, 0.222), 'arial': (0.90, 0.338, 0.225)}      # absolute registration (sheet pages coincide): view titles Arial bottom 0.225, grid bubble digits middle 0.338, titleblock labels top 0.98
 
 
-def first_baseline(valign, n, lh, em, font=None):
+def box_slack(p, em, font=None):
+    """half the free height (mm) of a label's text box over the font's natural line box (1.17 em Trebuchet, 1.15 em Arial): Revit centres the text in that slack for top and bottom aligned labels (Snowdon sheet S101 PDF: 'Parking' top +0.66 mm, 'Snowdon Towers' bottom -0.70 mm with box 1.77 x size; S000 boxes 1.625 x size sit at 0.0)"""
+    import os
+    from .decode import FT_MM
+    if os.environ.get('RVT_TEXTBASE', '1') != '1' or os.environ.get('RVT_BOXSLACK', '1') != '1' or not p.get('box') or not p.get('label'): return 0.0
+    nat = 1.17 if 'trebuchet' in (font or '').lower() else 1.15
+    return (p['box'][1] * FT_MM - nat * em) / 2
+
+
+def first_baseline(valign, n, lh, em, font=None, slack=0.0):
     """dy of the first line (mm) for an anchored text block: valign 0 top, 1 middle, 2 bottom"""
     import os
     if os.environ.get('RVT_TEXTBASE', '1') != '1':
@@ -43,8 +52,8 @@ def first_baseline(valign, n, lh, em, font=None):
         return {0: asc, 1: asc - ((n - 1) * lh + asc) / 2, 2: -(n - 1) * lh}.get(valign or 0, asc)
     top, mid, bot = BASE_OFF['trebuchet' if 'trebuchet' in (font or '').lower() else 'arial']
     if (valign or 0) == 1: return mid * em - (n - 1) * lh / 2
-    if valign == 2: return -(n - 1) * lh - bot * em
-    return top * em
+    if valign == 2: return -(n - 1) * lh - bot * em - slack
+    return top * em + slack
 
 
 def rtf_first(em, font=None):
@@ -114,7 +123,7 @@ class SVG:
             # notes/labels: origin is the anchor point on the alignment side; vertical: top / middle / bottom of the text block
             dx = 0.0
             n = len(lines)
-            first = first_baseline(p.get('valign'), n, lh, size_mm, p.get('font'))
+            first = first_baseline(p.get('valign'), n, lh, size_mm, p.get('font'), box_slack(p, size_mm, p.get('font')))
         else:
             # saved-graphics rich text: origin = top-left of the layout box (?), alignment inside the box
             bw = (p.get('box') or [0, 0])[0] * FT_MM
