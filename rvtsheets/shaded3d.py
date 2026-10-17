@@ -37,7 +37,7 @@ def _raster(tx, ty, tz, col, alpha, W, H, zb, img):
 
 
 def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, perspective=True, ortho_half=None, centre=(0.0, 0.0), sun=(-0.4, -0.5, 0.75),
-           sky=((176, 197, 218), (232, 238, 244)), ground=(150, 150, 150), gain=1.0, plan=False, caster=None, horizon=False):
+           sky=((176, 197, 218), (232, 238, 244)), ground=(150, 150, 150), gain=1.0, plan=False, caster=None, horizon=False, soft=None):
     """tris (n,3,3) world feet, colors (n,3) 0..255 base colours. tan_x/tan_y: half field of view tangents (perspective) or None.
     Returns (png bytes, width, height). Camera looks along fwd; right/up orthonormal."""
     if perspective:
@@ -55,6 +55,10 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
     if plan:                                                                     # near-vertical light: flat faces brightest (x1.5), roof facets away from the sun darker (x1.17), as in Revit's shaded plan
         L2 = np.array([-0.19, 0.10, 0.975]); L2 /= np.linalg.norm(L2)
         shade = 0.2 + 0.8 * np.clip((n * L2).sum(1), 0, 1) ** 1.5
+        if soft is not None:                                                     # terrain is smooth-shaded in Revit: slopes only tint the flat colour (Residential site: no near-black facets)
+            flat = 0.2 + 0.8 * float(np.clip(L2[2], 0, 1)) ** 1.5
+            sm = np.asarray(soft, bool)
+            shade = np.where(sm, flat + 0.3 * (shade - flat), shade)
     col = np.clip(colors * (shade * gain)[:, None], 0, 255).astype(np.uint8)
     # near-plane clipping: drop triangles with any vertex behind 0.1 ft (cheap; entourage rarely crosses the eye)
     keep = (D > 0.1).all(1)
@@ -253,7 +257,7 @@ def plan_image(drawer, vid, width_px=2400, max_tris=2_000_000):
     half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2); ctr = ((b[0][0] + b[0][1]) / 2, (b[1][0] + b[1][1]) / 2)
     png, w, h = render(T, C, A, eye, X, Y, fwd, None, None, width_px, False, ortho_half=half, centre=ctr,
                        sky=((255, 255, 255), (255, 255, 255)), gain=float(os.environ.get('RVT_PLAN_GAIN', '1.6')), plan=True,
-                       caster=~np.isin(K, [-2001340, -2001263, -2001360, -2000032, -2001392, -2001370]))      # ground-level categories (topography, pads, floors, sweeps) cast no shadow      # Revit's shaded plan shows material colours x ~1.5 on horizontal faces (Commercial site: Asphalt 170 -> white, Sidewalk 140 -> 200, Grass 78/100/75 -> 121/148/110)
+                       caster=~np.isin(K, [-2001340, -2001263, -2001360, -2000032, -2001392, -2001370]), soft=np.isin(K, [-2001340, -2001263]))      # ground-level categories (topography, pads, floors, sweeps) cast no shadow      # Revit's shaded plan shows material colours x ~1.5 on horizontal faces (Commercial site: Asphalt 170 -> white, Sidewalk 140 -> 200, Grass 78/100/75 -> 121/148/110)
     return png, w, h
 
 
