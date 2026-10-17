@@ -54,7 +54,7 @@ class Schedules:
             except Exception: return d
         segs = [ob(s) for s in fl.get('m_segmentRecords') or []]
         return {'name': fl.get('m_viewName'), 'title': sch.get('m_altScheduleTitle') or fl.get('m_viewName'), 'fields': fields,
-                'show_title': sch.get('m_showTitle', 1), 'show_headers': sch.get('m_showHeaders', 1),
+                'show_title': sch.get('m_showTitle', 1), 'show_headers': sch.get('m_showHeaders', 1), 'initial_spacer': sch.get('m_showInitialSpacer'),
                 'grid_lines': sch.get('m_showGridLines', 1), 'outline': sch.get('m_showOutline', 1), 'fixed': sch.get('m_bFixedHeight'),
                 'height': (segs[0].get('m_height') if segs else None), 'title_h': rowh(0, 1 / 24), 'body_h': rowh(1, 1 / 72),
                 'category': self.f.eid(sch.get('m_categoryId')), 'instance': sch.get('m_bInstanceSchedule', 1),
@@ -201,7 +201,10 @@ class Schedules:
             out.append({'t': 'text', 'text': s, 'origin': [x + (w / 2 if halign == 1 else 0.004), yy - h / 2, 0], 'x': [1, 0, 0], 'size': size, 'font': name, 'bold': bold,
                         'halign': halign, 'valign': 1, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
         if d['show_title']:
-            h = d['title_h']; text(d['title'], x0, y, W, h, d['fonts']['m_titleTextTypeId']); y -= h
+            h = d['title_h']; text(d['title'], x0, y, W, h, d['fonts']['m_titleTextTypeId'])
+            if d.get('grid_lines', 1) and os.environ.get('RVT_SCHED_FIT', '1') == '1':          # the title row is boxed by the grid (Revit Window Schedule export: lines at the title's top, left and right edges)
+                line((x0, y), (x0 + W, y)); line((x0, y), (x0, y - h)); line((x0 + W, y), (x0 + W, y - h))
+            y -= h
         hb = d['body_h'] or d['fonts']['m_bodyTextTypeId'][0] * 2.2
         if d.get('grid_lines') == 0: hb = max(hb, d['fonts']['m_bodyTextTypeId'][0] * 1.2 * 0.72 * 1.8)   # gridless lists: rows follow the larger text
         elif os.environ.get('RVT_SCHED_FIT', '1') == '1': hb = max(hb, 1.59 * d['fonts']['m_bodyTextTypeId'][0] * self.em_k(d))   # Revit's rows follow the text (2020 Window Schedule export: pitch 0.0199 ft vs stored 0.0139)
@@ -214,7 +217,13 @@ class Schedules:
             while i < len(fs):
                 g = fs[i]['groups'][0] if fs[i].get('groups') else None
                 if g is None:
-                    text(fs[i]['heading'], x, y - h / 2, fs[i]['width'], h, hf); x += fs[i]['width']; i += 1; continue
+                    hd = fs[i]['heading']; fit = os.environ.get('RVT_SCHED_FIT', '1') == '1'
+                    est = len(hd) * 0.5 * hf[0] * self.em_k(d)                        # Arial average advance ~0.5 em
+                    if fit and ' ' in hd and est > fs[i]['width'] - 0.004:            # a heading wider than its column wraps: two lines, one per heading row (Revit: 'Head' / 'Height')
+                        a_, b_ = hd.split(' ', 1) if hd.count(' ') == 1 else (hd[:hd.rfind(' ')], hd[hd.rfind(' ') + 1:])
+                        text(a_, x, y, fs[i]['width'], h, hf); text(b_, x, y - h, fs[i]['width'], h, hf)
+                    else: text(hd, x, (y - h) if fit else (y - h / 2), fs[i]['width'], h, hf)                       # a single line sits in the lower heading row (Revit 'Type Mark')
+                    x += fs[i]['width']; i += 1; continue
                 j = i; gw = 0.0
                 while j < len(fs) and (fs[j]['groups'][:1] == [g]): gw += fs[j]['width']; j += 1
                 text(d['header_set'].get(g, ''), x, y, gw, h, hf)
@@ -229,6 +238,9 @@ class Schedules:
             h = hb; x = x0
             for f in d['fields']: text(f['heading'], x, y, f['width'], h, d['fonts']['m_headerTextTypeId']); x += f['width']
             line((x0, y), (x0 + W, y)); y -= h; line((x0, y), (x0 + W, y))
+        gap = None
+        if d['show_headers'] and d.get('grid_lines', 1) and d.get('initial_spacer') and os.environ.get('RVT_SCHED_FIT', '1') == '1':
+            gap = y; y -= hb; line((x0, y), (x0 + W, y))                  # 'blank row before data': one body-height row without grid between the headings and the first row (Revit Window Schedule export)
         n = len(rows)
         if d['fixed'] and d['height']:
             n = max(n, int((d['height'] - (y0 - y)) / hb + 1e-6))
@@ -240,6 +252,7 @@ class Schedules:
         x = x0
         for f in d['fields'] + [None]:
             # inside a header group the column line starts below the group caption
-            line((x, top_grid - (hb if round(x, 9) in inner else 0)), (x, y))
+            if gap is None: line((x, top_grid - (hb if round(x, 9) in inner else 0)), (x, y))
+            else: line((x, top_grid - (hb if round(x, 9) in inner else 0)), (x, gap)); line((x, gap - hb), (x, y))
             if f: x += f['width']
         return out
