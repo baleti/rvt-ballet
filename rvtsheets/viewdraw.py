@@ -674,6 +674,18 @@ class ViewDrawer:
                 ov2 = dict(ov, _mat=m) if m is not None else ov
                 if (v['kind'] in ('section', '3d') or (v['kind'] == 'plan' and cid == -2000032 and not is_rcp)) and len(T) > 2 and T[2] is not None: ov2 = dict(ov2, _frs=T[2])   # plans: floor top surface pattern (Commercial 'Sand' dots under the room colours)
                 solids.append((eid, cid, uvw, fid, s.get('gs'), ov2))
+            if info['cls'] == 'BaseRailing' and v['kind'] in ('section', 'plan') and os.environ.get('RVT_RAILMESH', '1') == '1':
+                # railings: the balusters / rails live in symbol instances that the walker leaves without solids; the reader's element mesh has them (Commercial Building Section A-FLOR-HRAL: the mezzanine railing rails)
+                try:
+                    import rvt_elemmesh as E_
+                    m_ = E_.element_mesh(self.f.g, eid); tr_ = np.asarray(m_.get('tris') or [], float).reshape(-1, 3, 3)
+                    own_ = sum(len(x[2]) for x in solids if x[0] == eid)
+                    if len(tr_) > own_:
+                        solids = [x for x in solids if x[0] != eid]      # the mesh carries the rails as well as the posts the walker found
+                        gs_ = ((self.doc['categories'].get(cid) or {}).get('proj') or {}).get('gstyle')
+                        fid_ = np.asarray(m_.get('fid') if m_.get('fid') is not None and len(m_.get('fid')) == len(tr_) else np.arange(len(tr_)))
+                        solids.append((eid, cid, (tr_ - O) @ Mv.T, fid_, gs_, ov)); self.stats['railing_mesh'] += 1
+                except Exception: self.stats['railing_mesh_error'] += 1
         if datum_ids:
             from .datums import Datums
             from .sheet import SheetComposer
@@ -882,6 +894,12 @@ class ViewDrawer:
         eps = px * 2.0
         for eid, cid, T2, uvw, fid, gs, ov in clipped:
             E = _feature_edges(T2, None)
+            if cid == -2000126 and v['kind'] == 'section' and os.environ.get('RVT_RAILSIL', '1') == '1':
+                # railing rods are smooth cylinders: only their end rings are feature edges; Revit draws the rod silhouettes (long lines: Commercial Building Section A-FLOR-HRAL)
+                try:
+                    Es = _silhouette_edges(T2)
+                    if len(Es): E = np.concatenate([E, Es]) if len(E) else Es
+                except Exception: self.stats['railing_sil_error'] += 1
             if cut_w is not None: E = E[~((np.abs(E[:, 0, 2] - cut_w) < 1e-6) & (np.abs(E[:, 1, 2] - cut_w) < 1e-6))]       # edges ON the cut plane belong to the cut outline
             if cid in UNOBSCURED_CATS or (cid == -2001300 and v['kind'] == 'plan' and (v.get('range') or {}).get('bottom') is not None and (self.vis.info.bbox(eid) is not None) and self.vis.info.bbox(eid)[1][2] >= v['range']['bottom'] - 1e-6 and self.vis.info.bbox(eid)[1][2] >= (v['range'].get('cut') or 0) - 12.0):                 # rebar: drawn through its host (Revit 'view unobscured' in the sample views); foundation slabs inside a plan's primary range show through the slab above them (Snowdon Parking pile caps / strip footings)
                 vis = [(a, b) for a, b in E if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
