@@ -216,6 +216,15 @@ class Visibility:
                 flags = {k: df.get(k) for k in ('m_annotationsExcluded', 'm_modelsExcluded', 'm_analyticalModelsExcluded', 'm_importsExcluded')}
         return s, flags
 
+    def _template_keys(self, tv):
+        """view settings taken from the template: only the groups it controls (TPLCTL; a parameter excluded from the template keeps the view's own value)"""
+        from .vg import template as T
+        ks = []
+        if all(T.controls(tv, g) for g in ('model', 'annotation', 'analytical', 'import')): ks += ['draw_filters', 'category_overrides']       # the exclusion set and the overrides mix all four tabs: copied only when the template controls all of them
+        for g, keys in (('filters', ('filters',)), ('detail_level', ('detail_level',)), ('phase_filter', ('phase_filter',)), ('discipline', ('discipline',))):
+            if T.controls(tv, g): ks += [k for k in keys if k not in ks]
+        return ks
+
     def effective(self, v):
         """view settings with the view template applied (template controls V/G, phase filter, detail level... when assigned): first approximation
         = take V/G (hidden categories, category overrides, filters) from the template when one is assigned"""
@@ -223,7 +232,7 @@ class Visibility:
         tv = self.doc['views'].get(t) or self.doc['views'].get(str(t)) if t not in (None, INVALID) else None
         if not tv: return v
         w = dict(v)
-        for k in ('draw_filters', 'category_overrides', 'filters', 'detail_level', 'phase_filter', 'discipline'):
+        for k in self._template_keys(tv):
             if tv.get(k) is not None: w[k] = tv[k]
         return w
 
