@@ -284,6 +284,23 @@ class Visibility:
         nn = np.linalg.norm(n) * np.linalg.norm(Z)
         return nn < 1e-9 or abs(float(n @ Z)) / nn <= 0.05
 
+    def _datum_meets_crop(self, eid, v):
+        """a grid / reference plane in a section with an active crop is listed only where its (finite) plane meets the view plane inside the crop rectangle
+        (Commercial detail 'Typ. Canopy/Flat Roof' 1:8: 52 reference planes + 11 grids predicted, none in Revit's list)"""
+        from .compose import crop_rect_uv
+        cr = crop_rect_uv(v)
+        if cr is None or os.environ.get('RVT_DATUM_CROP', '1') != '1': return True
+        r = self.dec.f.rec(eid); srf = ob((r or {}).get('fields', {}).get('m_pSurface')) or {}
+        env = path(srf, 'm_Envelope', 'm_corners')
+        if not (srf.get('m_origin') and srf.get('m_xVec') and env): return True
+        o = np.asarray(srf['m_origin'], float); x = np.asarray(srf['m_xVec'], float); y = np.asarray(srf['m_yVec'], float)
+        O = np.asarray(v['origin'], float); Z = np.asarray(v['dir'], float); X = np.asarray(v['right'], float); Y = np.asarray(v['up'], float)
+        (a0, b0), (a1, b1) = env
+        c = [o + x * a0 + y * b0, o + x * a1 + y * b0, o + x * a1 + y * b1, o + x * a0 + y * b1]
+        pts = c                                        # perpendicular planes project onto the view plane: a line (end-on when it runs along the view direction), in front or behind
+        uv = np.array([[(q - O) @ X, (q - O) @ Y] for q in pts]); tol = 0.25
+        return bool(uv[:, 0].max() >= cr[0] - tol and uv[:, 0].min() <= cr[2] + tol and uv[:, 1].max() >= cr[1] - tol and uv[:, 1].min() <= cr[3] + tol)
+
     def _callout_views(self):
         """views that are callouts (Section records with creation method 202): their crop keeps the stored near bound"""
         if getattr(self, '_cv', None) is None:
@@ -355,6 +372,7 @@ class Visibility:
             if e['cls'] in ('Grid', 'RefPlane') and v['kind'] == '3d': why[eid] = 'datum_in_3d'; continue
             if eid in hidden_el: why[eid] = 'hidden_element'; continue
             if v['kind'] == 'section' and e['cls'] in DATUM_CLASSES and v.get('dir') and not self._datum_perpendicular(eid, v): why[eid] = 'datum_not_perpendicular'; continue
+            if v['kind'] == 'section' and e['cls'] in ('Grid', 'RefPlane') and not self._datum_meets_crop(eid, v): why[eid] = 'datum_outside_crop'; continue
             c = e['cat']
             if v.get('filters') and (e['cls'] in ('Section', 'InteriorElev') or c != INVALID) and self._filter_hidden(v, eid, self._filter_cat(eid, e)):
                 why[eid] = 'filter_hidden'; continue
