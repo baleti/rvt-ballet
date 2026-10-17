@@ -276,7 +276,7 @@ class ViewDrawer:
         W.is_2d = lambda e: v['kind'] == 'drafting' or _is_anno(e) or self.vis.info.info.get(e, {}).get('cat') == -2002000     # detail items
         res = Resolver(self.doc, ev, scale)
         rcp_under = self.underlay_range(v, O, Z) if is_rcp else None
-        elems = self.vis.elements(vid)
+        elems, self._vis_why = self.vis.elements(vid, explain=True)
         self._vis_elems = set(elems)                 # tags of elements that are not in this view are not drawn (rst basic cross section: CHS / foundation tags)
         prims = []; solids = []      # per element: (eid, cat, tris_uvw, gs)
         occ_owner = []; carve_boxes = {}
