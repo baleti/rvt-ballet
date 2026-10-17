@@ -308,3 +308,4 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - 2026-10-17 GConditionCut nodes follow the cut plane (scene.py marks solids 'cutnode'; viewdraw shifts them onto the cut plane in plans); sweep dxf_all7.tsv.
 - 2026-10-17 hidden-line gate for framing extended to plans of discipline != Structural.
 - 2026-10-17 generic model families hidden-line geometry gated in plans.
+- 2026-10-17 dxf_all8 (annot merged with dev head 5280400): identical to dxf_all7 except the rst sections, where c5-sheets restricted the framing hidden-line gate to Revit 2022+ files (_rvt22), which restores the 2020 rst numbers (Cross Section P .877 R .954, Longitudinal P .988 R .966). Generic-model gate (cid -2000151) has no 2022 restriction (Residential plans unaffected).
