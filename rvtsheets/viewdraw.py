@@ -225,6 +225,7 @@ class ViewDrawer:
 
     def _draw(self, vid, px_mm=0.25, max_elems=None, skip_classes=(), skip_cats=()):
         t0 = time.time()
+        self._cur_vid = vid
         v = self.doc['views'].get(vid) or self.doc['views'].get(str(vid))
         ev = self.vis.effective(v)
         scale = v.get('scale') or 100
