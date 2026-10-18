@@ -3,6 +3,7 @@
 #   ~/.local/share/offload/h1run run NAME --env rvt --dir $PWD -- bash tools/release_check.sh
 # smoke of the 5 demo files (cache hits expected after `warm --remote-host`) + snowdon_l2_check; last line 'RELEASE CHECK OK' or 'RELEASE CHECK FAILED'
 cd "$(dirname "$0")/.." || exit 1
+export SMOKE_SHEETS_ONLY=1      # remote-host has no viewer runtime: the standalone /sheets/ server stage only (the viewer demo command is checked on the demo machine)
 C=~/rvt-research/corpus; ok=1
 for f in 2020/20_Residential_Sample_Project.rvt 2020/19_Commercial_Sample_Project.rvt 2026/77_Construction-DefaultMetric.rte 2024/43_Snowdon_Towers_Sample_Structural.rvt 2026/58_Snowdon_Towers_Sample_Facades.rvt; do
   r=$(tools/smoke.sh $C/$f 2>&1 | grep -E "FAIL|SMOKE|X-Rvt-Cache: miss" | tr '\n' ' '); echo "$(basename $f): $r"
