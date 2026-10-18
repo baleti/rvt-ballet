@@ -2,8 +2,8 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
-import rvt_elemmesh as E
 from rvtsheets.decode import Decoder
+import rvt_elemmesh as E
 dec = Decoder(sys.argv[1]); doc = dec.doc(); f = dec.f
 for eid in map(int, sys.argv[2:]):
     m = E.element_mesh(f.g, eid); T = np.asarray(m.get('tris') or [], float).reshape(-1, 3, 3)
