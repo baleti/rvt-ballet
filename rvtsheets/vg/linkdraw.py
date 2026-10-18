@@ -28,7 +28,7 @@ def resolve_path(host_path, link_path):
             if n.lower().endswith('.rvt') and _norm(n) == want and os.path.abspath(os.path.join(d, n)) != os.path.abspath(host_path): return os.path.join(d, n)
         # scene files: '2026_vg_links.rte' links 'vg_link_target.rvt' stored as '2026_vg_link_target.rvt'
         for n in names:
-            if n.lower().endswith('.rvt') and n.lower().endswith(os.path.basename(link_path.replace('\\', '/')).lower()): return os.path.join(d, n)
+            if n.lower().endswith('.rvt') and n.lower().split('_', 1)[-1] == os.path.basename(link_path.replace('\\', '/')).lower() and os.path.abspath(os.path.join(d, n)) != os.path.abspath(host_path): return os.path.join(d, n)
     return None
 
 
