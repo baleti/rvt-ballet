@@ -1,5 +1,5 @@
 """view drawing (view coordinates, model feet) -> standalone SVG at the view scale (paper mm)"""
-import html
+import html, math, os
 import numpy as np
 from .decode import FT_MM, color
 from .svg import font_stack
@@ -54,13 +54,29 @@ def body(prims, scale, tx, layer_order=('underlay', 'room_fill', 'symbolic_fill'
         e = ' data-e="%s"' % p.get('elem')
         if mclip and (p.get('layer') in MODEL_LAYERS or p.get('layer') == 'mask'): e += ' clip-path="url(#cropclip)"'      # model content is cut at the crop region (Revit shows nothing of it beyond)
         if p['t'] == 'line': out.append('<path d="%s" %s%s/>' % (D(p['pts']), stroke(p['style']), e))
-        elif p['t'] == 'segs': out.append('<path d="%s" %s%s/>' % (' '.join(D(s) for s in p['segs']), stroke(p['style']), e))
+        elif p['t'] == 'segs':
+            segs_ = p['segs']
+            if p.get('layer') in ('cut_fill', 'surface_fill', 'symbolic_fill') and abs(p['style'].get('w', 0) - 0.1) < 1e-6 and os.environ.get('RVT_DOTS', '1') == '1' and len(segs_) > 8:
+                # stipple dots (dashes shorter than 0.5 mm on paper: Sand, Concrete specks) are drawn as 0.3 mm black dots like Revit's export (1 px at 3000 px sheets), not as 0.1 mm slivers
+                dots, rest = [], []
+                for sg in segs_:
+                    (x0, y0), (x1, y1) = tx(*sg[0][:2]), tx(*sg[-1][:2])
+                    (dots if math.hypot(x1 - x0, y1 - y0) < 0.5 else rest).append(sg)
+                if dots:
+                    st_ = dict(p['style'], w=0.34)
+                    out.append('<path d="%s" %s%s/>' % (' '.join(D([[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]] * 2) for a, b in ((sg[0], sg[-1]) for sg in dots)), stroke(st_), e))
+                segs_ = rest
+            if segs_: out.append('<path d="%s" %s%s/>' % (' '.join(D(s) for s in segs_), stroke(p['style']), e))
         elif p['t'] == 'cut':
             closed = [l for l in p['loops'] if len(l) > 3 and np.allclose(l[0], l[-1], atol=1e-6)]
             if closed and p.get('fill'): out.append('<path d="%s" fill="%s" fill-rule="evenodd" stroke="none"%s/>' % (' '.join(D(l) + ' Z' for l in closed), _rgb(p['fill']), e))
             out.append('<path d="%s" %s%s/>' % (' '.join(D(s) for s in p['segs']), stroke(p['style']), e))
         elif p['t'] == 'text' and p.get('text') and p.get('origin') is not None:
             out.append(text_svg(p, tx, scale))
+        elif p['t'] == 'image' and p.get('uri'):
+            cx, cy = p['center']; w_, h_ = p['w'], p['h']
+            (x0_, y0_), (x1_, y1_) = tx(cx - w_ / 2, cy + h_ / 2), tx(cx + w_ / 2, cy - h_ / 2)
+            out.append('<image x="%.3f" y="%.3f" width="%.3f" height="%.3f" href="%s" preserveAspectRatio="none"%s/>' % (min(x0_, x1_), min(y0_, y1_), abs(x1_ - x0_), abs(y1_ - y0_), p['uri'], e))
         elif p['t'] == 'fill':
             c = color(p['color']) if isinstance(p.get('color'), int) else p.get('color')
             out.append('<path d="%s" fill="%s" fill-rule="evenodd" stroke="none"%s/>' % (' '.join(D(l) + ' Z' for l in p['loops']), _rgb(c) if c else '#888', e))
@@ -116,7 +132,7 @@ def view_svg(drawing, scale, margin_mm=5, crop=None, hang=True):
 
 def text_svg(p, tx, scale):
     """text prim in view coordinates (size in model feet) -> svg text"""
-    import math
+    import math, os
     from .decode import FT_MM
     x, y = tx(*p['origin'][:2])
     from .svg import EM, LINE_PITCH, line_pitch, revit_pt, first_baseline, rtf_first, box_slack
@@ -133,7 +149,8 @@ def text_svg(p, tx, scale):
         bw = (p.get('box') or [0, 0])[0] * FT_MM / scale
         dx = {0: 0.0, 1: bw / 2, 2: bw}.get(p.get('halign') or 0, 0.0) if bw else 0.0
         first = rtf_first(size_mm, p.get('font'))
-    tsp = ''.join('<tspan x="%.3f" dy="%.3f">%s</tspan>' % (dx, (first if i == 0 else lh), html.escape(l)) for i, l in enumerate(lines))
+    from .svg import tspans
+    tsp = tspans(lines, dx, first, lh)
     wt = ' font-weight="bold"' if p.get('bold') else ''
     c = p.get('color'); fill = ''
     if isinstance(c, int) and 0 < c < 1 << 24: fill = ' fill="#%02x%02x%02x"' % (c & 255, (c >> 8) & 255, (c >> 16) & 255)       # text colour (BGR int): the Help Button '?' is light grey on blue
