@@ -167,6 +167,18 @@ def view_image(drawer, vid, width_px=1600, max_tris=2_000_000):
     return png, w, h
 
 
+def _wall_exterior_material(drawer, eid):
+    """material id of the first (exterior) layer with width of a compound wall's type, None when unknown"""
+    try:
+        cs = drawer._compound_of(eid)
+        from .reader import ob
+        for l in (cs or {}).get('m_layers') or []:
+            l = ob(l)
+            if (l.get('m_layerWidth') or 0) > 1e-6: return drawer.f.eid(l.get('m_materialId'))
+    except Exception: pass
+    return None
+
+
 def collect(drawer, vid, max_tris=2_000_000):
     """world-space triangles of 3D view `vid` with colours, alphas and category ids, and the camera: (T, C, A, (O, X, Y, Z, crop, persp), K) or None"""
     import collections
@@ -181,7 +193,7 @@ def collect(drawer, vid, max_tris=2_000_000):
     ctx = ViewCtx(Z, detail=ev.get('detail_level') or 2, kind='3d', scale=1)
     W = Walker(drawer.f, ctx); W.is_2d = lambda e: False; W.invisible_gs = set()
     mats = drawer.materials(); elems = drawer.vis.elements(vid)
-    T = []; C = []; A = []; K = []
+    T = []; C = []; A = []; K = []; ext_mat = {}
     for eid in elems:
         info = drawer.vis.info.info[eid]
         if info['cls'] in ('Grid', 'Level', 'RefPlane', 'IndependentTag', 'RoomTag', 'LinearDimString', 'TextNote', 'InteriorElev', 'InteriorElevArrow', 'Section') or info['cls'] in ('RoomElem',): continue
@@ -225,6 +237,8 @@ def collect(drawer, vid, max_tris=2_000_000):
                     try: m = mats.get(int(frs[i]))
                     except Exception: m = None
                 if m is None and gm not in (None, -1): m = mats.get(gm)
+                if m is None and cid == -2000011 and os.environ.get('RVT_WALL_EXT', '1') == '1':
+                    m = mats.get(ext_mat.setdefault(eid, _wall_exterior_material(drawer, eid)))      # faces without a material (curved ArcWall: id -1) take the wall type's exterior layer
                 if m and 'light source' in str(m.get('name')).lower(): al[i] = 0.0; cols[i] = (0, 0, 0); continue        # light cones: not drawn
                 col = (m or {}).get('color')
                 cols[i] = col if col and any(col) else fallback
