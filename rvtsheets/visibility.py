@@ -471,6 +471,9 @@ class Visibility:
                 if v['kind'] == 'plan' and bb_ is not None and rg_.get('cut') is not None and rg_.get('plan_view_type') != 2 and (bb_[1][2] < rg_['cut'] - 1e-6 or bb_[0][2] > rg_['cut'] + 1e-6): why[eid] = 'room_not_at_cut'; continue      # a room is listed in a plan only when it spans the cut plane (Residential: first floor cut 4, rooms 0..8 listed, the basement rooms -8..-1 not; attic 13 / Site 32.8)
             if e['cls'] == 'RoomElem' and v['kind'] == 'section' and (v.get('crop') or {}).get('basis') and os.environ.get('RVT_ROOM_SECTION', '1') == '1' and not self._room_on_cut_line(eid, v):
                 why[eid] = 'room_not_on_section_line'; continue      # a room is listed in a section only where the section line crosses it (Residential: cross section lists the 4 rooms spanning the cut plane, 7 rooms behind it unlisted; building section = jogged line)
+            if e['cls'] == 'WallSweep' and v['kind'] == 'plan' and (v.get('range') or {}).get('plan_view_type') == 2 and v['range'].get('cut') is not None and os.environ.get('RVT_RCP_SWEEPS', '1') == '1':
+                bb_ = self.info.bbox(eid)
+                if bb_ is not None and bb_[1][2] < v['range']['cut'] - 1e-6: why[eid] = 'sweep_below_rcp_cut'; continue      # reflected ceiling plans list walls below their cut (underlay) but not wall sweeps / reveals (Residential first floor + attic RCPs: 16 of 16 unlisted)
             if v['kind'] == 'section' and e['cls'] == 'VolumeOfInterest' and os.environ.get('RVT_VOI_SECTION', '1') == '1': why[eid] = 'scope_box_in_section'; continue       # Snowdon: 0 of 20 section lists hold a scope box (12 predicted)
             if v.get('discipline') == 2 and e['cls'] == 'SWall' and os.environ.get('RVT_STRUCT_WALLS', '1') == '1':
                 fl_ = self.dec.f.rec(eid)['fields']
