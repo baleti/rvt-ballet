@@ -76,6 +76,7 @@ class SheetComposer:
         if g and g.get('class') == 'GElement':
             col = gfx.Collector(self.f)
             for p in col.collect(g):
+                if p.get('t') == 'line' and os.environ.get('RVT_TB_REFLINES', '1') == '1' and (self.doc['gstyles'].get(p.get('gs')) or {}).get('cat') == -2000064: continue      # grey text-box guide lines of the family (category -2000064): not in Revit's print (Snowdon consultant boxes)
                 out += self._place(p, R, o, tb['id'])
             if col.unknown: out.append({'t': 'note', 'text': 'unknown graphics nodes %s' % col.unknown})
         sym = self.doc['titleblock_symbols'].get(tb['symbol']) or self.doc['titleblock_symbols'].get(str(tb['symbol']))

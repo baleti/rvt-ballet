@@ -145,7 +145,8 @@ def text_svg(p, tx, scale):
         bw = (p.get('box') or [0, 0])[0] * FT_MM / scale
         dx = {0: 0.0, 1: bw / 2, 2: bw}.get(p.get('halign') or 0, 0.0) if bw else 0.0
         first = rtf_first(size_mm, p.get('font'))
-    tsp = ''.join('<tspan x="%.3f" dy="%.3f">%s</tspan>' % (dx, (first if i == 0 else lh), html.escape(l)) for i, l in enumerate(lines))
+    from .svg import tspans
+    tsp = tspans(lines, dx, first, lh)
     wt = ' font-weight="bold"' if p.get('bold') else ''
     c = p.get('color'); fill = ''
     if isinstance(c, int) and 0 < c < 1 << 24: fill = ' fill="#%02x%02x%02x"' % (c & 255, (c >> 8) & 255, (c >> 16) & 255)       # text colour (BGR int): the Help Button '?' is light grey on blue
