@@ -22,4 +22,4 @@ for vid, ids in sorted(o['viewelems'].items()):
     v = doc['views'].get(vid)
     if not v or v['kind'] != 'plan' or v.get('template'): continue
     rg = v.get('range') or {}; G = set(ids)
-    print(vid, v['name'][:26].ljust(26), 'level', round(lev.get(v['level'], -999), 2), 'cut', round(rg.get('cut') or 0, 2), 'type', rg.get('plan_view_type'), 'listed', [a for a, _, _ in arrows if a in G])
+    print(vid, v['name'][:26].ljust(26), 'level', round(lev.get(v['level'], -999), 2), 'cut', round(rg.get('cut') or 0, 2), 'type', rg.get('plan_view_type'), 'ndf', len(v.get('draw_filters') or []), 'listed', len([a for a, _, _ in arrows if a in G]), 'of', len(arrows))
