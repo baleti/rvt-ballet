@@ -8,7 +8,7 @@ Evidence: tools/check_elements.py (element sets vs FilteredElementCollector), to
 | category visibility (hidden categories, annotation/model/analytical/import flags) | done | element sets P/R 0.95-0.99 |
 | category overrides (weights, colours, patterns, halftone, transparency, cut/surface fill) | done | rosettas e |
 | subcategory overrides | partial | via category parent lookup |
-| element overrides, hidden elements | done / partial | m_explicitlyHiddenElements read; hidden dims of Snowdon L2 (595385/6) are hidden by an unknown mechanism |
+| element overrides, hidden elements | done / partial | m_explicitlyHiddenElements read; Snowdon L2 dims 595385/6 are not hidden: Revit has no bounding box for them (references to elements outside the view, oracle dimprobe) and lists none; the dimension-reference rule in visibility.py drops them (P .9941 on Snowdon) |
 | view filters (rules, enabled, visibility, overrides) | done | 2026-10-15: inverse rules decoded, 'Family and Type' resolved, filters now also hide annotation + marker elements (Sections/Callouts/Elevations categories); missing-parameter inverse rule = no match |
 | phase / phase filter | done (lists + resolved overrides) | oracle scene 2024_vg_phases: element phase status = Revit's ElementOnPhaseStatus 213/213; per-filter presentation (ByCategory / Overridden / DontShow) resolved: 'VG custom' view (Existing = Overridden: grey 127 pen 2, no cut fill; Temporary = Overridden blue; New ByCategory black; Demolished not shown) equals Revit's PNG; DXF/image numbers not measured |
 | discipline | partial | marker rules by discipline (coordination hides markers); no other effect modelled |
