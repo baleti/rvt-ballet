@@ -528,4 +528,26 @@ class Visibility:
                 try: h = self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_hostId'))
                 except Exception: continue
                 if h in self.info.info and h not in out: del out[eid]; why[eid] = 'host_not_in_view'
+        if os.environ.get('RVT_CGL_NOBBOX', '1') == '1' and v['kind'] == 'section':
+            for eid in [k for k in out if self.info.info[k]['cls'] == 'CurtainGridLine']:      # no extent known: Revit lists none of them in sections / elevations (Commercial: 77 of 77 absent, while 48 of 54 in 3D views are listed)
+                bb_ = self.info.bbox(eid)
+                if bb_ is None or np.abs(bb_).max() > 1e20: del out[eid]; why[eid] = 'cgl_no_bbox'
+        if os.environ.get('RVT_CGL_EDGEON', '1') == '1' and v['kind'] == 'section' and v.get('right') is not None:
+            # Revit lists no vertical curtain grid lines of a curtain wall seen edge-on (the wall plane contains the view direction): Commercial elevations,
+            # the vertical lines of the side walls are absent while the horizontal line across the wall depth is listed
+            try:
+                import collections
+                O_ = np.asarray(v['origin'], float); X_ = np.asarray(v['right'], float); Y_ = np.asarray(v['up'], float); Z_ = np.asarray(v['dir'], float)
+                byh = collections.defaultdict(list)
+                for eid in [k for k in out if self.info.info[k]['cls'] == 'CurtainGridLine']:
+                    bb_ = self.info.bbox(eid)
+                    if bb_ is None or abs(bb_[1][2] - bb_[0][2]) < 1e-3 or np.abs(bb_).max() > 1e20: continue
+                    d_ = bb_[1] - bb_[0]
+                    if abs(d_[0]) > 1e-3 or abs(d_[1]) > 1e-3: continue                   # vertical lines only
+                    h = self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_hostId'))
+                    byh[h].append((eid, float((bb_[0] - O_) @ X_), float((bb_[0] - O_) @ Z_)))
+                for h, L_ in byh.items():
+                    if len(L_) >= 2 and max(x[1] for x in L_) - min(x[1] for x in L_) < 0.3 and max(x[2] for x in L_) - min(x[2] for x in L_) > 1.0:
+                        for eid, _, _ in L_: del out[eid]; why[eid] = 'cgl_edge_on'
+            except Exception: pass
         return (out, why) if explain else out
