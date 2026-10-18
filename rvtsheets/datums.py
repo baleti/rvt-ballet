@@ -216,7 +216,7 @@ class Datums:
             # north end (Commercial / rst basic lo = north, Snowdon L2 lo = south but Revit's 1-9 are on top)
             if r['class'] == 'Grid' and not e and v.get('kind') == 'plan':
                 dv = uv1 - uv0
-                if abs(dv[1]) >= abs(dv[0]) and uv0[1] < uv1[1]: uv0, uv1 = uv1, uv0       # north-south lines: bubble at the north end (Commercial, rst basic, Snowdon L2: 1-9 on top)
+                if abs(dv[1]) >= abs(dv[0]) and uv0[1] < uv1[1] and os.environ.get('RVT_GRIDNORTH') == '1': uv0, uv1 = uv1, uv0       # (off: the envelope low end along the grid's own xVec is the head end: Commercial grid 1 has xVec +y and its head is at the SOUTH end) north-south lines: bubble at the north end (Commercial, rst basic, Snowdon L2: 1-9 on top)
             ends = [(uv0, uv0 - uv1)]
             if (e.get('m_endBubbleOverrides') or 0) & 1: ends.append((uv1, uv1 - uv0))
             if r['class'] == 'Level': ends = [(uv1, uv1 - uv0)]
