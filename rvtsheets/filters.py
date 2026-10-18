@@ -24,7 +24,11 @@ class FilterEval:
                 fam = tp.get('Family Name') or {'DBViewType': ''}.get((self.params().get(v) or {}).get('class'), '')
                 return '%s: %s' % (fam, tp.get('Type Name', '')) if fam else tp.get('Type Name', '')
             return v
-        # type parameters
+        # type parameters (Type Name, type mark, dimensions...): the element's type element carries them (Revit filters accept instance and type parameters)
+        tid = pe.get('Family and Type')
+        if isinstance(tid, int):
+            tp = (self.params().get(tid) or {}).get('params') or {}
+            if name in tp: return tp[name]
         return None
 
     def rule_ok(self, eid, r):
