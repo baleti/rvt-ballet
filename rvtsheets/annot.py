@@ -521,6 +521,14 @@ class Tags:
             out.append({'t': 'text', 'text': txt, 'origin': org.tolist(), 'x': (xd / np.linalg.norm(xd)).tolist(), 'size': (font.get('size') or 0.0078) * k,
                         'font': font.get('name') or 'Arial', 'bold': tt.get('bold'), 'halign': SheetComposer._halign(lab['flags'] or 0),
                         'valign': SheetComposer._valign(lab['flags'] or 0), 'anchor': True, 'elem': eid, 'layer': 'text'})
+            if tt.get('box_visible') and lab.get('width') and lab.get('height') and os.environ.get('RVT_LABEL_BOX', '1') == '1':
+                # text type with 'Show border' (m_textBoxVisibility): the label sits in a framed, opaque box (Snowdon 'NOT FOR CONSTRUCTION' stamp)
+                ux = np.asarray(out[-1]['x'], float); uy = np.array([-ux[1], ux[0]]); w_ = lab['width'] * k; h_ = lab['height'] * k
+                ha_ = SheetComposer._halign(lab['flags'] or 0); va_ = SheetComposer._valign(lab['flags'] or 0)
+                x0_, x1_ = {0: (0, w_), 1: (-w_ / 2, w_ / 2), 2: (-w_, 0)}[ha_]; y0_, y1_ = {0: (-h_, 0), 1: (-h_ / 2, h_ / 2), 2: (0, h_)}[va_]
+                cs_ = [(org + ux * a_ + uy * b_).tolist() for a_, b_ in ((x0_, y0_), (x1_, y0_), (x1_, y1_), (x0_, y1_))]
+                out.insert(len(out) - 1, {'t': 'fill', 'loops': [cs_ + [cs_[0]]], 'color': [255, 255, 255], 'elem': eid, 'layer': 'mask'})
+                out.insert(len(out) - 1, {'t': 'line', 'pts': cs_ + [cs_[0]], 'style': {'w': 0.18, 'rgb': [0, 0, 0], 'dash': None, 'pen': 1, 'halftone': False}, 'elem': eid, 'layer': 'annotation', 'part': 'frame'})
         return out
 
     def element_props(self, eid):
