@@ -624,7 +624,7 @@ class ViewDrawer:
                     self.stats['framing_hidden_style_skipped'] += 1; continue      # the family's hidden-line geometry (S-BEAM-HDLN in Revit's DXF) is only drawn when the view shows hidden lines (m_showHiddenLinesVal 2: Snowdon Longitudinal); Cross Section P .837 -> .958
                 if v['kind'] == 'plan' and cid == -2000151 and info['cls'] == 'FamilyInstance' and ((c.get('flags') or 0) & 0x1088000) == 0x1088000 and not (c.get('flags') or 0) & 0x8000000 and ((v.get('display') or {}).get('m_model') or {}).get('m_showHiddenLinesVal') != 2: continue      # generic-model families' hidden-line geometry in plans (Snowdon L4 precision .974 -> .998, L2 .959 -> .971, recall -0.2..-0.7)
                 pr = {'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': lay}
-                if is_section and not anno and len(pts) > 1 and cid not in UNOBSCURED_CATS:
+                if is_section and not anno and len(pts) > 1 and (cid not in UNOBSCURED_CATS or (v.get('view_type') == -1 and os.environ.get('RVT_REBAR_OCC', '1') == '1')):
                     pr['_w'] = pts             # depth-tested below (elevations/sections)
                     if cid in (-2000023, -2000014): pr['_eps'] = 1.5      # doors/windows sit recessed inside the wall thickness
                 prims.append(pr)
