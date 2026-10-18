@@ -39,7 +39,9 @@ class ElementInfo:
         if eid in self._bb: return self._bb[eid]
         g = self.dec.f.g.res.get(eid)
         bb = None
-        if g and g.get('bbox'): bb = np.asarray(g['bbox'], float)
+        if g and g.get('bbox'):
+            bb = np.asarray(g['bbox'], float)
+            if not np.all(bb[0] <= bb[1]) or np.abs(bb).max() > 1e20: bb = None        # empty bbox sentinel (+1e30 / -1e30): unplaced rooms and similar
         self._bb[eid] = bb
         return bb
 
