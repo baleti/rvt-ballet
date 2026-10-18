@@ -283,6 +283,21 @@ class Visibility:
             return self._crop_test(crop, use_z=kind == 'section', xy=crop.get('crop_active'), near0=kind == 'section' and near is None and v.get('id') not in self._callout_views(), near=near)
         return lambda bb: True
 
+    def _room_on_cut_line(self, eid, v):
+        """does the section line (straight, or jogged: viewer m_frontCut pieces, or the callout's own cutter) cross the room's bbox"""
+        bb = self.info.bbox(eid)
+        if bb is None or not np.all(bb[0] <= bb[1]) or np.abs(bb).max() > 1e20: return True
+        crop = v['crop']; co = np.asarray(crop['origin'], float); B = np.asarray(crop['basis'], float); b = crop['bounds']
+        pts = np.array([[x, y, z] for x in (bb[0][0], bb[1][0]) for y in (bb[0][1], bb[1][1]) for z in (bb[0][2], bb[1][2])])
+        loc = (pts - co) @ B.T; x0, x1, z0, z1 = loc[:, 0].min(), loc[:, 0].max(), loc[:, 2].min(), loc[:, 2].max()
+        cu = (v.get('cutters') or {}).get('Cutter')
+        pcs = None
+        if cu and cu.get('origin') is not None: pcs = [(float((np.asarray(cu['origin'], float) - co) @ B[2]), (-1e9, 1e9))]
+        elif v.get('class') == 'DBViewSection' and os.environ.get('RVT_JOG', '1') == '1': pcs = self._jog_pieces(v, crop)
+        if not pcs: pcs = [(float(b[2][1]), (-1e9, 1e9))]
+        tol = 0.05
+        return any(x1 >= xr[0] - tol and x0 <= xr[1] + tol and z0 - tol <= nz <= z1 + tol for nz, xr in pcs)
+
     def _datum_perpendicular(self, eid, v):
         """sections / elevations list only datum planes perpendicular to the view plane (|n.dir| <= 0.05; Snowdon 7.5 degree grid, rst_basic angled section 'Section Wall2': 21 reference planes + 16 grids unlisted)"""
         r = self.dec.f.rec(eid)
@@ -454,6 +469,8 @@ class Visibility:
                 bb_ = self.info.bbox(eid); rg_ = v.get('range') or {}
                 if bb_ is not None and (not np.all(bb_[0] <= bb_[1]) or np.abs(bb_).max() > 1e20): bb_ = None      # unplaced room (empty bbox sentinel): listed by Revit
                 if v['kind'] == 'plan' and bb_ is not None and rg_.get('cut') is not None and rg_.get('plan_view_type') != 2 and (bb_[1][2] < rg_['cut'] - 1e-6 or bb_[0][2] > rg_['cut'] + 1e-6): why[eid] = 'room_not_at_cut'; continue      # a room is listed in a plan only when it spans the cut plane (Residential: first floor cut 4, rooms 0..8 listed, the basement rooms -8..-1 not; attic 13 / Site 32.8)
+            if e['cls'] == 'RoomElem' and v['kind'] == 'section' and (v.get('crop') or {}).get('basis') and os.environ.get('RVT_ROOM_SECTION', '1') == '1' and not self._room_on_cut_line(eid, v):
+                why[eid] = 'room_not_on_section_line'; continue      # a room is listed in a section only where the section line crosses it (Residential: cross section lists the 4 rooms spanning the cut plane, 7 rooms behind it unlisted; building section = jogged line)
             if v['kind'] == 'section' and e['cls'] == 'VolumeOfInterest' and os.environ.get('RVT_VOI_SECTION', '1') == '1': why[eid] = 'scope_box_in_section'; continue       # Snowdon: 0 of 20 section lists hold a scope box (12 predicted)
             if v.get('discipline') == 2 and e['cls'] == 'SWall' and os.environ.get('RVT_STRUCT_WALLS', '1') == '1':
                 fl_ = self.dec.f.rec(eid)['fields']
