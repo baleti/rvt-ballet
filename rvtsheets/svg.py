@@ -124,22 +124,34 @@ class SVG:
         if p.get('anchor') and 'rtf' not in p:           # (a list-valued anchor = the control API's world point, not the alignment flag; saved-graphics rich text carries 'rtf')
             # notes/labels: origin is the anchor point on the alignment side; vertical: top / middle / bottom of the text block
             dx = 0.0
+            bw_ = (p.get('box') or [0, 0])[0] * FT_MM
+            if p.get('label') and bw_ > 1.0 and not p.get('nowrap') and os.environ.get('RVT_TB_LABELWRAP', '1') == '1' and (p.get('halign') or 0) == 0:
+                from .viewdraw import wrap_text       # title block labels wrap at their layout box width (Residential cover: 'Enter address here' on two lines)
+                lines = wrap_text('\n'.join(lines), bw_ / (p.get('width_scale') or 1.0), size_mm, p.get('font') or 'Arial', bool(p.get('bold'))).split('\n')
             n = len(lines)
+            bh_ = (p.get('box') or [0, 0])[1] * FT_MM
+            if p.get('label') and n > 1 and bh_ > 0 and bw_ > 1.0 and os.environ.get('RVT_TB_LABELWRAP', '1') == '1': lh = bh_ / n        # line pitch from the stored label box height
             first = first_baseline(p.get('valign'), n, lh, size_mm, p.get('font'), box_slack(p, size_mm, p.get('font')))
         else:
             # saved-graphics rich text: origin = top-left of the layout box (?), alignment inside the box
             bw = (p.get('box') or [0, 0])[0] * FT_MM
             dx = {0: 0, 1: bw / 2, 2: bw}.get(p.get('halign') or 0, 0) if bw else 0
+            to_ = p.get('text_off') or [0, 0]; tbx = p.get('text_box') or [0, 0]
+            if len(lines) == 1 and tbx[0] > 0 and to_[0] and os.environ.get('RVT_TB_TEXTOFF', '1') == '1':
+                dx = to_[0] * FT_MM; ha = 'start'                 # Revit stores the aligned text's left edge inside the layout box (cover sheet URL: centred in the cell, not right-aligned)
+            if len(lines) > 1 and tbx[1] > 0 and os.environ.get('RVT_TB_TEXTOFF', '1') == '1': lh = tbx[1] * FT_MM / len(lines)      # line pitch from the stored text height (consultant blocks 1.56 x size: 64 px not 69 px of the 3000 px cover sheet export)
             first = rtf_first(size_mm, p.get('font'))
             if bw > 1.0 and not p.get('nowrap') and p['text'].count(' ') >= 3:      # short labels ('Drawn By') overflow in a fallback font like Revit's does not wrap them
                 # rich text in a layout box (title block labels): lines wrap at the box width like Revit's text
                 from .viewdraw import wrap_text
-                lines = wrap_text('\n'.join(lines), bw, size_mm, p.get('font') or 'Arial', bool(p.get('bold'))).split('\n')
+                lines = wrap_text('\n'.join(lines), bw / (p.get('width_scale') or 1.0 if os.environ.get('RVT_TB_WS', '1') == '1' else 1.0), size_mm, p.get('font') or 'Arial', bool(p.get('bold'))).split('\n')
         fam = font_stack(p.get('font'))
         wt = ' font-weight="bold"' if p.get('bold') else ''
         it = ' font-style="italic"' if p.get('italic') else ''
+        wsc = (p.get('width_scale') or 1.0) if os.environ.get('RVT_TB_WS', '1') == '1' else 1.0
+        if abs(wsc - 1.0) > 1e-6: dx = dx / wsc
         tsp = ''.join('<tspan x="%.3f" dy="%.3f">%s</tspan>' % (dx, (first if i == 0 else lh), html.escape(l)) for i, l in enumerate(lines))
-        self.parts.append('<text xml:space="preserve" transform="translate(%.3f %.3f) rotate(%.3f)" font-family="%s" font-size="%.3f" text-anchor="%s"%s%s fill="#000"%s>%s</text>' % (x, y, ang, html.escape(fam), size_mm, ha, wt, it, da, tsp))
+        self.parts.append('<text xml:space="preserve" transform="translate(%.3f %.3f) rotate(%.3f)%s" font-family="%s" font-size="%.3f" text-anchor="%s"%s%s fill="#000"%s>%s</text>' % (x, y, ang, (' scale(%.4f 1)' % wsc) if abs(wsc - 1.0) > 1e-6 else '', html.escape(fam), size_mm, ha, wt, it, da, tsp))
 
     def rect(self, x0, y0, x1, y1, stroke='#999', w=0.25, dash='2,1'):
         a = self.P((x0, y1)); b = self.P((x1, y0))
