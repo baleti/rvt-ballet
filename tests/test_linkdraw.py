@@ -21,3 +21,8 @@ def test_host_frame_maps_to_same_view_coordinates():
     uvH = [(pH - v['origin']) @ np.array(v[k]) for k in ('right', 'up')]
     uvL = [(pL - np.array(w['origin'])) @ np.array(w[k]) for k in ('right', 'up')]
     assert np.allclose(uvH, uvL)
+
+
+def test_halftone_mixes_with_white():
+    p = LD._halftone({'style': {'rgb': [0, 100, 200], 'halftone': False}, 'fill': [0, 0, 0]})
+    assert p['style']['rgb'] == [128, 178, 228] and p['style']['halftone'] and p['fill'] == [128, 128, 128]

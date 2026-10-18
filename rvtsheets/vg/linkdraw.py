@@ -75,6 +75,20 @@ def _pick_view(doc, host_v, tz):
     return best[1] if best else None
 
 
+def _mix(c):
+    from ..style import HALFTONE_MIX
+    return [int(round(a + (255 - a) * HALFTONE_MIX)) for a in c]
+
+
+def _halftone(p):
+    """link set to halftone in the view: line and fill colours mixed with white like style.py's element halftone"""
+    if isinstance(p.get('style'), dict) and p['style'].get('rgb') and not p['style'].get('halftone'): p['style'] = dict(p['style'], rgb=_mix(p['style']['rgb']), halftone=True)
+    for k in ('fill', 'color'):
+        c = p.get(k)
+        if isinstance(c, (list, tuple)) and len(c) == 3 and all(isinstance(x, (int, float)) for x in c): p[k] = _mix(c)
+    return p
+
+
 def link_prims(drawer, vid, v, d):
     """model prims of the visible link instances in host plan view vid (dict v, drawing d)"""
     out = []
@@ -100,6 +114,9 @@ def link_prims(drawer, vid, v, d):
         try: ld = drw._draw(lvid)
         finally: doc['views'][lvid] = saved
         for p in ld['prims']:
-            if p.get('layer') in MODEL_LAYERS: out.append(dict(p, link=iid, halftone=bool(st['halftone']) or p.get('halftone')))
+            if p.get('layer') not in MODEL_LAYERS: continue
+            q = dict(p, link=iid)
+            if st['halftone']: q = _halftone(q)
+            out.append(q)
         drawer.stats['link_instances_drawn'] += 1
     return out
