@@ -267,7 +267,7 @@ class Schedules:
         def line(a, b, heavy=False):
             if d.get('grid_lines') == 0: return
             gs_ = d['medium_gs'] if heavy == 'mid' and d.get('outline') and d.get('medium_gs') is not None and os.environ.get('RVT_SCHED_OUTLINE', '1') == '1' else d['outline_gs'] if heavy and d.get('outline') and d.get('outline_gs') is not None and os.environ.get('RVT_SCHED_OUTLINE', '1') == '1' else d['grid_gs']
-            out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': gs_, 'cond': [], 'elem': sched_id, 'w_min': 0.24 if os.environ.get('RVT_SCHED_LW', '1') == '1' else 0.0})      # Revit PDFs print every schedule grid / outline line at least 0.24 mm (Commercial Door Schedule, How Do I, Snowdon Sheet Index)
+            out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': gs_, 'cond': [], 'elem': sched_id, 'w_min': 0.457 if heavy is True and os.environ.get('RVT_SCHED_LW', '1') == '1' else 0.0})      # Revit PDFs (pt widths): schedule outline 1.3 pt = 0.457 mm (Commercial Door Schedule verticals, Snowdon Sheet Index), inner grid 0.24 pt = 0.085 mm black
         def text(s, x, yy, w, h, font, halign=1):
             size, name, bold = font
             size *= 0.72 * self.em_k(d)
@@ -310,7 +310,7 @@ class Schedules:
                 g = fs[i]['groups'][0] if fs[i].get('groups') else None
                 if g is None:
                     hd = fs[i]['heading']; fit = os.environ.get('RVT_SCHED_FIT', '1') == '1'
-                    est = len(hd) * 0.5 * hf[0] * self.em_k(d)                        # Arial average advance ~0.5 em
+                    est = len(hd) * 0.55 * hf[0] * self.em_k(d)                        # Arial average advance ~0.5 em
                     if fit and ' ' in hd and est > fs[i]['width'] - 0.004:            # a heading wider than its column wraps: two lines, one per heading row (Revit: 'Head' / 'Height')
                         a_, b_ = hd.split(' ', 1) if hd.count(' ') == 1 else (hd[:hd.rfind(' ')], hd[hd.rfind(' ') + 1:])
                         text(a_, x, y, fs[i]['width'], h, hf); text(b_, x, y - h, fs[i]['width'], h, hf)
