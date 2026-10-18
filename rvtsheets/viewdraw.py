@@ -1811,7 +1811,23 @@ class ViewDrawer:
         ax = np.array([math.cos(math.radians(best)), math.sin(math.radians(best))]); nr = np.array([-ax[1], ax[0]])   # long axis, wall normal
         tot = sum(l['m_layerWidth'] for l in layers)
         d = (P - c) @ nr; lo, hi = d.min(), d.max()
-        if abs((hi - lo) - tot) > 0.15 * tot + 0.02: return False       # not a plain straight cut of this wall type
+        if abs((hi - lo) - tot) > 0.15 * tot + 0.02:
+            # stepped / capped cut (parapet with a wider cap, footing step): the wall body is the pair of faces tot apart that carries the most boundary length
+            pr = None
+            if os.environ.get('RVT_WALLSTEP', '1') == '1' and not slab:
+                ds = np.unique(np.round(d, 3)); best_ = 0.0
+                for i_ in range(len(ds)):
+                    for j_ in range(i_ + 1, len(ds)):
+                        if abs((ds[j_] - ds[i_]) - tot) > 0.02 * tot + 0.005: continue
+                        sc_ = 0.0
+                        for l_ in loops:
+                            Lq = np.asarray([q[:2] for q in l_], float)
+                            for a_, b_ in zip(Lq[:-1], Lq[1:]):
+                                dm = float((((a_ + b_) / 2) - c) @ nr); dd = float(abs(((b_ - a_) @ ax)))
+                                if abs(dm - ds[i_]) < 0.01 or abs(dm - ds[j_]) < 0.01: sc_ += dd
+                        if sc_ > best_: best_ = sc_; pr = (float(ds[i_]), float(ds[j_]))
+            if pr is None: return False       # not a plain straight cut of this wall type
+            lo, hi = pr; self.stats['wall_layers_stepped'] += 1
         # which side is the exterior: wall orientation vs view: use the wall's world normal from its curve driver is not decoded yet;
         # layer 0 (exterior) on the side away from the building = the side with lower |view-depth| of the wall centre... fall back: +nr
         flip = bool(r['fields'].get('m_isFlipped'))
