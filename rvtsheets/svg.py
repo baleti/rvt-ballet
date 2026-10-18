@@ -1,5 +1,5 @@
 """drawing dict (sheet feet coordinates, y up) -> SVG in paper millimetres (y down)."""
-import html, math
+import html, math, os
 from .decode import FT_MM, color
 
 def line_pitch(font=None):
@@ -9,6 +9,7 @@ def line_pitch(font=None):
 
 
 LINE_PITCH = 1.22      # baseline-to-baseline distance in em (measured on the 2026 rosetta sheet export)
+SHEET_MIN_W = float(os.environ.get('RVT_SHEET_MIN_W', '0.13'))      # sheet-level hairlines (titleblock grids, schedule rules) never thinner than ~0.13 mm: Revit's PNG shows them 1 px black, 0.076 mm pens anti-alias to light grey
 EM = 1 / 0.72          # Revit 'Text Size' -> font em size (RTF \fs of 229 notes = 1.388 x type size)
 FONT_MAP = {'Arial': "Arial, 'Liberation Sans', Arimo, Helvetica, sans-serif", 'Arial Narrow': "'Arial Narrow', 'Liberation Sans Narrow', 'Nimbus Sans Narrow', sans-serif",
             'Arial Black': "'Arial Black', Arial, 'Liberation Sans', sans-serif",
@@ -65,6 +66,7 @@ def rtf_first(em, font=None):
 
 def font_stack(name):
     import os
+    if name in ('ARchitxt', 'Swis721 Lt BT') and os.environ.get('RVT_ARIAL_NARROW', 'arial') == 'arial': name = 'Arial'      # the Revit reference machines lack these fonts too and print Arial (Snowdon weld-symbol texts: Revit PDF = ArialMT)
     if name == 'Arial Narrow' and os.environ.get('RVT_ARIAL_NARROW', 'arial') == 'arial': name = 'Arial'      # the Revit machines that exported the reference PDFs have no Arial Narrow and print Arial (dimension texts of Snowdon L4: widths equal Arial Bold Italic, not the 18 % narrower Narrow); RVT_ARIAL_NARROW=real keeps the narrow face
     return FONT_MAP.get(name or 'Arial') or ("'%s', Arial, 'Liberation Sans', sans-serif" % name)
 
@@ -94,7 +96,7 @@ class SVG:
         if t == 'line':
             st = style or (self.sty.line(p.get('gs')) if self.sty else {'w': 0.18, 'rgb': [0, 0, 0], 'dash': None})
             dash = ' stroke-dasharray="%s"' % ','.join('%.2f' % d for d in st['dash']) if st.get('dash') else ''
-            self.parts.append('<path d="%s" fill="none" stroke="%s" stroke-width="%.3f"%s stroke-linecap="round" stroke-linejoin="round"%s/>' % (self.path_d(p['pts']), _rgb(st['rgb']), max(st['w'], p.get('w_min') or 0.0, 0.05), dash, da))
+            self.parts.append('<path d="%s" fill="none" stroke="%s" stroke-width="%.3f"%s stroke-linecap="round" stroke-linejoin="round"%s/>' % (self.path_d(p['pts']), _rgb(st['rgb']), max(st['w'], p.get('w_min') or 0.0, SHEET_MIN_W), dash, da))
         elif t == 'fill':
             d = ' '.join(self.path_d(l, True) for l in (p.get('loops') or []) if l)
             if not d: return

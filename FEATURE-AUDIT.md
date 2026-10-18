@@ -17,8 +17,8 @@ Evidence: tools/check_elements.py (element sets vs FilteredElementCollector), to
 | scale-dependent line weights / patterns | done | model pens per scale, pattern scale |
 | detail level (coarse/medium/fine) | done | conditions in family graphics |
 | underlay | done (plans) | |
-| linked models (RvtLinkInstance) | missing | Snowdon Structural has 6 links; needs reader support for link documents |
-| worksets | partial | visibility not modelled (all worksets shown) |
+| linked models (RvtLinkInstance) | partial | per-view display settings decoded (vg/links.py: visible, halftone, underlay, custom per-category; mode names by host / by linked view / custom unverified); report lists them; link CONTENT not drawn (needs the linked documents: the 6 Snowdon targets are in the corpus, multi-file loading missing). Revit never lists link instances in view lists (0 of 1035 view/link pairs) |
+| worksets | missing (no data) | no corpus sample stores workset visibility (all WorksetVisibilitySettingsElem empty, no per-view settings); needs an oracle scene (NEEDS-FROM-ORACLE.md scene 2) |
 | design options | partial | primary = DesignOptionSet.m_mainDesignOption (2026-10-17 fix, it never matched before), per-view option choice decoded (unverified: no sample view has one) |
 | grids | done | 2D/3D extents along -axis (Snowdon, Commercial), bubble end, annotation-crop clip, heads at paper size; multi-segment grids missing |
 | levels | partial | extents/heads in sections done; plan hidden; head symbol with cross + NW/SE black quadrants (2020 families) |
@@ -61,3 +61,23 @@ Method: pymupdf span origin (= baseline), font name and size of the Snowdon view
 - Baseline vs anchor (em of the printed size), Revit: top-aligned +0.98 (titleblock labels), middle +0.335..0.338 ((ascent - descent) / 2), bottom -0.225 (Arial: viewport titles sit 0.88 mm = 0.2 em ABOVE their title line) / -0.247 (Trebuchet). Ours before: +0.90 / +0.45 / 0.0 (the title baseline lay on the line, ~1 mm too low). svg.first_baseline / BASE_OFF now implement the measured numbers (RVT_TEXTBASE=0 restores the old rule); dimension texts, which sat 0.3 size above the line to compensate, now sit on the line (DIM_TXT_OFF 0). Residual after: view L4 grid digits +0.11 mm, dimension text -0.11 mm; sheets S101 / S600 groups within 0.01 em (schedule header cells 'No.' / 'Description' +0.22 em still different: table cell alignment, open).
 - Final constants (annot 4f4db50; Revit PDFs Snowdon S000 921485, Commercial 206143 / 206124): Arial top 0.90 / middle 0.338 / bottom 0.225 em, rich-text label boxes Arial 0.90 / Trebuchet 0.99 em, Trebuchet top 0.95 / middle 0.335 / bottom 0.222 em; line pitch Arial 1.22 em, Trebuchet 1.26 em; residuals: titleblock labels 0.0-0.1 mm, Trebuchet titles 0.06 mm, address blocks 0.1-0.3 mm. Schedules: em = type size / 0.72 in all years, row pitch 1.917 x type size (4.565 / 6.09 / 12.17 mm), headings wider than their column wrap and grow the row, gridless lists keep the hidden heading row; ARchitxt (weld symbol text) printed as Arial; Help Button '?' (Arial Bold) is real in Revit's PDFs but absent from its DXF exports
 - Table: Revit font | installed remote-host | installed remote-host | width error: see the earlier table (c3-sheets): Arial 0 %, Trebuchet / Georgia / Arial Black real fonts present on both hosts (0 %), Arial Narrow not available in Revit's references (Arial), ARchitxt / Swis721 Lt BT not installed anywhere (fallback Arial, no reference text to measure).
+
+## Cover sheet 206143 (Commercial), audit table (c3-sheets, from c3-qa AUDIT-206143.md + own measurements, 2026-10-17)
+Reference: Revit PNG (3000 px) and, since 2026-10-17, PDF 206143.pdf (gt_views). Status = state of dev f523bdb.
+| item | Revit | ours | status / owner |
+|---|---|---|---|
+| titleblock hairlines | 1 px black | 0.076 mm pens anti-alias light grey | min width 0.13 mm for sheet-level lines (svg.SHEET_MIN_W, RVT_SHEET_MIN_W): done, needs a warm to show in cached sheets; outer frame is a single black frame in Revit, ours double thin: open |
+| revision table header separator | present | missing | open (c3-sheets) |
+| text baselines (fields, Owner / Pharmacy / Cover Sheet, A - 00) | PDF | 4-10 px low, A - 00 35 px low | c3-annot baseline rule merged (within 0.2 mm of the PDFs); re-measure after the warm |
+| right-aligned values keep a ~1 mm margin | yes | flush to the frame | open |
+| Sheet List (gridless): em, pitch, 'Approved By' column | em 8.93 mm, pitch 12.07 mm, JLH column, blank row after the title | 7.59 / 9.88 mm, no column | em + pitch + column fixed (schedule.py); blank spacer row open |
+| How Do I / revision table grid weights, row pitch | black 1 px | grey 2-3 px, pitch drift | grid weights as titleblock; pitch open |
+| rotated date stamp | present | present (current date) | ok |
+| logo, consultant blocks | ok | ok | within 3 dE |
+| 3D viewport 1 (realistic render: brick / stucco textures, green roof, red 3D sign, sky, ground) | realistic | flat colours | open: needs the shading model (c3-viewer), textures / materials from c3-geometry (530/530 materials validated), our software shaded3d has no texture or sky |
+| 3D viewport 2 (shaded white building on sky blue) | shaded + sky | hidden-line wireframe, white background | open (c3-viewer hidden-line default branch hl / shaded3d + a sky gradient behind shaded 3D viewports) |
+| site plan (white paving, drive aisles, parking stripes, car symbol, colour trees, property line) | see left | grey / green fills over the whole site | open: toposurface subregions / materials and site-component z-order (c3-geometry reply in NEEDS-FROM-READER.md tail), planting symbols done |
+| help icons, view titles / bubbles | ok | ok ('?' icon drawn) | ok |
+
+## c3-vg measured list agreement (2026-10-17, element lists vs Revit's FilteredElementCollector, tools/check_elements.py)
+Snowdon 2024/2026 P .9939 R .9984; Residential P .949 R .983; Commercial P .962 R .995; rst_basic P .986 R .982. Mechanisms added: design options (primary from DesignOptionSet), perpendicular + in-crop datums in sections, 3D grids/levels clipped by section box (2022+), view meta elements (extent, active section boxes), rooms across the cut, ceiling-plan volume, dimension reference rules, scope boxes not in sections. Open: elevation markers in template rosetta plan, CoordinateSystemDisplayElem rule, property lines outside range, hidden-line transparency semantics (needs Revit PNG compare).
