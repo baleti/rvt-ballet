@@ -256,6 +256,7 @@ class Visibility:
         if kind == 'plan' and v.get('range'):
             r = v['range']; zlo = min(x for x in (r.get('depth'), r.get('bottom')) if x is not None); zhi = r.get('top')
             if r.get('plan_view_type') == 2 and r.get('cut') is not None and os.environ.get('RVT_CEILING_RANGE', '1') == '1': zlo = r['cut']       # reflected ceiling plans look up: elements from the cut plane to the top (Residential 'attic' ceiling plan 9952 lists 0 of the 15 predicted walls below its cut)
+            rcp_strict = r.get('plan_view_type') == 2 and os.environ.get('RVT_RCP_TOUCH', '1') == '1'      # ceiling plans: floors / stair runs whose top only touches the range bottom are unlisted (Residential RCP 36 / attic: 6 floors + 4 runs)
             ub = r.get('underlay_bottom'); ut = r.get('underlay_top')
             if ub is not None and ut is not None and abs(ub) < 1e8 and abs(ut) < 1e8:      # underlay range (shown halftone)
                 zlo = min(zlo, ub); zhi = max(zhi, ut)
@@ -264,7 +265,7 @@ class Visibility:
             if crop.get('crop_active'):
                 cut = self._crop_test(crop, use_z=False)
             def test(bb):
-                if bb[1][2] < zlo + TOUCH or bb[0][2] > zhi + 1e-6: return False         # an element whose top only touches the bottom of the range (floors on the level below, stair runs ending at the level) is outside it
+                if bb[1][2] < zlo + (1e-6 if rcp_strict and bb[1][2] - bb[0][2] > 1e-3 else TOUCH) or bb[0][2] > zhi + 1e-6: return False         # an element whose top only touches the bottom of the range (floors on the level below, stair runs ending at the level) is outside it
                 return cut(bb) if cut else True
             return test
         sb = v.get('section_box')
