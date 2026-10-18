@@ -95,6 +95,26 @@ class Schedules:
                 'fonts': {k: self.font(fl.get(k)) for k in ('m_titleTextTypeId', 'm_headerTextTypeId', 'm_bodyTextTypeId')},
                 'grid_gs': self.sc.cat_gstyle(self.f.eid(sch.get('m_bodyGridCategoryId'))), 'outline_gs': self.sc.cat_gstyle(self.f.eid(sch.get('m_outlineGridCategoryId'))), 'medium_gs': self.sc.cat_gstyle(-2000043), 'tb_inst': self.f.eid(sch.get('m_titleBlockInstId'))}
 
+    def rev_rows(self, d, sheet_id):
+        """revision schedule of a title block: one row per revision listed on the sheet (sheet m_explicitlyPresentRevisionIds, ascending sequence number): number, description, date, issued by / to"""
+        if os.environ.get('RVT_REVROWS', '1') != '1' or sheet_id is None: return []
+        try:
+            r = self.f.rec(sheet_id)
+            ids = [self.f.eid(x) for x in (r['fields'].get('m_explicitlyPresentRevisionIds') or [])]
+            revs = [self.f.rec(i) for i in ids]; revs = [x for x in revs if x]
+            revs.sort(key=lambda x: x['fields'].get('m_sequenceNumber') or 0)
+            out = []
+            for rv in revs:
+                fl = rv['fields']
+                vals = {'umber': str(fl.get('m_numberStr') or ''), 'escription': str(fl.get('m_description') or ''), 'ate': str(fl.get('m_date') or ''), 'ssued by': str(fl.get('m_issuedBy') or ''), 'ssued to': str(fl.get('m_issuedTo') or '')}
+                row = []
+                for f in d['fields']:
+                    nm = str(f.get('pname') or f.get('heading') or '')
+                    row.append(next((v for k, v in vals.items() if k in nm), ''))
+                out.append(row)
+            return out
+        except Exception: return []
+
     def rows(self, d, sheet_id=None):
         """element rows: elements of the category (instances unless a type schedule); revision schedules: revisions shown on the sheet (?)"""
         cat = d['category']; out = []
@@ -242,7 +262,7 @@ class Schedules:
         if not d or not d['fields']: return []
         x0, y0 = origin[0], origin[1]
         W = sum(f['width'] for f in d['fields'])
-        rows = [] if d['tb_inst'] not in (None, INVALID) else self.rows(d, sheet_id)       # title block revision schedules: issued revisions (none in the samples)
+        rows = self.rev_rows(d, sheet_id) if d['tb_inst'] not in (None, INVALID) else self.rows(d, sheet_id)       # title block revision schedules: the revisions present on the sheet
         out = []; y = y0
         def line(a, b, heavy=False):
             if d.get('grid_lines') == 0: return
