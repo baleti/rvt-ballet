@@ -125,13 +125,16 @@ class SVG:
             # notes/labels: origin is the anchor point on the alignment side; vertical: top / middle / bottom of the text block
             dx = 0.0
             bw_ = (p.get('box') or [0, 0])[0] * FT_MM
-            if p.get('label') and bw_ > 1.0 and not p.get('nowrap') and os.environ.get('RVT_TB_LABELWRAP', '1') == '1' and (p.get('halign') or 0) == 0:
+            if p.get('label') and bw_ > 1.0 and not p.get('nowrap') and os.environ.get('RVT_TB_LABELWRAP', '1') == '1':
                 from .viewdraw import wrap_text       # title block labels wrap at their layout box width (Residential cover: 'Enter address here' on two lines)
                 lines = wrap_text('\n'.join(lines), bw_ / (p.get('width_scale') or 1.0), size_mm, p.get('font') or 'Arial', bool(p.get('bold'))).split('\n')
             n = len(lines)
             bh_ = (p.get('box') or [0, 0])[1] * FT_MM
-            if p.get('label') and n > 1 and bh_ > 0 and bw_ > 1.0 and os.environ.get('RVT_TB_LABELWRAP', '1') == '1': lh = bh_ / n        # line pitch from the stored label box height
-            first = first_baseline(p.get('valign'), n, lh, size_mm, p.get('font'), box_slack(p, size_mm, p.get('font')))
+            if p.get('label') and n > 1 and bh_ > 0 and bw_ > 1.0 and os.environ.get('RVT_TB_LABELWRAP', '1') == '1' and bh_ / n >= size_mm * 1.05: lh = bh_ / n        # line pitch from the stored label box height
+            sl_ = box_slack(p, size_mm, p.get('font'))
+            if n > 1 and sl_:                                                  # several lines (wrapped label): the slack is what the whole block leaves free in the box, not what one line leaves
+                sl_ = (p['box'][1] * FT_MM - (n - 1) * lh - (1.17 if 'trebuchet' in (p.get('font') or '').lower() else 1.15) * size_mm) / 2
+            first = first_baseline(p.get('valign'), n, lh, size_mm, p.get('font'), sl_)
         else:
             # saved-graphics rich text: origin = top-left of the layout box (?), alignment inside the box
             bw = (p.get('box') or [0, 0])[0] * FT_MM

@@ -1,6 +1,7 @@
 """Stage 2: compose a sheet: title block (symbol saved graphics + static texts + labels with the sheet's parameter values) and viewports.
 Output: a 'drawing' dict {size:[w,h] ft, prims:[...]} in sheet feet coordinates, styles resolved (stroke mm, rgb, dash mm)."""
 import datetime
+import os
 import numpy as np
 from . import gfx
 from .decode import Decoder, color, FT_MM, SOLID_LINE
@@ -192,10 +193,24 @@ class SheetComposer:
                 import rvt_materials as M, base64
                 if not hasattr(self, '_emb'): self._emb = M.embedded_images(self.f.fn)
                 W = round(w * 12 * dpi); H = round(h * 12 * dpi)
+                if fl.get('m_widthInPixels') and fl.get('m_heightInPixels'): W, H = int(fl['m_widthInPixels']), int(fl['m_heightInPixels'])      # 2022+ files store the pixel size (Snowdon titleblock logo 1351 x 140: the dpi guess missed it)
                 for e in self._emb:
                     if abs(e['width'] - W) <= 1 and abs(e['height'] - H) <= 1:
                         res = ('data:image/png;base64,' + base64.b64encode(M.embedded_image_bytes(self.f.fn, e)).decode(), w, h); break
             except Exception: pass
+            if res is None and os.environ.get('RVT_RASTER_IMG', '1') == '1':
+                # 2022+ titleblock logos live in the image holder element as a compressed raster (TIFF 'autodesk-logo-black2.tif'): decode with PIL into a PNG
+                try:
+                    import base64, io
+                    from PIL import Image
+                    hd_ = self.f.rec(self.f.eid(fl.get('m_idImageHolder')))
+                    raw = ob((hd_ or {'fields': {}})['fields'].get('m_pRasterImage')) or {}
+                    data = raw.get('m_compressedImage')
+                    if data:
+                        im = Image.open(io.BytesIO(bytes(data))); im.load()
+                        bio = io.BytesIO(); im.convert('RGBA').save(bio, 'PNG')
+                        res = ('data:image/png;base64,' + base64.b64encode(bio.getvalue()).decode(), w, h)
+                except Exception: pass
         self._imgs[sid] = res
         return res
 
