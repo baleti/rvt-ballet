@@ -248,7 +248,15 @@ class ViewDrawer:
         try:
             pieces = self._jog_pieces(v) if v and not getattr(self, '_piece', None) else None
             if pieces: return self._draw_jogged(vid, v, pieces, a, k)
-            return self._draw(vid, *a, **k)
+            d = self._draw(vid, *a, **k)
+            if v and v.get('kind') == 'plan' and os.environ.get('RVT_LINKS', '0') == '1' and not getattr(self, '_in_link', False):
+                try:
+                    from .vg.linkdraw import link_prims
+                    self._in_link = True
+                    try: d['prims'] = list(d['prims']) + link_prims(self, vid, v, d)
+                    finally: self._in_link = False
+                except Exception as ex: self.stats['link_error'] += 1; self.__dict__.setdefault('_link_err', repr(ex))
+            return d
         finally: patterns.CLIP = None; patterns.WORLD_UV = None
 
     def _jog_pieces(self, v):
