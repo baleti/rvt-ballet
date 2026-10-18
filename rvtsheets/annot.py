@@ -717,6 +717,9 @@ class Tags:
                 if isinstance(v, int) and not isinstance(v, bool) and v > 0 and 'Type' in nm and self.f.rec(v):
                     try: v = self.type_name(v) or v                       # ElementId-valued type parameter (JoistSystem 'Beam Type' = the beam type element: '18LH04')
                     except Exception: pass
+                if v is None and r['class'] == 'RoomTag' and tr and tr['class'] == 'RoomElem' and isinstance(prm.get('param'), int) and prm['param'] < 0 \
+                        and nm not in ('Area', 'Perimeter', 'Volume', 'Level', 'Upper Limit', 'Limit Offset', 'Unbounded Height') and os.environ.get('RVT_TAGQ', '1') == '1':
+                    v = '?'                                            # a room that never stored the label's string parameter (Residential attic: no Floor Finish / Comments): Revit prints '?' (DXF A-AREA-IDEN)
                 if v is None: v = ''                                   # Revit shows an empty label when the value is missing (sample text only in the family editor)
                 if isinstance(v, float) and prm.get('fmt'):
                     v = units.fmt_length(v, dict(prm['fmt'], m_displayUnits=units.du_of(prm['fmt'])), units.length_format(self.f))      # the label's own number format (CW12")
