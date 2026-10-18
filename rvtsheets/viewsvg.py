@@ -73,6 +73,10 @@ def body(prims, scale, tx, layer_order=('underlay', 'room_fill', 'symbolic_fill'
             out.append('<path d="%s" %s%s/>' % (' '.join(D(s) for s in p['segs']), stroke(p['style']), e))
         elif p['t'] == 'text' and p.get('text') and p.get('origin') is not None:
             out.append(text_svg(p, tx, scale))
+        elif p['t'] == 'image' and p.get('uri'):
+            cx, cy = p['center']; w_, h_ = p['w'], p['h']
+            (x0_, y0_), (x1_, y1_) = tx(cx - w_ / 2, cy + h_ / 2), tx(cx + w_ / 2, cy - h_ / 2)
+            out.append('<image x="%.3f" y="%.3f" width="%.3f" height="%.3f" href="%s" preserveAspectRatio="none"%s/>' % (min(x0_, x1_), min(y0_, y1_), abs(x1_ - x0_), abs(y1_ - y0_), p['uri'], e))
         elif p['t'] == 'fill':
             c = color(p['color']) if isinstance(p.get('color'), int) else p.get('color')
             out.append('<path d="%s" fill="%s" fill-rule="evenodd" stroke="none"%s/>' % (' '.join(D(l) + ' Z' for l in p['loops']), _rgb(c) if c else '#888', e))
