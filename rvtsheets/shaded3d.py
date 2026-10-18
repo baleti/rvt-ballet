@@ -110,6 +110,7 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
 
 SHADOW_K = (0.21, 0.15)          # screen px shift per foot of height as a fraction of a pixel-per-foot: x right, y down (Commercial cover sheet site: shadow 4.4 ft right of / 4 ft below a 26 ft building)
 SHADOW_DARK = 0.42
+PLANT_GREY = (78, 78, 78)      # Revit's shaded views draw planting (RPC entourage) as dark charcoal two-tone silhouettes, not green
 SITE_CATS = {-2001340, -2001360}                                   # topography, planting?: green when no material colour
 
 
@@ -209,7 +210,7 @@ def collect(drawer, vid, max_tris=2_000_000):
                 m = E.element_mesh(drawer.f.g, eid); tr = np.asarray(m.get('tris') or [], float).reshape(-1, 3, 3)
             except Exception: tr = np.zeros((0, 3, 3))
             if len(tr):
-                col = (110, 150, 105) if cid in SITE_CATS else (base.get('color') if base.get('color') and any(base.get('color')) else (170, 170, 170))
+                col = (PLANT_GREY if cid == -2001360 and os.environ.get('RVT_PLANT_GREY', '1') == '1' else (110, 150, 105)) if cid in SITE_CATS else (base.get('color') if base.get('color') and any(base.get('color')) else (170, 170, 170))
                 cc = np.tile(np.asarray(col, float), (len(tr), 1))
                 try:                                          # per-triangle material of the element mesh (topography subregions: Site - Grass / Sidewalk, pads: Asphalt ...)
                     mt = m.get('mat') or []
@@ -231,7 +232,7 @@ def collect(drawer, vid, max_tris=2_000_000):
             gm = (drawer.doc['gstyles'].get(s.get('gs')) or {}).get('material')
             fallback = base.get('color')
             if not fallback or not any(fallback) or not base.get('material') in (None, -1) and False: fallback = (190, 190, 190)       # category pens are black: neutral grey
-            if cid in SITE_CATS: fallback = (110, 150, 105)
+            if cid in SITE_CATS: fallback = PLANT_GREY if cid == -2001360 and os.environ.get('RVT_PLANT_GREY', '1') == '1' else (110, 150, 105)
             for i in range(len(tris)):
                 m = None
                 if frs is not None and i < len(frs) and frs[i] is not None:
