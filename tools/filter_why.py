@@ -17,3 +17,10 @@ for eid in G:
 for fid, L in hits.items():
     f = doc['filters'][fid]; print(fid, f['name'], 'hides Revit-listed', len(L), 'cats', f['categories'][:6]); print('   rules', str(f['rules'])[:500])
     e = L[0]; print('   sample', e, I[e]['cls'], {k: x for k, x in ((fe.params().get(e) or {}).get('params') or {}).items() if k in ('Type Name', 'Family Name', 'Family and Type')})
+for fid, L in hits.items():
+    c = collections.Counter()
+    for e in L:
+        pe = (fe.params().get(e) or {}).get('params') or {}
+        tid = pe.get('Family and Type'); tp = ((fe.params().get(tid) or {}).get('params') or {}) if isinstance(tid, int) else {}
+        c[(tp.get('Family Name'), tp.get('Type Name'))] += 1
+    print(fid, c.most_common(8))
