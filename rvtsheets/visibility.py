@@ -518,6 +518,8 @@ class Visibility:
             if e['owner'] == INVALID:
                 bb = self.info.bbox(eid)
                 if bb is not None and not vol(bb): why[eid] = 'outside_view_volume'; continue
+                if bb is not None and e['cls'] in ('StairsRun', 'StairsElement', 'StairsSupport') and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and v['range'].get('cut') is not None and os.environ.get('RVT_STAIR_ABOVE_CUT', '1') == '1' and bb[0][2] > v['range']['cut'] + 1e-3:
+                    why[eid] = 'stair_above_cut'; continue      # a stair lying wholly above the cut plane is not listed in the plan (Residential basement: descending stair 0..-1.5 above cut -4)
                 if bb is not None and e['cls'] == 'ContFooting' and v['kind'] == 'plan' and v.get('range') and os.environ.get('RVT_FOOT_TOUCH', '1') == '1':
                     zbs_ = [x for x in (v['range'].get('bottom'), v['range'].get('depth'), v['range'].get('underlay_bottom')) if x is not None and abs(x) < 1e8]
                     if any(abs(bb[1][2] - x) < 1e-3 for x in zbs_) and bb[1][2] <= min(zbs_) + 1e-3: why[eid] = 'footing_touches_range_bottom'; continue      # continuous footings whose top only touches the range bottom (Residential basement / first floor: 6 of 6 unlisted; rst_basic footings inside the range listed)
