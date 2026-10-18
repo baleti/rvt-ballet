@@ -518,6 +518,9 @@ class Visibility:
             if e['owner'] == INVALID:
                 bb = self.info.bbox(eid)
                 if bb is not None and not vol(bb): why[eid] = 'outside_view_volume'; continue
+                if bb is not None and e['cls'] == 'ContFooting' and v['kind'] == 'plan' and v.get('range') and os.environ.get('RVT_FOOT_TOUCH', '1') == '1':
+                    zbs_ = [x for x in (v['range'].get('bottom'), v['range'].get('depth'), v['range'].get('underlay_bottom')) if x is not None and abs(x) < 1e8]
+                    if any(abs(bb[1][2] - x) < 1e-3 for x in zbs_) and bb[1][2] <= min(zbs_) + 1e-3: why[eid] = 'footing_touches_range_bottom'; continue      # continuous footings whose top only touches the range bottom (Residential basement / first floor: 6 of 6 unlisted; rst_basic footings inside the range listed)
                 if bb is not None and e['cat'] in ABOVE_CUT_CATS and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and os.environ.get('RVT_FRAME_ABOVE', '1') == '1':
                     cz_ = v['range'].get('cut')
                     if cz_ is not None and bb[0][2] > cz_ + 0.01: why[eid] = 'above_cut'; continue          # wholly above the plan's cut plane: never in Revit's list (framing 468 / columns 48 / rebar 30 / foundations 6 / connections 16 / floors 12 predicted, 0 listed, over every oracle plan of 4 files; walls are mixed and stay)
