@@ -16,6 +16,7 @@ from .visibility import CAT_TYPES, PHASE_IDX
 from . import gfx
 
 FEATURE_ANGLE = math.radians(20)
+SIL_SKIP = set(int(x) for x in os.environ.get('RVT_SILSKIP', '-2001340,-2000120,-2000919,-2000123,-2000035').split(',') if x)      # categories without silhouette edges in sections (topography, stairs, roofs: their tessellation facets are not Revit silhouettes)
 UNOBSCURED_CATS = {-2009000, -2009003, -2009009, -2009016, -2009017}     # structural rebar, area/path reinforcement, fabric (?)
 NO_SOLID_CLASSES = {'RoomElem', 'AreaElem', 'ZoneElement', 'MassLevelData'}
 
@@ -894,7 +895,7 @@ class ViewDrawer:
         eps = px * 2.0
         for eid, cid, T2, uvw, fid, gs, ov in clipped:
             E = _feature_edges(T2, None)
-            if (cid == -2000126 or os.environ.get('RVT_ALLSIL', '1') == '1') and v['kind'] == 'section' and os.environ.get('RVT_RAILSIL', '1') == '1':
+            if (cid == -2000126 or (os.environ.get('RVT_ALLSIL', '1') == '1' and cid not in SIL_SKIP)) and v['kind'] == 'section' and os.environ.get('RVT_RAILSIL', '1') == '1':
                 # railing rods are smooth cylinders: only their end rings are feature edges; Revit draws the rod silhouettes (long lines: Commercial Building Section A-FLOR-HRAL)
                 try:
                     Es = _silhouette_edges(T2) if len(T2) <= 150000 else np.zeros((0, 2, 3))      # pure-python edge map: skip huge single elements
