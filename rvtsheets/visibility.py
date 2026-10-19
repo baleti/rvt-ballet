@@ -631,6 +631,16 @@ class Visibility:
                 try: h = self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_hostId'))
                 except Exception: continue
                 if h in self.info.info and h not in out: del out[eid]; why[eid] = 'host_not_in_view'
+        if os.environ.get('RVT_STAIR_PARENT', '1') == '1' and v['kind'] != 'section':
+            # a stair's runs are listed only with their stair element and its supports only with their run (rst_basic: Level 1 / Level 2 / foundation / pile views list the run and supports of a stair whose element we already dropped, Revit lists none of the set)
+            for eid in [k for k in out if self.info.info[k]['cls'] == 'StairsRun']:
+                try: par = self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_stairsId'))
+                except Exception: continue
+                if par in self.info.info and par not in out: del out[eid]; why[eid] = 'stair_parent_unlisted'
+            for eid in [k for k in out if self.info.info[k]['cls'] == 'StairsSupport' and os.environ.get('RVT_STAIR_SUPPORT_PARENT', '0') == '1']:
+                try: par = self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_hostCompId'))
+                except Exception: continue
+                if par in self.info.info and par not in out: del out[eid]; why[eid] = 'stair_run_unlisted'
         if os.environ.get('RVT_CGL_FLATLINE', '1') == '1' and v['kind'] == 'plan':
             for eid in [k for k in out if self.info.info[k]['cls'] == 'CurtainGridLine']:      # straight horizontal grid lines are not listed in plans (Commercial 14 of 14), horizontal arcs of curved walls are (1 of 1)
                 bb_ = self.info.bbox(eid)
