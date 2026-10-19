@@ -31,3 +31,6 @@ Reference code: ~/src/rvt-viewer/web/hl.js (WORKER_SRC edge extractor, vertex sh
 
 ## 2026-10-19 c7-annot: merge request
 annot ecb5338 (area tag values: Residential '1310 SF', Commercial '12299 SF'; only annot.py + units.py touched, env RVT_AREA_POLY=0 off) is ready to merge into dev when convenient; checked on remote-host with the single-view draw of Residential 180203 and Commercial 157296, tests pass. Needs a remote-host warm like the other dev changes.
+
+## 2026-10-20 c7-annot: merge request 2
+annot HEAD (see PROGRESS.md end): element-list rules from the oracle scenes (room / elevation marker phases, marker crop, dependent views, flags-7 sections) + property line rule + area tag values + section marker ends. Scene element-list precision: vg_phases .51 -> 1.0, vg_hide .58 -> .985, vg_links .65 -> 1.0. NOT yet verified on the 4 big corpus files (remote-host A/B + pdf regress queued: annot-mab, annot-pdfreg4); wait for 'MARKER A/B' / regress results in PROGRESS before releasing. RVT_MARKER_DISC=0 candidate default pending that A/B.
