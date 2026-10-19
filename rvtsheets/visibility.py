@@ -31,7 +31,7 @@ class ElementInfo:
             h = f.eh.get(eid) or {}
             is_type = 'm_symbolInfo' in fl or (r['class'].endswith(('Symbol', 'Type')) and r['class'] != 'SpanDirectionSymbol')       # SpanDirectionSymbol is an instance (floor span annotation)
             self.info[eid] = {'cls': r['class'], 'cat': E(h.get('m_categroryId')) if h else INVALID, 'owner': E(h.get('m_ownerViewId', fl.get('m_ownerDBViewId'))),
-                              'dopt': E(h.get('m_designOptionId', fl.get('m_designOptionId'))), 'created': E(fl.get('m_createdPhaseId')), 'demolished': E(fl.get('m_demolishedPhaseId')),
+                              'dopt': E(h.get('m_designOptionId', fl.get('m_designOptionId'))), 'rphase': E(fl.get('m_phaseId')) if r['class'] == 'RoomElem' else INVALID, 'created': E(fl.get('m_createdPhaseId')), 'demolished': E(fl.get('m_demolishedPhaseId')),
                               'type': is_type, 'vflags': path(h, 'm_viewRules', 'm_nVisibleViewFlags'), 'has_header': bool(h)}
         self._bb = {}
 
@@ -81,8 +81,8 @@ class Visibility:
         # view discipline (Revit per-view element lists, 2020 Residential/Commercial/rst_basic, 2024 Snowdon Structural, 2026 writer test file):
         # Coordination plans list no section/elevation markers, Structural plans no elevation markers, Architectural plans show them
         disc = v.get('discipline')
-        if disc == 4095 and e['cls'] in ('InteriorElev', 'InteriorElevArrow'): return False      # coordination plans list no elevation markers; sections do show (2026 rosette 'VR plan') when no filter hides them
-        if disc == 2 and e['cls'] in ('InteriorElev', 'InteriorElevArrow'): return False
+        if disc == 4095 and e['cls'] in ('InteriorElev', 'InteriorElevArrow') and os.environ.get('RVT_MARKER_DISC', '1') == '1': return False      # coordination plans list no elevation markers; sections do show (2026 rosette 'VR plan') when no filter hides them
+        if disc == 2 and e['cls'] in ('InteriorElev', 'InteriorElevArrow') and os.environ.get('RVT_MARKER_DISC', '1') == '1': return False
         if e['cls'] == 'InteriorElev':
             arrows = self._arrows().get(eid, [])
             return any(self.marker_in_plan(a, self.info.info.get(a, {'cls': 'InteriorElevArrow'}), v) for a in arrows) if arrows else None
@@ -92,6 +92,11 @@ class Visibility:
         # elevation arrows: flags do not decide (2026 template arrows have 0 and are listed in every architectural plan; the earlier rule
         # 'bit 1 = shown' came from structural files, explained by the discipline above). Sections: keep bit 1 (Snowdon 1/5 never listed)
         pass
+        # an elevation marker belongs to the phase of the view it was created in = the phase of its elevation view: other-phase plans do not list it (2024 rosetta markers scene:
+        # 'create' plan phase 7019 lists the marker, its duplicates of phase 64113 do not)
+        if r['class'] == 'InteriorElevArrow' and os.environ.get('RVT_ARROW_PHASE', '1') == '1':
+            tv_ = self.doc['views'].get(f.eid(fl.get('m_dbViewId')))
+            if tv_ and tv_.get('phase') not in (None, INVALID, -1) and v.get('phase') not in (None, INVALID, -1) and tv_['phase'] != v['phase']: return False
         # 'show in one view only' (detail sections / callouts drawn in another view): only in their parent view
         if fl.get('m_showInOneViewOnly') and f.eid(fl.get('m_parentDBViewId')) != v.get('id'): return False
         # 'hide at scales coarser than' stored on the marker as 1/N (building section 1:48: shown in 1:48 plans, not in 1:96 ones)
@@ -497,6 +502,8 @@ class Visibility:
                 ct = None
             if ct == 'Internal' or (ct in TYPE_FLAG and xflags.get(TYPE_FLAG[ct])): why[eid] = 'category_type_' + str(ct); continue
             if c in hid or par in hid: why[eid] = 'category_hidden'; continue
+            if e.get('rphase', INVALID) not in (INVALID, None) and v.get('phase') not in (None, INVALID) and e['rphase'] != v['phase'] and os.environ.get('RVT_ROOM_PHASE', '1') == '1':
+                why[eid] = 'room_phase'; continue         # rooms exist in their own phase only (2024 rosetta markers scene: the room is listed in the views of its phase, not in the duplicates of another phase)
             st = self.phase_status(e, v.get('phase'))
             if st in ('past', 'future'): why[eid] = 'phase_' + st; continue
             if st and pf and pf.get('presentation'):
@@ -517,9 +524,10 @@ class Visibility:
                 if bb is None and e['cls'] not in DATUM_CLASSES and e['cls'] not in ('Viewer3d', 'ExtentElem', 'ModelClipBox'): why[eid] = 'no_graphics_no_bbox'; continue
             out[eid] = st
         if os.environ.get('RVT_TAG_HOST', '1') == '1':
-            for eid in [k for k in out if self.info.info[k]['cls'] == 'IndependentTag']:           # a tag whose tagged element is not in the view is not listed either
+            for eid in [k for k in out if self.info.info[k]['cls'] in ('IndependentTag', 'RoomTag')]:           # a tag whose tagged element is not in the view is not listed either (room tags: m_taggedRoomElemId, rooms of another phase)
                 try:
-                    h = self.dec.f.eid(ob((self.dec.f.rec(eid)['fields'].get('m_taggedElementId')) or {}).get('m_linkInstOrHostId'))
+                    tf_ = self.dec.f.rec(eid)['fields']
+                    h = self.dec.f.eid(ob(tf_.get('m_taggedElementId') or tf_.get('m_taggedRoomElemId')).get('m_linkInstOrHostId'))
                 except Exception: continue
                 if h not in (None, INVALID) and h in self.info.info and self.info.info[h]['owner'] == INVALID and h not in out:
                     del out[eid]; why[eid] = 'tagged_element_not_in_view'
