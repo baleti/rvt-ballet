@@ -588,6 +588,11 @@ class Visibility:
             if e['owner'] == INVALID:
                 bb = self.info.bbox(eid)
                 nobox_ = bb is not None and e['cls'] == 'PartMaker' and not np.all(bb[0] <= bb[1])      # division makers without extent are listed in every view (rst_basic: 8 of 8 in all 32 views)
+                unplaced_room_ = bb is not None and e['cls'] == 'RoomElem' and not np.all(bb[0] <= bb[1]) and os.environ.get('RVT_ROOM_UNPLACED', '1') == '1'
+                if unplaced_room_:
+                    bb = None
+                    rp_ = self.dec.f.eid((self.dec.f.rec(eid)['fields']).get('m_phaseId'))
+                    if rp_ not in (None, INVALID) and v.get('phase') not in (None, INVALID) and rp_ != v.get('phase'): why[eid] = 'unplaced_room_other_phase'; continue      # an unplaced room belongs to one phase and is listed only in views of that phase (VG phases scene: Phase 3 views only)      # unplaced room (empty bbox sentinel): listed in every plan / section (VG phases scene: 9 FN)
                 if bb is not None and not nobox_ and not vol(bb) and not (e['cls'] in ('StairsElement', 'StairsRun', 'StairsSupport') and v['kind'] == 'section' and getattr(self, '_loose_vol', None) is not None and os.environ.get('RVT_JOG_STAIRS', '1') == '1' and self._loose_vol(bb)): why[eid] = 'outside_view_volume'; continue
                 if bb is not None and e['cls'] in ('StairsRun', 'StairsElement', 'StairsSupport') and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and v['range'].get('cut') is not None and os.environ.get('RVT_STAIR_ABOVE_CUT', '1') == '1' and v.get('discipline') != 2 and bb[0][2] > v['range']['cut'] + 1e-3:
                     why[eid] = 'stair_above_cut'; continue      # a stair lying wholly above the cut plane is not listed in the plan (Residential basement: descending stair 0..-1.5 above cut -4)
@@ -608,7 +613,7 @@ class Visibility:
                     # ceiling-hosted lighting fixtures wholly above the cut plane are not in a floor plan (Residential plans 32 / 180203 / basement: collector lists none; the ceiling plan, whose cut plane is at the ceiling, lists them)
                     cz = v['range'].get('cut')
                     if cz is not None and bb[0][2] >= cz - 1e-6: why[eid] = 'above_cut_lighting'; continue
-                if bb is None and e['cls'] not in DATUM_CLASSES and e['cls'] not in ('Viewer3d', 'ExtentElem', 'ModelClipBox'): why[eid] = 'no_graphics_no_bbox'; continue
+                if bb is None and e['cls'] not in DATUM_CLASSES and e['cls'] not in ('Viewer3d', 'ExtentElem', 'ModelClipBox') and not (e['cls'] == 'RoomElem' and unplaced_room_): why[eid] = 'no_graphics_no_bbox'; continue
             out[eid] = st
         if os.environ.get('RVT_TAG_HOST', '1') == '1':
             for eid in [k for k in out if self.info.info[k]['cls'] == 'IndependentTag']:           # a tag whose tagged element is not in the view is not listed either
