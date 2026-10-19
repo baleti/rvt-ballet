@@ -520,7 +520,8 @@ class Visibility:
                     try: refs.append(self.dec.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId')))
                     except Exception: refs.append(None)
                 if wr and all(x in (None, INVALID, -1) for x in refs): del out[eid]; why[eid] = 'dim_dangling_refs'; continue
-                if os.environ.get('RVT_DIM_REFVIEW', '1') == '1' and any(x not in (None, INVALID, -1) and x in self.info.info and self.info.info[x]['owner'] == INVALID and x not in out and why.get(x) == 'outside_view_volume' for x in refs): del out[eid]; why[eid] = 'dim_ref_not_in_view'; continue
+                if self.dec.f.idbits == 64 and os.environ.get('RVT_DIMREF64', '0') == '1' and any(x not in (None, INVALID, -1) and x in self.info.info and self.dec.f.rec(x) is None for x in refs): del out[eid]; why[eid] = 'dim_ref_no_record'; continue
+                if os.environ.get('RVT_DIM_REFVIEW', '1') == '1' and (self.dec.f.idbits == 32 or os.environ.get('RVT_DIMREF64', '0') != '1') and any(x not in (None, INVALID, -1) and x in self.info.info and self.info.info[x]['owner'] == INVALID and x not in out and why.get(x) == 'outside_view_volume' for x in refs): del out[eid]; why[eid] = 'dim_ref_not_in_view'; continue
                 dl = ob(fl.get('m_pDimLine')) or {}
                 if v['kind'] == 'plan' and dl.get('m_origin') and rgp.get('bottom') is not None and dl['m_origin'][2] < rgp['bottom'] - 0.5: del out[eid]; why[eid] = 'dim_below_range'
         if os.environ.get('RVT_CGL_HOST', '1') == '1':

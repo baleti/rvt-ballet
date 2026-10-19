@@ -6,7 +6,7 @@ import pymupdf
 from rvtsheets.decode import Decoder
 from rvtsheets.viewdraw import ViewDrawer
 fn, vid = sys.argv[1], int(sys.argv[2])
-base = os.path.basename(fn).replace('.rvt', '')
+base = os.path.splitext(os.path.basename(fn))[0]
 gt = sys.argv[3] if len(sys.argv) > 3 else sorted(d for d in glob.glob(os.path.expanduser('~/rvt-research/gt_views/*')) if d.endswith(base) and os.path.isdir(d))[-1]
 dec = Decoder(fn); doc = dec.doc(); d = ViewDrawer(dec, doc)
 P = d.draw(vid)['prims']

@@ -329,7 +329,31 @@ class Annotations:
         if wr and all(self.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId')) in (None, INVALID, -1) for w in wr):
             return []            # every witness reference points at no element (Snowdon L2 dimension 595385): Revit does not draw it
         vs = getattr(self.d, '_vis_elems', None)
-        if vs is not None:           # Revit omits a dimension when a referenced element is not in the view (Snowdon L2 38'-7" dim: its wall 587033 lies outside the view volume)
+        if vs is not None and self.f.idbits == 64 and os.environ.get('RVT_DIMREF64', '0') == '1':
+            # 2024+: a dimension is dropped when a referenced element has no record at all (Snowdon L2 38'-7" / 80'-1" dims: wall 587033); references outside the view volume do not drop it
+            # (L2 581543 '10'-10 1/2"': basement walls 587032 / 587034 are drawn by Revit)
+            for w in wr:
+                e_ = self.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId'))
+                if e_ not in (None, INVALID, -1) and self.f.rec(e_) is None: self.d.stats['dim_hidden_ref'] += 1; return []
+            if os.environ.get('RVT_DIMTAG6', '1') == '1':
+                # outside the view volume a wall reference survives on face tag 5 but not on tag 6 (Snowdon L2: 595144 [5, 5] drawn; 595117 [5, 6], 595116 [5, 6] absent from Revit's PDF)
+                for w in wr:
+                    g_ = wref(w).get('m_geomRef') or {}; e_ = self.f.eid(g_.get('m_elemId'))
+                    if e_ not in (None, INVALID, -1) and e_ not in vs and self.f.rec(e_) and g_.get('m_geomTag') == 6:
+                        self.d.stats['dim_hidden_ref'] += 1; return []
+            if os.environ.get('RVT_DIMSTALE', '1') == '1':
+                # a reference point that no longer lies on its wall (the wall moved after the dimension was saved) makes Revit drop the dimension: Snowdon L2 dims 595117 (ref y 41.5 vs wall y 1.9..2.9)
+                # and 595116 are absent from Revit's PDF, 595144 (points on both walls) is drawn
+                rp_ = fl.get('m_refPnts') or []
+                for i_, w in enumerate(wr[:len(rp_)]):
+                    e_ = self.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId'))
+                    if e_ in (None, INVALID, -1) or (self.f.rec(e_) or {}).get('class') != 'SWall': continue
+                    bb_ = self.d.vis.info.bbox(e_)
+                    if bb_ is None: continue
+                    pt_ = np.asarray(rp_[i_], float)
+                    if np.any(pt_[:2] < np.asarray(bb_[0], float)[:2] - 0.6) or np.any(pt_[:2] > np.asarray(bb_[1], float)[:2] + 0.6):
+                        self.d.stats['dim_stale_ref'] += 1; return []
+        elif vs is not None:           # Revit omits a dimension when a referenced element is not in the view (Snowdon L2 38'-7" dim: its wall 587033 lies outside the view volume)
             for w in wr:
                 e_ = self.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId'))
                 if e_ not in (None, INVALID, -1) and e_ not in vs and self.f.rec(e_) and (getattr(self.d, '_vis_why', {}) or {}).get(e_, 'outside_view_volume') == 'outside_view_volume':      # only references outside the view volume drop a dimension (Residential basement dim 235357: its wall lies above the cut, Revit still lists the dimension)
@@ -418,7 +442,7 @@ class Annotations:
                 tfv = ob((vals[0] if vals else {}).get('m_oTextFields')) or {}
                 if os.environ.get('RVT_DIMFIELDS', '1') == '1':
                     if tfv.get('m_valueOverride'): txt = tfv['m_valueOverride']
-                    else: txt = ((tfv['m_prefix'] + ' ') if tfv.get('m_prefix') else '') + txt + ((' ' + tfv['m_suffix']) if tfv.get('m_suffix') else '')      # Revit puts one space between value and prefix / suffix (PDF: 'From Origin  110'-6"' for prefix 'From Origin ', '1 1/2" Min' for suffix 'Min')
+                    else: txt = (tfv.get('m_prefix') or '') + txt + ((' ' if ' ' in txt else '') + tfv['m_suffix'] if tfv.get('m_suffix') else '')      # Revit PDFs: '1 1/2" Min' (mixed number: space) but '1/2"Max' / '3/8"Max' (no space); 'From Origin  110'-6"' is the prefix's own space
             except Exception: pass
             eq = bool((fl.get('m_flags') or 0) & 0x80) and len(ts) > 2          # equality display (flag 0x80 of the dimension): every segment reads 'EQ' (rst basic cross section roof dimension)
             if eq: txt = tf.get('m_equalityText') or 'EQ'
@@ -431,7 +455,7 @@ class Annotations:
                 aopt = ob(tf.get('m_oLinFormatOptionsAlternate')) or {}
                 if (aopt.get('m_accuracy') or 1) < 1e-6 and units.du_of(aopt) in (0, 1, 2, 3, 6):      # unrestricted accuracy (Snowdon '_Working' styles: '236.5' under 19'-8 1/2"): all decimals, trailing zeros dropped, no unit symbol
                     k_ = {0: 0.3048, 1: 30.48, 2: 304.8, 3: 1.0, 6: 12.0}[units.du_of(aopt)]
-                    am = ('%.4f' % (val * k_)).rstrip('0').rstrip('.')
+                    am = ('%.10f' % (val * k_)).rstrip('0').rstrip('.')      # unrestricted accuracy: up to 10 decimals ('258.0554339555')
                     if aopt.get('m_bUseGrouping') and os.environ.get('RVT_DIMFIELDS', '1') == '1':
                         ip_, _, fp_ = am.partition('.'); am = '{:,}'.format(int(ip_)) + ('.' + fp_ if fp_ else '')      # digit grouping (Revit '1,326')
                 else: am = units.fmt_length(val, aopt, self.proj_len)
@@ -504,7 +528,7 @@ class Tags:
         sid = self.f.eid(ii.get('m_symbolId')); trf = ii.get('m_Trf') or {}
         if sid in (None, INVALID) or not trf.get('m_3x3'): return []
         sym = self.d.dec.titleblock_symbol(sid)
-        if not sym or not sym.get('labels'): return []
+        if not sym or not (sym.get('labels') or sym.get('texts')): return []
         vals = {}
         chain = [sid]; srec = self.f.rec(sid)
         while srec and len(chain) < 4:
@@ -520,6 +544,19 @@ class Tags:
         M = np.asarray(trf['m_3x3'], float); o = np.asarray(trf.get('m_or') or [0, 0, 0], float)
         k = float(np.linalg.norm(M[:, 0])) or 1.0
         out = []
+        if os.environ.get('RVT_SYMTEXT', '1') == '1':
+            from .gfx import rtf_text
+            for tn in sym.get('texts') or []:                              # static text of the family (RTF text notes: the centreline symbol 'C' over 'L' of Snowdon connection details)
+                txt = rtf_text(tn.get('rtf')).strip()
+                if not txt or not tn.get('origin'): continue
+                tt = self.doc['text_types'].get(tn['type']) or {}; font = self.doc['fonts'].get(tt.get('font')) or {}
+                pw = gfx.transform_pts([tn['origin']], M, o)[0]; org = ((np.asarray(pw, float) - O) @ Mv.T)[:2]
+                xd = (Mv @ (M @ np.asarray(tn.get('base') or [1, 0, 0], float)))[:2]
+                if np.linalg.norm(xd) < 1e-9: xd = np.array([1.0, 0.0])
+                if xd[0] < -1e-6: xd = -xd
+                out.append({'t': 'text', 'text': txt, 'origin': org.tolist(), 'x': (xd / np.linalg.norm(xd)).tolist(), 'size': (font.get('size') or 0.0078) * k,
+                            'font': font.get('name') or 'Arial', 'bold': tt.get('bold'), 'halign': SheetComposer._halign(tn['flags'] or 0), 'valign': SheetComposer._valign(tn['flags'] or 0),
+                            'anchor': True, 'elem': eid, 'layer': 'text'})
         for lab in sym['labels']:
             parts = []
             for prm in lab.get('params') or []:
@@ -879,8 +916,9 @@ class Markers:
                 if sh.get('kind') == 'sheet':
                     for vp in sh.get('viewports') or []: ref[vp['view']] = (vp.get('detail_number'), sh.get('sheetNumber'))
             self.d.dec.__dict__['_vp_of_view'] = ref
-        if vid not in ref: return []
-        dn, sn = ref[vid]
+        if vid in ref: dn, sn = ref[vid]
+        elif os.environ.get('RVT_UNPLACED_MARK', '1') == '1': dn, sn = '-', '-'          # an elevation whose view is on no sheet reads '-' / '-' (view_k annotations scene PDF: 8 texts in each plan)
+        else: return []
         from .sheet import SheetComposer
         out = []
         font = self.doc['fonts'].get(self.f.eid(ob(af.get('m_lineAndTextAttr')).get('m_fontId'))) if af.get('m_lineAndTextAttr') else None
@@ -922,7 +960,8 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
     look = look / (np.linalg.norm(look) or 1)
     vp = next((vp for s in doc['sheets'].values() for vp in s['viewports'] if vp['view'] == tv), None)
     sheet = next((s for s in doc['sheets'].values() for x in s['viewports'] if x['view'] == tv), None)
-    vals = {'Detail Number': (vp or {}).get('detail_number') or '', 'Sheet Number': (sheet or {}).get('sheetNumber') or '',
+    vals = {'Detail Number': (vp or {}).get('detail_number') or ('-' if vp is None and os.environ.get('RVT_UNPLACED_MARK', '1') == '1' else ''), 'Sheet Number': (sheet or {}).get('sheetNumber') or ('---' if vp is None and os.environ.get('RVT_UNPLACED_MARK', '1') == '1' else ''),      # a section whose view is on no sheet reads '-' over '---' (Snowdon Facades L1 PDF)
+
             'Reference Label': ((vt or {'fields': {}})['fields'].get('m_refLabelStr') or '') if fl.get('m_bIsViewerReference') else ''}      # reference sections ('Reference Other View') show their view type's label ('typ.')
     # jogged sections (Residential A-2, Commercial 173630: Revit DXF) carry the full head at BOTH ends; straight ones head + tail box (A-3)
     tail_key = 'm_sectionHeadFamilyTagId' if len(pts) > 2 else 'm_sectionTailFamilyTagId'
@@ -1102,7 +1141,8 @@ def callout(drawer, eid, O, Mv, scale, res, vid):
     if L > 1e-6 and L > 0: out.append({'t': 'line', 'pts': [a.tolist(), (h - dv / L * hr).tolist()], 'style': st, 'elem': eid, 'layer': 'annotation'})
     vp = next((x for s in doc['sheets'].values() for x in s['viewports'] if x['view'] == tv), None)
     sheet = next((s for s in doc['sheets'].values() for x in s['viewports'] if x['view'] == tv), None)
-    vals = {'Detail Number': (vp or {}).get('detail_number') or '', 'Sheet Number': (sheet or {}).get('sheetNumber') or '',
+    vals = {'Detail Number': (vp or {}).get('detail_number') or ('-' if vp is None and os.environ.get('RVT_UNPLACED_MARK', '1') == '1' else ''), 'Sheet Number': (sheet or {}).get('sheetNumber') or ('---' if vp is None and os.environ.get('RVT_UNPLACED_MARK', '1') == '1' else ''),      # a section whose view is on no sheet reads '-' over '---' (Snowdon Facades L1 PDF)
+
             'Reference Label': (((f.rec(f.eid((f.rec(tv) or {'fields': {}})['fields'].get('m_dbViewTypeId'))) or {'fields': {}})['fields'].get('m_refLabelStr') or '') if fl.get('m_bIsViewerReference') else '')}      # reference callouts show their view type's label ('typ.')
     for lab in (drawer.dec.titleblock_symbol(sid) or {}).get('labels', []):
         txt = ' '.join(label_str(vals.get(prm.get('name'), '')) for prm in lab.get('params') or []).strip()
