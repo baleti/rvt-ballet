@@ -281,7 +281,10 @@ class Visibility:
             if kind == 'section' and not cu and v.get('class') == 'DBViewSection' and os.environ.get('RVT_JOG', '1') == '1':
                 pcs = self._jog_pieces(v, crop)
                 if pcs:
+                    nmin = min(nz for nz, _ in pcs)
                     tests = [self._crop_test(crop, use_z=True, xy=crop.get('crop_active'), near=nz, xr=xr) for nz, xr in pcs]
+                    loose = [self._crop_test(crop, use_z=True, xy=crop.get('crop_active'), near=nmin, xr=xr) for nz, xr in pcs]
+                    self._loose_vol = lambda bb: any(t(bb) for t in loose)      # stairs of a jogged section are listed down to the crop's near clip, not only behind their piece's cut plane
                     return lambda bb: any(t(bb) for t in tests)
             return self._crop_test(crop, use_z=kind == 'section', xy=crop.get('crop_active'), near0=kind == 'section' and near is None and v.get('id') not in self._callout_views(), near=near)
         return lambda bb: True
@@ -425,7 +428,7 @@ class Visibility:
         hid, xflags = self.hidden_categories(v); shown_opts = self.shown_options(v0)
         hidden_el = set(v0.get('hidden_elements') or [])
         pf = self.pfilters.get(v.get('phase_filter'))
-        vol = self.volume(v)
+        self._loose_vol = None; vol = self.volume(v)
         crop_v = None
         if v['kind'] == 'section' and (v.get('crop') or {}).get('crop_active'):
             try:
@@ -529,7 +532,7 @@ class Visibility:
             if e['dopt'] not in (INVALID,) and e['dopt'] != -4 and self.primary_options and e['dopt'] not in shown_opts: why[eid] = 'design_option'; continue
             if e['owner'] == INVALID:
                 bb = self.info.bbox(eid)
-                if bb is not None and not vol(bb): why[eid] = 'outside_view_volume'; continue
+                if bb is not None and not vol(bb) and not (e['cls'] in ('StairsElement', 'StairsRun', 'StairsSupport') and v['kind'] == 'section' and getattr(self, '_loose_vol', None) is not None and os.environ.get('RVT_JOG_STAIRS', '1') == '1' and self._loose_vol(bb)): why[eid] = 'outside_view_volume'; continue
                 if bb is not None and e['cls'] in ('StairsRun', 'StairsElement', 'StairsSupport') and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and v['range'].get('cut') is not None and os.environ.get('RVT_STAIR_ABOVE_CUT', '1') == '1' and v.get('discipline') != 2 and bb[0][2] > v['range']['cut'] + 1e-3:
                     why[eid] = 'stair_above_cut'; continue      # a stair lying wholly above the cut plane is not listed in the plan (Residential basement: descending stair 0..-1.5 above cut -4)
                 sbx_ = v.get('section_box')
