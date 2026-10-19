@@ -82,24 +82,11 @@ Reference: Revit PNG (3000 px) and, since 2026-10-17, PDF 206143.pdf (gt_views).
 ## c3-vg measured list agreement (2026-10-17, element lists vs Revit's FilteredElementCollector, tools/check_elements.py)
 Snowdon 2024/2026 P .9939 R .9984; Residential P .949 R .983; Commercial P .962 R .995; rst_basic P .986 R .982. Mechanisms added: design options (primary from DesignOptionSet), perpendicular + in-crop datums in sections, 3D grids/levels clipped by section box (2022+), view meta elements (extent, active section boxes), rooms across the cut, ceiling-plan volume, dimension reference rules, scope boxes not in sections. Open: elevation markers in template rosetta plan, CoordinateSystemDisplayElem rule, property lines outside range, hidden-line transparency semantics (needs Revit PNG compare).
 
-## c6-vg status (2026-10-18)
-Open V/G items: (1) elevation markers are per plan in Revit (oracle 2024_vg_markers: kept by Duplicate / WithDetailing, not by ViewPlan.Create / AsDependent; new marker only in the plan of its last CreateElevation); no stored field linking marker and plan found (view records, Viewer cellList, marker / arrow / elevation view fields all checked), so our lists keep 8 marker FP in API-made plans, none known in corpus plans beyond Residential Site / basement and Commercial Mezzanine / Site. (2) Link content not drawn: waiting for vg_link_target.rvt + link-view PNG/DXF from c6-writer (NEEDS-FROM-ORACLE.md tail); Snowdon Structural views show no linked geometry. (3) Design options: no API to create them, no corpus view with an option override: unverified.
-
-## c6-vg element-list agreement after the 2026-10-18 rules (tools/check_elements.py vs Revit's FilteredElementCollector)
-Commercial ALL P .9907 R .9948 (sections P .9947); Residential ALL P .9712 R .9903 (sections P .9848); Snowdon P .9941 R .9984; rst_basic P .9858 R .9879. New rules (each with an RVT_* off switch): grids in cropped plans must meet the crop; curtain grid lines in sections: none without an extent, none vertical on an edge-on wall; walls owned by a Family record unlisted; rooms in sections only where the section line crosses them. Links: content drawing exists (RVT_LINKS=1, off by default, verified on the oracle links scene only).
-
-## c6-vg status by scope item (2026-10-20, evidence = element lists vs Revit's collector, oracle scenes, Revit PNGs)
-| scope item | state | evidence |
+## c6-sheets update (2026-10-19)
+| area | status | notes |
 |---|---|---|
-| (1) view template / TPLCTL | done | controlled set = applicable minus m_nonPropagatedTemplateParamIds; stored view values are the effective ones (6 files); oracle templates + templates_var scenes: recall 1.0 |
-| (2) category V/G (lines, patterns, halftone, transparency, detail) | done | rosettas; resolved per-element report (tools/vg_report.py, GET /sheets/api/{mid}/view/{id}/vg.json) |
-| (3) filters (rules, order, merge, enabled) | done | filter order = stored order, overrides merge per member (Revit PNG 2024_vg_filters), disabled filters (m_bEnabledFlag) skipped, Type Name / Family Name fall back to the type's parameters |
-| (4) element overrides / hidden | done | hide / temp hide / isolate / reveal scene (isolate 33 of 34), L2 dims 595385/6 explained (references outside the view) |
-| (5) phases / phase filters | done | ElementOnPhaseStatus 213 of 213, presentation overrides equal Revit's PNG |
-| (6) worksets | done (lists) | per-view workset visibility + element workset, recall 1.0 on the oracle scene |
-| (7) design options | partial | primary option read, per-view choice decoded, no oracle scene possible (no API to create options), no corpus view with an override |
-| (8) discipline / display style | done (lists) | Coordination P 1.0; Structural views list structural walls only; display styles do not change lists |
-| (9) linked models | partial | display settings per instance, mode 1 = by linked view confirmed; CONTENT drawn with RVT_LINKS=1 (off by default): oracle links scenes 2024 + 2026 match Revit's PNG layout incl. phase hiding; rotated / nested / custom links unverified; Snowdon's Revit references were exported with links unloaded (keep off) |
-| (10) annotation categories | done / partial | categories + filters + discipline; markers per plan open |
-| (11) view range / underlay / crop / scale | done | ceiling plans (range from the cut, strict touch), underlay rules, crop rules for grids / markers, origin-in-view for the coordinate element |
-Element-list numbers (tools/check_elements.py, ALL views): Commercial P .9961 R .9976, Residential P .9927 R .9968, rst_basic P .9953 R .9994, Snowdon unverified since the first batch of rules (was P .9941 R .9984).
+| filter rule parameters (framing 'z Offset Value') | partial | Snowdon 600158: 364 of 942 framing instances have no decoded value; Revit colours 100+ beams, we match 18 (NOT = 0) / 12 (< -0.5): reader question open (NEEDS-FROM-SHEETS.md tail, tools/filter_probe.py, zoff_probe.py) |
+| grids in plans (Snowdon Parapet 2 876061) | done | black dash-dot, bubbles at Revit's ends (the 10-17 review pair was stale); line weight a little lighter than Revit's |
+| section cut of structural framing / columns / foundations (Snowdon Longitudinal 579975) | missing | only 5 elements are cut (4 walls + 1 floor); Revit fills cut steel dark red-brown and cut concrete grey; materials carry cut patterns (Steel 1121, Concrete 748) but framing/column solids never reach the cut path (family pieces with non-drawable or hidden graphics styles are kept as occluders only, viewdraw.py pieces['solids'] loop); tools/cutfill_probe.py, prim_probe.py (remote-host) |
+| section marker colour | missing | Revit draws the Longitudinal section flags red (view-specific line colour), ours black |
+| shaded 3D DXF tier | n/a | Revit's DXF of shaded views has datums only; score on the image tier |
