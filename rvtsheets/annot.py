@@ -918,7 +918,8 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
     look = look / (np.linalg.norm(look) or 1)
     vp = next((vp for s in doc['sheets'].values() for vp in s['viewports'] if vp['view'] == tv), None)
     sheet = next((s for s in doc['sheets'].values() for x in s['viewports'] if x['view'] == tv), None)
-    vals = {'Detail Number': (vp or {}).get('detail_number') or '', 'Sheet Number': (sheet or {}).get('sheetNumber') or '',
+    vals = {'Detail Number': (vp or {}).get('detail_number') or ('-' if vp is None and os.environ.get('RVT_UNPLACED_MARK', '1') == '1' else ''), 'Sheet Number': (sheet or {}).get('sheetNumber') or ('---' if vp is None and os.environ.get('RVT_UNPLACED_MARK', '1') == '1' else ''),      # a section whose view is on no sheet reads '-' over '---' (Snowdon Facades L1 PDF)
+
             'Reference Label': ((vt or {'fields': {}})['fields'].get('m_refLabelStr') or '') if fl.get('m_bIsViewerReference') else ''}      # reference sections ('Reference Other View') show their view type's label ('typ.')
     # jogged sections (Residential A-2, Commercial 173630: Revit DXF) carry the full head at BOTH ends; straight ones head + tail box (A-3)
     tail_key = 'm_sectionHeadFamilyTagId' if len(pts) > 2 else 'm_sectionTailFamilyTagId'
@@ -1094,7 +1095,8 @@ def callout(drawer, eid, O, Mv, scale, res, vid):
     if L > 1e-6 and L > 0: out.append({'t': 'line', 'pts': [a.tolist(), (h - dv / L * hr).tolist()], 'style': st, 'elem': eid, 'layer': 'annotation'})
     vp = next((x for s in doc['sheets'].values() for x in s['viewports'] if x['view'] == tv), None)
     sheet = next((s for s in doc['sheets'].values() for x in s['viewports'] if x['view'] == tv), None)
-    vals = {'Detail Number': (vp or {}).get('detail_number') or '', 'Sheet Number': (sheet or {}).get('sheetNumber') or '',
+    vals = {'Detail Number': (vp or {}).get('detail_number') or ('-' if vp is None and os.environ.get('RVT_UNPLACED_MARK', '1') == '1' else ''), 'Sheet Number': (sheet or {}).get('sheetNumber') or ('---' if vp is None and os.environ.get('RVT_UNPLACED_MARK', '1') == '1' else ''),      # a section whose view is on no sheet reads '-' over '---' (Snowdon Facades L1 PDF)
+
             'Reference Label': (((f.rec(f.eid((f.rec(tv) or {'fields': {}})['fields'].get('m_dbViewTypeId'))) or {'fields': {}})['fields'].get('m_refLabelStr') or '') if fl.get('m_bIsViewerReference') else '')}      # reference callouts show their view type's label ('typ.')
     for lab in (drawer.dec.titleblock_symbol(sid) or {}).get('labels', []):
         txt = ' '.join(label_str(vals.get(prm.get('name'), '')) for prm in lab.get('params') or []).strip()
