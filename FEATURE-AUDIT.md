@@ -87,3 +87,19 @@ Open V/G items: (1) elevation markers are per plan in Revit (oracle 2024_vg_mark
 
 ## c6-vg element-list agreement after the 2026-10-18 rules (tools/check_elements.py vs Revit's FilteredElementCollector)
 Commercial ALL P .9907 R .9948 (sections P .9947); Residential ALL P .9712 R .9903 (sections P .9848); Snowdon P .9941 R .9984; rst_basic P .9858 R .9879. New rules (each with an RVT_* off switch): grids in cropped plans must meet the crop; curtain grid lines in sections: none without an extent, none vertical on an edge-on wall; walls owned by a Family record unlisted; rooms in sections only where the section line crosses them. Links: content drawing exists (RVT_LINKS=1, off by default, verified on the oracle links scene only).
+
+## c6-vg status by scope item (2026-10-20, evidence = element lists vs Revit's collector, oracle scenes, Revit PNGs)
+| scope item | state | evidence |
+|---|---|---|
+| (1) view template / TPLCTL | done | controlled set = applicable minus m_nonPropagatedTemplateParamIds; stored view values are the effective ones (6 files); oracle templates + templates_var scenes: recall 1.0 |
+| (2) category V/G (lines, patterns, halftone, transparency, detail) | done | rosettas; resolved per-element report (tools/vg_report.py, GET /sheets/api/{mid}/view/{id}/vg.json) |
+| (3) filters (rules, order, merge, enabled) | done | filter order = stored order, overrides merge per member (Revit PNG 2024_vg_filters), disabled filters (m_bEnabledFlag) skipped, Type Name / Family Name fall back to the type's parameters |
+| (4) element overrides / hidden | done | hide / temp hide / isolate / reveal scene (isolate 33 of 34), L2 dims 595385/6 explained (references outside the view) |
+| (5) phases / phase filters | done | ElementOnPhaseStatus 213 of 213, presentation overrides equal Revit's PNG |
+| (6) worksets | done (lists) | per-view workset visibility + element workset, recall 1.0 on the oracle scene |
+| (7) design options | partial | primary option read, per-view choice decoded, no oracle scene possible (no API to create options), no corpus view with an override |
+| (8) discipline / display style | done (lists) | Coordination P 1.0; Structural views list structural walls only; display styles do not change lists |
+| (9) linked models | partial | display settings per instance, mode 1 = by linked view confirmed; CONTENT drawn with RVT_LINKS=1 (off by default): oracle links scenes 2024 + 2026 match Revit's PNG layout incl. phase hiding; rotated / nested / custom links unverified; Snowdon's Revit references were exported with links unloaded (keep off) |
+| (10) annotation categories | done / partial | categories + filters + discipline; markers per plan open |
+| (11) view range / underlay / crop / scale | done | ceiling plans (range from the cut, strict touch), underlay rules, crop rules for grids / markers, origin-in-view for the coordinate element |
+Element-list numbers (tools/check_elements.py, ALL views): Commercial P .9961 R .9976, Residential P .9927 R .9968, rst_basic P .9953 R .9994, Snowdon unverified since the first batch of rules (was P .9941 R .9984).
