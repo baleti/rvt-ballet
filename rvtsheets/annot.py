@@ -31,15 +31,34 @@ def _area_of_scheme_region(drawer, area_rec):
         c = getattr(drawer, '_area_cache', None)
         if c is None: c = drawer._area_cache = {}
         if sch not in c:
-            segs = []
+            segs = []; lines = []; shifted = 0.0
             for e, i in drawer.vis.info.info.items():
                 if i['cls'] != 'CurveElem' or i['cat'] != -2000079: continue
                 r = f.rec(e)
                 if f.eid(r['fields'].get('m_areaSchemeId')) != sch: continue
                 cr = ob(path(ob(r['fields'].get('m_pCurveDriver')) or {}, 'm_pCrv')) or {}
-                o = np.asarray(cr.get('m_origin') or [], float); d = np.asarray(cr.get('m_dirVec') or [], float); ep = cr.get('m_endParams')
+                ep = cr.get('m_endParams')
+                # a boundary line picked from a wall stores the wall's location curve and the side offset to the wall finish (m_schemeSegments[0].m_offset, feet,
+                # positive = right of the travel direction): Revit measures the area at the offset curve (Residential area plan 1310 SF, Commercial L1 12299 SF)
+                try: off = float(ob((ob(path(ob(r['fields'].get('m_data')) or {}, 'm_oUserData')) or {}).get('m_schemeSegments')[0]).get('m_offset') or 0.0)
+                except Exception: off = 0.0
+                if cr.get('m_radius') and ep and cr.get('m_center') is not None:
+                    xv = np.asarray(cr['m_xVec'], float)[:2]; yv = np.asarray(cr['m_yVec'], float)[:2]; ce = np.asarray(cr['m_center'], float)[:2]
+                    rad = float(cr['m_radius']) + off * (1.0 if xv[0] * yv[1] - xv[1] * yv[0] > 0 else -1.0)
+                    ts = np.linspace(ep[0], ep[1], max(8, int(abs(ep[1] - ep[0]) / 0.05)))
+                    pts = [ce + rad * (math.cos(t) * xv + math.sin(t) * yv) for t in ts]
+                    if off:                                    # the adjacent wall lines moved sideways: continue the arc along its end tangents so that they meet
+                        u0 = pts[0] - pts[1]; u1 = pts[-1] - pts[-2]
+                        pts = [pts[0] + u0 / (np.linalg.norm(u0) or 1.0) * 1.0] + pts + [pts[-1] + u1 / (np.linalg.norm(u1) or 1.0) * 1.0]
+                    segs.append(LineString([tuple(np.round(q, 5)) for q in pts]))
+                    continue
+                o = np.asarray(cr.get('m_origin') or [], float); d = np.asarray(cr.get('m_dirVec') or [], float)
                 if len(o) < 2 or len(d) < 2 or not ep: continue
-                segs.append(LineString([tuple(np.round((o + d * ep[0])[:2], 5)), tuple(np.round((o + d * ep[1])[:2], 5))]))
+                o = o[:2] + off * np.array([d[1], -d[0]])
+                lines.append((o, d[:2], ep))
+                shifted = max(shifted, abs(off))
+            ext = shifted + 0.05 if shifted else 0.0                  # offset lines no longer meet at the corners: extend them so that they cross
+            for o, d, ep in lines: segs.append(LineString([tuple(np.round(o + d * (ep[0] - ext), 5)), tuple(np.round(o + d * (ep[1] + ext), 5))]))
             c[sch] = list(polygonize(unary_union(segs))) if segs else []
         pt = area_rec['fields'].get('m_point')
         if not pt: return None
@@ -772,7 +791,7 @@ class Tags:
                         if k_ != prm['param'] and pn_.get(str(k_)) == nm and isinstance(x_, (int, float, str)) and not isinstance(x_, bool) and x_ not in ('', None) and not (isinstance(x_, int) and x_ > 1 << 24):
                             v = x_; break
                 if prm.get('param') == -1002001 and not v and tsym not in (None, INVALID): v = self.type_name(tsym)       # Type Name: the (master) symbol's own name
-                if v is None and nm == 'Area' and tr and tr['class'] == 'RoomElem' and f_isarea(self, tr) and os.environ.get('RVTSHEETS_AREA_POLY'): v = _area_of_scheme_region(self.d, tr)      # off by default: polygon of the boundary lines gives 1277 SF where Revit prints 1310 (Residential area plan)
+                if v is None and nm == 'Area' and tr and tr['class'] == 'RoomElem' and f_isarea(self, tr) and os.environ.get('RVT_AREA_POLY', '1') == '1': v = _area_of_scheme_region(self.d, tr)      # polygon of the boundary lines at their wall-finish offsets (RVT_AREA_POLY=0 off)
                 if v is None and nm == 'Area' and tr and tr['class'] == 'RoomElem':      # room area: Revit computes it from the boundary; here the floor face of the room volume
                     try:
                         import rvt_elemmesh as E
@@ -799,7 +818,7 @@ class Tags:
                     if (ob(prm['fmt'].get('m_symbolTypeId') if isinstance(prm['fmt'].get('m_symbolTypeId'), dict) else {}) or {}).get('m_typeId', '') == '': pass
                 if isinstance(v, float):
                     if any(w in nm for w in ('Length', 'Width', 'Height', 'Elevation', 'Offset', 'Thickness', 'Depth', 'Perimeter')): v = units.fmt_length(v, {'m_bUseDefault': 1}, units.length_format(self.f))
-                    elif 'Area' in nm: v = ('{:,} SF'.format(int(round(v)))) if units.is_imperial(self.f) else ('%.2f m²' % (v * 0.09290304))
+                    elif 'Area' in nm: v = (('{:,} SF' if units.area_grouping(self.f) else '{} SF').format(int(round(v)))) if units.is_imperial(self.f) else ('%.2f m²' % (v * 0.09290304))
                     else: v = '%g' % v
                 parts.append((prm.get('prefix') or '') + label_str(v) + (prm.get('suffix') or ''))
                 seps.append('\n' if prm.get('linebreak') else ' ' * int(prm.get('spaces') if prm.get('spaces') is not None else 1))
