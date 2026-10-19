@@ -1081,10 +1081,12 @@ def symbol_prims(drawer, sid, R, o, eid, res, cat):
         pat = drawer.doc['fill_patterns'].get(p.get('pattern'))
         if p.get('loops') and (pat is None or pat.get('solid')) and not ((p.get('fill_flags') or 0) & 4 and False):
             col_ = [0, 0, 0]
-            if cat == -2000200 and os.environ.get('RVT_SECTION_FILL_COLOR', '1') == '1':          # section head flags take the Sections category colour (Snowdon Longitudinal: red flags (1, 0, 0) in Revit's PDF)
-                try: col_ = list(res.line(None, cat, 'proj', eid, annotation=True)['rgb'])[:3]
-                except Exception: col_ = [0, 0, 0]
+            if cat == -2000200 and os.environ.get('RVT_SECTION_FILL_COLOR', '1') == '1':          # section head flags take the colour of their filled region's graphic style (Snowdon head 580314: region style 973285 colour 255 = the red flags of Revit's PDFs; the black first fill is covered)
+                eg_ = (drawer.doc['gstyles'].get(p.get('edge_gs')) or {}).get('color')
+                if eg_ is not None: col_ = list(eg_)[:3]
             out.append({'t': 'fill', 'loops': [[q[:2] for q in l] for l in p['loops']], 'color': col_, 'elem': eid, 'layer': 'annotation_fill'})
+    if cat == -2000200 and os.environ.get('RVT_SECTION_FILL_COLOR', '1') == '1' and any(o_.get('layer') == 'annotation_fill' and o_['color'] != [0, 0, 0] for o_ in out):
+        out = [o_ for o_ in out if o_.get('layer') == 'annotation_fill' and o_['color'] != [0, 0, 0]]      # a head family with a coloured region (Snowdon: red) shows only that one (no outlines either: the Revit PDF holds the red triangle alone); its alternatives are hidden by the family's visibility parameters (Revit draws only the red flags)
     return out
 
 
