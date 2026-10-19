@@ -304,6 +304,11 @@ class Visibility:
                 u, w = float((-O) @ X), float((-O) @ Y)
                 return cr[0] <= u <= cr[2] and cr[1] <= w <= cr[3]
             return True
+        if v['kind'] == 'section' and (v.get('crop') or {}).get('basis'):
+            # sections / elevations: only the depth matters, not the crop frame: listed iff the origin lies beyond the crop frame's cut plane (z > 0 in the crop basis: Commercial 12 of 12,
+            # rst_basic 12 of 12 views; typ. wall / window / building section of Residential with z -1.7 are the exceptions, the door head with the same z is unlisted)
+            c = v['crop']; l = (np.zeros(3) - np.asarray(c['origin'], float)) @ np.asarray(c['basis'], float).T
+            return bool(l[2] > 0.01)
         return bool(vol(z))
 
     def _room_on_cut_line(self, eid, v):
