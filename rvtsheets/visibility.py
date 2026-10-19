@@ -31,7 +31,7 @@ class ElementInfo:
             h = f.eh.get(eid) or {}
             is_type = 'm_symbolInfo' in fl or (r['class'].endswith(('Symbol', 'Type')) and r['class'] != 'SpanDirectionSymbol')       # SpanDirectionSymbol is an instance (floor span annotation)
             self.info[eid] = {'cls': r['class'], 'cat': E(h.get('m_categroryId')) if h else INVALID, 'owner': E(h.get('m_ownerViewId', fl.get('m_ownerDBViewId'))),
-                              'dopt': E(h.get('m_designOptionId', fl.get('m_designOptionId'))), 'rphase': E(fl.get('m_phaseId')) if r['class'] == 'RoomElem' else INVALID, 'created': E(fl.get('m_createdPhaseId')), 'demolished': E(fl.get('m_demolishedPhaseId')),
+                              'dopt': E(h.get('m_designOptionId', fl.get('m_designOptionId'))), 'rphase': E(fl.get('m_phaseId')) if r['class'] == 'RoomElem' and E(fl.get('m_areaSchemeId')) in (INVALID, None, -1) else INVALID, 'created': E(fl.get('m_createdPhaseId')), 'demolished': E(fl.get('m_demolishedPhaseId')),
                               'type': is_type, 'vflags': path(h, 'm_viewRules', 'm_nVisibleViewFlags'), 'has_header': bool(h)}
         self._bb = {}
 
@@ -77,6 +77,7 @@ class Visibility:
     def marker_in_plan(self, eid, e, v):
         """elevation/section markers in plan views (?): an arrow/section head is drawn unless Viewer.m_viewerFlags bit 0 is set and while the
         view scale is not coarser than its view's 'Hide at scales coarser than' (param -1006613); an elevation body (InteriorElev) when any arrow is"""
+        import numpy as np
         f = self.dec.f
         # view discipline (Revit per-view element lists, 2020 Residential/Commercial/rst_basic, 2024 Snowdon Structural, 2026 writer test file):
         # Coordination plans list no section/elevation markers, Structural plans no elevation markers, Architectural plans show them
@@ -84,6 +85,12 @@ class Visibility:
         if disc == 4095 and e['cls'] in ('InteriorElev', 'InteriorElevArrow') and os.environ.get('RVT_MARKER_DISC', '1') == '1': return False      # coordination plans list no elevation markers; sections do show (2026 rosette 'VR plan') when no filter hides them
         if disc == 2 and e['cls'] in ('InteriorElev', 'InteriorElevArrow') and os.environ.get('RVT_MARKER_DISC', '1') == '1': return False
         if e['cls'] == 'InteriorElev':
+            cp_ = v.get('crop') or {}
+            if cp_.get('crop_active') and cp_.get('basis') and os.environ.get('RVT_MARKER_CROP', '1') == '1':
+                pos_ = (f.rec(eid) or {'fields': {}})['fields'].get('m_pos')          # a marker outside an active plan crop is not listed (2024 rosetta markers scene: dependent view cropped to one text note)
+                if pos_:
+                    co_ = np.asarray(cp_['origin'], float); CB_ = np.asarray(cp_['basis'], float); bb_ = cp_['bounds']; q_ = (np.asarray(pos_, float) - co_) @ CB_.T
+                    if not (min(bb_[0]) - 0.5 <= q_[0] <= max(bb_[0]) + 0.5 and min(bb_[1]) - 0.5 <= q_[1] <= max(bb_[1]) + 0.5): return False
             arrows = self._arrows().get(eid, [])
             return any(self.marker_in_plan(a, self.info.info.get(a, {'cls': 'InteriorElevArrow'}), v) for a in arrows) if arrows else None
         r = f.rec(eid)
@@ -94,6 +101,13 @@ class Visibility:
         pass
         # an elevation marker belongs to the phase of the view it was created in = the phase of its elevation view: other-phase plans do not list it (2024 rosetta markers scene:
         # 'create' plan phase 7019 lists the marker, its duplicates of phase 64113 do not)
+        if r['class'] == 'InteriorElevArrow':
+            cp_ = v.get('crop') or {}; par_ = f.eid(fl.get('m_parentId'))
+            if cp_.get('crop_active') and cp_.get('basis') and par_ not in (None, INVALID) and os.environ.get('RVT_MARKER_CROP', '1') == '1':
+                pos_ = (f.rec(par_) or {'fields': {}})['fields'].get('m_pos')
+                if pos_:
+                    co_ = np.asarray(cp_['origin'], float); CB_ = np.asarray(cp_['basis'], float); bb_ = cp_['bounds']; q_ = (np.asarray(pos_, float) - co_) @ CB_.T
+                    if not (min(bb_[0]) - 0.5 <= q_[0] <= max(bb_[0]) + 0.5 and min(bb_[1]) - 0.5 <= q_[1] <= max(bb_[1]) + 0.5): return False
         if r['class'] == 'InteriorElevArrow' and os.environ.get('RVT_ARROW_PHASE', '1') == '1':
             tv_ = self.doc['views'].get(f.eid(fl.get('m_dbViewId')))
             if tv_ and tv_.get('phase') not in (None, INVALID, -1) and v.get('phase') not in (None, INVALID, -1) and tv_['phase'] != v['phase']: return False
@@ -529,7 +543,7 @@ class Visibility:
                     tf_ = self.dec.f.rec(eid)['fields']
                     h = self.dec.f.eid(ob(tf_.get('m_taggedElementId') or tf_.get('m_taggedRoomElemId')).get('m_linkInstOrHostId'))
                 except Exception: continue
-                if h not in (None, INVALID) and h in self.info.info and self.info.info[h]['owner'] == INVALID and h not in out:
+                if h not in (None, INVALID) and h in self.info.info and self.info.info[h]['owner'] == INVALID and h not in out and (self.info.info[eid]['cls'] != 'RoomTag' or self.info.info[h].get('rphase', INVALID) not in (INVALID, None)):
                     del out[eid]; why[eid] = 'tagged_element_not_in_view'
         if os.environ.get('RVT_DIM_REFS', '1') == '1':
             rgp = v.get('range') or {}
