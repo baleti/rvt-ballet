@@ -632,7 +632,7 @@ class Visibility:
             for eid in [k for k in out if self.info.info[k]['cls'] == 'CurtainGridLine']:       # a curtain grid line is listed only with its curtain wall (Commercial detail views: 18 grid lines of walls outside the view)
                 try: h = self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_hostId'))
                 except Exception: continue
-                if h in self.info.info and h not in out: del out[eid]; why[eid] = 'host_not_in_view'
+                if h in self.info.info and h not in out and not (v['kind'] == '3d' and os.environ.get('RVT_CGL_HOST_3D', '1') == '1'): del out[eid]; why[eid] = 'host_not_in_view'
         if os.environ.get('RVT_STAIR_PARENT', '1') == '1' and v['kind'] != 'section':
             # a stair's runs are listed only with their stair element and its supports only with their run (rst_basic: Level 1 / Level 2 / foundation / pile views list the run and supports of a stair whose element we already dropped, Revit lists none of the set)
             for eid in [k for k in out if self.info.info[k]['cls'] == 'StairsRun']:
