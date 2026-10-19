@@ -482,9 +482,16 @@ class Visibility:
             if e['cls'] == 'PropertyLineSegment':
                 # Revit lists and draws them (site plans) although their own category is internal, only inside the PRIMARY view range (not the underlay, not ceiling plans)
                 rg = v.get('range') or {}; bb = self.info.bbox(eid)
-                if v['kind'] != 'plan' or bb is None or rg.get('plan_view_type') == 2 or rg.get('top') is None: why[eid] = 'property_line_rule'; continue
-                zlo_ = min(x for x in (rg.get('bottom'), rg.get('depth')) if x is not None)
-                if bb[0][2] < zlo_ - 1e-6 or bb[0][2] > rg['top'] + 1e-6: why[eid] = 'property_line_range'; continue
+                # DXF of Residential / Commercial plans (14 views): property lines are in the views whose crop volume reaches 1000 ft ('bounds' z [1000, 0.1]: Level 1 157296, first floor 180203, Mezzanine
+                # ceiling plan 214395, none in the [100, 0] ones: 32 / 36 / attic) and in site plans (range top 200); RVT_PROPLINE_Z=0 restores the range rule
+                zb_ = ((v.get('crop') or {}).get('bounds') or [None, None, [0]])[2][0]
+                if os.environ.get('RVT_PROPLINE_Z', '1') == '1':
+                    site_ = rg.get('top') is not None and rg['top'] >= 100 and rg.get('plan_view_type') != 2 and rg['top'] < 1e8
+                    if v['kind'] != 'plan' or bb is None or not ((zb_ or 0) >= 999 or site_): why[eid] = 'property_line_rule'; continue
+                else:
+                    if v['kind'] != 'plan' or bb is None or rg.get('plan_view_type') == 2 or rg.get('top') is None: why[eid] = 'property_line_rule'; continue
+                    zlo_ = min(x for x in (rg.get('bottom'), rg.get('depth')) if x is not None)
+                    if bb[0][2] < zlo_ - 1e-6 or bb[0][2] > rg['top'] + 1e-6: why[eid] = 'property_line_range'; continue
                 ct = None
             if ct == 'Internal' or (ct in TYPE_FLAG and xflags.get(TYPE_FLAG[ct])): why[eid] = 'category_type_' + str(ct); continue
             if c in hid or par in hid: why[eid] = 'category_hidden'; continue
@@ -495,6 +502,8 @@ class Visibility:
             if e['dopt'] not in (INVALID,) and e['dopt'] != -4 and self.primary_options and e['dopt'] not in shown_opts: why[eid] = 'design_option'; continue
             if e['owner'] == INVALID:
                 bb = self.info.bbox(eid)
+                if bb is not None and e['cls'] == 'PropertyLineSegment' and v['kind'] == 'plan' and (v.get('range') or {}).get('plan_view_type') == 2 and os.environ.get('RVT_PROPLINE_Z', '1') == '1':
+                    bb = np.array([[bb[0][0], bb[0][1], v['range']['cut']], [bb[1][0], bb[1][1], v['range']['cut']]])       # ceiling plan: property lines are tested against the crop only
                 if bb is not None and not vol(bb): why[eid] = 'outside_view_volume'; continue
                 if bb is not None and e['cat'] in ABOVE_CUT_CATS and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and os.environ.get('RVT_FRAME_ABOVE', '1') == '1':
                     cz_ = v['range'].get('cut')
