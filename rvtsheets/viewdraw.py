@@ -234,6 +234,24 @@ class ViewDrawer:
             return wc, wf, Z
         return None, -1e9, Z
 
+    def _dim_link_hidden(self, eid, vid):
+        """a dimension whose reference is a Revit link instance disappears with the link: the view's link display (m_pRvtLinkOverrides.m_invisibleSet) hides the link TYPE
+        (Snowdon L1_43_High: the dimensions on link 2 are absent from Revit's PDF, those on the visible 'Arch Core' link stay)"""
+        try:
+            from .vg.links import view_links, link_instances
+            c = self.__dict__.setdefault('_lnk', {})
+            if 'inst' not in c: c['inst'] = link_instances(self.f)
+            if not c['inst']: return False
+            if vid not in c: c[vid] = view_links(self.f, self.f.rec(vid)['fields'])
+            vl, li = c[vid], c['inst']
+            for w in (self.f.rec(eid)['fields'].get('m_witnessRefs') or []):
+                g = ob(ob(w.get('m_pWitnessRef')).get('m_geomRef'))
+                e = self.f.eid(g.get('m_elemId')) if g else None
+                if e in li and (vl.get(li[e]['symbol']) or {}).get('visible') is False: return True
+                if e in li and ((g.get('m_foreignElemIdRef') or {}).get('m_id64') in (None, 2 ** 64 - 1, 2 ** 32 - 1)) and os.environ.get('RVT_DIMLINK2', '0') == '1': return True      # the reference names the link instance but no linked element: Revit cannot resolve it (Snowdon '_Working Links' dimensions are absent from its PDFs)
+        except Exception: return False
+        return False
+
     def draw(self, vid, *a, **k):
         v = self.doc['views'].get(vid) or self.doc['views'].get(str(vid))
         from .compose import crop_rect_uv
@@ -407,6 +425,7 @@ class ViewDrawer:
                 if bb_ is not None and bb_[0][2] > v['range']['cut'] + 0.01: self.stats['above_cut_hidden'] += 1; continue
             if info['cls'] in ('Grid', 'Level'): datum_ids.append(eid); continue
             if info['cls'] == 'LinearDimString':
+                if os.environ.get('RVT_DIMLINK', '1') == '1' and self._dim_link_hidden(eid, vid): self.stats['dim_hidden_link'] += 1; continue      # dimensions to a link instance that this view hides
                 try: prims += self.ann.dimension(eid, O, Mv, scale, res); self.stats['dimensions'] += 1
                 except Exception as ex: self.stats['dimension_error'] += 1
                 continue
