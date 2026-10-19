@@ -441,10 +441,14 @@ class Visibility:
             if not e['has_header'] and e['cls'] in ('Level', 'Grid') and not e['type']:
                 # some datums (2020 Residential level 'first floor') have no element header: category from the class, shown by default
                 e = dict(e, cat={'Level': -2000240, 'Grid': -2000220}[e['cls']], vflags=1, has_header=True)
-            if e['cls'] == 'ExtentElem' and e['owner'] == vid and os.environ.get('RVT_VIEW_META', '1') == '1': out[eid] = None; continue      # the view's own datum-extent element is in its list in every view (Residential 25/25, Commercial 24/24)
+            prim_ = v.get('primary') if os.environ.get('RVT_DEPENDENT', '1') == '1' else None
+            if prim_ in (None, INVALID, -1) or v['kind'] != 'plan': prim_ = None
+            own_ = vid if prim_ is None or e['owner'] != prim_ else e['owner']         # a dependent view lists the view-specific elements of its primary view too (2024 rosetta 'dependent': text note + datum extent of the primary)
+            if prim_ is not None and e['cls'] == 'Viewer' and self.dec.f.eid((self.dec.f.rec(eid) or {'fields': {}})['fields'].get('m_dbViewId')) == vid: out[eid] = None; continue      # a dependent view lists its own viewer element
+            if e['cls'] == 'ExtentElem' and e['owner'] in (vid, prim_) and os.environ.get('RVT_VIEW_META', '1') == '1': out[eid] = None; continue      # the view's own datum-extent element is in its list in every view (Residential 25/25, Commercial 24/24)
             if e['type'] or not e['has_header']: continue
-            if e['owner'] not in (INVALID, vid): continue
-            if v['kind'] in OWNED_ONLY_KINDS and e['owner'] != vid: continue
+            if e['owner'] not in (INVALID, vid, prim_): continue
+            if v['kind'] in OWNED_ONLY_KINDS and e['owner'] not in (vid, prim_): continue
             if v['kind'] == '3d' and e['cls'] in MARKER_CLASSES: why[eid] = 'marker_in_3d'; continue
             if e['cls'] == 'ModelClipBox' and eid in self._active_clip_boxes() and e['cat'] not in hid and v['kind'] not in OWNED_ONLY_KINDS and os.environ.get('RVT_VIEW_META', '1') == '1': out[eid] = None; continue      # one project-wide clip box (lowest id) is listed in every model view
             if e['cls'] == 'ModelClipBox' and (v.get('section_box') or {}).get('id') != eid: why[eid] = 'other_views_section_box'; continue
