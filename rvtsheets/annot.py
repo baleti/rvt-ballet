@@ -921,7 +921,9 @@ class Markers:
                 loop = [tip.tolist()] + arc[::-1] + [tip.tolist()]
             if af.get('m_ahFilled', 1): out.append({'t': 'fill', 'loops': [loop], 'color': [0, 0, 0], 'elem': eid, 'layer': 'annotation_fill'})
             else: out.append({'t': 'line', 'pts': loop, 'style': st, 'elem': eid, 'layer': 'annotation'})
-            out += self.arrow_labels(eid, a, d, c, rad, af, sym, scale)
+            for q in self.arrow_labels(eid, a, d, c, rad, af, sym, scale):
+                if os.environ.get('RVT_BODY_ONCE', '1') == '1' and any(o_['t'] == 'text' and o_['text'] == q['text'] and o_['origin'] == q['origin'] for o_ in out): continue      # one body, one sheet number: the 3-arrow Commercial marker 196763 printed 'A - 03' three times (Revit DXF: once)
+                out.append(q)
         return out
 
     def arrow_labels(self, eid, a, d, c, rad, af, sym, scale):
@@ -983,7 +985,8 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
 
             'Reference Label': ((vt or {'fields': {}})['fields'].get('m_refLabelStr') or '') if fl.get('m_bIsViewerReference') else ''}      # reference sections ('Reference Other View') show their view type's label ('typ.')
     # jogged sections (Residential A-2, Commercial 173630: Revit DXF) carry the full head at BOTH ends; straight ones head + tail box (A-3)
-    tail_key = 'm_sectionHeadFamilyTagId' if len(pts) > 2 else 'm_sectionTailFamilyTagId'
+    # Commercial 173630 (flipped) draws head + tail tick in the uncropped Level 1 / Mezzanine plans (DXF 157296 / 36 / 214395: one 'A - 01') but both heads in the cropped plan 32; RVT_SECTION_TAILFLIP=0 restores both-ends
+    tail_key = 'm_sectionHeadFamilyTagId' if len(pts) > 2 and not (fl.get('m_sectionFlipped') and not ((drawer.doc['views'].get(vid) or {}).get('crop') or {}).get('crop_active') and os.environ.get('RVT_SECTION_TAILFLIP', '1') == '1') else 'm_sectionTailFamilyTagId'
     for end, sym_key in ((0, 'm_sectionHeadFamilyTagId'), (len(P) - 1, tail_key)):
         sid = f.eid(af.get(sym_key))
         if sid in (None, INVALID): continue
