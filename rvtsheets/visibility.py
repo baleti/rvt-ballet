@@ -3,7 +3,7 @@ import os
 Returns ids plus, for every element, the phase status (for phase graphic overrides) and the reason when excluded."""
 import json, os
 import numpy as np
-from .reader import ob, path, INVALID
+from .reader import ob, path, INVALID, wref
 
 CAT_TYPES = {int(k): v for k, v in json.load(open(os.path.join(os.path.dirname(__file__), 'data', 'category_types.json'))).items()}
 NEVER_CLASSES = {'GStyleElem', 'PipeSegment', 'Alignment', 'ReferencePoint', 'FormElem', 'ProfileRefPlane'}     # styles / data / constraint elements (ProfileRefPlane: sketch planes of railings/stairs): never drawn in a view
@@ -517,7 +517,7 @@ class Visibility:
             for eid in [k for k in out if self.info.info[k]['cls'] == 'LinearDimString']:       # same rules as annot.dimension: Revit lists no dimension whose references are all dangling / whose referenced element is not in the view / whose plane lies below a plan's range
                 fl = self.dec.f.rec(eid)['fields']; wr = fl.get('m_witnessRefs') or []; refs = []
                 for w in wr:
-                    try: refs.append(self.dec.f.eid(((ob(ob(w).get('m_pWitnessRef') or {}) or {}).get('m_geomRef') or {}).get('m_elemId')))
+                    try: refs.append(self.dec.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId')))
                     except Exception: refs.append(None)
                 if wr and all(x in (None, INVALID, -1) for x in refs): del out[eid]; why[eid] = 'dim_dangling_refs'; continue
                 if os.environ.get('RVT_DIM_REFVIEW', '1') == '1' and any(x not in (None, INVALID, -1) and x in self.info.info and self.info.info[x]['owner'] == INVALID and x not in out and why.get(x) == 'outside_view_volume' for x in refs): del out[eid]; why[eid] = 'dim_ref_not_in_view'; continue

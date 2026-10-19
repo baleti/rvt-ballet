@@ -5,7 +5,7 @@ clipped to the view depth range -> cut regions at the cut plane + projected feat
 -> symbolic 2D curves projected -> styles resolved (style.Resolver)."""
 import math, collections, time, os, sys
 import numpy as np
-from .reader import INVALID, ob, ob as ob_, path
+from .reader import INVALID, ob, ob as ob_, path, wref
 IN = 1 / 12.0
 from .scene import Walker, ViewCtx
 from .hlr import DepthBuffer
@@ -245,7 +245,7 @@ class ViewDrawer:
             if vid not in c: c[vid] = view_links(self.f, self.f.rec(vid)['fields'])
             vl, li = c[vid], c['inst']
             for w in (self.f.rec(eid)['fields'].get('m_witnessRefs') or []):
-                g = ob(ob(w.get('m_pWitnessRef')).get('m_geomRef'))
+                g = ob(wref(w).get('m_geomRef'))
                 e = self.f.eid(g.get('m_elemId')) if g else None
                 if e in li and (vl.get(li[e]['symbol']) or {}).get('visible') is False: return True
                 if e in li and ((g.get('m_foreignElemIdRef') or {}).get('m_id64') in (None, 2 ** 64 - 1, 2 ** 32 - 1)) and os.environ.get('RVT_DIMLINK2', '0') == '1': return True      # the reference names the link instance but no linked element: Revit cannot resolve it (Snowdon '_Working Links' dimensions are absent from its PDFs)

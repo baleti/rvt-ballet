@@ -6,7 +6,7 @@ type values (?): witness gap 1/16", extension 3/32", tick 3/64" diagonal, text o
 import math
 import os, sys
 import numpy as np
-from .reader import ob, path, INVALID
+from .reader import ob, path, INVALID, wref
 from . import units
 
 IN = 1 / 12.0
@@ -280,7 +280,7 @@ class Annotations:
         vs = getattr(self.d, '_vis_elems', None)
         if vs is not None:
             for w in wr:
-                e_ = self.f.eid(((ob(ob(w).get('m_pWitnessRef') or {}) or {}).get('m_geomRef') or {}).get('m_elemId'))
+                e_ = self.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId'))
                 if e_ not in (None, INVALID, -1) and e_ not in vs and self.f.rec(e_): return []
         P = lambda p: ((np.asarray(p, float) - O) @ Mv.T)[:2]
         c = P(arc['m_center']); rad = float(np.linalg.norm(P(fl['m_origin']) - c))
@@ -326,12 +326,12 @@ class Annotations:
         if not r: return []
         fl = r['fields']
         wr = fl.get('m_witnessRefs') or []
-        if wr and all(self.f.eid(((ob(ob(w).get('m_pWitnessRef') or {}) or {}).get('m_geomRef') or {}).get('m_elemId')) in (None, INVALID, -1) for w in wr):
+        if wr and all(self.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId')) in (None, INVALID, -1) for w in wr):
             return []            # every witness reference points at no element (Snowdon L2 dimension 595385): Revit does not draw it
         vs = getattr(self.d, '_vis_elems', None)
         if vs is not None:           # Revit omits a dimension when a referenced element is not in the view (Snowdon L2 38'-7" dim: its wall 587033 lies outside the view volume)
             for w in wr:
-                e_ = self.f.eid(((ob(ob(w).get('m_pWitnessRef') or {}) or {}).get('m_geomRef') or {}).get('m_elemId'))
+                e_ = self.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId'))
                 if e_ not in (None, INVALID, -1) and e_ not in vs and self.f.rec(e_) and (getattr(self.d, '_vis_why', {}) or {}).get(e_, 'outside_view_volume') == 'outside_view_volume':      # only references outside the view volume drop a dimension (Residential basement dim 235357: its wall lies above the cut, Revit still lists the dimension)
                     self.d.stats['dim_hidden_ref'] += 1; return []
         dl = ob(fl.get('m_pDimLine')) or {}
@@ -372,7 +372,7 @@ class Annotations:
         if len(wr) == len(refs):
             for i_, w_ in enumerate(wr):
                 try:
-                    g_ = ob(w_['m_pWitnessRef'])['m_geomRef']; r_ = self.f.rec(self.f.eid(g_['m_elemId']))
+                    g_ = wref(w_)['m_geomRef']; r_ = self.f.rec(self.f.eid(g_['m_elemId']))
                     if r_ and r_['class'] == 'FamilyInstance': cen.add(i_)
                 except Exception: pass
         cdia = 1 / 16 * IN * scale
