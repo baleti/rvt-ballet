@@ -289,6 +289,23 @@ class Visibility:
             return self._crop_test(crop, use_z=kind == 'section', xy=crop.get('crop_active'), near0=kind == 'section' and near is None and v.get('id') not in self._callout_views(), near=near)
         return lambda bb: True
 
+    def _origin_in_view(self, v, vol):
+        """the coordinate-system display element is listed only in views whose volume contains the model origin: plans by their PRIMARY range (no underlay) and crop, sections / 3D by the view volume
+        (Residential: unlisted in the basement / attic / ceiling plans, the boxed {3D} view and the 'typ. door head' section)"""
+        z = np.zeros((2, 3))
+        if v['kind'] == 'plan' and v.get('range'):
+            r = v['range']; zs = [x for x in (r.get('bottom'), r.get('depth')) if x is not None]
+            zlo = r['cut'] if r.get('plan_view_type') == 2 and r.get('cut') is not None else (min(zs) if zs else -1e9)
+            if not (zlo - 1e-6 <= 0.0 <= (r.get('top') if r.get('top') is not None else 1e9) + 1e-6): return False
+            from .compose import crop_rect_uv
+            cr = crop_rect_uv(v)
+            if cr is not None:
+                O = np.asarray(v['origin'], float); X = np.asarray(v['right'], float); Y = np.asarray(v['up'], float)
+                u, w = float((-O) @ X), float((-O) @ Y)
+                return cr[0] <= u <= cr[2] and cr[1] <= w <= cr[3]
+            return True
+        return bool(vol(z))
+
     def _room_on_cut_line(self, eid, v):
         """does the section line (straight, or jogged: viewer m_frontCut pieces, or the callout's own cutter) cross the room's bbox"""
         bb = self.info.bbox(eid)
@@ -511,6 +528,10 @@ class Visibility:
                 ok = self.marker_in_section(eid, v)
                 if ok and c not in hid: out[eid] = None
                 else: why[eid] = 'marker_rule'
+                continue
+            if c == INVALID and e['cls'] == 'CoordinateSystemDisplayElem' and os.environ.get('RVT_CSDE', '1') == '1' and v['kind'] in ('plan', 'section', '3d'):
+                if self._origin_in_view(v, vol): out[eid] = None
+                else: why[eid] = 'origin_outside_view'
                 continue
             if c == INVALID: why[eid] = 'no_category'; continue
             if not (e['vflags'] or 0) & 1: why[eid] = 'view_flags'; continue
