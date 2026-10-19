@@ -1041,7 +1041,11 @@ def symbol_prims(drawer, sid, R, o, eid, res, cat):
     for p in pc['fills']:
         pat = drawer.doc['fill_patterns'].get(p.get('pattern'))
         if p.get('loops') and (pat is None or pat.get('solid')) and not ((p.get('fill_flags') or 0) & 4 and False):
-            out.append({'t': 'fill', 'loops': [[q[:2] for q in l] for l in p['loops']], 'color': [0, 0, 0], 'elem': eid, 'layer': 'annotation_fill'})
+            col_ = [0, 0, 0]
+            if cat == -2000200 and os.environ.get('RVT_SECTION_FILL_COLOR', '1') == '1':          # section head flags take the Sections category colour (Snowdon Longitudinal: red flags (1, 0, 0) in Revit's PDF)
+                try: col_ = list(res.line(None, cat, 'proj', eid, annotation=True)['rgb'])[:3]
+                except Exception: col_ = [0, 0, 0]
+            out.append({'t': 'fill', 'loops': [[q[:2] for q in l] for l in p['loops']], 'color': col_, 'elem': eid, 'layer': 'annotation_fill'})
     return out
 
 
