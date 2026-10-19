@@ -414,6 +414,12 @@ class Annotations:
             if vals and vals[0].get('m_value', -1) >= 0: val = vals[0]['m_value']
             if val is None: val = abs(ts[i + 1] - ts[i])
             txt = units.fmt_length(val, ob(tf.get('m_oLinFormatOptions')) or {}, self.proj_len)
+            try:                                                           # value text fields of the segment: prefix / suffix / override (Snowdon 'From Origin ' dimensions)
+                tfv = ob((vals[0] if vals else {}).get('m_oTextFields')) or {}
+                if os.environ.get('RVT_DIMFIELDS', '1') == '1':
+                    if tfv.get('m_valueOverride'): txt = tfv['m_valueOverride']
+                    else: txt = (tfv.get('m_prefix') or '') + (' ' if (tfv.get('m_prefix') or '').endswith(' ') else '') + txt + (tfv.get('m_suffix') or '')      # Revit's PDF shows 'From Origin  110'-6"' (two spaces after a prefix that ends in one)
+            except Exception: pass
             eq = bool((fl.get('m_flags') or 0) & 0x80) and len(ts) > 2          # equality display (flag 0x80 of the dimension): every segment reads 'EQ' (rst basic cross section roof dimension)
             if eq: txt = tf.get('m_equalityText') or 'EQ'
             org = sg.get('m_origin')
@@ -426,6 +432,8 @@ class Annotations:
                 if (aopt.get('m_accuracy') or 1) < 1e-6 and units.du_of(aopt) in (0, 1, 2, 3, 6):      # unrestricted accuracy (Snowdon '_Working' styles: '236.5' under 19'-8 1/2"): all decimals, trailing zeros dropped, no unit symbol
                     k_ = {0: 0.3048, 1: 30.48, 2: 304.8, 3: 1.0, 6: 12.0}[units.du_of(aopt)]
                     am = ('%.4f' % (val * k_)).rstrip('0').rstrip('.')
+                    if aopt.get('m_bUseGrouping') and os.environ.get('RVT_DIMFIELDS', '1') == '1':
+                        ip_, _, fp_ = am.partition('.'); am = '{:,}'.format(int(ip_)) + ('.' + fp_ if fp_ else '')      # digit grouping (Revit '1,326')
                 else: am = units.fmt_length(val, aopt, self.proj_len)
                 atxt = (tf.get('m_alternateUnitsPrefix') or '') + am + (tf.get('m_alternateUnitsSuffix') or '')
                 out.append({'t': 'text', 'text': atxt, 'origin': (pos + np.array([-d_txt[1], d_txt[0]]) * (size * (DIM_TXT_OFF - (1.73 if (aopt.get('m_accuracy') or 1) < 1e-6 else 2.91)) + toff)).tolist(), 'x': d_txt.tolist(), 'size': size,

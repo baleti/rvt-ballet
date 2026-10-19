@@ -22,6 +22,9 @@ ours = vec.svg_texts(svg); ref, k = vec.dxf_texts(os.path.join(gt, '%d.dxf' % vi
 S = 304.8 / v['scale']
 R = [dict(r, x=r['x'] * S, y=-r['y'] * S, h=r['h'] * S * 1.389) for r in ref]
 sc, tx, ty, nv = vec.vote_registration(ours, R)
+if sc is None: sc, tx, ty, nv = vec.vote_registration(ours, R, tol=8.0, cands=[1.0, 0.99, 1.01])
+print("registration", sc, tx, ty, nv, "ours", len(ours), "ref", len(ref), [o["t"] for o in ours][:8], [r["t"] for r in ref][:8])
+if sc is None: sys.exit(1)
 m, mi, ex = vec.compare_texts(ours, R, sc, tx, ty); tx, ty = vec.compare_texts.last
 print('view', vid, v['name'], 'revit', len(ref), 'ours', len(ours), 'votes', nv, 'matched', len(m), 'missing', len(mi), 'extra', len(ex))
 def cls(e):
