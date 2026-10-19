@@ -378,7 +378,8 @@ def section_image(drawer, vid, width_px=2400, max_tris=2_000_000):
     half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2); ctr = ((b[0][0] + b[0][1]) / 2, (b[1][0] + b[1][1]) / 2)
     eye = O + Zs * (float(((T - O) @ Zs).max()) + 10.0)
     png, w, h = render(T, C, A, eye, X, Y, Z, None, None, width_px, False, ortho_half=half, centre=ctr,
-                       sky=((255, 255, 255), (255, 255, 255)), gain=float(os.environ.get('RVT_SECTION_GAIN', '1.0')))
+                       sky=((255, 255, 255), (255, 255, 255)), gain=float(os.environ.get('RVT_SECTION_GAIN', '1.0')),
+                       sun=tuple(-Z))                                  # headlight: faces towards the viewer keep the exact material colour (Revit's PDF fills Snowdon steel (72,36,33) flat)
     return png, w, h
 
 
