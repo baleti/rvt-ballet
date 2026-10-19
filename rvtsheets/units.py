@@ -34,7 +34,7 @@ def area_grouping(f):
         arr = u.get('m_formatOptionsArr') or []
         if len(arr) > 1: return bool(ob(arr[1]).get('m_bUseGrouping'))
         for e in u.get('m_formatOptionsMap') or []:
-            if (ob(e).get('first') or {}).get('m_typeId', '').startswith('autodesk.spec.aec:area-'): return bool(ob(ob(e).get('second')).get('m_bUseGrouping'))
+            if (ob(e).get('first') or {}).get('m_typeId', '').startswith('autodesk.spec.aec:area-'): g_ = ob(ob(e).get('second')).get('m_bUseGrouping'); return True if g_ is None else bool(g_)
     return True
 
 
