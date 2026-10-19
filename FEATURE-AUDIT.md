@@ -90,3 +90,15 @@ Snowdon 2024/2026 P .9939 R .9984; Residential P .949 R .983; Commercial P .962 
 | section cut of structural framing / columns / foundations (Snowdon Longitudinal 579975) | missing | only 5 elements are cut (4 walls + 1 floor); Revit fills cut steel dark red-brown and cut concrete grey; materials carry cut patterns (Steel 1121, Concrete 748) but framing/column solids never reach the cut path (family pieces with non-drawable or hidden graphics styles are kept as occluders only, viewdraw.py pieces['solids'] loop); tools/cutfill_probe.py, prim_probe.py (remote-host) |
 | section marker colour | missing | Revit draws the Longitudinal section flags red (view-specific line colour), ours black |
 | shaded 3D DXF tier | n/a | Revit's DXF of shaded views has datums only; score on the image tier |
+
+### c7-vg measured evidence on the Revit-authored V/G scenes (2026-10-19, tools/check_elements.py vs gt_views, element lists of Revit's FilteredElementCollector per view; identical on the 2024 and 2026 builds)
+| scene | precision | recall | what the false positives / misses are |
+|---|---|---|---|
+| vg_worksets | .832 | 1.000 | FP = per-plan elevation markers only |
+| vg_phases | .689 | 1.000 | FP = per-plan markers (145); unplaced room phase rule fixed R .972 -> 1.0 |
+| vg_discipline | .828 | 1.000 | FP = markers |
+| vg_hide | .766 | 1.000 | FP = markers |
+| vg_filters | .873 | 1.000 | FP = markers |
+| vg_templates / templates_var | .840 / .842 | 1.000 | FP = markers |
+| vg_markers | .794 | .9625 | marker 301634 (API-created) is listed only in the plan it was created for; no stored link marker -> plan found (arrows, viewer, section view, all plan records searched) |
+| vg_links | .877 (RVT_LINK_LISTED=1; .846 / .767 without) | 1.000 | link instances are listed when the link was loaded at export; not derivable from the file |
