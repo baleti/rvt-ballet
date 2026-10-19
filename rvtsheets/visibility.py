@@ -639,7 +639,7 @@ class Visibility:
                 try: par = self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_stairsId'))
                 except Exception: continue
                 if par in self.info.info and par not in out: del out[eid]; why[eid] = 'stair_parent_unlisted'
-            for eid in [k for k in out if self.info.info[k]['cls'] == 'StairsSupport' and os.environ.get('RVT_STAIR_SUPPORT_PARENT', '0') == '1']:
+            for eid in [k for k in out if self.info.info[k]['cls'] == 'StairsSupport' and (os.environ.get('RVT_STAIR_SUPPORT_PARENT', '0') == '1' or (v['kind'] == '3d' and os.environ.get('RVT_STAIR_SUPPORT_3D', '1') == '1'))]:
                 try: par = self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_hostCompId'))
                 except Exception: continue
                 if par in self.info.info and par not in out: del out[eid]; why[eid] = 'stair_run_unlisted'
