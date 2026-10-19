@@ -50,3 +50,37 @@ def test_pick_view_closest_cut_plane():
     doc = {'views': {1: mk(4.0), 2: mk(14.0), 3: dict(mk(12.0), template=True), 4: {'kind': 'section'}}}
     assert LD._pick_view(doc, {'range': {'cut': 13.0}}, 10.0) == 1       # link cut + 10 = 14 and 24 ... 1 -> 14.0: |14-13| ; 2 -> 24
     assert LD._pick_view(doc, {'range': {'cut': 25.0}}, 10.0) == 2
+
+
+def test_nested_links_compose_frames(monkeypatch):
+    import collections
+    from rvtsheets.vg import links as L
+    th = 0.5; R1 = np.array([[np.cos(th), -np.sin(th), 0], [np.sin(th), np.cos(th), 0], [0, 0, 1.0]]); t1 = np.array([10.0, 0, 0])
+    R2 = np.eye(3); t2 = np.array([0.0, 4.0, 0])
+    seen = {}
+
+    class Rec:
+        def __init__(s, fn): s.fn = fn
+        def rec(s, vid): return {'fields': {}}
+    class Drw:
+        def __init__(s, name, doc): s.f = Rec(name); s.stats = collections.Counter(); s.name = name; s.doc = doc; s.vis = type('V', (), {'effective': staticmethod(lambda v: v)})()
+        def _draw(s, lvid):
+            seen[s.name] = s.doc['views'][lvid]['origin']
+            return {'prims': [{'layer': 'cut', 'src': s.name}]}
+    plan = lambda: {'kind': 'plan', 'class': 'DBViewPlan', 'range': {'cut': 4.0, 'levels': []}, 'origin': [0, 0, 0], 'right': [1, 0, 0], 'up': [0, 1, 0], 'dir': [0, 0, 1], 'crop': {}}
+    docs = {'A': {'views': {1: plan()}}, 'B': {'views': {1: plan()}}}
+    drws = {'A': Drw('A', docs['A']), 'B': Drw('B', docs['B'])}
+    insts = {'host': {101: {'symbol': 11, 'rot': R1.tolist(), 'origin': t1.tolist()}}, 'A': {201: {'symbol': 21, 'rot': R2.tolist(), 'origin': t2.tolist()}}, 'B': {}}
+    monkeypatch.setattr(L, 'link_types', lambda f: {11: {'name': 'A', 'path': 'A'}, 21: {'name': 'B', 'path': 'B'}})
+    monkeypatch.setattr(L, 'link_instances', lambda f: insts[f.fn])
+    monkeypatch.setattr(L, 'view_links', lambda f, fl: {11: {'visible': True, 'halftone': False, 'instances': {}}, 21: {'visible': True, 'halftone': False, 'instances': {}}})
+    monkeypatch.setattr(LD, 'resolve_path', lambda hp, lp: lp)
+    monkeypatch.setattr(LD, '_linked', lambda path: (None, docs[path], drws[path]))
+    host = Drw('host', {}); host.f = Rec('host'); host.f.fn = 'host'
+    host.f.rec = lambda vid: {'fields': {}}
+    class F2(Rec): pass
+    hf = F2('host'); host.f = hf
+    out = LD.link_prims(host, 1, plan(), {'prims': []})
+    assert {p['link'] for p in out} == {101, 201} and {p['src'] for p in out} == {'A', 'B'}
+    oA = R1.T @ (np.zeros(3) - t1); oB = R2.T @ (oA - t2)
+    assert np.allclose(seen['A'], oA) and np.allclose(seen['B'], oB)

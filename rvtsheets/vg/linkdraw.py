@@ -89,8 +89,9 @@ def _halftone(p):
     return p
 
 
-def link_prims(drawer, vid, v, d):
-    """model prims of the visible link instances in host plan view vid (dict v, drawing d)"""
+def link_prims(drawer, vid, v, d, depth=0):
+    """model prims of the visible link instances in host plan view vid (dict v, drawing d); nested links (links of a linked model, RVT_LINK_DEPTH levels,
+    default 2) recurse with the linked view copy as the host view: its frame already is the host's, so the nested prims need no further transform"""
     out = []
     host_path = drawer.f.fn
     types = L.link_types(drawer.f); insts = L.link_instances(drawer.f)
@@ -111,11 +112,15 @@ def link_prims(drawer, vid, v, d):
         if lvid is None: continue
         saved = doc['views'][lvid]
         doc['views'][lvid] = host_to_link_view(v, R, t, saved, by_host, drawer.vis.effective(v))
-        try: ld = drw._draw(lvid)
-        finally: doc['views'][lvid] = saved
-        for p in ld['prims']:
+        drw._in_link = True        # viewdraw must not draw the linked model's own links with the wrong frame: they are composed here
+        try:
+            ld = drw._draw(lvid)
+            nested = link_prims(drw, lvid, doc['views'][lvid], ld, depth + 1) if depth + 1 < int(os.environ.get('RVT_LINK_DEPTH', '2')) else []
+        finally: doc['views'][lvid] = saved; drw._in_link = False
+        nested_ids = {id(x) for x in nested}
+        for p in list(ld['prims']) + nested:
             if p.get('layer') not in MODEL_LAYERS: continue
-            q = dict(p, link=iid)
+            q = dict(p, link=p.get('link', iid)) if id(p) in nested_ids else dict(p, link=iid)
             if st['halftone']: q = _halftone(q)
             out.append(q)
         drawer.stats['link_instances_drawn'] += 1
