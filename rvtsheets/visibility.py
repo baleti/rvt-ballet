@@ -12,6 +12,7 @@ PLAN_MARKERS = {'InteriorElev', 'InteriorElevArrow', 'Section'}
 OWNED_ONLY_KINDS = {'drafting', 'anon_drafting', 'legend', 'rendering', 'schedule', 'graphical_column_schedule', 'sheet'}
 MARKER_CLASSES = {'Section', 'InteriorElevArrow', 'InteriorElev', 'CalloutTag'}
 ABOVE_CUT_KEEP = {'JoistSystem', 'BeamSystem', 'Rebar', 'RebarInSystem', 'AreaReinforcement', 'PathReinforcement', 'PropertyLineSegment', 'Property', 'Grid', 'Level', 'RefPlane', 'InteriorElev', 'InteriorElevArrow', 'Section', 'ExtentElem', 'ModelClipBox'}
+ABOVE_CUT_KEEP_CATS = {-2000151, -2001330, -2001320, -2001300}      # generic models (Residential), structural columns / framing / foundations (Snowdon structural plans list members above the cut)
 DATUM_CLASSES = {'Grid', 'Level', 'RefPlane'}
 SKETCH_CATS = {-2000045, -2000954}            # <Sketch> lines, railing path extension lines: visible only in sketch mode
 AREA_BOUNDARY = -2000079
@@ -521,7 +522,7 @@ class Visibility:
                 if bb is not None and not vol(bb): why[eid] = 'outside_view_volume'; continue
                 if bb is not None and e['cls'] in ('StairsRun', 'StairsElement', 'StairsSupport') and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and v['range'].get('cut') is not None and os.environ.get('RVT_STAIR_ABOVE_CUT', '1') == '1' and bb[0][2] > v['range']['cut'] + 1e-3:
                     why[eid] = 'stair_above_cut'; continue      # a stair lying wholly above the cut plane is not listed in the plan (Residential basement: descending stair 0..-1.5 above cut -4)
-                if bb is not None and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and v['range'].get('cut') is not None and bb[0][2] > v['range']['cut'] + 1e-3 and e['cls'] not in ABOVE_CUT_KEEP and e['cat'] != -2000151 and os.environ.get('RVT_ABOVE_CUT_ALL', '1') == '1':
+                if bb is not None and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and v['range'].get('cut') is not None and bb[0][2] > v['range']['cut'] + 1e-3 and e['cls'] not in ABOVE_CUT_KEEP and e['cat'] not in ABOVE_CUT_KEEP_CATS and os.environ.get('RVT_ABOVE_CUT_ALL', '1') == '1':
                     why[eid] = 'wholly_above_cut'; continue      # elements wholly above the cut plane are listed by Revit only for beam systems / generic models (Residential 9 of 10 unlisted: roofs, fascias, railings, equipment, split faces; rst_basic doors 2)
                 if bb is not None and e['cls'] == 'ContFooting' and v['kind'] == 'plan' and v.get('range') and os.environ.get('RVT_FOOT_TOUCH', '1') == '1':
                     zbs_ = [x for x in (v['range'].get('bottom'), v['range'].get('depth'), v['range'].get('underlay_bottom')) if x is not None and abs(x) < 1e8]
