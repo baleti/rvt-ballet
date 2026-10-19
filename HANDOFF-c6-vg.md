@@ -12,3 +12,4 @@ Branch `vg` in ~/src/rvt-sheets-vg (c6-sheets merges into dev; merge dev into vg
 3. Not done from the brief: nested links / custom link mode / rotated links (math only), design options (no oracle scene possible), phase graphics for linked content.
 ## Rules of the road
 remote-host: nothing heavy (venv blocks it; ALLOW_remote-host=1 only for one tiny file). remote-host gate 11 GB (currently closed by the user's VMs: do not touch them). Oracle VMs on remote-host are down: do not start them.
+- 2026-10-20 STOP by orchestrator. Pending: remote-host job vg-regress-c6e (retry loop, tools/h1dev.sh) = Snowdon + 3 files element lists; DO NOT merge vg into dev before Snowdon is compared with P .9941 R .9984. Handoff: HANDOFF-c6-vg.md.
