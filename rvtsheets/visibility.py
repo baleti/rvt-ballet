@@ -311,6 +311,17 @@ class Visibility:
             return bool(l[2] > 0.01)
         return bool(vol(z))
 
+    def _camera_disc(self, eid):
+        """discipline of the 3D view a camera (Viewer3d) belongs to"""
+        m = self.__dict__.get('_cam_disc')
+        if m is None:
+            m = self._cam_disc = {}
+            for vid, vv in self.doc['views'].items():
+                if vv.get('kind') == '3d':
+                    try: m[self.dec.f.eid(self.dec.f.rec(vid)['fields']['m_viewerId'])] = vv.get('discipline')
+                    except Exception: pass
+        return m.get(eid)
+
     def _room_on_cut_line(self, eid, v):
         """does the section line (straight, or jogged: viewer m_frontCut pieces, or the callout's own cutter) cross the room's bbox"""
         bb = self.info.bbox(eid)
@@ -516,6 +527,11 @@ class Visibility:
                         u_, w_ = float(q_ @ X_), float(q_ @ Y_)
                         if not (cr_[0] <= u_ <= cr_[2] and cr_[1] <= w_ <= cr_[3]): why[eid] = 'marker_outside_crop'; continue      # elevation markers outside a plan's crop region are not listed (Commercial Enlarged Toilet Rooms 1 of 5, Mezzanine 0 of 4)
                 except Exception: pass
+            if e['cls'] == 'Viewer3d' and os.environ.get('RVT_CAMERA_DISC', '1') == '1' and v.get('discipline') is not None:
+                dc_ = self._camera_disc(eid); dv_ = v.get('discipline')
+                if dc_ is not None and not (dv_ == dc_ or dv_ == 4095 or dc_ == 4095):
+                    why[eid] = 'camera_other_discipline'; continue
+                if os.environ.get('RVT_OWN_CAMERA', '0') == '1' and v['kind'] == '3d' and dv_ != 2 and self.dec.f.eid((self.dec.f.rec(v['id']) or {'fields': {}})['fields'].get('m_viewerId')) == eid: why[eid] = 'own_camera'; continue      # a 3D view does not list its own camera (structural '3D View n' do)      # a 3D view's camera is listed only in views of the same discipline (rst_basic: cameras of the 4 structural '3D View n' only in structural views; discipline 4095 = all)
             if e['cls'] == 'WallSweep' and v['kind'] == 'plan' and (v.get('range') or {}).get('plan_view_type') != 2 and v['range'].get('bottom') is not None and abs(v['range']['bottom']) < 1e8 and v.get('discipline') != 2 and os.environ.get('RVT_SWEEP_UNDERLAY', '1') == '1':
                 bb_ = self.info.bbox(eid)
                 if bb_ is not None and bb_[1][2] < min(v['range']['bottom'], v['range'].get('depth') if v['range'].get('depth') is not None else v['range']['bottom']) - 1e-6: why[eid] = 'sweep_in_underlay_only'; continue      # wall sweeps wholly below the primary range (underlay only) are unlisted (Residential attic plan: 8 of 8)
