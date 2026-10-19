@@ -329,7 +329,31 @@ class Annotations:
         if wr and all(self.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId')) in (None, INVALID, -1) for w in wr):
             return []            # every witness reference points at no element (Snowdon L2 dimension 595385): Revit does not draw it
         vs = getattr(self.d, '_vis_elems', None)
-        if vs is not None:           # Revit omits a dimension when a referenced element is not in the view (Snowdon L2 38'-7" dim: its wall 587033 lies outside the view volume)
+        if vs is not None and self.f.idbits == 64 and os.environ.get('RVT_DIMREF64', '0') == '1':
+            # 2024+: a dimension is dropped when a referenced element has no record at all (Snowdon L2 38'-7" / 80'-1" dims: wall 587033); references outside the view volume do not drop it
+            # (L2 581543 '10'-10 1/2"': basement walls 587032 / 587034 are drawn by Revit)
+            for w in wr:
+                e_ = self.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId'))
+                if e_ not in (None, INVALID, -1) and self.f.rec(e_) is None: self.d.stats['dim_hidden_ref'] += 1; return []
+            if os.environ.get('RVT_DIMTAG6', '1') == '1':
+                # outside the view volume a wall reference survives on face tag 5 but not on tag 6 (Snowdon L2: 595144 [5, 5] drawn; 595117 [5, 6], 595116 [5, 6] absent from Revit's PDF)
+                for w in wr:
+                    g_ = wref(w).get('m_geomRef') or {}; e_ = self.f.eid(g_.get('m_elemId'))
+                    if e_ not in (None, INVALID, -1) and e_ not in vs and self.f.rec(e_) and g_.get('m_geomTag') == 6:
+                        self.d.stats['dim_hidden_ref'] += 1; return []
+            if os.environ.get('RVT_DIMSTALE', '1') == '1':
+                # a reference point that no longer lies on its wall (the wall moved after the dimension was saved) makes Revit drop the dimension: Snowdon L2 dims 595117 (ref y 41.5 vs wall y 1.9..2.9)
+                # and 595116 are absent from Revit's PDF, 595144 (points on both walls) is drawn
+                rp_ = fl.get('m_refPnts') or []
+                for i_, w in enumerate(wr[:len(rp_)]):
+                    e_ = self.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId'))
+                    if e_ in (None, INVALID, -1) or (self.f.rec(e_) or {}).get('class') != 'SWall': continue
+                    bb_ = self.d.vis.info.bbox(e_)
+                    if bb_ is None: continue
+                    pt_ = np.asarray(rp_[i_], float)
+                    if np.any(pt_[:2] < np.asarray(bb_[0], float)[:2] - 0.6) or np.any(pt_[:2] > np.asarray(bb_[1], float)[:2] + 0.6):
+                        self.d.stats['dim_stale_ref'] += 1; return []
+        elif vs is not None:           # Revit omits a dimension when a referenced element is not in the view (Snowdon L2 38'-7" dim: its wall 587033 lies outside the view volume)
             for w in wr:
                 e_ = self.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId'))
                 if e_ not in (None, INVALID, -1) and e_ not in vs and self.f.rec(e_) and (getattr(self.d, '_vis_why', {}) or {}).get(e_, 'outside_view_volume') == 'outside_view_volume':      # only references outside the view volume drop a dimension (Residential basement dim 235357: its wall lies above the cut, Revit still lists the dimension)
