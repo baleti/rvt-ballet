@@ -379,6 +379,11 @@ class Annotations:
         size = (font.get('size') or 3 / 32 * IN) * scale
         cat = -2000260
         line = res.line(None, cat, 'proj', eid, annotation=True)
+        if os.environ.get('RVT_DIM_TYPE_COLOR', '1') == '1':          # the type's line-and-text category (Snowdon 'Level dimension' types: orange 0xff8040 in Revit's PDF) colours the dimension line and text
+            lc_ = self.f.eid(la.get('m_categoryId'))
+            try: rgb_ = list(res.line(None, lc_, 'proj', eid, annotation=True)['rgb'])[:3] if lc_ in self.doc['categories'] else None
+            except Exception: rgb_ = None
+            if rgb_ and rgb_ != [0, 0, 0] and list(line['rgb'])[:3] == [0, 0, 0]: line = dict(line, rgb=rgb_)
         tickst = res.line(None, self.f.eid(tf.get('m_tickCategoryId')) if tf.get('m_tickCategoryId') is not None else cat, 'proj', eid, annotation=True)
         gap = 1 / 16 * IN * scale; ext = 3 / 32 * IN * scale; tick = 3 / 64 * IN * scale
         lsn = self.f.rec(self.f.eid(tf.get('m_arrowHeadStyleId')))
