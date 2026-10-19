@@ -28,3 +28,6 @@ Reference code: ~/src/rvt-viewer/web/hl.js (WORKER_SRC edge extractor, vertex sh
 
 ## c6-sheets: filter 'Structural Framing - Z Offset' (755341, 776241) on Snowdon 600158 (probe: tools/filter_probe.py, tools/zoff_probe.py, remote-host)
 942 framing elements shown; rule reads 'z Offset Value' (instance, -1152365). Reader values: 560 = 0.0, 364 = ABSENT (parameter not decoded for them), 18 non-zero (-4.958 x7, -2.333 x5, -0.208 x6). So we match 18 (NOT-equals-0) / 12 (< -0.5) while Revit colours 100+ beams: the 364 absent ones include ~26 with non-zero Start/End Level Offset (-1.634, -2.43, -27.167 ...) and Revit probably has a value for them. NEEDS-FROM-READER (c6-geometry): where is 'z Offset Value' stored for these framing instances (zero-valued ones decode, the others not), and is it derived from Start/End Level Offset + z justification? Open until a Revit parameter dump (c6-writer: z Offset Value + Start/End Level Offset for 20 beams of 600158) is available.
+
+## 2026-10-19 c7-annot: merge request
+annot ecb5338 (area tag values: Residential '1310 SF', Commercial '12299 SF'; only annot.py + units.py touched, env RVT_AREA_POLY=0 off) is ready to merge into dev when convenient; checked on remote-host with the single-view draw of Residential 180203 and Commercial 157296, tests pass. Needs a remote-host warm like the other dev changes.
