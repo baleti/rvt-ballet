@@ -531,6 +531,11 @@ class Visibility:
                 bb = self.info.bbox(eid)
                 if bb is not None and e['cls'] == 'PropertyLineSegment' and v['kind'] == 'plan' and (v.get('range') or {}).get('plan_view_type') == 2 and os.environ.get('RVT_PROPLINE_Z', '1') == '1':
                     bb = np.array([[bb[0][0], bb[0][1], v['range']['cut']], [bb[1][0], bb[1][1], v['range']['cut']]])       # ceiling plan: property lines are tested against the crop only
+                if bb is not None and e['cls'] == 'RoomElem' and bb[0][0] > bb[1][0] and v['kind'] == 'plan' and os.environ.get('RVT_ROOM_NOBOX', '1') == '1':
+                    # a room without a volume (never enclosed: bbox empty) is listed in the plans of its level (2024 rosetta phases scene: Revit lists it in every 'Phase 3' view)
+                    if self.dec.f.eid((self.dec.f.rec(eid) or {'fields': {}})['fields'].get('m_levelId')) == v.get('level'): out[eid] = None
+                    else: why[eid] = 'room_nobox_level'
+                    continue
                 if bb is not None and not vol(bb): why[eid] = 'outside_view_volume'; continue
                 if bb is not None and e['cat'] in ABOVE_CUT_CATS and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and os.environ.get('RVT_FRAME_ABOVE', '1') == '1':
                     cz_ = v['range'].get('cut')
@@ -539,7 +544,7 @@ class Visibility:
                     # ceiling-hosted lighting fixtures wholly above the cut plane are not in a floor plan (Residential plans 32 / 180203 / basement: collector lists none; the ceiling plan, whose cut plane is at the ceiling, lists them)
                     cz = v['range'].get('cut')
                     if cz is not None and bb[0][2] >= cz - 1e-6: why[eid] = 'above_cut_lighting'; continue
-                if bb is None and e['cls'] not in DATUM_CLASSES and e['cls'] not in ('Viewer3d', 'ExtentElem', 'ModelClipBox'): why[eid] = 'no_graphics_no_bbox'; continue
+                if bb is None and e['cls'] not in DATUM_CLASSES and e['cls'] not in ('Viewer3d', 'ExtentElem', 'ModelClipBox') and not (e['cls'] == 'RvtLinkInstance' and os.environ.get('RVT_LINK_NOBOX', '1') == '1'): why[eid] = 'no_graphics_no_bbox'; continue
             out[eid] = st
         if os.environ.get('RVT_TAG_HOST', '1') == '1':
             for eid in [k for k in out if self.info.info[k]['cls'] in ('IndependentTag', 'RoomTag')]:           # a tag whose tagged element is not in the view is not listed either (room tags: m_taggedRoomElemId, rooms of another phase)
