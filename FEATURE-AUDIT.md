@@ -102,3 +102,4 @@ Snowdon 2024/2026 P .9939 R .9984; Residential P .949 R .983; Commercial P .962 
 | vg_templates / templates_var | .840 / .842 | 1.000 | FP = markers |
 | vg_markers | .794 | .9625 | marker 301634 (API-created) is listed only in the plan it was created for; no stored link marker -> plan found (arrows, viewer, section view, all plan records searched) |
 | vg_links | .877 (RVT_LINK_LISTED=1; .846 / .767 without) | 1.000 | link instances are listed when the link was loaded at export; not derivable from the file |
+| view templates, TPLCTL | non-controlled set identical to Revit's TPLCTL list for 7 of 7 templates in 4 scene files (2024/2026 templates, templates_var) |
