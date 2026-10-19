@@ -418,7 +418,7 @@ class Annotations:
                 tfv = ob((vals[0] if vals else {}).get('m_oTextFields')) or {}
                 if os.environ.get('RVT_DIMFIELDS', '1') == '1':
                     if tfv.get('m_valueOverride'): txt = tfv['m_valueOverride']
-                    else: txt = (tfv.get('m_prefix') or '') + (' ' if (tfv.get('m_prefix') or '').endswith(' ') else '') + txt + (tfv.get('m_suffix') or '')      # Revit's PDF shows 'From Origin  110'-6"' (two spaces after a prefix that ends in one)
+                    else: txt = ((tfv['m_prefix'] + ' ') if tfv.get('m_prefix') else '') + txt + ((' ' + tfv['m_suffix']) if tfv.get('m_suffix') else '')      # Revit puts one space between value and prefix / suffix (PDF: 'From Origin  110'-6"' for prefix 'From Origin ', '1 1/2" Min' for suffix 'Min')
             except Exception: pass
             eq = bool((fl.get('m_flags') or 0) & 0x80) and len(ts) > 2          # equality display (flag 0x80 of the dimension): every segment reads 'EQ' (rst basic cross section roof dimension)
             if eq: txt = tf.get('m_equalityText') or 'EQ'
