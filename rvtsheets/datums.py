@@ -10,7 +10,7 @@ from . import gfx
 
 def fmt_elev(ft, imperial, f=None):
     if imperial:
-        if f is not None and abs(abs(ft) * 12 % 1.0 - 0.0) > 1e-6 and abs(abs(ft) * 12 % 1.0 - 1.0) > 1e-6:       # fractional inches: the project length format (Snowdon level '-3'-5 1/2"')
+        if f is not None and (os.environ.get('RVT_ELEVFMT', '1') == '1' or (abs(abs(ft) * 12 % 1.0 - 0.0) > 1e-6 and abs(abs(ft) * 12 % 1.0 - 1.0) > 1e-6)):       # the project length format (Snowdon '8'-1"', '0"', '-3'-5 1/2"'; 2020 samples '15' - 0"')
             try:
                 from . import units
                 return units.fmt_length(ft, {'m_bUseDefault': 1}, units.length_format(f))
