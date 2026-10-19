@@ -523,6 +523,11 @@ class Visibility:
                 if bb is not None and not vol(bb): why[eid] = 'outside_view_volume'; continue
                 if bb is not None and e['cls'] in ('StairsRun', 'StairsElement', 'StairsSupport') and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and v['range'].get('cut') is not None and os.environ.get('RVT_STAIR_ABOVE_CUT', '1') == '1' and v.get('discipline') != 2 and bb[0][2] > v['range']['cut'] + 1e-3:
                     why[eid] = 'stair_above_cut'; continue      # a stair lying wholly above the cut plane is not listed in the plan (Residential basement: descending stair 0..-1.5 above cut -4)
+                sbx_ = v.get('section_box')
+                if bb is not None and v['kind'] == '3d' and sbx_ and sbx_.get('on') and e['cls'] == 'FamilyInstance' and (self.doc['categories'].get(e['cat']) or {}).get('name') == 'Planting' and os.environ.get('RVT_PLANT_CENTRE', '1') == '1':
+                    o_ = np.asarray(sbx_['origin'], float); B_ = np.asarray(sbx_['basis'], float); bn_ = sbx_['bounds']
+                    c_ = ((bb[0] + bb[1]) / 2 - o_) @ B_.T
+                    if not all(bn_[i][1] <= c_[i] <= bn_[i][0] for i in range(3)): why[eid] = 'planting_centre_outside_box'; continue      # RPC plantings (huge bboxes) are listed in a boxed 3D view only with their centre inside the box (Residential {3D}: 2 of 3 outside plantings were listed)
                 if bb is not None and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and v['range'].get('cut') is not None and bb[0][2] > v['range']['cut'] + 1e-3 and e['cls'] not in ABOVE_CUT_KEEP and e['cat'] not in ABOVE_CUT_KEEP_CATS and os.environ.get('RVT_ABOVE_CUT_ALL', '1') == '1' and v.get('discipline') != 2:
                     why[eid] = 'wholly_above_cut'; continue      # elements wholly above the cut plane are listed by Revit only for beam systems / generic models (Residential 9 of 10 unlisted: roofs, fascias, railings, equipment, split faces; rst_basic doors 2)
                 if bb is not None and e['cls'] == 'ContFooting' and v['kind'] == 'plan' and v.get('range') and os.environ.get('RVT_FOOT_TOUCH', '1') == '1' and v.get('discipline') != 2:
