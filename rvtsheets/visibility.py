@@ -603,6 +603,13 @@ class Visibility:
                 try: h = self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_hostId'))
                 except Exception: continue
                 if h in self.info.info and h not in out: del out[eid]; why[eid] = 'host_not_in_view'
+        if os.environ.get('RVT_CGL_FLATLINE', '1') == '1' and v['kind'] == 'plan':
+            for eid in [k for k in out if self.info.info[k]['cls'] == 'CurtainGridLine']:      # straight horizontal grid lines are not listed in plans (Commercial 14 of 14), horizontal arcs of curved walls are (1 of 1)
+                bb_ = self.info.bbox(eid)
+                if bb_ is None or np.abs(bb_).max() > 1e20 or abs(bb_[1][2] - bb_[0][2]) > 1e-3: continue
+                try: fc_ = ob(self.dec.f.rec(eid)['fields'].get('m_pFullCurve')) or {}
+                except Exception: continue
+                if fc_ and fc_.get('m_radius') is None: del out[eid]; why[eid] = 'cgl_flat_line_in_plan'
         if os.environ.get('RVT_CGL_NOBBOX', '1') == '1' and v['kind'] == 'section':
             for eid in [k for k in out if self.info.info[k]['cls'] == 'CurtainGridLine']:      # no extent known: Revit lists none of them in sections / elevations (Commercial: 77 of 77 absent, while 48 of 54 in 3D views are listed)
                 bb_ = self.info.bbox(eid)
