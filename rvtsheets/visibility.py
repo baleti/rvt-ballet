@@ -97,6 +97,8 @@ class Visibility:
         # 'hide at scales coarser than' stored on the marker as 1/N (building section 1:48: shown in 1:48 plans, not in 1:96 ones)
         cs = fl.get('m_coarserScale')
         if cs and (v.get('scale') or 0) > round(1.0 / cs) + 1e-6: return False
+        if r['class'] == 'Section' and v.get('kind') == 'plan' and (fl.get('m_viewerFlags') or 0) & 7 == 7 and disc != 4095 and os.environ.get('RVT_SECFLAG7', '1') == '1':
+            return False         # viewer flags 7 sections: only coordination plans ('VR plan') list their marker; the 2026 rosetta 'Level 2' floor plan and ceiling plan (cut inside the extent) hide it
         if r['class'] == 'Section' and v.get('range'):
             import numpy as np
             bs = fl.get('m_boundedSpace') or {}
