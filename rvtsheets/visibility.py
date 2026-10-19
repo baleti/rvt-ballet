@@ -258,7 +258,7 @@ class Visibility:
         if kind == 'plan' and v.get('range'):
             r = v['range']; zlo = min(x for x in (r.get('depth'), r.get('bottom')) if x is not None); zhi = r.get('top')
             if r.get('plan_view_type') == 2 and r.get('cut') is not None and os.environ.get('RVT_CEILING_RANGE', '1') == '1': zlo = r['cut']       # reflected ceiling plans look up: elements from the cut plane to the top (Residential 'attic' ceiling plan 9952 lists 0 of the 15 predicted walls below its cut)
-            rcp_strict = r.get('plan_view_type') == 2 and os.environ.get('RVT_RCP_TOUCH', '1') == '1'      # ceiling plans: floors / stair runs whose top only touches the range bottom are unlisted (Residential RCP 36 / attic: 6 floors + 4 runs)
+            rcp_strict = r.get('plan_view_type') == 2 and os.environ.get('RVT_RCP_TOUCH', '1') == '1' and v.get('discipline') != 2      # ceiling plans: floors / stair runs whose top only touches the range bottom are unlisted (Residential RCP 36 / attic: 6 floors + 4 runs)
             ub = r.get('underlay_bottom'); ut = r.get('underlay_top')
             if ub is not None and ut is not None and abs(ub) < 1e8 and abs(ut) < 1e8:      # underlay range (shown halftone)
                 zlo = min(zlo, ub); zhi = max(zhi, ut)
@@ -520,11 +520,11 @@ class Visibility:
             if e['owner'] == INVALID:
                 bb = self.info.bbox(eid)
                 if bb is not None and not vol(bb): why[eid] = 'outside_view_volume'; continue
-                if bb is not None and e['cls'] in ('StairsRun', 'StairsElement', 'StairsSupport') and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and v['range'].get('cut') is not None and os.environ.get('RVT_STAIR_ABOVE_CUT', '1') == '1' and bb[0][2] > v['range']['cut'] + 1e-3:
+                if bb is not None and e['cls'] in ('StairsRun', 'StairsElement', 'StairsSupport') and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and v['range'].get('cut') is not None and os.environ.get('RVT_STAIR_ABOVE_CUT', '1') == '1' and v.get('discipline') != 2 and bb[0][2] > v['range']['cut'] + 1e-3:
                     why[eid] = 'stair_above_cut'; continue      # a stair lying wholly above the cut plane is not listed in the plan (Residential basement: descending stair 0..-1.5 above cut -4)
-                if bb is not None and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and v['range'].get('cut') is not None and bb[0][2] > v['range']['cut'] + 1e-3 and e['cls'] not in ABOVE_CUT_KEEP and e['cat'] not in ABOVE_CUT_KEEP_CATS and os.environ.get('RVT_ABOVE_CUT_ALL', '1') == '1':
+                if bb is not None and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and v['range'].get('cut') is not None and bb[0][2] > v['range']['cut'] + 1e-3 and e['cls'] not in ABOVE_CUT_KEEP and e['cat'] not in ABOVE_CUT_KEEP_CATS and os.environ.get('RVT_ABOVE_CUT_ALL', '1') == '1' and v.get('discipline') != 2:
                     why[eid] = 'wholly_above_cut'; continue      # elements wholly above the cut plane are listed by Revit only for beam systems / generic models (Residential 9 of 10 unlisted: roofs, fascias, railings, equipment, split faces; rst_basic doors 2)
-                if bb is not None and e['cls'] == 'ContFooting' and v['kind'] == 'plan' and v.get('range') and os.environ.get('RVT_FOOT_TOUCH', '1') == '1':
+                if bb is not None and e['cls'] == 'ContFooting' and v['kind'] == 'plan' and v.get('range') and os.environ.get('RVT_FOOT_TOUCH', '1') == '1' and v.get('discipline') != 2:
                     zbs_ = [x for x in (v['range'].get('bottom'), v['range'].get('depth'), v['range'].get('underlay_bottom')) if x is not None and abs(x) < 1e8]
                     if any(abs(bb[1][2] - x) < 1e-3 for x in zbs_) and bb[1][2] <= min(zbs_) + 1e-3: why[eid] = 'footing_touches_range_bottom'; continue      # continuous footings whose top only touches the range bottom (Residential basement / first floor: 6 of 6 unlisted; rst_basic footings inside the range listed)
                 if bb is not None and e['cat'] in ABOVE_CUT_CATS and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and os.environ.get('RVT_FRAME_ABOVE', '1') == '1':
