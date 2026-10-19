@@ -971,9 +971,13 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
     at = f.rec(f.eid(vt['fields'].get('m_sectionAttrId'))) if vt else None
     af = at['fields'] if at else {}
     P = np.asarray([((np.asarray(p, float) - O) @ Mv.T)[:2] for p in pts])
+    clipped_ = False
     if not given and (doc['views'].get(vid) or {}).get('kind') == 'plan':
+        P0_ = P
         P = _section_visible(P, fl.get('m_boundedSpace') or {}, O, Mv, (doc['views'].get(vid) or {}), scale)
         if P is None: return []
+        if os.environ.get('RVT_DBG_SEC'): print('SEC', eid, np.round(P0_[:, :2], 1).tolist(), np.round(P[:, :2], 1).tolist())
+        clipped_ = len(P) != len(P0_) or not np.allclose(P[0], P0_[0], atol=1e-6) or not np.allclose(P[-1], P0_[-1], atol=1e-6)
     st = res.line(None, -2000200, 'proj', eid, annotation=True)
     out = [{'t': 'line', 'pts': P.tolist(), 'style': st, 'elem': eid, 'layer': 'annotation', 'part': 'line'}]
     bs = fl.get('m_boundedSpace') or {}
@@ -986,7 +990,7 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
             'Reference Label': ((vt or {'fields': {}})['fields'].get('m_refLabelStr') or '') if fl.get('m_bIsViewerReference') else ''}      # reference sections ('Reference Other View') show their view type's label ('typ.')
     # jogged sections (Residential A-2, Commercial 173630: Revit DXF) carry the full head at BOTH ends; straight ones head + tail box (A-3)
     # Commercial 173630 (flipped) draws head + tail tick in the uncropped Level 1 / Mezzanine plans (DXF 157296 / 36 / 214395: one 'A - 01') but both heads in the cropped plan 32; RVT_SECTION_TAILFLIP=0 restores both-ends
-    tail_key = 'm_sectionHeadFamilyTagId' if len(pts) > 2 and not (fl.get('m_sectionFlipped') and not ((drawer.doc['views'].get(vid) or {}).get('crop') or {}).get('crop_active') and os.environ.get('RVT_SECTION_TAILFLIP', '1') == '1') else 'm_sectionTailFamilyTagId'
+    tail_key = 'm_sectionHeadFamilyTagId' if len(pts) > 2 and not (fl.get('m_sectionFlipped') and not (((drawer.doc['views'].get(vid) or {}).get('crop') or {}).get('crop_active') and not clipped_) and os.environ.get('RVT_SECTION_TAILFLIP', '1') == '1') else 'm_sectionTailFamilyTagId'
     for end, sym_key in ((0, 'm_sectionHeadFamilyTagId'), (len(P) - 1, tail_key)):
         sid = f.eid(af.get(sym_key))
         if sid in (None, INVALID): continue
