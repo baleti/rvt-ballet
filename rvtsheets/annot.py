@@ -500,7 +500,7 @@ class Tags:
         sid = self.f.eid(ii.get('m_symbolId')); trf = ii.get('m_Trf') or {}
         if sid in (None, INVALID) or not trf.get('m_3x3'): return []
         sym = self.d.dec.titleblock_symbol(sid)
-        if not sym or not sym.get('labels'): return []
+        if not sym or not (sym.get('labels') or sym.get('texts')): return []
         vals = {}
         chain = [sid]; srec = self.f.rec(sid)
         while srec and len(chain) < 4:
@@ -516,6 +516,19 @@ class Tags:
         M = np.asarray(trf['m_3x3'], float); o = np.asarray(trf.get('m_or') or [0, 0, 0], float)
         k = float(np.linalg.norm(M[:, 0])) or 1.0
         out = []
+        if os.environ.get('RVT_SYMTEXT', '1') == '1':
+            from .gfx import rtf_text
+            for tn in sym.get('texts') or []:                              # static text of the family (RTF text notes: the centreline symbol 'C' over 'L' of Snowdon connection details)
+                txt = rtf_text(tn.get('rtf')).strip()
+                if not txt or not tn.get('origin'): continue
+                tt = self.doc['text_types'].get(tn['type']) or {}; font = self.doc['fonts'].get(tt.get('font')) or {}
+                pw = gfx.transform_pts([tn['origin']], M, o)[0]; org = ((np.asarray(pw, float) - O) @ Mv.T)[:2]
+                xd = (Mv @ (M @ np.asarray(tn.get('base') or [1, 0, 0], float)))[:2]
+                if np.linalg.norm(xd) < 1e-9: xd = np.array([1.0, 0.0])
+                if xd[0] < -1e-6: xd = -xd
+                out.append({'t': 'text', 'text': txt, 'origin': org.tolist(), 'x': (xd / np.linalg.norm(xd)).tolist(), 'size': (font.get('size') or 0.0078) * k,
+                            'font': font.get('name') or 'Arial', 'bold': tt.get('bold'), 'halign': SheetComposer._halign(tn['flags'] or 0), 'valign': SheetComposer._valign(tn['flags'] or 0),
+                            'anchor': True, 'elem': eid, 'layer': 'text'})
         for lab in sym['labels']:
             parts = []
             for prm in lab.get('params') or []:
