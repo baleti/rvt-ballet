@@ -467,6 +467,7 @@ class Tags:
             # built-in type parameters stored as family parameters under the unsigned 32-bit id (door Width -1001301 = 4293965995, Height -1001300)
             for k, v in self.fam_values(r).items():
                 k = int(k)
+                if k >= 2 ** 63: k -= 2 ** 32 * 2 ** 32 - 2 ** 32       # 2024+ files store the built-in id as uint64 (2^64 - 1001405): bring it to the 32-bit unsigned form first
                 if k >= 2 ** 31 and isinstance(v, (int, float, str)) and v != '': out.setdefault(k - 2 ** 32, v)
         mid = self.f.eid(r['fields'].get('m_masterId')) if r else None
         if mid not in (None, INVALID, sym) and depth < 3:
@@ -481,7 +482,7 @@ class Tags:
             pid = e.get('m_paramId')
             if not isinstance(pid, int): continue
             if e.get('m_str'): v = e['m_str']
-            elif e.get('m_elemId') not in (None, 4294967295, -1) and isinstance(e.get('m_elemId'), int): v = e['m_elemId']
+            elif e.get('m_elemId') not in (None, 4294967295, -1) and isinstance(e.get('m_elemId'), int) and (e['m_elemId'] < 2 ** 32 - 1 or os.environ.get('RVT_ELEMID64', '1') != '1'): v = e['m_elemId']      # 2024+ files: the invalid id is uint64 max
             elif e.get('m_value'): v = e['m_value']
             elif e.get('m_int'): v = e['m_int']
             else: v = ''
@@ -592,7 +593,8 @@ class Tags:
             for e in o.get('m_paramSet') or []:
                 pid = e.get('m_paramId')
                 if isinstance(pid, int):
-                    if pid >= 2 ** 31: pid -= 2 ** 32
+                    if pid >= 2 ** 63: pid -= 2 ** 64                         # 2024+ files: uint64 negative ids
+                    elif pid >= 2 ** 31: pid -= 2 ** 32
                     out[pid] = e.get('m_value')
         return out
 
@@ -639,6 +641,8 @@ class Tags:
                 import re as _re
                 for k_, v_ in tr['fields'].items():
                     if _re.fullmatch(r'm_\w*Attr(ibutes)?Id', k_) and v_ is not None and self.f.eid(v_) not in (None, INVALID, -1) and self.f.rec(self.f.eid(v_)): sym = self.f.eid(v_); break
+            if sym in (None, INVALID) and isinstance(vals.get('Type Id'), int) and vals['Type Id'] > 0 and self.f.rec(vals['Type Id']) and os.environ.get('RVT_TAGTYPEID', '1') == '1':
+                sym = vals['Type Id']                              # elements whose type is only given by the 'Type Id' parameter (continuous footings: Description 'SF' + Width + Foundation Thickness = 'SF36"x18"')
             tsym = sym
             if sym not in (None, INVALID):
                 for k, v in self.params_of(sym).items(): vals.setdefault(k, v)
@@ -719,6 +723,13 @@ class Tags:
                 nm = prm.get('name') or ''
                 v = raw.get(prm.get('param')) if isinstance(prm.get('param'), int) and prm.get('param') < 0 else None
                 if v is None: v = vals.get(nm)
+                if v is None and nm and isinstance(prm.get('param'), int) and prm['param'] < 0 and os.environ.get('RVT_TAGBYNAME', '1') == '1':
+                    # the label's built-in id is not stored on this element but another built-in parameter with the SAME NAME is (isolated footing: label 'Width' -1001558, family value under
+                    # 'Width' -1001568; Revit resolves by name: 'Cap36"x36"x24"')
+                    pn_ = self.d.dec.param_names
+                    for k_, x_ in raw.items():
+                        if k_ != prm['param'] and pn_.get(str(k_)) == nm and isinstance(x_, (int, float, str)) and not isinstance(x_, bool) and x_ not in ('', None) and not (isinstance(x_, int) and x_ > 1 << 24):
+                            v = x_; break
                 if prm.get('param') == -1002001 and not v and tsym not in (None, INVALID): v = self.type_name(tsym)       # Type Name: the (master) symbol's own name
                 if v is None and nm == 'Area' and tr and tr['class'] == 'RoomElem' and f_isarea(self, tr) and os.environ.get('RVTSHEETS_AREA_POLY'): v = _area_of_scheme_region(self.d, tr)      # off by default: polygon of the boundary lines gives 1277 SF where Revit prints 1310 (Residential area plan)
                 if v is None and nm == 'Area' and tr and tr['class'] == 'RoomElem':      # room area: Revit computes it from the boundary; here the floor face of the room volume
