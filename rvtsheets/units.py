@@ -47,7 +47,7 @@ def _round(x, acc):
 def fmt_length(ft, opt, project=None):
     if opt.get('m_bUseDefault') and project is not None: opt = project
     du = du_of(opt); acc = opt.get('m_accuracy') or 1.0
-    neg = ft < 0; ft = abs(ft)
+    neg = ft < -1e-9; ft = abs(ft)
     if du == 4:                                          # feet and fractional inches; accuracy in feet
         inches = _round(ft * 12, acc * 12)
         f_ = int(inches // 12 + 1e-9); i = inches - f_ * 12

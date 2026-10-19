@@ -6,7 +6,7 @@ type values (?): witness gap 1/16", extension 3/32", tick 3/64" diagonal, text o
 import math
 import os, sys
 import numpy as np
-from .reader import ob, path, INVALID
+from .reader import ob, path, INVALID, wref
 from . import units
 
 IN = 1 / 12.0
@@ -280,7 +280,7 @@ class Annotations:
         vs = getattr(self.d, '_vis_elems', None)
         if vs is not None:
             for w in wr:
-                e_ = self.f.eid(((ob(ob(w).get('m_pWitnessRef') or {}) or {}).get('m_geomRef') or {}).get('m_elemId'))
+                e_ = self.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId'))
                 if e_ not in (None, INVALID, -1) and e_ not in vs and self.f.rec(e_): return []
         P = lambda p: ((np.asarray(p, float) - O) @ Mv.T)[:2]
         c = P(arc['m_center']); rad = float(np.linalg.norm(P(fl['m_origin']) - c))
@@ -326,12 +326,12 @@ class Annotations:
         if not r: return []
         fl = r['fields']
         wr = fl.get('m_witnessRefs') or []
-        if wr and all(self.f.eid(((ob(ob(w).get('m_pWitnessRef') or {}) or {}).get('m_geomRef') or {}).get('m_elemId')) in (None, INVALID, -1) for w in wr):
+        if wr and all(self.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId')) in (None, INVALID, -1) for w in wr):
             return []            # every witness reference points at no element (Snowdon L2 dimension 595385): Revit does not draw it
         vs = getattr(self.d, '_vis_elems', None)
         if vs is not None:           # Revit omits a dimension when a referenced element is not in the view (Snowdon L2 38'-7" dim: its wall 587033 lies outside the view volume)
             for w in wr:
-                e_ = self.f.eid(((ob(ob(w).get('m_pWitnessRef') or {}) or {}).get('m_geomRef') or {}).get('m_elemId'))
+                e_ = self.f.eid((wref(w).get('m_geomRef') or {}).get('m_elemId'))
                 if e_ not in (None, INVALID, -1) and e_ not in vs and self.f.rec(e_) and (getattr(self.d, '_vis_why', {}) or {}).get(e_, 'outside_view_volume') == 'outside_view_volume':      # only references outside the view volume drop a dimension (Residential basement dim 235357: its wall lies above the cut, Revit still lists the dimension)
                     self.d.stats['dim_hidden_ref'] += 1; return []
         dl = ob(fl.get('m_pDimLine')) or {}
@@ -372,7 +372,7 @@ class Annotations:
         if len(wr) == len(refs):
             for i_, w_ in enumerate(wr):
                 try:
-                    g_ = ob(w_['m_pWitnessRef'])['m_geomRef']; r_ = self.f.rec(self.f.eid(g_['m_elemId']))
+                    g_ = wref(w_)['m_geomRef']; r_ = self.f.rec(self.f.eid(g_['m_elemId']))
                     if r_ and r_['class'] == 'FamilyInstance': cen.add(i_)
                 except Exception: pass
         cdia = 1 / 16 * IN * scale
@@ -414,6 +414,12 @@ class Annotations:
             if vals and vals[0].get('m_value', -1) >= 0: val = vals[0]['m_value']
             if val is None: val = abs(ts[i + 1] - ts[i])
             txt = units.fmt_length(val, ob(tf.get('m_oLinFormatOptions')) or {}, self.proj_len)
+            try:                                                           # value text fields of the segment: prefix / suffix / override (Snowdon 'From Origin ' dimensions)
+                tfv = ob((vals[0] if vals else {}).get('m_oTextFields')) or {}
+                if os.environ.get('RVT_DIMFIELDS', '1') == '1':
+                    if tfv.get('m_valueOverride'): txt = tfv['m_valueOverride']
+                    else: txt = ((tfv['m_prefix'] + ' ') if tfv.get('m_prefix') else '') + txt + ((' ' + tfv['m_suffix']) if tfv.get('m_suffix') else '')      # Revit puts one space between value and prefix / suffix (PDF: 'From Origin  110'-6"' for prefix 'From Origin ', '1 1/2" Min' for suffix 'Min')
+            except Exception: pass
             eq = bool((fl.get('m_flags') or 0) & 0x80) and len(ts) > 2          # equality display (flag 0x80 of the dimension): every segment reads 'EQ' (rst basic cross section roof dimension)
             if eq: txt = tf.get('m_equalityText') or 'EQ'
             org = sg.get('m_origin')
@@ -426,6 +432,8 @@ class Annotations:
                 if (aopt.get('m_accuracy') or 1) < 1e-6 and units.du_of(aopt) in (0, 1, 2, 3, 6):      # unrestricted accuracy (Snowdon '_Working' styles: '236.5' under 19'-8 1/2"): all decimals, trailing zeros dropped, no unit symbol
                     k_ = {0: 0.3048, 1: 30.48, 2: 304.8, 3: 1.0, 6: 12.0}[units.du_of(aopt)]
                     am = ('%.4f' % (val * k_)).rstrip('0').rstrip('.')
+                    if aopt.get('m_bUseGrouping') and os.environ.get('RVT_DIMFIELDS', '1') == '1':
+                        ip_, _, fp_ = am.partition('.'); am = '{:,}'.format(int(ip_)) + ('.' + fp_ if fp_ else '')      # digit grouping (Revit '1,326')
                 else: am = units.fmt_length(val, aopt, self.proj_len)
                 atxt = (tf.get('m_alternateUnitsPrefix') or '') + am + (tf.get('m_alternateUnitsSuffix') or '')
                 out.append({'t': 'text', 'text': atxt, 'origin': (pos + np.array([-d_txt[1], d_txt[0]]) * (size * (DIM_TXT_OFF - (1.73 if (aopt.get('m_accuracy') or 1) < 1e-6 else 2.91)) + toff)).tolist(), 'x': d_txt.tolist(), 'size': size,
@@ -459,6 +467,7 @@ class Tags:
             # built-in type parameters stored as family parameters under the unsigned 32-bit id (door Width -1001301 = 4293965995, Height -1001300)
             for k, v in self.fam_values(r).items():
                 k = int(k)
+                if k >= 2 ** 63: k -= 2 ** 32 * 2 ** 32 - 2 ** 32       # 2024+ files store the built-in id as uint64 (2^64 - 1001405): bring it to the 32-bit unsigned form first
                 if k >= 2 ** 31 and isinstance(v, (int, float, str)) and v != '': out.setdefault(k - 2 ** 32, v)
         mid = self.f.eid(r['fields'].get('m_masterId')) if r else None
         if mid not in (None, INVALID, sym) and depth < 3:
@@ -473,7 +482,7 @@ class Tags:
             pid = e.get('m_paramId')
             if not isinstance(pid, int): continue
             if e.get('m_str'): v = e['m_str']
-            elif e.get('m_elemId') not in (None, 4294967295, -1) and isinstance(e.get('m_elemId'), int): v = e['m_elemId']
+            elif e.get('m_elemId') not in (None, 4294967295, -1) and isinstance(e.get('m_elemId'), int) and (e['m_elemId'] < 2 ** 32 - 1 or os.environ.get('RVT_ELEMID64', '1') != '1'): v = e['m_elemId']      # 2024+ files: the invalid id is uint64 max
             elif e.get('m_value'): v = e['m_value']
             elif e.get('m_int'): v = e['m_int']
             else: v = ''
@@ -584,7 +593,8 @@ class Tags:
             for e in o.get('m_paramSet') or []:
                 pid = e.get('m_paramId')
                 if isinstance(pid, int):
-                    if pid >= 2 ** 31: pid -= 2 ** 32
+                    if pid >= 2 ** 63: pid -= 2 ** 64                         # 2024+ files: uint64 negative ids
+                    elif pid >= 2 ** 31: pid -= 2 ** 32
                     out[pid] = e.get('m_value')
         return out
 
@@ -631,6 +641,8 @@ class Tags:
                 import re as _re
                 for k_, v_ in tr['fields'].items():
                     if _re.fullmatch(r'm_\w*Attr(ibutes)?Id', k_) and v_ is not None and self.f.eid(v_) not in (None, INVALID, -1) and self.f.rec(self.f.eid(v_)): sym = self.f.eid(v_); break
+            if sym in (None, INVALID) and isinstance(vals.get('Type Id'), int) and vals['Type Id'] > 0 and self.f.rec(vals['Type Id']) and os.environ.get('RVT_TAGTYPEID', '1') == '1':
+                sym = vals['Type Id']                              # elements whose type is only given by the 'Type Id' parameter (continuous footings: Description 'SF' + Width + Foundation Thickness = 'SF36"x18"')
             tsym = sym
             if sym not in (None, INVALID):
                 for k, v in self.params_of(sym).items(): vals.setdefault(k, v)
@@ -643,6 +655,19 @@ class Tags:
             # tag orientation: 0 horizontal, 1 vertical, 2 model (rotation angle): Snowdon L2 column tags at 45 deg, beam tags at 90 deg
             if oc.get('m_orientation') == 1: ang = math.pi / 2
             elif oc.get('m_orientation') == 2: ang = float(oc.get('m_rotationAngle') or 0.0)
+            elif r['class'] == 'BeamSystemTag' and os.environ.get('RVT_BST_DIR', '1') == '1':
+                # 'Beam System Tag Direction' (not stored on the tag): Revit runs the note perpendicular to the held beams (Snowdon Parapet 2 beams along x: text vertical 90 deg;
+                # sawtooth region beams -25 deg: 65 deg; L2 / L3 N-S beams: horizontal), read upright
+                try:
+                    js = self.f.rec(tagged); hb = (js['fields'].get('m_heldBeams') or []) if js else []
+                    e_ = np.asarray(hb[0]['m_ends'], float) if hb else None
+                    if e_ is not None:
+                        bd = (Mv @ (e_[1] - e_[0]))[:2]
+                        if np.linalg.norm(bd) > 1e-6:
+                            ang = math.atan2(bd[1], bd[0]) + math.pi / 2
+                            while ang > math.pi / 2 + 1e-6: ang -= math.pi
+                            while ang <= -math.pi / 2 + 1e-6: ang += math.pi
+                except Exception: pass
             if ang:
                 ca, sa = math.cos(ang), math.sin(ang)
                 R = np.array([[ca, -sa, 0], [sa, ca, 0], [0, 0, 1]]) * scale
@@ -698,6 +723,13 @@ class Tags:
                 nm = prm.get('name') or ''
                 v = raw.get(prm.get('param')) if isinstance(prm.get('param'), int) and prm.get('param') < 0 else None
                 if v is None: v = vals.get(nm)
+                if v is None and nm and isinstance(prm.get('param'), int) and prm['param'] < 0 and os.environ.get('RVT_TAGBYNAME', '1') == '1':
+                    # the label's built-in id is not stored on this element but another built-in parameter with the SAME NAME is (isolated footing: label 'Width' -1001558, family value under
+                    # 'Width' -1001568; Revit resolves by name: 'Cap36"x36"x24"')
+                    pn_ = self.d.dec.param_names
+                    for k_, x_ in raw.items():
+                        if k_ != prm['param'] and pn_.get(str(k_)) == nm and isinstance(x_, (int, float, str)) and not isinstance(x_, bool) and x_ not in ('', None) and not (isinstance(x_, int) and x_ > 1 << 24):
+                            v = x_; break
                 if prm.get('param') == -1002001 and not v and tsym not in (None, INVALID): v = self.type_name(tsym)       # Type Name: the (master) symbol's own name
                 if v is None and nm == 'Area' and tr and tr['class'] == 'RoomElem' and f_isarea(self, tr) and os.environ.get('RVTSHEETS_AREA_POLY'): v = _area_of_scheme_region(self.d, tr)      # off by default: polygon of the boundary lines gives 1277 SF where Revit prints 1310 (Residential area plan)
                 if v is None and nm == 'Area' and tr and tr['class'] == 'RoomElem':      # room area: Revit computes it from the boundary; here the floor face of the room volume
@@ -717,6 +749,9 @@ class Tags:
                 if isinstance(v, int) and not isinstance(v, bool) and v > 0 and 'Type' in nm and self.f.rec(v):
                     try: v = self.type_name(v) or v                       # ElementId-valued type parameter (JoistSystem 'Beam Type' = the beam type element: '18LH04')
                     except Exception: pass
+                if v is None and r['class'] == 'RoomTag' and tr and tr['class'] == 'RoomElem' and isinstance(prm.get('param'), int) and prm['param'] < 0 \
+                        and nm not in ('Area', 'Perimeter', 'Volume', 'Level', 'Upper Limit', 'Limit Offset', 'Unbounded Height') and os.environ.get('RVT_TAGQ', '1') == '1':
+                    v = '?'                                            # a room that never stored the label's string parameter (Residential attic: no Floor Finish / Comments): Revit prints '?' (DXF A-AREA-IDEN)
                 if v is None: v = ''                                   # Revit shows an empty label when the value is missing (sample text only in the family editor)
                 if isinstance(v, float) and prm.get('fmt'):
                     v = units.fmt_length(v, dict(prm['fmt'], m_displayUnits=units.du_of(prm['fmt'])), units.length_format(self.f))      # the label's own number format (CW12")
