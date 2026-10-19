@@ -486,7 +486,7 @@ class Visibility:
             if e['cls'] == 'Level' and v['kind'] == 'section' and crop_v is not None:
                 lz = self._level_z(eid)
                 if lz is not None and not (crop_v[0] - 1e-6 <= lz <= crop_v[1] + 1e-6): why[eid] = 'level_outside_crop'; continue     # a level appears in a section / elevation only when its elevation lies in the crop's vertical range (all views of 4 samples)
-            if e['cls'] in NEVER_CLASSES: why[eid] = 'never_drawn_class'; continue
+            if e['cls'] in NEVER_CLASSES and not (e['cls'] == 'ReferencePoint' and v['kind'] == '3d' and os.environ.get('RVT_REFPOINT_3D', '1') == '1'): why[eid] = 'never_drawn_class'; continue
             if e['cls'] in ('Viewport', 'GCSViewport') and e['owner'] != vid: why[eid] = 'viewport_not_on_this_sheet'; continue
             if e['cat'] in SKETCH_CATS: why[eid] = 'sketch_line'; continue
             if e['cat'] == AREA_BOUNDARY:
