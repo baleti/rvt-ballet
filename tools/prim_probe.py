@@ -11,3 +11,5 @@ for p in dr['prims']:
     c[(info.get('cls'), (doc['categories'].get(info.get('cat')) or {}).get('name'), p.get('layer'), p['t'])] += 1
 for k, n in c.most_common(40): print(n, k)
 print(dict(vd.stats))
+v = doc['views'][vid]
+print('display', {k: (v.get('display') or {}).get(k) for k in ('m_model',)}, 'detail', v.get('detail_level'), 'kind', v.get('kind'))
