@@ -443,6 +443,10 @@ class Annotations:
             pos = o + d * (t0 + t1) / 2
             out.append({'t': 'text', 'text': txt, 'origin': (pos + np.array([-d_txt[1], d_txt[0]]) * (size * DIM_TXT_OFF + toff)).tolist(), 'x': d_txt.tolist(), 'size': size,
                         'font': font.get('name') or 'Arial', 'bold': bool(la.get('m_bBold')), 'italic': bool(la.get('m_bItalic')), 'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text'})
+        if os.environ.get('RVT_DIM_TEXT_COLOR', '1') == '1' and line.get('rgb') and list(line['rgb'])[:3] != [0, 0, 0]:
+            c_ = line['rgb']; bgr = int(c_[0]) | int(c_[1]) << 8 | int(c_[2]) << 16        # the dimension's colour (type / category / view override) also colours its text (Snowdon Longitudinal: orange level dimensions 0xff8040 in Revit's PDF text spans)
+            for q in out:
+                if q['t'] == 'text' and 'color' not in q: q['color'] = bgr
         return out
 
 
