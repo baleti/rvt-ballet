@@ -475,6 +475,12 @@ class Visibility:
                 if v['kind'] == 'plan' and bb_ is not None and rg_.get('cut') is not None and rg_.get('plan_view_type') != 2 and (bb_[1][2] < rg_['cut'] - 1e-6 or bb_[0][2] > rg_['cut'] + 1e-6): why[eid] = 'room_not_at_cut'; continue      # a room is listed in a plan only when it spans the cut plane (Residential: first floor cut 4, rooms 0..8 listed, the basement rooms -8..-1 not; attic 13 / Site 32.8)
             if e['cls'] == 'RoomElem' and v['kind'] == 'section' and (v.get('crop') or {}).get('basis') and os.environ.get('RVT_ROOM_SECTION', '1') == '1' and not self._room_on_cut_line(eid, v):
                 why[eid] = 'room_not_on_section_line'; continue      # a room is listed in a section only where the section line crosses it (Residential: cross section lists the 4 rooms spanning the cut plane, 7 rooms behind it unlisted; building section = jogged line)
+            if e['cls'] == 'FaceSplitter' and v['kind'] == 'section' and v.get('dir') is not None and v.get('discipline') != 2 and os.environ.get('RVT_SPLIT_EDGEON', '1') == '1':
+                try:
+                    sk_ = self.dec.f.rec(self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_sketchId')))['fields']['m_pPlane']['obj']
+                    n_ = np.cross(np.asarray(sk_['m_xVec'], float), np.asarray(sk_['m_yVec'], float)); n_ /= max(np.linalg.norm(n_), 1e-12)
+                    if abs(float(n_ @ np.asarray(v['dir'], float))) < 0.2: why[eid] = 'split_face_edge_on'; continue      # a split line is listed in a section only when its host face faces the viewer (Residential: N/S sections list the wall splits, E/W and the cross section none; floor splits in no section)
+                except Exception: pass
             if e['cls'] == 'WallSweep' and v['kind'] == 'plan' and (v.get('range') or {}).get('plan_view_type') != 2 and v['range'].get('bottom') is not None and abs(v['range']['bottom']) < 1e8 and v.get('discipline') != 2 and os.environ.get('RVT_SWEEP_UNDERLAY', '1') == '1':
                 bb_ = self.info.bbox(eid)
                 if bb_ is not None and bb_[1][2] < min(v['range']['bottom'], v['range'].get('depth') if v['range'].get('depth') is not None else v['range']['bottom']) - 1e-6: why[eid] = 'sweep_in_underlay_only'; continue      # wall sweeps wholly below the primary range (underlay only) are unlisted (Residential attic plan: 8 of 8)
