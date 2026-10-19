@@ -506,6 +506,16 @@ class Visibility:
                     n_ = np.cross(np.asarray(sk_['m_xVec'], float), np.asarray(sk_['m_yVec'], float)); n_ /= max(np.linalg.norm(n_), 1e-12)
                     if abs(float(n_ @ np.asarray(v['dir'], float))) < 0.2: why[eid] = 'split_face_edge_on'; continue      # a split line is listed in a section only when its host face faces the viewer (Residential: N/S sections list the wall splits, E/W and the cross section none; floor splits in no section)
                 except Exception: pass
+            if e['cls'] in ('InteriorElev', 'InteriorElevArrow') and v['kind'] == 'plan' and (v.get('crop') or {}).get('crop_active') and os.environ.get('RVT_MARKER_CROP', '1') == '1':
+                try:
+                    from .compose import crop_rect_uv
+                    cr_ = crop_rect_uv(v); fl_ = self.dec.f.rec(eid)['fields']
+                    pos_ = fl_.get('m_pos') or fl_.get('m_targetPos')
+                    if cr_ is not None and pos_ is not None:
+                        O_ = np.asarray(v['origin'], float); X_ = np.asarray(v['right'], float); Y_ = np.asarray(v['up'], float); q_ = np.asarray(pos_, float) - O_
+                        u_, w_ = float(q_ @ X_), float(q_ @ Y_)
+                        if not (cr_[0] <= u_ <= cr_[2] and cr_[1] <= w_ <= cr_[3]): why[eid] = 'marker_outside_crop'; continue      # elevation markers outside a plan's crop region are not listed (Commercial Enlarged Toilet Rooms 1 of 5, Mezzanine 0 of 4)
+                except Exception: pass
             if e['cls'] == 'WallSweep' and v['kind'] == 'plan' and (v.get('range') or {}).get('plan_view_type') != 2 and v['range'].get('bottom') is not None and abs(v['range']['bottom']) < 1e8 and v.get('discipline') != 2 and os.environ.get('RVT_SWEEP_UNDERLAY', '1') == '1':
                 bb_ = self.info.bbox(eid)
                 if bb_ is not None and bb_[1][2] < min(v['range']['bottom'], v['range'].get('depth') if v['range'].get('depth') is not None else v['range']['bottom']) - 1e-6: why[eid] = 'sweep_in_underlay_only'; continue      # wall sweeps wholly below the primary range (underlay only) are unlisted (Residential attic plan: 8 of 8)
