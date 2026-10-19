@@ -474,10 +474,11 @@ class Visibility:
             if not e['has_header'] and e['cls'] in ('Level', 'Grid') and not e['type']:
                 # some datums (2020 Residential level 'first floor') have no element header: category from the class, shown by default
                 e = dict(e, cat={'Level': -2000240, 'Grid': -2000220}[e['cls']], vflags=1, has_header=True)
-            if e['cls'] == 'ExtentElem' and e['owner'] == vid and os.environ.get('RVT_VIEW_META', '1') == '1': out[eid] = None; continue      # the view's own datum-extent element is in its list in every view (Residential 25/25, Commercial 24/24)
+            if e['cls'] == 'ExtentElem' and e['owner'] == vid and v['kind'] != 'graphical_column_schedule' and os.environ.get('RVT_VIEW_META', '1') == '1': out[eid] = None; continue      # the view's own datum-extent element is in its list in every view (Residential 25/25, Commercial 24/24)
             if e['type'] or not e['has_header']: continue
             if e.get('fam', INVALID) != INVALID and os.environ.get('RVT_FAMWALL', '1') == '1': why[eid] = 'family_member_wall'; continue      # walls with a Family id (in-place family content, Residential 201264 / 205606-8): Revit lists them in no view
             if e['owner'] not in (INVALID, vid): continue
+            if v['kind'] == 'graphical_column_schedule' and e['owner'] != vid and (e['cls'] in ('Level', 'GraphSchedColumnTable') or (e['cls'] == 'FamilyInstance' and e['cat'] == -2001330)) and os.environ.get('RVT_GCS', '1') == '1': out[eid] = None; continue      # a graphical column schedule lists every structural column and every level (rst_basic: 30 of 30 + 9 of 9)
             if v['kind'] in OWNED_ONLY_KINDS and e['owner'] != vid: continue
             if v['kind'] == '3d' and e['cls'] in MARKER_CLASSES: why[eid] = 'marker_in_3d'; continue
             if e['cls'] == 'ModelClipBox' and eid in self._active_clip_boxes() and e['cat'] not in hid and v['kind'] not in OWNED_ONLY_KINDS and os.environ.get('RVT_VIEW_META', '1') == '1': out[eid] = None; continue      # one project-wide clip box (lowest id) is listed in every model view
