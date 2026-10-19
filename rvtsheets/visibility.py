@@ -546,6 +546,7 @@ class Visibility:
             if v['kind'] == '3d' and e['cls'] in NOT_IN_3D and os.environ.get('RVT_NOT_IN_3D', '1') == '1' and self._is22(): why[eid] = 'not_in_3d'; continue
             if e['cls'] == 'RefPlane' and self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_designOptionId')) == -4: why[eid] = 'refplane_dopt4'; continue       # reference planes with design option id -4 (Commercial 52, Residential 8) are in no Revit list; those with -1 are (rst_basic 21, Snowdon 16, Residential 2)
             if v['kind'] == 'section' and e['cls'] in DATUM_CLASSES and v.get('dir') and not self._datum_perpendicular(eid, v): why[eid] = 'datum_not_perpendicular'; continue
+            if v['kind'] == 'plan' and e['cls'] == 'RefPlane' and v.get('dir') and os.environ.get('RVT_REFPLANE_PLAN', '1') == '1' and not self._datum_perpendicular(eid, v): why[eid] = 'refplane_not_vertical'; continue      # plans list only vertical reference planes (rst_basic Roof Level / Top of Parapet / Ref Beam system: the 4 horizontal and 2 slanted planes unlisted)
             if (v['kind'] == 'section' or (v['kind'] == 'plan' and e['cls'] == 'Grid' and os.environ.get('RVT_GRID_CROP_PLAN', '1') == '1')) and e['cls'] in ('Grid', 'RefPlane') and not self._datum_meets_crop(eid, v): why[eid] = 'datum_outside_crop'; continue
             c = e['cat']
             if v.get('filters') and (e['cls'] in ('Section', 'InteriorElev') or c != INVALID) and self._filter_hidden(v, eid, self._filter_cat(eid, e)):
