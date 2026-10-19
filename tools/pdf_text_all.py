@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pymupdf
 from rvtsheets.decode import Decoder
 from rvtsheets.viewdraw import ViewDrawer
-fn = sys.argv[1]; base = os.path.basename(fn).replace('.rvt', '')
+fn = sys.argv[1]; base = os.path.splitext(os.path.basename(fn))[0]
 gt = sorted(d for d in glob.glob(os.path.expanduser('~/rvt-research/gt_views/*')) if d.endswith(base) and os.path.isdir(d))[-1]
 ids = [int(x) for x in sys.argv[2:]] or sorted(int(os.path.basename(p)[:-4]) for p in glob.glob(gt + '/*.pdf') if os.path.basename(p)[:-4].isdigit())
 dec = Decoder(fn); doc = dec.doc(); d = ViewDrawer(dec, doc)

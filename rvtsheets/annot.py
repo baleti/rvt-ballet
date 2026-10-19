@@ -912,8 +912,9 @@ class Markers:
                 if sh.get('kind') == 'sheet':
                     for vp in sh.get('viewports') or []: ref[vp['view']] = (vp.get('detail_number'), sh.get('sheetNumber'))
             self.d.dec.__dict__['_vp_of_view'] = ref
-        if vid not in ref: return []
-        dn, sn = ref[vid]
+        if vid in ref: dn, sn = ref[vid]
+        elif os.environ.get('RVT_UNPLACED_MARK', '1') == '1': dn, sn = '-', '-'          # an elevation whose view is on no sheet reads '-' / '-' (view_k annotations scene PDF: 8 texts in each plan)
+        else: return []
         from .sheet import SheetComposer
         out = []
         font = self.doc['fonts'].get(self.f.eid(ob(af.get('m_lineAndTextAttr')).get('m_fontId'))) if af.get('m_lineAndTextAttr') else None
