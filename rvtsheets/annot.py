@@ -643,6 +643,19 @@ class Tags:
             # tag orientation: 0 horizontal, 1 vertical, 2 model (rotation angle): Snowdon L2 column tags at 45 deg, beam tags at 90 deg
             if oc.get('m_orientation') == 1: ang = math.pi / 2
             elif oc.get('m_orientation') == 2: ang = float(oc.get('m_rotationAngle') or 0.0)
+            elif r['class'] == 'BeamSystemTag' and os.environ.get('RVT_BST_DIR', '1') == '1':
+                # 'Beam System Tag Direction' (not stored on the tag): Revit runs the note perpendicular to the held beams (Snowdon Parapet 2 beams along x: text vertical 90 deg;
+                # sawtooth region beams -25 deg: 65 deg; L2 / L3 N-S beams: horizontal), read upright
+                try:
+                    js = self.f.rec(tagged); hb = (js['fields'].get('m_heldBeams') or []) if js else []
+                    e_ = np.asarray(hb[0]['m_ends'], float) if hb else None
+                    if e_ is not None:
+                        bd = (Mv @ (e_[1] - e_[0]))[:2]
+                        if np.linalg.norm(bd) > 1e-6:
+                            ang = math.atan2(bd[1], bd[0]) + math.pi / 2
+                            while ang > math.pi / 2 + 1e-6: ang -= math.pi
+                            while ang <= -math.pi / 2 + 1e-6: ang += math.pi
+                except Exception: pass
             if ang:
                 ca, sa = math.cos(ang), math.sin(ang)
                 R = np.array([[ca, -sa, 0], [sa, ca, 0], [0, 0, 1]]) * scale
