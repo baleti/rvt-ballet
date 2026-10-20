@@ -2,3 +2,4 @@
 - Read c7 handoff. Merged annot (7e14ec8) and vg (9cf4bcf) into dev; 284 tests pass. dev NOT yet warmed/released.
 - Warm retry loop running: out/c5/warm_h1_c8a.sh -> out/c5/warm_c8a.log (waits for remote-host MemAvailable >= 11 GB). After it finishes: smoke from dev, tools/release_check, snowdon_l2_check, merge dev into ~/src/rvt-sheets (ff), smoke, git tag -f demo-ready.
 - RELEASED 2026-10-20: master = dev (annot+vg merged), tag demo-ready moved, warm 22 sheets/149 views (out/c5/warm_c8a.log), release_check OK, smoke OK (Commercial, Snowdon Structural).
+- dev c8: + hatch perf (patterns.py changes the cache key): re-warm before next release; robust sweep queued out/c8/robust8.log
