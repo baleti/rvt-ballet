@@ -217,6 +217,7 @@ class Visibility:
             c = self.__dict__.setdefault('_lv', {})
             if vid not in c: c[vid] = view_links(self.dec.f, self.dec.f.rec(vid)['fields'])
             sym = (link_instances(self.dec.f).get(eid) or {}).get('symbol')
+            if (self.dec.f.rec(sym) or {'fields': {}})['fields'].get('m_relative'): return False       # relative-path links (every Snowdon link) are not loaded: Revit lists none of their instances; the oracle scene's absolute-path links are listed
             return bool((c[vid].get(sym) or {}).get('visible', False))
         except Exception: return False
 
@@ -558,7 +559,7 @@ class Visibility:
                     # ceiling-hosted lighting fixtures wholly above the cut plane are not in a floor plan (Residential plans 32 / 180203 / basement: collector lists none; the ceiling plan, whose cut plane is at the ceiling, lists them)
                     cz = v['range'].get('cut')
                     if cz is not None and bb[0][2] >= cz - 1e-6: why[eid] = 'above_cut_lighting'; continue
-                if bb is None and e['cls'] not in DATUM_CLASSES and e['cls'] not in ('Viewer3d', 'ExtentElem', 'ModelClipBox') and not (e['cls'] == 'RvtLinkInstance' and os.environ.get('RVT_LINK_NOBOX', '0') == '1' and self._link_visible(eid, vid)): why[eid] = 'no_graphics_no_bbox'; continue
+                if bb is None and e['cls'] not in DATUM_CLASSES and e['cls'] not in ('Viewer3d', 'ExtentElem', 'ModelClipBox') and not (e['cls'] == 'RvtLinkInstance' and os.environ.get('RVT_LINK_NOBOX', '1') == '1' and self._link_visible(eid, vid)): why[eid] = 'no_graphics_no_bbox'; continue
             out[eid] = st
         if os.environ.get('RVT_TAG_HOST', '1') == '1':
             for eid in [k for k in out if self.info.info[k]['cls'] in ('IndependentTag', 'RoomTag')]:           # a tag whose tagged element is not in the view is not listed either (room tags: m_taggedRoomElemId, rooms of another phase)
