@@ -628,6 +628,11 @@ class Visibility:
                     v['kind'], rg.get('plan_view_type'), rg.get('top'), zb_,
                     legacy=legacy_, bbox_z=None if bb is None else bb[0][2],
                     range_bottom=rg.get('bottom'), range_depth=rg.get('depth'))
+                if not candidate_ and not legacy_ and os.environ.get('RVT_PROPLINE_LIST', '1') == '1':
+                    # the element LIST follows Revit's collector (range rule too: Residential 'first floor' 32 lists 4 segments the DXF does not draw); drawing keeps the stricter rule (viewdraw)
+                    candidate_ = property_line_candidate(
+                        v['kind'], rg.get('plan_view_type'), rg.get('top'), zb_, legacy=True, bbox_z=None if bb is None else bb[0][2],
+                        range_bottom=rg.get('bottom'), range_depth=rg.get('depth'))
                 if bb is None or not candidate_:
                     # Preserve the distinction between range and eligibility exclusions.
                     why[eid] = ('property_line_range' if legacy_ and bb is not None
