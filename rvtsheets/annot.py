@@ -25,13 +25,12 @@ def _area_of_scheme_region(drawer, area_rec):
     contains the Area's point (Residential area plan: 1310 SF)"""
     try:
         from shapely.geometry import Point
-        from shapely.ops import unary_union, polygonize
-        from shapely.geometry import LineString
+        from .areapoly import boundary_polygons
         f = drawer.f; sch = f.eid(area_rec['fields'].get('m_areaSchemeId'))
         c = getattr(drawer, '_area_cache', None)
         if c is None: c = drawer._area_cache = {}
         if sch not in c:
-            segs = []; lines = []; shifted = 0.0
+            lines = []; arcs = []
             for e, i in drawer.vis.info.info.items():
                 if i['cls'] != 'CurveElem' or i['cat'] != -2000079: continue
                 r = f.rec(e)
@@ -44,22 +43,12 @@ def _area_of_scheme_region(drawer, area_rec):
                 except Exception: off = 0.0
                 if cr.get('m_radius') and ep and cr.get('m_center') is not None:
                     xv = np.asarray(cr['m_xVec'], float)[:2]; yv = np.asarray(cr['m_yVec'], float)[:2]; ce = np.asarray(cr['m_center'], float)[:2]
-                    rad = float(cr['m_radius']) + off * (1.0 if xv[0] * yv[1] - xv[1] * yv[0] > 0 else -1.0)
-                    ts = np.linspace(ep[0], ep[1], max(8, int(abs(ep[1] - ep[0]) / 0.05)))
-                    pts = [ce + rad * (math.cos(t) * xv + math.sin(t) * yv) for t in ts]
-                    if off:                                    # the adjacent wall lines moved sideways: continue the arc along its end tangents so that they meet
-                        u0 = pts[0] - pts[1]; u1 = pts[-1] - pts[-2]
-                        pts = [pts[0] + u0 / (np.linalg.norm(u0) or 1.0) * 1.0] + pts + [pts[-1] + u1 / (np.linalg.norm(u1) or 1.0) * 1.0]
-                    segs.append(LineString([tuple(np.round(q, 5)) for q in pts]))
+                    arcs.append((ce, float(cr['m_radius']), xv, yv, ep[0], ep[1], off))
                     continue
                 o = np.asarray(cr.get('m_origin') or [], float); d = np.asarray(cr.get('m_dirVec') or [], float)
                 if len(o) < 2 or len(d) < 2 or not ep: continue
-                o = o[:2] + off * np.array([d[1], -d[0]])
-                lines.append((o, d[:2], ep))
-                shifted = max(shifted, abs(off))
-            ext = shifted + 0.05 if shifted else 0.0                  # offset lines no longer meet at the corners: extend them so that they cross
-            for o, d, ep in lines: segs.append(LineString([tuple(np.round(o + d * (ep[0] - ext), 5)), tuple(np.round(o + d * (ep[1] + ext), 5))]))
-            c[sch] = list(polygonize(unary_union(segs))) if segs else []
+                lines.append((o[:2], d[:2], ep[0], ep[1], off))
+            c[sch] = boundary_polygons(lines, arcs)
         pt = area_rec['fields'].get('m_point')
         if not pt: return None
         P = Point(pt[0], pt[1])
