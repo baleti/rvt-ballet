@@ -216,10 +216,10 @@ class Annotations:
                 zs = T[:, :, 2].max(1); zs = zs[np.abs(zs - P[2]) <= 1.0]
                 return float(zs.max()) if len(zs) else float(P[2])
             z = l1 * T[:, 0, 2] + l2 * T[:, 1, 2] + l3 * T[:, 2, 2]
-            z = z[hit]; z = z[np.abs(z - P[2]) <= 1.5]
+            z = z[hit]; z0 = z; z = z[np.abs(z - P[2]) <= 1.5]
+            if not len(z) and len(z0) and os.environ.get('RVT_SPOT_MOVED', '1') == '1': return float(z0.max())      # the picked element moved since the spot was saved (Snowdon R2 beams: stored 58'-4", Revit 53'-2" / 53'-4 1/2" on the lowered beams)
             return float(z.max()) if len(z) else float(P[2])
         except Exception:
-            import os
             if os.environ.get('RVTSHEETS_DEBUG'): raise
             return float(P[2])
 
