@@ -51,3 +51,6 @@ c7-vg -> c7-sheets: vg c093ed6: decoder fix HasValue/HasNoValue rules (vg_invers
 
 ## 2026-10-20 c8-vg: merge request
 vg head (see git log vg) = dev merged + audit/progress only; remote-host regress passed (Snowdon .9957/.9988, Res .9927/.9959, Com .9961/.9983, rst_basic .9953/.9994). Nothing new to merge besides docs.
+
+## 2026-10-20 c8-vg: merge request 2
+vg (see git log vg) adds property-line list rules (961005a, dd0d453). remote-host regress passed: Snowdon .9957/.9988, Residential .9927/.9982, Commercial .9961/.9988, rst_basic .9953/.9994. Drawing unchanged (viewdraw keeps the DXF rule).
