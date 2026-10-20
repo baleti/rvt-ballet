@@ -20,7 +20,7 @@ class FilterEval:
     def value(self, eid, rule):
         pe = (self.params().get(eid) or {}).get('params') or {}
         name = rule.get('param_name')
-        for sfx in ('|Double', '|Integer', '|String'):         # values the reader derives from the record (beam 'z Offset Value' from the cell list) are stored under the typed key and override the plain one (Snowdon framing: 18 -> 165 non-zero)
+        for sfx in (('|Double', '|Integer', '|String') if isinstance(name, str) else ()):         # values the reader derives from the record (beam 'z Offset Value' from the cell list) are stored under the typed key and override the plain one (Snowdon framing: 18 -> 165 non-zero)
             if name + sfx in pe and os.environ.get('RVT_TYPED_PARAM', '1') == '1': return pe[name + sfx]
         if name in pe:
             v = pe[name]
