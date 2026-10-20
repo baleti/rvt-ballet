@@ -380,6 +380,35 @@ class Annotations:
         refs = [P(p) for p in fl.get('m_refPnts') or []]
         if len(refs) < 2: return []
         ts = [float((p - o) @ d) for p in refs]
+        moved_ = set()
+        if os.environ.get('RVT_DIMREMEASURE', '1') == '1':
+            # Revit re-measures: a reference to a straight wall face follows the wall's CURRENT face (Snowdon L2: stored 8'-6" between walls 585306 / 585174, one moved by 1.5": Revit prints 8'-4");
+            # the face nearest the stored point is the referenced one
+            try:
+                dw_ = np.asarray(dl['m_dirVec'], float)
+                if abs(dw_[2]) < 1e-6 and np.linalg.norm(dw_[:2]) > 1e-9:
+                    dw_ = dw_[:2] / np.linalg.norm(dw_[:2]); rpw_ = fl.get('m_refPnts') or []
+                    for i_, w_ in enumerate(fl.get('m_witnessRefs') or []):
+                        if i_ >= len(refs): break
+                        el_ = self.f.eid((wref(w_).get('m_geomRef') or {}).get('m_elemId'))
+                        if el_ in (None, INVALID, -1): continue
+                        wr_ = self.f.rec(el_)
+                        if not wr_ or wr_['class'] != 'SWall': continue
+                        wf_ = wr_['fields']; cr_ = ob(path(ob(wf_.get('m_pCurveDriver')) or {}, 'm_pCrv')) or {}
+                        if not cr_.get('m_origin') or cr_.get('m_radius'): continue
+                        u_ = np.asarray(cr_['m_dirVec'], float)[:2]; nrm_ = np.array([-u_[1], u_[0]])
+                        if abs(float(nrm_ @ dw_)) < 0.999: continue              # only walls the dimension runs across
+                        tp_ = self.f.rec(self.f.eid(wf_.get('m_WallAttributesId'))); cs_ = ob(((tp_ or {'fields': {}})['fields']).get('m_pCompoundStructure')) or {}
+                        half_ = sum((ob(x).get('m_layerWidth') or 0) for x in cs_.get('m_layers') or []) / 2
+                        if half_ <= 0: continue
+                        cen_ = float((np.asarray(cr_['m_origin'], float)[:2] + nrm_ * float(wf_.get('m_locLineOffset') or 0.0)) @ dw_)
+                        pt_ = float(np.asarray(rpw_[i_], float)[:2] @ dw_)
+                        f_ = min((cen_ - half_, cen_ + half_), key=lambda x: abs(x - pt_))
+                        if 1e-3 < abs(f_ - pt_) <= min(0.25, half_ * 0.9):
+                            refs[i_] = refs[i_] + d * (f_ - pt_) * float(np.sign(float(Mv[:2, :2] @ dw_ @ d)) or 1.0); moved_.add(i_)
+                if moved_:
+                    ts = [float((p - o) @ d) for p in refs]; self.d.stats['dim_remeasured'] += 1
+            except Exception: moved_ = set()
         st = self.doc['text_types']
         typ = self.f.rec(self.f.eid(fl.get('m_styleSymbolId')))
         tf = typ['fields'] if typ else {}
@@ -450,7 +479,7 @@ class Annotations:
             val = None
             vals = sg.get('m_values') or []
             if vals and vals[0].get('m_value', -1) >= 0: val = vals[0]['m_value']
-            if val is None: val = abs(ts[i + 1] - ts[i])
+            if val is None or (moved_ and (i in moved_ or i + 1 in moved_)): val = abs(ts[i + 1] - ts[i])
             txt = units.fmt_length(val, ob(tf.get('m_oLinFormatOptions')) or {}, self.proj_len)
             try:                                                           # value text fields of the segment: prefix / suffix / override (Snowdon 'From Origin ' dimensions)
                 tfv = ob((vals[0] if vals else {}).get('m_oTextFields')) or {}
