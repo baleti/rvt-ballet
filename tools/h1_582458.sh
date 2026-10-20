@@ -11,3 +11,4 @@ for r in f.recs('UnitsElem'):
         e = ob(e); k = (ob(e.get('first')) or {}).get('m_typeId', '')
         if 'area' in k: print('AREAFMT', k, {a: b for a, b in ob(e['second']).items() if not isinstance(b, (dict, list))})
 PY
+python tools/area_probe.py ~/rvt-research/corpus/2024/43_Snowdon_Towers_Sample_Structural.rvt >> ~/h1_582458.txt 2>&1
