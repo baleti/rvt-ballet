@@ -701,6 +701,17 @@ class Tags:
             # tag orientation: 0 horizontal, 1 vertical, 2 model (rotation angle): Snowdon L2 column tags at 45 deg, beam tags at 90 deg
             if oc.get('m_orientation') == 1: ang = math.pi / 2
             elif oc.get('m_orientation') == 2: ang = float(oc.get('m_rotationAngle') or 0.0)
+            elif r['class'] == 'IndependentTag' and os.environ.get('RVT_TAG_ALONG', '1') == '1' and tagged not in (None, INVALID, -1) and (self.d.vis.info.info.get(tagged) or {}).get('cat') == -2001320:
+                # horizontal-orientation tags of straight structural framing run along the beam, read upright (Snowdon L1 124186 vs Revit's DXF: beams along y 90 deg, along x 0 deg)
+                try:
+                    cd_ = ob((self.f.rec(tagged)['fields'].get('m_pCurveDriver') or {})) or {}
+                    dv_ = (Mv @ np.asarray(path(cd_, 'm_pCrv', 'm_dirVec'), float))[:2]
+                    if np.linalg.norm(dv_) > 1e-6:
+                        ang = math.atan2(dv_[1], dv_[0])
+                        while ang > math.pi / 2 + 1e-6: ang -= math.pi
+                        while ang <= -math.pi / 2 + 1e-6: ang += math.pi
+                        if abs(ang) < 1e-4: ang = 0.0
+                except Exception: pass
             elif r['class'] == 'BeamSystemTag' and os.environ.get('RVT_BST_DIR', '1') == '1':
                 # 'Beam System Tag Direction' (not stored on the tag): Revit runs the note perpendicular to the held beams (Snowdon Parapet 2 beams along x: text vertical 90 deg;
                 # sawtooth region beams -25 deg: 65 deg; L2 / L3 N-S beams: horizontal), read upright
