@@ -34,3 +34,4 @@ annot ecb5338 (area tag values: Residential '1310 SF', Commercial '12299 SF'; on
 
 ## 2026-10-20 c7-annot: merge request 2
 annot HEAD (see PROGRESS.md end): element-list rules from the oracle scenes (room / elevation marker phases, marker crop, dependent views, flags-7 sections) + property line rule + area tag values + section marker ends. Scene element-list precision: vg_phases .51 -> 1.0, vg_hide .58 -> .985, vg_links .65 -> 1.0. NOT yet verified on the 4 big corpus files (remote-host A/B + pdf regress queued: annot-mab, annot-pdfreg4); wait for 'MARKER A/B' / regress results in PROGRESS before releasing. RVT_MARKER_DISC=0 candidate default pending that A/B.
+c7-vg -> c7-sheets: branch vg (3c29869) passed the remote-host element-list gate (Snowdon P .9943 R .9986, 2020 files unchanged; PROGRESS.md). Please merge into dev, then smoke + warm. New: unplaced-room rule, nested links (RVT_LINKS only), tests. RVT_LINK_LISTED stays off.

@@ -387,6 +387,11 @@ class Annotations:
         size = (font.get('size') or 3 / 32 * IN) * scale
         cat = -2000260
         line = res.line(None, cat, 'proj', eid, annotation=True)
+        if os.environ.get('RVT_DIM_TYPE_COLOR', '1') == '1':          # the type's line-and-text category (Snowdon 'Level dimension' types: orange 0xff8040 in Revit's PDF) colours the dimension line and text
+            lc_ = self.f.eid(la.get('m_categoryId'))
+            try: rgb_ = list(res.line(None, lc_, 'proj', eid, annotation=True)['rgb'])[:3] if lc_ in self.doc['categories'] else None
+            except Exception: rgb_ = None
+            if rgb_ and rgb_ != [0, 0, 0] and list(line['rgb'])[:3] == [0, 0, 0]: line = dict(line, rgb=rgb_)
         tickst = res.line(None, self.f.eid(tf.get('m_tickCategoryId')) if tf.get('m_tickCategoryId') is not None else cat, 'proj', eid, annotation=True)
         gap = 1 / 16 * IN * scale; ext = 3 / 32 * IN * scale; tick = 3 / 64 * IN * scale
         lsn = self.f.rec(self.f.eid(tf.get('m_arrowHeadStyleId')))
@@ -704,6 +709,17 @@ class Tags:
             # tag orientation: 0 horizontal, 1 vertical, 2 model (rotation angle): Snowdon L2 column tags at 45 deg, beam tags at 90 deg
             if oc.get('m_orientation') == 1: ang = math.pi / 2
             elif oc.get('m_orientation') == 2: ang = float(oc.get('m_rotationAngle') or 0.0)
+            elif r['class'] == 'IndependentTag' and os.environ.get('RVT_TAG_ALONG', '1') == '1' and tagged not in (None, INVALID, -1) and (self.d.vis.info.info.get(tagged) or {}).get('cat') == -2001320:
+                # horizontal-orientation tags of straight structural framing run along the beam, read upright (Snowdon L1 124186 vs Revit's DXF: beams along y 90 deg, along x 0 deg)
+                try:
+                    cd_ = ob((self.f.rec(tagged)['fields'].get('m_pCurveDriver') or {})) or {}
+                    dv_ = (Mv @ np.asarray(path(cd_, 'm_pCrv', 'm_dirVec'), float))[:2]
+                    if np.linalg.norm(dv_) > 1e-6:
+                        ang = math.atan2(dv_[1], dv_[0])
+                        while ang > math.pi / 2 + 1e-6: ang -= math.pi
+                        while ang <= -math.pi / 2 + 1e-6: ang += math.pi
+                        if abs(ang) < 1e-4: ang = 0.0
+                except Exception: pass
             elif r['class'] == 'BeamSystemTag' and os.environ.get('RVT_BST_DIR', '1') == '1':
                 # 'Beam System Tag Direction' (not stored on the tag): Revit runs the note perpendicular to the held beams (Snowdon Parapet 2 beams along x: text vertical 90 deg;
                 # sawtooth region beams -25 deg: 65 deg; L2 / L3 N-S beams: horizontal), read upright
@@ -1096,10 +1112,12 @@ def symbol_prims(drawer, sid, R, o, eid, res, cat):
         pat = drawer.doc['fill_patterns'].get(p.get('pattern'))
         if p.get('loops') and (pat is None or pat.get('solid')) and not ((p.get('fill_flags') or 0) & 4 and False):
             col_ = [0, 0, 0]
-            if cat == -2000200 and os.environ.get('RVT_SECTION_FILL_COLOR', '1') == '1':          # section head flags take the Sections category colour (Snowdon Longitudinal: red flags (1, 0, 0) in Revit's PDF)
-                try: col_ = list(res.line(None, cat, 'proj', eid, annotation=True)['rgb'])[:3]
-                except Exception: col_ = [0, 0, 0]
+            if cat == -2000200 and os.environ.get('RVT_SECTION_FILL_COLOR', '1') == '1':          # section head flags take the colour of their filled region's graphic style (Snowdon head 580314: region style 973285 colour 255 = the red flags of Revit's PDFs; the black first fill is covered)
+                eg_ = (drawer.doc['gstyles'].get(p.get('edge_gs')) or {}).get('color')
+                if eg_ is not None: col_ = list(eg_)[:3]
             out.append({'t': 'fill', 'loops': [[q[:2] for q in l] for l in p['loops']], 'color': col_, 'elem': eid, 'layer': 'annotation_fill'})
+    if cat == -2000200 and os.environ.get('RVT_SECTION_FILL_COLOR', '1') == '1' and any(o_.get('layer') == 'annotation_fill' and o_['color'] != [0, 0, 0] for o_ in out):
+        out = [o_ for o_ in out if o_.get('layer') == 'annotation_fill' and o_['color'] != [0, 0, 0]]      # a head family with a coloured region (Snowdon: red) shows only that one (no outlines either: the Revit PDF holds the red triangle alone); its alternatives are hidden by the family's visibility parameters (Revit draws only the red flags)
     return out
 
 
