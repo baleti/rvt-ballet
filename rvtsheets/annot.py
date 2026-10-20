@@ -422,7 +422,16 @@ class Annotations:
                     sym_ = (li_.get(el_) or {}).get('symbol')
                     if sym_ is not None and (self.f.rec(sym_) or {'fields': {}})['fields'].get('m_relative'): bad_.add(i_)
             except Exception: bad_ = set()
-            if bad_:
+        vs_ = getattr(self.d, '_vis_elems', None)
+        if vs_ is not None and os.environ.get('RVT_DIMSEG', '1') == '1':
+            # a reference to an element that is not in the view's list (Snowdon Parking: walls of another phase / range) drops the segments touching it, the rest of the dimension stays (Revit PDF)
+            for i_, w_ in enumerate(fl.get('m_witnessRefs') or []):
+                el_ = self.f.eid((wref(w_).get('m_geomRef') or {}).get('m_elemId'))
+                if el_ in (None, INVALID, -1) or el_ in vs_ or i_ >= len(refs): continue
+                r_ = self.f.rec(el_)
+                if r_ and r_['class'] in ('SWall', 'Floor', 'Column', 'FamilyInstance', 'ArcWall') and os.environ.get('RVT_DIMSEG', '1') == '1': bad_.add(i_)
+        if bad_:
+            if True:
                 self.d.stats['dim_unloaded_link_refs'] += 1
                 if len(refs) - len(bad_) < 2: return []
         st = self.doc['text_types']
