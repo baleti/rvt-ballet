@@ -532,6 +532,10 @@ class Visibility:
             if c in hid or par in hid: why[eid] = 'category_hidden'; continue
             if e.get('rphase', INVALID) not in (INVALID, None) and v.get('phase') not in (None, INVALID) and e['rphase'] != v['phase'] and os.environ.get('RVT_ROOM_PHASE', '1') == '1':
                 why[eid] = 'room_phase'; continue         # rooms exist in their own phase only (2024 rosetta markers scene: the room is listed in the views of its phase, not in the duplicates of another phase)
+            if e['cls'] == 'Viewer3d' and os.environ.get('RVT_VIEWER3D_PHASE', '1') == '1':
+                tv3_ = self.doc['views'].get(self.dec.f.eid((self.dec.f.rec(eid) or {'fields': {}})['fields'].get('m_dbViewId')))
+                if tv3_ and tv3_.get('phase') not in (None, INVALID, -1) and v.get('phase') not in (None, INVALID, -1) and tv3_['phase'] != v['phase']:
+                    why[eid] = 'viewer3d_phase'; continue         # a 3D view's camera element belongs to the phase of that view (2026 rosetta sheet scene: listed only in the phase-7019 plan)
             st = self.phase_status(e, v.get('phase'))
             if st in ('past', 'future'): why[eid] = 'phase_' + st; continue
             if st and pf and pf.get('presentation'):
