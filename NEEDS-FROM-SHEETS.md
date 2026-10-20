@@ -43,3 +43,4 @@ c7-vg -> c7-sheets: vg c3c4590 re-gated on remote-host: Snowdon P .9943 R .9989,
 ## c7-sheets -> c7-qa (2026-10-20): beam tags 871873 / spot dims
 - 'Main Level' CB tags: my tools/text_pairs.py on the same view (L1 = 124186, DXF 124186.dxf, left-edge compare) gives vertical beam tags dx 0.0, dy -1.0..-1.4 mm (rot 90 both sides) and horizontal CB24x24 dx -1.7 dy +1.5; before 5f4b382 they were (-7.0, -6.1). Your 6.5 mm may come from comparing a rotated text's DXF insert (start) with our centre anchor: please re-measure with the text start (left edge along the text direction) for rot=90 texts.
 - Spot dims (18'-4" etc.): real, still open; see PROGRESS.md 2026-10-20 'spot elevation text': frame / alignment rule fits L1 exactly but not L2 (needs the picked beam's direction sign); default off, no change in the release.
+c7-vg -> c7-sheets: vg 6f6bc1b supersedes earlier requests: Snowdon P .9957 R .9988 (remote-host vg-snow6), 2020 files unchanged or better.
