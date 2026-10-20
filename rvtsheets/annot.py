@@ -7,6 +7,7 @@ import math
 import os, sys
 import numpy as np
 from .reader import ob, path, INVALID, wref
+from .dimgeom import current_face, remeasured_value
 from . import units
 
 IN = 1 / 12.0
@@ -403,8 +404,8 @@ class Annotations:
                         if half_ <= 0: continue
                         cen_ = float((np.asarray(cr_['m_origin'], float)[:2] + nrm_ * float(wf_.get('m_locLineOffset') or 0.0)) @ dw_)
                         pt_ = float(np.asarray(rpw_[i_], float)[:2] @ dw_)
-                        f_ = min((cen_ - half_, cen_ + half_), key=lambda x: abs(x - pt_))
-                        if 1e-3 < abs(f_ - pt_) <= min(0.25, half_ * 0.9):
+                        f_ = current_face(cen_, half_, pt_)
+                        if f_ is not None:
                             refs[i_] = refs[i_] + d * (f_ - pt_) * float(np.sign(float(Mv[:2, :2] @ dw_ @ d)) or 1.0); moved_.add(i_)
                 if moved_:
                     ts = [float((p - o) @ d) for p in refs]; self.d.stats['dim_remeasured'] += 1
@@ -479,7 +480,7 @@ class Annotations:
             val = None
             vals = sg.get('m_values') or []
             if vals and vals[0].get('m_value', -1) >= 0: val = vals[0]['m_value']
-            if val is None or (moved_ and (i in moved_ or i + 1 in moved_)): val = abs(ts[i + 1] - ts[i])
+            if val is None or (moved_ and (i in moved_ or i + 1 in moved_)): val = remeasured_value(ts, i)
             txt = units.fmt_length(val, ob(tf.get('m_oLinFormatOptions')) or {}, self.proj_len)
             try:                                                           # value text fields of the segment: prefix / suffix / override (Snowdon 'From Origin ' dimensions)
                 tfv = ob((vals[0] if vals else {}).get('m_oTextFields')) or {}
