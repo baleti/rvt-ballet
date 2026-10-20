@@ -10,6 +10,9 @@ from rvtsheets import units
 dec = Decoder(sys.argv[1]); doc = dec.doc(); vis = Visibility(dec, doc); f = dec.f
 vid = int(sys.argv[2]); only = int(sys.argv[3]) if len(sys.argv) > 3 else None
 lst = vis.elements(vid)
+from rvtsheets import oracle
+try: gtl = set(oracle.load(oracle.find(sys.argv[1]))['viewelems'].get(vid, []))
+except Exception: gtl = None
 import re, glob
 rev = None
 try:
@@ -44,5 +47,5 @@ for e in lst:
         g = wref(w).get('m_geomRef') or {}; el = f.eid(g.get('m_elemId')); cls = (f.rec(el) or {}).get('class') if el not in (None, INVALID, -1) else None
         pt = rp[k] if k < len(rp) else None
         wf = wall_faces(el, d) if cls == 'SWall' else None
-        print('   ref', k, 'elem', el, cls, 'tag', g.get('m_geomTag'), 'pt.d', None if pt is None else round(float(pt[:2] @ d), 4),
+        print('   ref', k, 'elem', el, cls, 'inGT', None if gtl is None else el in gtl, 'inOurs', el in lst, 'tag', g.get('m_geomTag'), 'pt.d', None if pt is None else round(float(pt[:2] @ d), 4),
               '' if not wf else 'wall centre.d %.4f half %.4f n.d %.2f flipped %s -> faces %.4f / %.4f' % (wf[0], wf[1], wf[2], wf[3], wf[0] - wf[1], wf[0] + wf[1]))
