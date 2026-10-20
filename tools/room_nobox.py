@@ -12,3 +12,8 @@ for r in rooms[:12]:
     gtv = [vid for vid, ids in o['viewelems'].items() if r in ids]
     print(r, {k: vis.info.info[r].get(k) for k in ('level', 'created', 'owner')}, 'phase', fl.get('m_phaseId'), 'area', fl.get('m_area'), 'upper', fl.get('m_upperLevelId'), 'lvl', fl.get('m_levelId'),
           'listed in', len(gtv), [(doc['views'][v]['name'], doc['views'][v].get('phase')) for v in gtv[:4] if v in doc['views']])
+
+    lv = dec.f.eid(fl.get('m_levelId'))
+    for vid, w in doc['views'].items():
+        if w.get('kind') == 'plan' and not w.get('template') and ((w.get('range') or {}).get('levels') or [None])[0] == lv:
+            print('    plan', vid, w['name'][:24], 'LISTED' if r in o['viewelems'].get(vid, ()) else '-', 'vt', (w.get('range') or {}).get('plan_view_type'), 'crop', (w.get('crop') or {}).get('crop_active'), 'sc', w.get('scale'), 'disc', w.get('discipline'), 'cls', w.get('class'))
