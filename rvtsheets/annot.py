@@ -255,7 +255,9 @@ class Annotations:
             if os.environ.get('RVT_SPOT_DBG'):
                 try:
                     tb_ = self.f.rec(self.f.eid((ob(pk) or {}).get('m_elemId'))); dv_ = (Mv @ np.asarray(path(ob(tb_['fields'].get('m_pCurveDriver')) or {}, 'm_pCrv', 'm_dirVec'), float))[:2]
-                    print('SPOTDBG', eid, round(ang, 2), [round(float(x), 2) for x in dv_], [round(float(x), 2) for x in off], file=sys.stderr)
+                    cr_ = path(ob(tb_['fields'].get('m_pCurveDriver')) or {}, 'm_pCrv'); o0_ = np.asarray(cr_['m_origin'], float); d3_ = np.asarray(cr_['m_dirVec'], float); ep_ = cr_['m_endParams']
+                    e0_ = (Mv @ (o0_ + d3_ * ep_[0] - P))[:2]; e1_ = (Mv @ (o0_ + d3_ * ep_[1] - P))[:2]
+                    print('SPOTDBG', eid, round(ang, 2), [round(float(x), 2) for x in dv_], [round(float(x), 2) for x in off], 'E', [round(float(x), 2) for x in e0_], [round(float(x), 2) for x in e1_], 'B', [round(float(x), 2) for x in (fl.get('m_bendOrPosPtOffset') or [])], 'L', fl.get('m_leaderLine'), fl.get('m_bendLeader'), file=sys.stderr)
                 except Exception as ex: print('SPOTDBG', eid, 'err', ex, file=sys.stderr)
             if os.environ.get('RVT_SPOT_OFFFRAME', '0') == '1':
                 # the stored text offset is rotated by the text angle and then mirrored in x (Snowdon L1: 30 spot elevations, horizontal text (-ox, oy), text along +y (oy, ox) vs Revit's DXF)
