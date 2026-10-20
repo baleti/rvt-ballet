@@ -410,6 +410,21 @@ class Annotations:
                 if moved_:
                     ts = [float((p - o) @ d) for p in refs]; self.d.stats['dim_remeasured'] += 1
             except Exception: moved_ = set()
+        bad_ = set()
+        if os.environ.get('RVT_DIMLINKREL', '1') == '1':
+            # references to link instances whose link is not loaded (relative-path links: every Snowdon link) cannot be measured: Revit omits the segments touching them (Snowdon L1_43_High / Parking / L5: ~70 link
+            # dimension values absent from Revit's PDF; L2 dim 596981 keeps only its Grid-to-wall segment)
+            try:
+                from .vg.links import link_instances
+                li_ = link_instances(self.f)
+                for i_, w_ in enumerate(fl.get('m_witnessRefs') or []):
+                    el_ = self.f.eid((wref(w_).get('m_geomRef') or {}).get('m_elemId'))
+                    sym_ = (li_.get(el_) or {}).get('symbol')
+                    if sym_ is not None and (self.f.rec(sym_) or {'fields': {}})['fields'].get('m_relative'): bad_.add(i_)
+            except Exception: bad_ = set()
+            if bad_:
+                self.d.stats['dim_unloaded_link_refs'] += 1
+                if len(refs) - len(bad_) < 2: return []
         st = self.doc['text_types']
         typ = self.f.rec(self.f.eid(fl.get('m_styleSymbolId')))
         tf = typ['fields'] if typ else {}
@@ -432,7 +447,7 @@ class Annotations:
             m = re.search(r'(\d+)/(\d+)"', nm)
             if m: tick = int(m.group(1)) / int(m.group(2)) * IN * scale
         out = []
-        t0, t1 = min(ts), max(ts)
+        t0, t1 = min(t for i_, t in enumerate(ts) if i_ not in bad_), max(t for i_, t in enumerate(ts) if i_ not in bad_)
         out.append({'t': 'line', 'pts': [(o + d * t0).tolist(), (o + d * t1).tolist()], 'style': line, 'elem': eid, 'layer': 'annotation', 'part': 'line'})
         # references to family instances (window/door centre planes) take the type's centerline tick mark ('Dot Open 1/16"') instead of the linear tick
         wr = fl.get('m_witnessRefs') or []
@@ -450,6 +465,7 @@ class Annotations:
             m_ = _re.search(r'(\d+)/(\d+)"', path(cst['fields'], 'm_symbolInfo', 'm_name') or '')
             if m_: cdia = int(m_.group(1)) / int(m_.group(2)) * IN * scale
         for i_, (p, t) in enumerate(zip(refs, ts)):
+            if i_ in bad_: continue
             q = o + d * t                       # foot on the dimension line
             v = q - p; L = np.linalg.norm(v)
             gap_i = gap
@@ -477,6 +493,7 @@ class Annotations:
         else: d_txt = d
         for i, sg in enumerate(segs):
             if i + 1 >= len(ts): break
+            if i in bad_ or i + 1 in bad_: continue
             val = None
             vals = sg.get('m_values') or []
             if vals and vals[0].get('m_value', -1) >= 0: val = vals[0]['m_value']
