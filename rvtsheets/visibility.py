@@ -273,6 +273,15 @@ class Visibility:
             if T.controls(tv, g): ks += [k for k in keys if k not in ks]
         return ks
 
+    def _nobox_room_plans(self, level):
+        """ids of the uncropped, non-ceiling plans whose primary level is `level` (candidates for listing a room without extent)"""
+        c = getattr(self, '_nbp', None)
+        if c is None: c = self._nbp = {}
+        if level not in c:
+            c[level] = sorted(k for k, w in self.doc['views'].items() if w.get('kind') == 'plan' and not w.get('template') and (w.get('range') or {}).get('plan_view_type') == 1
+                              and not (w.get('crop') or {}).get('crop_active') and ((w.get('range') or {}).get('levels') or [None])[0] == level and w.get('class', 'DBViewPlan') == 'DBViewPlan')
+        return c[level]
+
     def effective(self, v):
         """view settings with the view template applied (template controls V/G, phase filter, detail level... when assigned): first approximation
         = take V/G (hidden categories, category overrides, filters) from the template when one is assigned"""
@@ -664,7 +673,8 @@ class Visibility:
                     # ceiling-hosted lighting fixtures wholly above the cut plane are not in a floor plan (Residential plans 32 / 180203 / basement: collector lists none; the ceiling plan, whose cut plane is at the ceiling, lists them)
                     cz = v['range'].get('cut')
                     if cz is not None and bb[0][2] >= cz - 1e-6: why[eid] = 'above_cut_lighting'; continue
-                if bb is None and e['cls'] not in DATUM_CLASSES and e['cls'] not in ('Viewer3d', 'ExtentElem', 'ModelClipBox') and not (e['cls'] == 'RvtLinkInstance' and (os.environ.get('RVT_LINK_LISTED', '0') == '1' or (os.environ.get('RVT_LINK_NOBOX', '1') == '1' and self._link_visible(eid, vid)))) and not (e['cls'] == 'RoomElem' and unplaced_room_): why[eid] = 'no_graphics_no_bbox'; continue
+                room_nobox_ = bb is None and e['cls'] == 'RoomElem' and v['kind'] == 'plan' and os.environ.get('RVT_ROOM_NOBOX', '1') == '1' and vid == max([k for k in self._nobox_room_plans(self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_levelId'))) if k < eid] or [None], key=lambda k: -1 if k is None else k)      # a room without extent (not placed, no bbox) is listed in ONE uncropped floor plan of its level: the newest candidate older than the room (the plan it was created in; element ids are chronological). Snowdon 7 of 7, Commercial 1 of 1, Residential 1 of 1
+                if bb is None and e['cls'] not in DATUM_CLASSES and e['cls'] not in ('Viewer3d', 'ExtentElem', 'ModelClipBox') and not room_nobox_ and not (e['cls'] == 'RvtLinkInstance' and (os.environ.get('RVT_LINK_LISTED', '0') == '1' or (os.environ.get('RVT_LINK_NOBOX', '1') == '1' and self._link_visible(eid, vid)))) and not (e['cls'] == 'RoomElem' and unplaced_room_): why[eid] = 'no_graphics_no_bbox'; continue
             out[eid] = st
         if os.environ.get('RVT_TAG_HOST', '1') == '1':
             for eid in [k for k in out if self.info.info[k]['cls'] in ('IndependentTag', 'RoomTag')]:           # a tag whose tagged element is not in the view is not listed either (room tags: m_taggedRoomElemId, rooms of another phase)
