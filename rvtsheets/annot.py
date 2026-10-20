@@ -26,15 +26,16 @@ def _area_of_scheme_region(drawer, area_rec):
     try:
         from shapely.geometry import Point
         from .areapoly import boundary_polygons
-        f = drawer.f; sch = f.eid(area_rec['fields'].get('m_areaSchemeId'))
+        f = drawer.f; sch = f.eid(area_rec['fields'].get('m_areaSchemeId')); lvl = f.eid(area_rec['fields'].get('m_assocLevelId'))
         c = getattr(drawer, '_area_cache', None)
         if c is None: c = drawer._area_cache = {}
-        if sch not in c:
+        if (sch, lvl) not in c:
             lines = []; arcs = []
             for e, i in drawer.vis.info.info.items():
                 if i['cls'] != 'CurveElem' or i['cat'] != -2000079: continue
                 r = f.rec(e)
                 if f.eid(r['fields'].get('m_areaSchemeId')) != sch: continue
+                if f.eid(r['fields'].get('m_assocLevelId')) != lvl and os.environ.get('RVT_AREA_LEVEL', '1') == '1': continue      # boundary lines belong to one level's area plan (Snowdon: 8 levels share one scheme)
                 cr = ob(path(ob(r['fields'].get('m_pCurveDriver')) or {}, 'm_pCrv')) or {}
                 ep = cr.get('m_endParams')
                 # a boundary line picked from a wall stores the wall's location curve and the side offset to the wall finish (m_schemeSegments[0].m_offset, feet,
@@ -48,11 +49,11 @@ def _area_of_scheme_region(drawer, area_rec):
                 o = np.asarray(cr.get('m_origin') or [], float); d = np.asarray(cr.get('m_dirVec') or [], float)
                 if len(o) < 2 or len(d) < 2 or not ep: continue
                 lines.append((o[:2], d[:2], ep[0], ep[1], off))
-            c[sch] = boundary_polygons(lines, arcs)
+            c[(sch, lvl)] = boundary_polygons(lines, arcs)
         pt = area_rec['fields'].get('m_point')
         if not pt: return None
         P = Point(pt[0], pt[1])
-        for poly in c[sch]:
+        for poly in c[(sch, lvl)]:
             if poly.contains(P): return float(poly.area)
     except Exception: return None
     return None
