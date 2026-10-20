@@ -704,7 +704,7 @@ class ViewDrawer:
                     if not (z0_ <= cut_w <= z1_): uvw[:, :, 2] += cut_w - (z0_ + z1_) / 2      # the family's cut-profile extrusion follows the cut plane (Snowdon steel columns in L4: base-level slab moved to the cut)
                 m = self.solid_material(T[2] if len(T) > 2 else None)
                 ov2 = dict(ov, _mat=m) if m is not None else ov
-                if (v['kind'] in ('section', '3d') or (v['kind'] == 'plan' and cid == -2000032 and not is_rcp)) and len(T) > 2 and T[2] is not None: ov2 = dict(ov2, _frs=T[2])   # plans: floor top surface pattern (Commercial 'Sand' dots under the room colours)
+                if (v['kind'] in ('section', '3d') or (v['kind'] == 'plan' and ((cid == -2000032 and not is_rcp) or (cid == -2000035 and os.environ.get('RVT_PLAN_ROOFPAT', '0') == '1')))) and len(T) > 2 and T[2] is not None: ov2 = dict(ov2, _frs=T[2])   # plans: floor top surface pattern (Commercial 'Sand' dots under the room colours)
                 solids.append((eid, cid, uvw, fid, s.get('gs'), ov2))
             if info['cls'] == 'BaseRailing' and v['kind'] in ('section', 'plan') and os.environ.get('RVT_RAILMESH', '1') == '1':
                 # railings: the balusters / rails live in symbol instances that the walker leaves without solids; the reader's element mesh has them (Commercial Building Section A-FLOR-HRAL: the mezzanine railing rails)
@@ -946,6 +946,21 @@ class ViewDrawer:
                 for eid, cid, T2, uvw, fid, gs, ov in clipped:
                     if ov.get('_frs') is not None: self.surface_hatch(eid, cid, uvw, ov['_frs'], db, eps, scale, prims, ov)
             except Exception: self.stats['surface_error'] += 1
+        if v['kind'] in ('section', '3d') and os.environ.get('RVT_SOLID_FILL', '1') == '1':
+            try:                                                        # solid surface fills of view / filter overrides (Snowdon 'Structure Only': columns by level, framing by z offset): flat colour on the visible front faces, under the linework
+                groups = []
+                for eid, cid, T2, uvw, fid, gs, ov in clipped:
+                    pat_ = self.doc['fill_patterns'].get(ov.get('surf_fg_pattern')) if ov.get('surf_fg_pattern') not in (None, -1) else None
+                    if not pat_ or not pat_.get('solid') or not isinstance(ov.get('surf_fg_color'), list) or ov.get('surf_fg_visible') is False: continue
+                    n_ = np.cross(uvw[:, 1] - uvw[:, 0], uvw[:, 2] - uvw[:, 0]); fr_ = uvw[n_[:, 2] > 1e-9]
+                    if len(fr_): groups.append((fr_, list(ov['surf_fg_color'])[:3] + [int(round(255 * (1 - (ov.get('transparency') or 0) / 100.0)))]))
+                got = db.paint(groups, eps * 1.5) if groups else None
+                if got:
+                    import base64
+                    a_, b_, c_, d_ = got[1]
+                    prims.append({'t': 'image', 'uri': 'data:image/png;base64,' + base64.b64encode(got[0]).decode(), 'center': [(a_ + c_) / 2, (b_ + d_) / 2], 'w': c_ - a_, 'h': d_ - b_, 'angle': 0.0, 'elem': None, 'layer': 'surface_fill'})
+                    self.stats['solid_fill_elems'] = len(groups)
+            except Exception: self.stats['solid_fill_error'] += 1
         self._apply_draw_order(v, vid, prims)
         # family symbolic lines in sections/elevations (door swings, window and furniture elevation symbols) are hidden by what is in
         # front of them like model edges (2020 Residential elevations showed every interior door through the walls); tolerance 3"
@@ -1958,6 +1973,7 @@ class ViewDrawer:
             if not ok.any(): continue
             seg3 = np.concatenate([S[ok], np.repeat(w[ok][:, None, None], 2, 1)], 2)
             vis = db.visible_parts(seg3, eps * 1.5)
+            if os.environ.get('RVT_DBG_SURF'): print('SURF', eid, 'segs', len(segs), 'ok', int(ok.sum()), 'vis', len(vis), 'cut_w', cw_, 'w range', float(np.nanmin(w)), float(np.nanmax(w)))
             col = ov.get('surf_fg_color') if isinstance(ov.get('surf_fg_color'), list) else (sp.get('color') or [0, 0, 0])
             if vis: prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': {'w': 0.1, 'rgb': col, 'dash': None}, 'elem': eid, 'layer': 'surface_fill'})
 

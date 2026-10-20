@@ -380,12 +380,12 @@ def section_image(drawer, vid, width_px=2400, max_tris=2_000_000):
     png, w, h = render(T, C, A, eye, X, Y, Z, None, None, width_px, False, ortho_half=half, centre=ctr,
                        sky=((255, 255, 255), (255, 255, 255)), gain=float(os.environ.get('RVT_SECTION_GAIN', '1.0')),
                        sun=tuple(-Z))                                  # headlight: faces towards the viewer keep the exact material colour (Revit's PDF fills Snowdon steel (72,36,33) flat)
-    return png, w, h
+    return png, w, h, (ctr[0] - abs(half[0]), ctr[1] - abs(half[1]), ctr[0] + abs(half[0]), ctr[1] + abs(half[1]))
 
 
 def is_shaded_section(v):
-    """section / elevation drawn with a shaded style (ViewDisplayMgr.m_model.m_surfaces 3..6)"""
-    return v.get('kind') == 'section' and ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces') in (3, 4, 5, 6)
+    """section / elevation drawn with a shaded style (ViewDisplayMgr.m_model.m_surfaces 3..7; 7 = Snowdon 2024 Longitudinal, whose Revit export is filled)"""
+    return v.get('kind') == 'section' and ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces') in (3, 4, 5, 6, 7)
 
 
 def is_shaded_plan(v):
