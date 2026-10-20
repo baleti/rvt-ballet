@@ -210,6 +210,16 @@ class Visibility:
             self._ev = {self.dec.f.eid(r['fields'].get('m_dbViewId')) for r in self.dec.f.recs('InteriorElevArrow')}
         return self._ev
 
+    def _link_visible(self, eid, vid):
+        """a link instance without a bounding box (nothing loaded to measure) is still in the view's list while its link type is visible in the view (2024 vg_links scene); Snowdon: only where the link is not hidden per view"""
+        try:
+            from .vg.links import view_links, link_instances
+            c = self.__dict__.setdefault('_lv', {})
+            if vid not in c: c[vid] = view_links(self.dec.f, self.dec.f.rec(vid)['fields'])
+            sym = (link_instances(self.dec.f).get(eid) or {}).get('symbol')
+            return bool((c[vid].get(sym) or {}).get('visible', False))
+        except Exception: return False
+
     def _arrows(self):
         if getattr(self, '_arr', None) is None:
             self._arr = {}
@@ -544,7 +554,7 @@ class Visibility:
                     # ceiling-hosted lighting fixtures wholly above the cut plane are not in a floor plan (Residential plans 32 / 180203 / basement: collector lists none; the ceiling plan, whose cut plane is at the ceiling, lists them)
                     cz = v['range'].get('cut')
                     if cz is not None and bb[0][2] >= cz - 1e-6: why[eid] = 'above_cut_lighting'; continue
-                if bb is None and e['cls'] not in DATUM_CLASSES and e['cls'] not in ('Viewer3d', 'ExtentElem', 'ModelClipBox') and not (e['cls'] == 'RvtLinkInstance' and os.environ.get('RVT_LINK_NOBOX', '1') == '1'): why[eid] = 'no_graphics_no_bbox'; continue
+                if bb is None and e['cls'] not in DATUM_CLASSES and e['cls'] not in ('Viewer3d', 'ExtentElem', 'ModelClipBox') and not (e['cls'] == 'RvtLinkInstance' and os.environ.get('RVT_LINK_NOBOX', '1') == '1' and self._link_visible(eid, vid)): why[eid] = 'no_graphics_no_bbox'; continue
             out[eid] = st
         if os.environ.get('RVT_TAG_HOST', '1') == '1':
             for eid in [k for k in out if self.info.info[k]['cls'] in ('IndependentTag', 'RoomTag')]:           # a tag whose tagged element is not in the view is not listed either (room tags: m_taggedRoomElemId, rooms of another phase)
