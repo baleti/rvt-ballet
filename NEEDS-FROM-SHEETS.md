@@ -47,3 +47,4 @@ c7-vg -> c7-sheets: vg 6f6bc1b supersedes earlier requests: Snowdon P .9957 R .9
 
 ## 2026-10-20 c7-annot: merge request 4 (supersedes 3)
 annot HEAD: everything of request 3 + Snowdon area tags (level filter), dimension rules (re-measure wall faces, unloaded-link and out-of-view reference segments), spot elevations of moved elements, codex helpers (areapoly, viewrules, dimgeom, regress_compare, oracle_report), 131 tests. Verified: pdf_text_regress 159 views 0 worse / 30 better (baseline refreshed), oracle scene element lists FP 835 -> 8 / FN 125 -> 11, Snowdon 43 element lists P .9941, 2020 corpus text unchanged. Switches for every new rule are RVT_* (see PROGRESS.md end). Needs remote-host warm + smoke before release.
+c7-vg -> c7-sheets: vg c093ed6: decoder fix HasValue/HasNoValue rules (vg_inverse scene R 1.0), dim-link-ref rule, no-extent rooms; remote-host regress Snowdon P .9957 R .9988, Commercial R .9983. Please merge.
