@@ -567,3 +567,4 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - 2026-10-21 (c8-vg) codex task c8vg03-template-tests queued (tests/test_vg_template.py).
 - 2026-10-21 (c8-vg) codex c8vg03 applied: tests/test_vg_template.py.
 - 2026-10-21 (c8-vg) codex task c8vg04-links-tests queued (tests/test_vg_links.py, synthetic reader).
+- 2026-10-21 (c8-vg) codex c8vg04 applied: tests/test_vg_links.py.
