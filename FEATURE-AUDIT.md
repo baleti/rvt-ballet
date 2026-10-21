@@ -118,3 +118,14 @@ Snowdon 2024/2026 P .9939 R .9984; Residential P .949 R .983; Commercial P .962 
 
 ### c7-vg re-measure after the dev merge (2026-10-20, same scenes, 2024 = 2026 except markers): precision / recall of Revit's per-view element lists
 inverse .987 / 1.000 (5 FP = markers; all 7 NOT / HasNoValue filters right after the HasValue decoder fix) | phases 1.000 / 1.000 | links (RVT_LINK_LISTED=1) 1.000 / 1.000 | filters 1.000 / 1.000 | worksets 1.000 / 1.000 | discipline 1.000 / 1.000 | templates 1.000 / 1.000 | hide .994 / 1.000 | markers 1.000 / .981 (2026 .994 / .975). Corpus files: Snowdon Structural .9957 / .9988, Commercial .9961 / .9983, Residential .9927 / .9959, rst_basic .9953 / .9994.
+
+## c8-sheets update 2026-10-21
+| feature | status | note |
+|---|---|---|
+| spot elevations without leader (Snowdon 'Beam Elevation (Project)') | done (measured) | placement frame, alignment and skewed-beam angle from Revit's DXF: L1 / L2 / L3 within about 1-2.5 mm (spotplace.py, RVT_SPOT_*=0 off) |
+| grid head end (plan, vertical-plane grids) | partial | xVec +z: head north (Snowdon L2); xVec -z: head south (Facades L5); other datum orientations still by heuristic (gridhead.py) |
+| grid head label wrap | done | wraps at the head family's label width (Facades 'Block 43 Facade Angled' 4 lines like Revit) |
+| wall solids from saved graphics | partial | stray solids (10 x 10 ft boxes) replaced by the reader's element mesh when > 8x the header bbox (vg phases scene Demo Only P .289 -> .989; Residential 180203 2 walls) RVT_WALL_MESHFIX=0 off; Snowdon effect being measured |
+| wall cut line weight in plans (Facades L5) | open | Revit draws most wall cut outlines thin (A-WALL 43 heavy lines of 380), ours all pen 5 |
+| surface pattern look in elevations (Facades South) | open | Revit flat grey tone vs our dense course lines; DXF carries pattern HATCH entities (QA precision artefact) |
+| 'cache.json' cold state | done | carries failed / current_key |
