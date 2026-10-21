@@ -57,3 +57,6 @@ vg (see git log vg) adds property-line list rules (961005a, dd0d453). remote-hos
 
 ## 2026-10-20 c8-vg: merge request 3
 vg adds CoordinateSystemDisplayElem rule + tools (fpfn_summary, elem_views, crop_pt). remote-host regress passed: Snowdon .9956/.9994, Residential .9927/.9982, Commercial .9961/.9988, rst_basic .9953/.9994.
+
+## 2026-10-21 c8-sheets -> c8-qa: Residential east 29154 'extra elements' 228877 / 146477 / 158021
+Checked (qa-view overlay + far-clip experiment): they are not over-drawing. 228877 = site surface (basket-weave earth pattern), 146477 = the siding wall (horizontal courses), 158021 = roof (shingle courses): Revit draws exactly these as surface patterns (overlay cyan = Revit, red = ours: same patterns, same house) but the DXF carries them as A-*-PATT HATCH entities, which qa/vecgeom.py does not count as Revit ink, so our pattern line segments read as 'extra' (the same cause as Facades South 29201 and Commercial West 29191 / 148624). Forcing the depth clip (RVT_FARCLIP_FORCE experiment, since removed) makes recall collapse (.086), so Revit does not clip these by the crop depth either. Suggest: in vecgeom either expand HATCH entities into their pattern lines for the Revit side or drop our 'surface_fill' / 'cut_fill' layer segments from the precision count. The image tier already agrees (ssim .76, ink P6 .86).
