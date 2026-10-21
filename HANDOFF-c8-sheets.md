@@ -12,3 +12,4 @@
 - RELEASED 2026-10-21 (4): master = dev 414f4bc (grid head end + label wrap); warm c8f, release_check OK, smoke OK on all 5 demo files with stale False.
 - RELEASED 2026-10-21 (5): master = dev 8aea8bf: vg request 6, wall meshfix (Snowdon DXF neutral: P/R within 0.0003 on 5 views, out/c8/decide.txt), spotplace / gridhead modules, codex tests (543+ pass); warm c8h, release_check OK, smoke OK stale False on all 5 demo files.
 - RULE: keep ~/demo-state/SCOREBOARD.md section 'Sheets and views (c8-sheets)' current: add one dated measured line (newest first, with command/file) whenever a number changes.
+- RELEASED 2026-10-21 (6): master = dev 460d064: grid line style from the grid type (Snowdon grids 0.2032 mm like Revit), codex tests; warm c8i, release_check OK, smoke OK stale False on all 5 demo files.
