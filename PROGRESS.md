@@ -553,3 +553,4 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 - 2026-10-21 (c8-vg) display codes follow Autodesk DisplayStyle + 1 (oracle: 1 wireframe, 2 hidden, 3 shaded, 7 consistent): 4 shaded with edges, 5 realistic, 6 raytrace, 8 rendering (real files carry 4 / 8); drawing still treats them like hidden line except shaded 3.
 - 2026-10-21 (c8-vg) queued oracle round 3 (display styles 4 / 5 / consistent in sections, elevations, 3D, coloured materials) in NEEDS-FROM-ORACLE.md.
 - 2026-10-21 (c8-vg) consistent colours (m_surfaces 7) in plans: unlit material colour fills (floors + cut faces) under the normal hidden-line edges (viewdraw._shade_plan, RVT_SHADED_PLAN=0 off): qa-view 'Architectural FlatColors' 301622 ssim .716 -> .923, ink R .056 -> 1.0, score 98.7 -> 98.0 (qa score also compares DXF).
+- 2026-10-21 (c8-vg) codex task c8vg02-groups-tests queued (tests/test_vg_groups.py for vg/groups.py).
