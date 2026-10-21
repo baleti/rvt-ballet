@@ -928,9 +928,9 @@ class ViewDrawer:
             except Exception: self.stats['wall_wins_error'] += 1
         wire_ = False
         if os.environ.get('RVT_WIREFRAME', '1') == '1':
-            try: surf_ = ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces')
-            except Exception: surf_ = None
-            wire_ = surf_ == 1 and (v['kind'] == '3d' or v.get('discipline') != 2)       # oracle discipline scenes: Wireframe plans show hidden edges, except in the Structural discipline (identical to hidden line)
+            from .vg import display as _disp      # oracle discipline scenes: Wireframe plans show hidden edges, except in the Structural discipline (identical to hidden line)
+            surf_ = ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces')
+            wire_ = not _disp.drawing_rules(_disp.display_style(surf_), v['kind'], v.get('discipline'))['occlude']
             if wire_: self.stats['wireframe_view'] += 1
         # cut caps (the cut faces at the cut plane) hide what lies below them
         for ci_, loops2 in enumerate([] if wire_ else caps):
