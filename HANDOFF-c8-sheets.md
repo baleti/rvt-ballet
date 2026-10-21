@@ -7,3 +7,4 @@
 - RELEASED 2026-10-21: master = dev f377d02 (hatch perf, spot elevation placement, codex tests); warm 22/149 (out/c5/warm_c8b.log), release_check OK, smoke OK Residential + Snowdon.
 - 2026-10-21 merged vg 1f9d40a (CoordinateSystemDisplayElem rule; Snowdon .9956/.9994) into dev; NOT yet warmed/released (visibility.py is in the key).
 - RELEASED 2026-10-21 (2): master = dev b0882a8 incl. vg 1f9d40a; warm 22/149 (warm_c8c.log), release_check OK, smoke OK Commercial/Snowdon x2.
+- RELEASED 2026-10-21 (3): master = dev f62cc0f (grid head end for xVec -z grids); warm 22/149 (warm_c8d.log), release_check OK, smoke OK Residential/Facades/Snowdon.
