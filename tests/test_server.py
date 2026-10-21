@@ -266,7 +266,6 @@ def test_cold_cache_without_summary(harness):
     asyncio.run(exercise(harness, check))
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason='Cold cache.json omits failed and current_key')
 def test_cold_cache_has_all_documented_fields(harness):
     async def check(client):
         response = await client.get('/api/local/cache.json')
