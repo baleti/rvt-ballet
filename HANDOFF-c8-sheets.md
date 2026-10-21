@@ -8,3 +8,4 @@
 - 2026-10-21 merged vg 1f9d40a (CoordinateSystemDisplayElem rule; Snowdon .9956/.9994) into dev; NOT yet warmed/released (visibility.py is in the key).
 - RELEASED 2026-10-21 (2): master = dev b0882a8 incl. vg 1f9d40a; warm 22/149 (warm_c8c.log), release_check OK, smoke OK Commercial/Snowdon x2.
 - RELEASED 2026-10-21 (3): master = dev f62cc0f (grid head end for xVec -z grids); warm 22/149 (warm_c8d.log), release_check OK, smoke OK Residential/Facades/Snowdon.
+- LESSON 2026-10-21: never edit rvtsheets/*.py (key files) while a warm runs: the warm key then differs from the final tree (release_check passes on the edited tree, smoke shows stale True). Always check 'stale': False in the smoke cache.json before tagging; master was reset to demo-ready (4131236) after a stale merge; re-warm c8f queued (grid label wrap).
