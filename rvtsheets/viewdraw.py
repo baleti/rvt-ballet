@@ -711,6 +711,20 @@ class ViewDrawer:
                 ov2 = dict(ov, _mat=m) if m is not None else ov
                 if (v['kind'] in ('section', '3d') or (v['kind'] == 'plan' and ((cid == -2000032 and not is_rcp) or (cid == -2000035 and os.environ.get('RVT_PLAN_ROOFPAT', '0') == '1')))) and len(T) > 2 and T[2] is not None: ov2 = dict(ov2, _frs=T[2])   # plans: floor top surface pattern (Commercial 'Sand' dots under the room colours)
                 solids.append((eid, cid, uvw, fid, s.get('gs'), ov2))
+            if info['cls'] == 'SWall' and os.environ.get('RVT_WALL_MESHFIX', '1') == '1':
+                # demolished wall pieces of the oracle phases scene (301592..95): the walker's solid is a 10 ft box far outside the element's own bbox while the reader's mesh is the stub Revit draws
+                try:
+                    own_ = [x for x in solids if x[0] == eid]; bb_ = self.vis.info.bbox(eid)
+                    if own_ and bb_ is not None:
+                        cs_ = np.array([[bb_[i][0], bb_[j][1], bb_[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)]); vb_ = (cs_ - O) @ Mv.T
+                        ub_ = np.concatenate([x[2].reshape(-1, 3) for x in own_])
+                        if np.abs(ub_.max(0)[:2] - vb_.max(0)[:2]).max() > 0.5 or np.abs(ub_.min(0)[:2] - vb_.min(0)[:2]).max() > 0.5:
+                            import rvt_elemmesh as E_
+                            m_ = E_.element_mesh(self.f.g, eid); tr_ = np.asarray(m_.get('tris') or [], float).reshape(-1, 3, 3)
+                            if len(tr_):
+                                gs_ = own_[0][4]; fid_ = np.asarray(m_.get('fid') if m_.get('fid') is not None and len(m_.get('fid')) == len(tr_) else np.arange(len(tr_)))
+                                solids = [x for x in solids if x[0] != eid] + [(eid, cid, (tr_ - O) @ Mv.T, fid_, gs_, own_[0][5])]; self.stats['wall_meshfix'] += 1
+                except Exception: self.stats['wall_meshfix_error'] += 1
             if info['cls'] == 'BaseRailing' and v['kind'] in ('section', 'plan') and os.environ.get('RVT_RAILMESH', '1') == '1':
                 # railings: the balusters / rails live in symbol instances that the walker leaves without solids; the reader's element mesh has them (Commercial Building Section A-FLOR-HRAL: the mezzanine railing rails)
                 try:
