@@ -222,8 +222,15 @@ class Datums:
                 lc = self.f.rec(self.f.eid((tf.get('m_lineAndTextAttr') or {}).get('m_categoryId')))
                 gsl = (lc or {}).get('fields', {}).get('m_gstyleIds') or []
                 if gsl: st = res.line(self.f.eid(gsl[0]), cid, 'proj', eid, annotation=True)
+            if r['class'] == 'Grid' and os.environ.get('RVT_GRID_TYPESTYLE', '1') == '1' and not tf.get('m_centerSegmentStyle'):
+                # grid type without a custom centre segment: the whole line takes the type's line style (GridAttributes.m_lineAndTextAttr category: Snowdon 'Str_Grid' pen 3 dash-dot,
+                # Revit's PDF draws every grid dash at 0.203 mm where the Grid category's object style is pen 1)
+                gc_ = self.f.rec(self.f.eid((tf.get('m_lineAndTextAttr') or {}).get('m_categoryId')))
+                gsl_ = (gc_ or {}).get('fields', {}).get('m_gstyleIds') or []
+                if gsl_: st = res.line(self.f.eid(gsl_[0]), cid, 'proj', eid, annotation=True)
             cseg = self.f.eid(tf.get('m_categoryForCenterSegment'))
-            if cseg not in (None, INVALID):
+            whole_ = r['class'] == 'Grid' and os.environ.get('RVT_GRID_TYPESTYLE', '1') == '1' and not tf.get('m_centerSegmentStyle')
+            if cseg not in (None, INVALID) and not (whole_ and st.get('dash')):
                 st2 = res.line(None, cseg, 'proj', eid, annotation=True)
                 st = dict(st, dash=st2.get('dash'))
             prims.append({'t': 'line', 'pts': [uv0.tolist(), uv1.tolist()], 'style': st, 'elem': eid, 'layer': 'datum', 'part': 'line'})
