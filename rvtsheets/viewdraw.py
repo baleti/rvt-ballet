@@ -1039,13 +1039,15 @@ class ViewDrawer:
         """shaded display model (m_surfaces 3) in a plan: Revit paints the visible faces flat grey (134) and draws no model edges (m_edges 0): floors and cut faces become fills,
         model projection / cut outlines are dropped (oracle discipline scene 'Architectural Shading', PNG)"""
         surf = ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces')
-        if surf != 3 or v.get('discipline') == 2: return prims
+        if surf not in (3, 7) or v.get('discipline') == 2: return prims
+        flat = surf == 7        # consistent colours: unlit material colour, edges stay (oracle PNG 'Architectural FlatColors': grey 128 fills + hidden-line edges)
         from shapely.geometry import Polygon
         from shapely.ops import unary_union
         mats_ = self.materials()
         def shade(ov):          # Revit lights the material's shading colour: oracle seed materials 128 / 127 -> 134 / 134 in the PNG
             c = (mats_.get((ov or {}).get('_mat')) or {}).get('color')
-            return [min(255, int(round(x * 134 / 128.0))) for x in c[:3]] if c and len(c) >= 3 else [134, 134, 134]
+            k = 1.0 if flat else 134 / 128.0
+            return [min(255, int(round(x * k))) for x in c[:3]] if c and len(c) >= 3 else ([128, 128, 128] if flat else [134, 134, 134])
         fills = []; groups = collections.defaultdict(list)
         for eid, cid, T2, uvw, fid, gs, ov in clipped:
             if cid != -2000032: continue
@@ -1060,6 +1062,11 @@ class ViewDrawer:
         ovm = {}
         for eid, cid, T2, uvw, fid, gs, ov in clipped: ovm.setdefault(eid, ov)
         out = []
+        if flat:
+            for p in prims:
+                if p.get('t') == 'cut': fills.append({'t': 'fill', 'loops': p['loops'], 'color': shade(ovm.get(p.get('elem'))), 'elem': p.get('elem'), 'layer': 'cut_fill'})
+            self.stats['consistent_plan'] += 1
+            return fills + prims
         for p in prims:
             if p.get('layer') == 'projection': self.stats['shaded_edges_dropped'] += 1; continue
             if p.get('t') == 'cut':
