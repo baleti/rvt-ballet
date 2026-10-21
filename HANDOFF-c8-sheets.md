@@ -5,3 +5,4 @@
 - dev c8: + hatch perf (patterns.py changes the cache key): re-warm before next release; robust sweep queued out/c8/robust8.log
 - robust sweep #8 on dev a9c34fa-era (remote-host): 78/78 files, 0 failures, 0 swallowed, peak RSS 3.8 GB (out/robust8/robust.jsonl).
 - RELEASED 2026-10-21: master = dev f377d02 (hatch perf, spot elevation placement, codex tests); warm 22/149 (out/c5/warm_c8b.log), release_check OK, smoke OK Residential + Snowdon.
+- 2026-10-21 merged vg 1f9d40a (CoordinateSystemDisplayElem rule; Snowdon .9956/.9994) into dev; NOT yet warmed/released (visibility.py is in the key).
