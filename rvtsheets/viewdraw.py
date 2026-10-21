@@ -926,8 +926,14 @@ class ViewDrawer:
                                     c_ = list(g.coords); ns.append([list(c_[0]), list(c_[-1])])
                         p_['segs'] = ns
             except Exception: self.stats['wall_wins_error'] += 1
+        wire_ = False
+        if os.environ.get('RVT_WIREFRAME', '1') == '1':
+            try: surf_ = ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces')
+            except Exception: surf_ = None
+            wire_ = surf_ == 1 and (v['kind'] == '3d' or v.get('discipline') != 2)       # oracle discipline scenes: Wireframe plans show hidden edges, except in the Structural discipline (identical to hidden line)
+            if wire_: self.stats['wireframe_view'] += 1
         # cut caps (the cut faces at the cut plane) hide what lies below them
-        for ci_, loops2 in enumerate(caps):
+        for ci_, loops2 in enumerate([] if wire_ else caps):
             if os.environ.get('RVT_CAPSKIP') and (os.environ['RVT_CAPSKIP'] == 'all' or ci_ in [int(x) for x in os.environ['RVT_CAPSKIP'].split(',')]): continue
             reg = patterns.region([l for l in loops2 if len(l) > 3 and np.allclose(l[0], l[-1], atol=1e-6)])
             if reg is None: continue
@@ -955,6 +961,7 @@ class ViewDrawer:
             if cut_w is not None: E = E[~((np.abs(E[:, 0, 2] - cut_w) < 1e-6) & (np.abs(E[:, 1, 2] - cut_w) < 1e-6))]       # edges ON the cut plane belong to the cut outline
             if cid in UNOBSCURED_CATS or (cid == -2001300 and v['kind'] == 'plan' and (v.get('range') or {}).get('bottom') is not None and (self.vis.info.bbox(eid) is not None) and self.vis.info.bbox(eid)[1][2] >= v['range']['bottom'] - 1e-6 and self.vis.info.bbox(eid)[1][2] >= (v['range'].get('cut') or 0) - 12.0):                 # rebar: drawn through its host (Revit 'view unobscured' in the sample views); foundation slabs inside a plan's primary range show through the slab above them (Snowdon Parking pile caps / strip footings)
                 vis = [(a, b) for a, b in E if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
+            elif wire_: vis = [(a, b) for a, b in E if np.hypot(*(b[:2] - a[:2])) > px * 0.5]      # wireframe display: nothing hides an edge
             else: vis = [(a, b) for a, b in db.visible_parts(E, eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]      # end-on edges collapse to points
             if not vis: continue
             st = res.line(gs, cid, 'proj', eid, ov=ov)
