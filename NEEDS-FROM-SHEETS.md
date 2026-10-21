@@ -74,3 +74,6 @@ vg head (git log vg) = dev merged + transparency occlusion, empty Mark filter, w
 
 ## 2026-10-21 c8-vg: merge request 7
 vg is now dev + 2 commits (shaded display model in plans: viewdraw._shade_plan, RVT_SHADED_PLAN=0 off; qa-view ssim .763 -> .982 on the oracle scene; no corpus plan has m_surfaces 3 in Residential / Commercial / rst_basic, Snowdon unchecked). dev merged back, 51 V/G tests pass.
+
+## 2026-10-21 c8-vg: merge request 8 (final)
+vg head (git log vg) = dev merged + all rules since request 6 (shaded + consistent plans, display codes, face-splitter rule, tests). remote-host vg-regress-c8f on the merged head: Snowdon .9956/.9994, Residential .9947/.9982, Commercial .9961/.9988, rst_basic .9953/.9994; snowdon_l2_check ALL OK. Please merge vg into dev.
