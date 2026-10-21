@@ -60,3 +60,6 @@ vg adds CoordinateSystemDisplayElem rule + tools (fpfn_summary, elem_views, crop
 
 ## 2026-10-21 c8-vg: merge request 4
 vg adds transparency-aware occlusion (viewdraw, RVT_TRANSP_OCC), drawing only; 68-view DXF table vs Revit unchanged except filters A (R .889 -> 1.0). Element lists unchanged since regress c8d.
+
+## 2026-10-21 c8-vg: merge request 5
+vg head adds the empty Mark rule (filters.py); remote-host regress identical to the last passing run. Please merge vg (requests 4+5).
