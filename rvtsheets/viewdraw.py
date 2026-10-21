@@ -393,6 +393,7 @@ class ViewDrawer:
         elems, self._vis_why = self.vis.elements(vid, explain=True)
         self._vis_elems = set(elems)                 # tags of elements that are not in this view are not drawn (rst basic cross section: CHS / foundation tags)
         prims = []; solids = []      # per element: (eid, cat, tris_uvw, gs)
+        meshfixed_ = set()
         occ_owner = []; carve_boxes = {}
         topo = []                    # topography surfaces (meshes, no solids): poche in sections
         occluders = []               # bodies that only hide (internal graphics styles), view coordinates
@@ -703,6 +704,18 @@ class ViewDrawer:
                 T = self._tess(s)
                 if T is None or not len(T[0]): continue
                 tris, fid = T[0], T[1]
+                if info['cls'] == 'SWall' and os.environ.get('RVT_WALL_MESHFIX', '1') == '1':
+                    # wall pieces whose saved graphics are a stray 10 x 10 ft box (vg phases scene: 4 demolished pieces at openings, header bbox 3 x 1.1 ft): the reader's element mesh is right
+                    hb_ = self.vis.info.bbox(eid)
+                    if hb_ is not None:
+                        a_ = np.asarray(tris, float).reshape(-1, 3)
+                        if (a_.min(0)[:2] < hb_[0][:2] - 0.5).any() or (a_.max(0)[:2] > hb_[1][:2] + 0.5).any():
+                            if eid in meshfixed_: continue
+                            try:
+                                import rvt_elemmesh as E_
+                                tr_ = np.asarray(E_.element_mesh(self.f.g, eid).get('tris') or [], float).reshape(-1, 3, 3)
+                                if len(tr_): tris, fid = tr_, np.arange(len(tr_)); meshfixed_.add(eid); self.stats['wall_meshfix'] += 1
+                            except Exception: self.stats['wall_meshfix_error'] += 1
                 uvw = (tris - O) @ Mv.T
                 if s.get('cutnode') and cut_w is not None and v['kind'] == 'plan' and os.environ.get('RVT_CUTNODE', '1') == '1':
                     z0_, z1_ = float(uvw[:, :, 2].min()), float(uvw[:, :, 2].max())
