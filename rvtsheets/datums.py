@@ -1,11 +1,11 @@
 """Grids (plan views, sections) and levels (sections/elevations): datum line from the datum plane (DatumPlane.m_pSurface origin, xVec
 along the line, envelope = extents along xVec / yVec), per-view extents from the view's ExtentElem, head symbols (type m_familyTagId)
 with their labels at paper size (x view scale). Output prims in view coordinates (model feet)."""
-import os
+import os, sys
 import math
 import numpy as np
 from .reader import ob, path, INVALID
-from . import gfx
+from . import gfx, gridhead
 
 
 def fmt_elev(ft, imperial, f=None):
@@ -232,14 +232,8 @@ class Datums:
             vals = {'Name': name, 'Elevation': fmt_elev(float(o[2]), imperial, self.f)}
             ends = []
             # bubble at end 1 (envelope low end, verified against Revit's S101 export); per-view ExtentElem m_endBubbleOverrides bit 0 adds end 2
-            if grid_ext is not None: pass
-            elif r['class'] == 'Grid' and v.get('kind') == 'section' and uv0[1] < uv1[1]:
-                uv0, uv1 = uv1, uv0                                  # grids in sections/elevations: the head is at the top end
-            # plan grids without per-view extents: east-west lines keep the envelope's low end (p0: Commercial west, rst basic D-H east), north-south lines the
-            # north end (Commercial / rst basic lo = north, Snowdon L2 lo = south but Revit's 1-9 are on top)
-            if r['class'] == 'Grid' and not e and v.get('kind') == 'plan':
-                dv = uv1 - uv0
-                if abs(dv[1]) >= abs(dv[0]) and uv0[1] < uv1[1] and (not on_x or os.environ.get('RVT_GRIDNORTH') == '1'): uv0, uv1 = uv1, uv0       # lines along the surface's xVec keep the envelope low end as the head end (Commercial grid 1 has xVec +y and its head is at the SOUTH end); lines along yVec (Snowdon vertical-plane grids) put it north: bubble at the north end (Commercial, rst basic, Snowdon L2: 1-9 on top)
+            uv0, uv1 = gridhead.order_ends(uv0, uv1, r['class'], v.get('kind'), grid_ext is not None, bool(e), on_x, float(x[2]), os.environ.get('RVT_GRIDNORTH') == '1', os.environ.get('RVT_GRIDXFLIP', '1') == '1')
+            if os.environ.get('RVT_GRID_DBG'): print('GRIDDBG', eid, repr(name), 'on_x', on_x, 'ext', {k: (round(x_, 2) if isinstance(x_, float) else x_) for k, x_ in e.items() if k in ('m_freeEnd', 'm_bubbleEnd', 'm_freeEnd3d', 'm_bubbleEnd3d', 'm_endBubbleOverrides')}, 'uv0', np.round(uv0, 2).tolist(), 'uv1', np.round(uv1, 2).tolist(), 'grid_ext', grid_ext is not None, file=sys.stderr)
             ends = [(uv0, uv0 - uv1)]
             if (e.get('m_endBubbleOverrides') or 0) & 1: ends.append((uv1, uv1 - uv0))
             if r['class'] == 'Level': ends = [(uv1, uv1 - uv0)]
@@ -301,8 +295,12 @@ class Datums:
         from .sheet import SheetComposer
         for lab in (sym or {}).get('labels', []):
             txt = ' '.join(str(vals.get(prm.get('name'), prm.get('sample') or '')) for prm in lab.get('params') or [])
+            if os.environ.get('RVT_GRID_DBG'): print('GRIDLAB', eid, repr(txt), {k: (str(v)[:70]) for k, v in lab.items()}, file=sys.stderr)
             tt = self.doc['text_types'].get(lab['type']) or {}
             font = self.doc['fonts'].get(tt.get('font')) or {}
+            if lab.get('width') and not lab.get('nowrap') and txt and ' ' in txt and os.environ.get('RVT_GRID_WRAP', '1') == '1':       # the head family's label width wraps long names (Facades 'Block 37 Left' -> three lines like Revit)
+                from .viewdraw import wrap_text
+                txt = wrap_text(txt, lab['width'] * scale, (font.get('size') or 0.0078) * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')))
             org = gfx.transform_pts([lab['origin']], R, o)[0]
             xd = (np.asarray(R, float) @ np.asarray(lab['base'], float))[:2]
             out.append({'t': 'text', 'text': txt, 'origin': org[:2], 'x': [1.0, 0.0], 'size': (font.get('size') or 0.0078) * scale,
