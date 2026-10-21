@@ -715,7 +715,8 @@ class ViewDrawer:
                             try:
                                 import rvt_elemmesh as E_
                                 tr_ = np.asarray(E_.element_mesh(self.f.g, eid).get('tris') or [], float).reshape(-1, 3, 3)
-                                if len(tr_):
+                                mb_ = tr_.reshape(-1, 3)
+                                if len(tr_) and (mb_.min(0)[:2] >= hb_[0][:2] - 0.6).all() and (mb_.max(0)[:2] <= hb_[1][:2] + 0.6).all():       # the mesh must agree with the header box, else the walker solid stays
                                     if os.environ.get('RVT_SOLID_DBG'): print('MESHFIX', eid, 'solid', a_.min(0).round(1).tolist(), a_.max(0).round(1).tolist(), 'header', np.asarray(hb_).round(1).tolist(), 'mesh', tr_.reshape(-1, 3).min(0).round(1).tolist(), tr_.reshape(-1, 3).max(0).round(1).tolist(), file=sys.stderr)
                                     tris, fid = tr_, np.arange(len(tr_)); meshfixed_.add(eid); self.stats['wall_meshfix'] += 1
                             except Exception: self.stats['wall_meshfix_error'] += 1
