@@ -57,3 +57,6 @@ vg (see git log vg) adds property-line list rules (961005a, dd0d453). remote-hos
 
 ## 2026-10-20 c8-vg: merge request 3
 vg adds CoordinateSystemDisplayElem rule + tools (fpfn_summary, elem_views, crop_pt). remote-host regress passed: Snowdon .9956/.9994, Residential .9927/.9982, Commercial .9961/.9988, rst_basic .9953/.9994.
+
+## 2026-10-21 c8-vg: merge request 4
+vg adds transparency-aware occlusion (viewdraw, RVT_TRANSP_OCC), drawing only; 68-view DXF table vs Revit unchanged except filters A (R .889 -> 1.0). Element lists unchanged since regress c8d.
