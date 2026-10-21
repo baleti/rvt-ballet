@@ -1,4 +1,4 @@
-"""prim_lengths.py FILE VIEWID : drawn line length (paper mm) per (pen width, layer, element class) for one view, to compare with the stroke-width totals of Revit's PDF export of the same view"""
+"""prim_lengths.py FILE VIEWID : drawn ink length (dash gaps removed) (paper mm) per (pen width, layer, element class) for one view, to compare with the stroke-width totals of Revit's PDF export of the same view"""
 import sys, os, collections
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
@@ -14,6 +14,8 @@ for p in dr['prims']:
         pts = np.asarray(p['pts'], float); L = float(np.linalg.norm(np.diff(pts, axis=0), axis=1).sum()) * 304.8 / sc
     elif t in ('segs', 'cut') and p.get('segs'): L = seglen(p['segs'])
     else: continue
+    dsh = st.get('dash')
+    if dsh: L *= sum(dsh[0::2]) / max(sum(dsh), 1e-9)            # ink length of a dashed line (Revit's PDF carries the dashes as separate strokes)
     cls = vd.vis.info.info.get(p.get('elem'), {}).get('cls')
     tot[(w, p.get('layer'), cls)] += L; byw[w] += L
 print('by width', {k: round(v) for k, v in sorted(byw.items())})
