@@ -786,6 +786,7 @@ class ViewDrawer:
         for c in clipped:
             if noocc_all_ or c[1] in noocc_: continue
             if os.environ.get('RVT_ONLYOCC') and str(c[1]) not in os.environ['RVT_ONLYOCC'].split(','): continue
+            if os.environ.get('RVT_TRANSP_OCC', '1') == '1' and (c[6] or {}).get('transparency'): self.stats['transparent_not_occluder'] += 1; continue      # a surface made transparent by an override does not hide what lies behind it (oracle filters scene A: floor outline under 50 % transparent walls)
             if c[1] == -2003500 and v['kind'] == 'section': continue        # stacked-wall parents duplicate their child walls (and cover curtain-wall storefronts): not occluders (Commercial east/south elevation DXF R 0.66/0.69 -> 0.80/0.85)
             db.add(self._carve_tris(c[2], carve_boxes[c[0]]) if c[0] in carve_boxes else c[2])
         for T in ([] if os.environ.get('RVT_NOOCC2') else occluders):
@@ -848,7 +849,7 @@ class ViewDrawer:
                                     segs = [(np.array(a), np.array(b)) for l in loops2 for a, b in zip(l, l[1:])]
                                     self.stats['cut_openings'] += 1
                     except Exception: self.stats['carve_error'] += 1
-                caps.append(loops2)
+                if not (os.environ.get('RVT_TRANSP_OCC', '1') == '1' and ov.get('transparency')): caps.append(loops2)       # a transparent cut face hides nothing below it
                 prim = {'t': 'cut', 'loops': loops2, 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in segs], 'style': st, 'elem': eid, 'cat': cid, 'layer': 'cut'}
                 fill = self.cut_fill(eid, cid, gs, ov, ev.get('detail_level') or 2)
                 if fill and ov.get('halftone'):
