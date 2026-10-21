@@ -4,7 +4,7 @@ import pytest
 from rvtsheets.vg import display as D
 
 
-@pytest.mark.parametrize('inp,exp', [(1, 'wireframe'), (2, 'hidden'), (3, 'shaded'), (5, 'realistic'), (7, 'consistent'), ('7', 'consistent'), (None, 'hidden'), (99, 'hidden'), ('x', 'hidden'), (2.0, 'hidden')])
+@pytest.mark.parametrize('inp,exp', [(1, 'wireframe'), (2, 'hidden'), (3, 'shaded'), (4, 'shaded_edges'), (5, 'realistic'), (6, 'raytrace'), (7, 'consistent'), (8, 'rendering'), ('7', 'consistent'), (None, 'hidden'), (99, 'hidden'), ('x', 'hidden'), (2.0, 'hidden')])
 def test_display_style(inp, exp):
     assert D.display_style(inp) == exp
 
@@ -32,10 +32,10 @@ def test_wireframe_3d():
     assert D.drawing_rules('wireframe', '3d')['cut_caps'] is False
 
 
-@pytest.mark.parametrize('style', ['hidden', 'shaded', 'realistic', 'consistent', 'nonsense'])
+@pytest.mark.parametrize('style', ['hidden', 'shaded', 'shaded_edges', 'realistic', 'raytrace', 'consistent', 'rendering', 'nonsense'])
 def test_solid_styles(style):
     for kind in ('plan', '3d'):
         r = D.drawing_rules(style, kind)
         assert r['occlude'] and r['cut_caps'] and r['surface_fills']
     assert D.drawing_rules(style, 'plan')['shaded_faces'] is False
-    assert D.drawing_rules(style, '3d')['shaded_faces'] is (style in ('shaded', 'realistic', 'consistent'))
+    assert D.drawing_rules(style, '3d')['shaded_faces'] is (style in ('shaded', 'shaded_edges', 'realistic', 'raytrace', 'consistent', 'rendering'))

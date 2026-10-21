@@ -4,8 +4,11 @@ STYLES = {
     1: 'wireframe',
     2: 'hidden',
     3: 'shaded',
+    4: 'shaded_edges',      # codes = Autodesk DisplayStyle enum + 1 (oracle verified 1, 2, 3, 7; 4, 6, 8 follow the enum, seen in real files)
     5: 'realistic',
+    6: 'raytrace',
     7: 'consistent',
+    8: 'rendering',
 }
 
 
@@ -31,5 +34,5 @@ def drawing_rules(style, kind, discipline=None) -> dict:
         'occlude': occlude,
         'cut_caps': occlude,
         'surface_fills': style != 'wireframe',
-        'shaded_faces': is_3d and style in ('shaded', 'realistic', 'consistent'),
+        'shaded_faces': is_3d and style in ('shaded', 'shaded_edges', 'realistic', 'raytrace', 'consistent', 'rendering'),
     }
