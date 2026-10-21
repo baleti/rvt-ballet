@@ -1002,6 +1002,9 @@ class ViewDrawer:
             vis = [(a, b) for a, b in db.visible_parts(E, max(eps_s, p.pop('_eps', 0.0))) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
             if vis: out.append(dict(p, t='segs', segs=[[a[:2].tolist(), b[:2].tolist()] for a, b in vis], pts=None))
         prims = out
+        if v['kind'] == 'plan' and os.environ.get('RVT_SHADED_PLAN', '1') == '1':
+            try: prims = self._shade_plan(prims, clipped, v)
+            except Exception: self.stats['shade_plan_error'] += 1
         for k_, v_ in gfx.UNKNOWN_CLASSES.items(): self.stats['unknown_gnode ' + k_] = v_
         self.stats['seconds'] = round(time.time() - t0, 1)
         return {'prims': self._finish(prims, O, Mv), 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
@@ -1031,6 +1034,40 @@ class ViewDrawer:
             for p in prims:
                 if p.get('layer') in ('cut', 'cut_fill', 'projection'): continue        # model content stays below detail items
                 p['order'] = rank.get(p.get('elem'), top if p.get('layer') in ('text', 'annotation', 'annotation_fill', 'datum') else unlisted)
+
+    def _shade_plan(self, prims, clipped, v):
+        """shaded display model (m_surfaces 3) in a plan: Revit paints the visible faces flat grey (134) and draws no model edges (m_edges 0): floors and cut faces become fills,
+        model projection / cut outlines are dropped (oracle discipline scene 'Architectural Shading', PNG)"""
+        surf = ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces')
+        if surf != 3 or v.get('discipline') == 2: return prims
+        from shapely.geometry import Polygon
+        from shapely.ops import unary_union
+        mats_ = self.materials()
+        def shade(ov):          # Revit lights the material's shading colour: oracle seed materials 128 / 127 -> 134 / 134 in the PNG
+            c = (mats_.get((ov or {}).get('_mat')) or {}).get('color')
+            return [min(255, int(round(x * 134 / 128.0))) for x in c[:3]] if c and len(c) >= 3 else [134, 134, 134]
+        fills = []; groups = collections.defaultdict(list)
+        for eid, cid, T2, uvw, fid, gs, ov in clipped:
+            if cid != -2000032: continue
+            col = tuple(shade(ov))
+            for t in T2[:, :, :2]:
+                pg = Polygon(t)
+                if pg.is_valid and pg.area > 1e-9: groups[col].append(pg)
+        for col, polys in groups.items():
+            u = unary_union(polys).buffer(0)
+            for pg in getattr(u, 'geoms', [u]):
+                if pg.geom_type == 'Polygon': fills.append({'t': 'fill', 'loops': [[list(q) for q in pg.exterior.coords]] + [[list(q) for q in r.coords] for r in pg.interiors], 'color': list(col), 'elem': None, 'layer': 'surface_fill'})
+        ovm = {}
+        for eid, cid, T2, uvw, fid, gs, ov in clipped: ovm.setdefault(eid, ov)
+        out = []
+        for p in prims:
+            if p.get('layer') == 'projection': self.stats['shaded_edges_dropped'] += 1; continue
+            if p.get('t') == 'cut':
+                out.append({'t': 'fill', 'loops': p['loops'], 'color': shade(ovm.get(p.get('elem'))), 'elem': p.get('elem'), 'layer': 'cut_fill'}); continue
+            if p.get('layer') == 'cut_fill' and p.get('t') == 'segs': continue
+            out.append(p)
+        self.stats['shaded_plan'] += 1
+        return fills + out
 
     def insulation(self, eid, O, Mv, res):
         """batt insulation (CurveElem, 'Insulation Batting Lines', m_data.m_oUserData: m_width W, m_scale = bulge ratio): Revit's export
