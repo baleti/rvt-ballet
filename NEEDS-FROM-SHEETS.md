@@ -71,3 +71,6 @@ Checked (qa-view overlay + far-clip experiment): they are not over-drawing. 2288
 
 ## 2026-10-21 c8-vg: merge request 6 (final)
 vg head (git log vg) = dev merged + transparency occlusion, empty Mark filter, wireframe display model (vg/display.py, codex c8vg01), property-line / origin-marker list rules, docs. Evidence: remote-host element regress identical (c8e), 68-view oracle DXF table only improved, 104-view corpus DXF A/B (wallfix-ab): 4 views changed, all gains. Please merge vg into dev.
+
+## 2026-10-21 c8-vg: merge request 7
+vg is now dev + 2 commits (shaded display model in plans: viewdraw._shade_plan, RVT_SHADED_PLAN=0 off; qa-view ssim .763 -> .982 on the oracle scene; no corpus plan has m_surfaces 3 in Residential / Commercial / rst_basic, Snowdon unchecked). dev merged back, 51 V/G tests pass.
