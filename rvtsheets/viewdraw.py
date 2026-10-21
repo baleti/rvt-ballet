@@ -705,16 +705,19 @@ class ViewDrawer:
                 if T is None or not len(T[0]): continue
                 tris, fid = T[0], T[1]
                 if info['cls'] == 'SWall' and os.environ.get('RVT_WALL_MESHFIX', '1') == '1':
-                    # wall pieces whose saved graphics are a stray 10 x 10 ft box (vg phases scene: 4 demolished pieces at openings, header bbox 3 x 1.1 ft): the reader's element mesh is right
+                    # wall pieces whose saved graphics are a stray 10 x 10 ft box (vg phases scene: 4 demolished pieces at openings, header bbox 3 x 1.1 ft; only when the solid box is > 8x the header box): the reader's element mesh is right
                     hb_ = self.vis.info.bbox(eid)
                     if hb_ is not None:
                         a_ = np.asarray(tris, float).reshape(-1, 3)
-                        if (a_.min(0)[:2] < hb_[0][:2] - 0.5).any() or (a_.max(0)[:2] > hb_[1][:2] + 0.5).any():
+                        vs_, vh_ = float(np.prod(np.maximum(a_.max(0) - a_.min(0), 1e-3))), float(np.prod(np.maximum(np.asarray(hb_[1], float) - np.asarray(hb_[0], float), 1e-3)))
+                        if ((a_.min(0)[:2] < hb_[0][:2] - 0.5).any() or (a_.max(0)[:2] > hb_[1][:2] + 0.5).any()) and vs_ > 8.0 * vh_:
                             if eid in meshfixed_: continue
                             try:
                                 import rvt_elemmesh as E_
                                 tr_ = np.asarray(E_.element_mesh(self.f.g, eid).get('tris') or [], float).reshape(-1, 3, 3)
-                                if len(tr_): tris, fid = tr_, np.arange(len(tr_)); meshfixed_.add(eid); self.stats['wall_meshfix'] += 1
+                                if len(tr_):
+                                    if os.environ.get('RVT_SOLID_DBG'): print('MESHFIX', eid, 'solid', a_.min(0).round(1).tolist(), a_.max(0).round(1).tolist(), 'header', np.asarray(hb_).round(1).tolist(), 'mesh', tr_.reshape(-1, 3).min(0).round(1).tolist(), tr_.reshape(-1, 3).max(0).round(1).tolist(), file=sys.stderr)
+                                    tris, fid = tr_, np.arange(len(tr_)); meshfixed_.add(eid); self.stats['wall_meshfix'] += 1
                             except Exception: self.stats['wall_meshfix_error'] += 1
                 uvw = (tris - O) @ Mv.T
                 if s.get('cutnode') and cut_w is not None and v['kind'] == 'plan' and os.environ.get('RVT_CUTNODE', '1') == '1':
