@@ -14,3 +14,4 @@
 - RULE: keep ~/demo-state/SCOREBOARD.md section 'Sheets and views (c8-sheets)' current: add one dated measured line (newest first, with command/file) whenever a number changes.
 - RELEASED 2026-10-21 (6): master = dev 460d064: grid line style from the grid type (Snowdon grids 0.2032 mm like Revit), codex tests; warm c8i, release_check OK, smoke OK stale False on all 5 demo files.
 - RELEASED 2026-10-21 (7): master = dev 989241f: c8-vg request 8 merged; warm c8j, release_check OK, smoke OK stale False on all 5 demo files.
+- RELEASED 2026-10-21 (8): master = dev 0eed322: duplicate strokes emitted once (RVT_DEDUPE), tests 784 pass; warm c8k, release_check OK, smoke OK stale False on all 5 demo files.

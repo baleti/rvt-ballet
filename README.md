@@ -60,3 +60,7 @@ rvtsheets/reader.py (reader adapter) / decode.py (views, sheets, styles, filters
 scene.py (saved graphics walked per view) / viewdraw.py (cut + projection + HLR) / hlr.py / patterns.py / style.py / filters.py / datums.py /
 annot.py (dimensions, tags) / units.py / sheet.py (title blocks, viewport titles) / compose.py (sheet SVG) / server.py (aiohttp sub-app) / web/index.html.
 Validation tools: tools/check_settings.py, check_elements.py, compare_img.py, compare_dxf.py, fid_images.py, robust.py. Oracle jobs: oracle/.
+
+Release routine (demo tree = master, tag demo-ready): merge into dev, run the tests (`python -m pytest -q tests`), warm the 5 demo files on remote-host WITHOUT editing rvtsheets/*.py meanwhile
+(`./rvt-sheets warm --remote-host FILES`), `tools/release_check.sh` on remote-host, fast-forward master, then `tools/smoke.sh FILE` for each demo file from the master tree: every cache.json
+must say `"stale": false` (a warm made from a different tree has another key), then `git tag -f demo-ready`. Never leave master on a commit whose cache is stale.
