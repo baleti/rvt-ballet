@@ -16,3 +16,4 @@
 - RELEASED 2026-10-21 (7): master = dev 989241f: c8-vg request 8 merged; warm c8j, release_check OK, smoke OK stale False on all 5 demo files.
 - RELEASED 2026-10-21 (8): master = dev 0eed322: duplicate strokes emitted once (RVT_DEDUPE), tests 784 pass; warm c8k, release_check OK, smoke OK stale False on all 5 demo files.
 - RELEASED 2026-10-22 (9): master = dev 9ac48b7: linked models drawn by default (relative-path links skipped); warm c8l, release_check OK, smoke OK stale False on all 5 demo files.
+- RELEASED 2026-10-22 (10): master = dev 3830baf: grid head end from the surface normal (RVT_GRIDHEAD_DIR); warm c8m, release_check OK, smoke OK stale False on all 5 demo files.
