@@ -30,7 +30,7 @@ Evidence: tools/check_elements.py (element sets vs FilteredElementCollector), to
 | text notes, keynotes | partial | text notes done; keynote tags/legends partial |
 | section / callout / elevation markers | done (plans), partial (sections) | filters + discipline + range + scale + crop rules |
 | detail components, filled regions, masking regions, repeating details | done | |
-| surface patterns (projection) | missing | cut patterns done |
+| surface patterns (projection) | partial | cut patterns done; projection surface patterns drawn in sections / elevations / plans (floor top pattern, view override surf_fg_visible, cut-plane clipping; viewdraw.py surface_fill layer); open: elevation look vs Revit's flat HATCH tone (Facades South), roof patterns in plans (RVT_PLAN_ROOFPAT, default off) |
 | reinforcement (rebar sets, area/path reinforcement bar by bar) | done (release 4) | bars from rvt_rebar.rebar_centerlines; rst_basic S-RBAR recall 1.0 in sections/plans; wall reinforcement in sections not checked; fabric sheets missing |
 | graphical column schedules | missing | |
 | revision clouds, revision schedules | missing | no corpus samples |
