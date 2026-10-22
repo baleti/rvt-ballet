@@ -1037,9 +1037,12 @@ class ViewDrawer:
             if any(p.get('layer') == 'mask' and p.get('elem') in set(owned) for p in prims): dord = owned; unlisted = -2
         if dord:
             rank = {e: i for i, e in enumerate(dord)}; top = len(dord)
+            unl_top = os.environ.get('RVT_UNLISTED_TOP', '1') == '1' and unlisted == -1
+            own_ = {e for e in {p.get('elem') for p in prims} if e is not None and self.vis.info.info.get(e, {}).get('owner') == vid} if unl_top else set()
             for p in prims:
                 if p.get('layer') in ('cut', 'cut_fill', 'projection'): continue        # model content stays below detail items
                 p['order'] = rank.get(p.get('elem'), top if p.get('layer') in ('text', 'annotation', 'annotation_fill', 'datum') else unlisted)
+                if p['order'] == unlisted and unl_top and p.get('elem') in own_: p['order'] = top - 0.5      # a view-owned element missing from the stored order was created later: Snowdon 916437 break lines (ids 917465 / 917564) mask the beam
 
     def _shade_plan(self, prims, clipped, v):
         """shaded display model (m_surfaces 3) in a plan: Revit paints the visible faces flat grey (134) and draws no model edges (m_edges 0): floors and cut faces become fills,
