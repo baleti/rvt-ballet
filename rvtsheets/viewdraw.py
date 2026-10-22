@@ -986,7 +986,19 @@ class ViewDrawer:
                 groups = []
                 for eid, cid, T2, uvw, fid, gs, ov in clipped:
                     pat_ = self.doc['fill_patterns'].get(ov.get('surf_fg_pattern')) if ov.get('surf_fg_pattern') not in (None, -1) else None
-                    if not pat_ or not pat_.get('solid') or not isinstance(ov.get('surf_fg_color'), list) or ov.get('surf_fg_visible') is False: continue
+                    if ov.get('surf_fg_visible') is False: continue
+                    if (not pat_ or not pat_.get('solid') or not isinstance(ov.get('surf_fg_color'), list)) and ov.get('surf_fg_pattern') in (None, -1) and ov.get('_frs') is not None and os.environ.get('RVT_MAT_SOLID', '1') == '1':
+                        # no override: the face material's own surface pattern when it is a solid fill (rst_basic 'Metal - Steel': solid maroon 128,64,64 on every steel column / beam in sections and elevations)
+                        mats_ = self.materials(); n_ = np.cross(uvw[:, 1] - uvw[:, 0], uvw[:, 2] - uvw[:, 0]); bycol_ = collections.defaultdict(list)
+                        for i_ in np.nonzero(n_[:, 2] > 1e-9)[0]:
+                            try: mid_ = int(ov['_frs'][i_])
+                            except Exception: continue
+                            sp_ = (mats_.get(mid_) or {}).get('surface_pattern') or {}
+                            pm_ = self.doc['fill_patterns'].get(sp_.get('id')) if sp_.get('id') is not None else None
+                            if pm_ and pm_.get('solid') and isinstance(sp_.get('color'), list): bycol_[tuple(sp_['color'][:3])].append(i_)
+                        for col_, ix_ in bycol_.items(): groups.append((uvw[ix_], list(col_) + [int(round(255 * (1 - (ov.get('transparency') or 0) / 100.0)))]))
+                        continue
+                    if not pat_ or not pat_.get('solid') or not isinstance(ov.get('surf_fg_color'), list): continue
                     n_ = np.cross(uvw[:, 1] - uvw[:, 0], uvw[:, 2] - uvw[:, 0]); fr_ = uvw[n_[:, 2] > 1e-9]
                     if len(fr_): groups.append((fr_, list(ov['surf_fg_color'])[:3] + [int(round(255 * (1 - (ov.get('transparency') or 0) / 100.0)))]))
                 got = db.paint(groups, eps * 1.5) if groups else None
