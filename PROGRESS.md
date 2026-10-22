@@ -600,3 +600,4 @@ SWEEP DONE (c5-sheets, 2026-10-15 19:20): robust2 (final dev code d85f83..786050
 ## 2026-10-22 (claude8 takeover, c8-sheets)
 - Snowdon 600158 3D peak RSS bisect (remote-host ~/bisect600.txt, 6 trees): 414f4bc 3105 MB, 72ae807 3106, 8aa7667 3280, 9ac48b7 3288, d6ffc96 3283, eb1f12b 3286. The +175 MB step is between 72ae807 and 8aa7667; later trees are flat. Not a leak, under the 4.5 GB cap.
 - Demo-tree smoke (tools/smoke.sh, Residential): SMOKE OK, cache hit, stale False, release 12 (master da8e1b4 = demo-ready).
+- 2026-10-22 (claude8 vg takeover) merged dev into vg (e8ca17f, only PROGRESS.md conflicted, both sides kept); 225 V/G unit tests pass on remote-host (pytest tests/test_vg*.py test_filters.py test_visibility.py). Remaining V/G items (alternative design options, custom/nested links, subcategory cascade, Show Previous phase) all need UI-made Revit scenes; remote-host VMs are down, requests stay in NEEDS-FROM-ORACLE.md rounds 3-4.
