@@ -31,7 +31,33 @@ def _xs(p):
     return []
 
 
-def rebuild(dr_, f, v, prims):
+def _column_box(f, eid):
+    """(smaller horizontal extent, z0, z1) of the column's solid in feet"""
+    try:
+        import rvt_elemmesh as E
+        bb = E.element_mesh(f.g, eid).get('bbox')
+        d = np.asarray(bb[1], float) - np.asarray(bb[0], float)
+        return float(min(d[0], d[1])), float(bb[0][2]), float(bb[1][2])
+    except Exception: return None
+
+
+def _column_fill(vd, f, eid):
+    """colour of the column's material surface pattern: solid pattern -> its colour (Metal - Steel 128,64,64), other pattern -> its colour, none -> None"""
+    try:
+        import collections
+        import rvt_elemmesh as E
+        mats = vd.materials()
+        c = collections.Counter(int(m) for m in (E.element_mesh(f.g, eid).get('mat') or []) if m is not None and int(m) in mats)
+        if not c: return None
+        sp = (mats[c.most_common(1)[0][0]].get('surface_pattern') or {})
+        col = sp.get('color')
+        if not (isinstance(col, (list, tuple)) and len(col) >= 3 and sp.get('id') is not None): return None
+        pat = vd.doc['fill_patterns'].get(sp['id']) or {}
+        return list(col)[:3] if pat.get('solid') else [214, 214, 214]       # a hatched / stippled pattern (cast-in-place concrete) shows as a light grey tone at schedule scale
+    except Exception: return None
+
+
+def rebuild(dr_, f, v, prims, vd=None):
     """prims of the stored drawing -> prims of the schedule table"""
     r = f.rec(v['id']); fl = r['fields'] if r else {}
     cells = fl.get('m_visGridIntPntArr') or []
@@ -95,5 +121,13 @@ def rebuild(dr_, f, v, prims):
                 allx = [x for p in ps for x in _xs(p)]
                 if not allx: continue
                 mx = (min(allx) + max(allx)) / 2
-                for p in ps: out.append(_translate(p, cx / FT - mx, py / FT))
+                bb_ = _column_box(f, cid) if vd is not None and os.environ.get('RVT_GCS_FILL', '1') == '1' else None
+                col_ = _column_fill(vd, f, cid) if bb_ is not None and bb_[0] * FT >= 100 else None
+                if col_:        # the column's profile (smaller horizontal extent of its solid, base to top) carries its material surface pattern colour (Revit DXF: one S-COLS HATCH per column; HSS tubes are hollow rings, not filled here)
+                    x0_, x1_ = cx / FT - bb_[0] / 2, cx / FT + bb_[0] / 2; y0_, y1_ = bb_[1] + py / FT, bb_[2] + py / FT
+                    out.append({'t': 'fill', 'loops': [[[x0_, y0_], [x1_, y0_], [x1_, y1_], [x0_, y1_]]], 'color': col_, 'elem': cid, 'layer': 'surface_fill'})
+                for p in ps:
+                    q = _translate(p, cx / FT - mx, py / FT)
+                    if isinstance(q.get('style'), dict): q['style'] = dict(q['style'], w=min(q['style'].get('w', 0.18), 0.18))        # Revit's S-COLS lines are the thin default weight
+                    out.append(q)
     return out

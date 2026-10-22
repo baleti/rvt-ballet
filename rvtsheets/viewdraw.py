@@ -270,7 +270,7 @@ class ViewDrawer:
             d = self._draw(vid, *a, **k)
             if v and v.get('kind') == 'graphical_column_schedule' and os.environ.get('RVT_GCS_TABLE', '1') == '1':
                 from .gcsched import rebuild
-                try: d['prims'] = rebuild(d, self.f, v, d['prims'])
+                try: d['prims'] = rebuild(d, self.f, v, d['prims'], self)
                 except Exception as ex: self.stats['gcs_error'] += 1
             if v and v.get('kind') == 'plan' and os.environ.get('RVT_LINKS', '1') == '1' and not getattr(self, '_in_link', False):
                 try:
