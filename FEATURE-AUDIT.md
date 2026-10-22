@@ -32,7 +32,7 @@ Evidence: tools/check_elements.py (element sets vs FilteredElementCollector), to
 | detail components, filled regions, masking regions, repeating details | done | |
 | surface patterns (projection) | missing | cut patterns done |
 | reinforcement (rebar sets, area/path reinforcement bar by bar) | done (release 4) | bars from rvt_rebar.rebar_centerlines; rst_basic S-RBAR recall 1.0 in sections/plans; wall reinforcement in sections not checked; fabric sheets missing |
-| graphical column schedules | missing | |
+| graphical column schedules | done (rst_basic 1250040) | rvtsheets/gcsched.py: pages of m_columnsPerRow cells, level lines/strips, 'Column Locations' row, column symbols moved into their cells; DXF P/R 0.256/0.110 -> 0.997/0.956 (tools/compare_dxf.py, gt_views 1250040); column hatch colour not drawn (S-COLS recall 0.78); only one sample view |
 | revision clouds, revision schedules | missing | no corpus samples |
 | schedules / legends | partial | values + groups; legends components partial |
 | 3D views | partial | software shaded; perspective empirical; no section box/crop frame |
