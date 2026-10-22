@@ -129,3 +129,4 @@ inverse .987 / 1.000 (5 FP = markers; all 7 NOT / HasNoValue filters right after
 | wall cut line weight in plans (Facades L5) | open | Revit draws most wall cut outlines thin (A-WALL 43 heavy lines of 380), ours all pen 5 |
 | surface pattern look in elevations (Facades South) | open | Revit flat grey tone vs our dense course lines; DXF carries pattern HATCH entities (QA precision artefact) |
 | 'cache.json' cold state | done | carries failed / current_key |
+| structural loads (AreaLoad, LineLoad, PointLoad) in plans | missing | rst_basic Roof Level 417295: element set P/R .982 (Revit's collector lists no loads) but Revit's DXF carries layer S-LOAD-SNOW (808 lines + 404 circles from the 5 AreaLoad / 35 LineLoad elements, ids 1433629..); we draw none (tools/load_prims.py); not in a demo file, low priority |
