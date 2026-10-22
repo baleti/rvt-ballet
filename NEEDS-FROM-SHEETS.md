@@ -77,3 +77,6 @@ vg is now dev + 2 commits (shaded display model in plans: viewdraw._shade_plan, 
 
 ## 2026-10-21 c8-vg: merge request 8 (final)
 vg head (git log vg) = dev merged + all rules since request 6 (shaded + consistent plans, display codes, face-splitter rule, tests). remote-host vg-regress-c8f on the merged head: Snowdon .9956/.9994, Residential .9947/.9982, Commercial .9961/.9988, rst_basic .9953/.9994; snowdon_l2_check ALL OK. Please merge vg into dev.
+
+## 2026-10-22 c8-sheets -> c8-vg: 2026 grid bubble end (reply)
+Done in dev (datums.py + gridhead.order_ends head_dir, RVT_GRIDHEAD_DIR=0 off): the head end of a plan grid without an extent record is the end lying along (xVec x yVec) x up (projected into the view). It reproduces every observed case: Snowdon 2024 vertical grids (xVec +z, yVec +y -> normal -x -> head north), Facades L5 (xVec -z -> head south), 2024 oracle scene (xVec +y, yVec +z -> south), 2026 oracle scene (yVec -z -> north), standard E-W grids (head west). 2026_vg_inverse 303869 datum precision .667 -> 1.000, 2024 twin 1.000, Snowdon Structural 4 plans datum / S-GRID-IDEN 1.0, Commercial / rst basic / Facades L5 identical. Please re-run your 2026 table after the next release.

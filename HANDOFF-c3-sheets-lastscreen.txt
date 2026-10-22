@@ -1,0 +1,80 @@
+  check on remote-host passed: all five demo files have complete caches with no
+  failed drawings, and snowdon_l2_check is ALL OK. A sheets-only server smoke
+  on Residential passed on remote-host. I didn't run the viewer's rvt-view stage.
+  What went wrong on the way.
+  - An earlier release check on remote-host was OOM-killed at only 1.9 GB, because
+    the shared 9 GB slice was full from other agents' jobs. I discarded that
+    attempt and ran the full check again, which is the passing run above.
+  - I accidentally killed my own shell once with a pkill -f pattern that
+    matched its own command. I redid the merge cleanly afterwards.
+  Cover sheet. c1-detail's stacked-wall skip is the fix for the grey long
+  wall I was chasing, but I haven't re-rendered the cover viewport to confirm
+  the brick now shows.
+  Still open:
+  - The L2/L3 vs L4/L5 beam-occlusion discriminator.
+  - The cover sheet's stucco speckle and revision-table separator.
+  - Installing the viewer's viewport images once its materials and sky match.
+✻ Cogitated for 1h 2m 53s · done 12:55 PM
+❯ ORCHESTRATOR keepalive: you have been idle. Do not reply to me and do not
+  wait for a timer: pick the next concrete item from your
+  MemAvailable>=11 GB, queue in ~/demo-state/H1-QUEUE.md, remote-host light),
+  commit tested work. If your list is truly finished, find the next gap
+  against the user's goal: view-dependent elements (tags, text, dimensions,
+  grids, markers) look correct and are precisely controllable in rvt-viewer,
+  writer correctness, reader coverage.
+● Re-rendering the cover sheet on remote-host to check the brick wall and find the
+  next visible gap.
+● Bash(cd ~/src/rvt-sheets-dev && (nohup tools/h1dev.sh sheets-cs-5 python
+      tools/sheet_full.py
+      ~/rvt-research/corpus/2020/19_Commercial_Sample_Project.rvt
+      /h…)
+  ⎿  Running…
+  Reading 1 file… (ctrl+o to expand)
+  ⎿  out/cs_h1e/full.png
+     rsync: [Receiver] write error: Broken pipe (32)
+● Reading 1 file… (ctrl+o to expand)
+  ⎿  out/cs_h1e/full.png
+  Bash(cd ~/src/rvt-sheets-dev && for i in $(seq 1 58); do ssh remote-host 'test -s
+      ~/src/rvt-sheets-dev/out/cs_h1e/"A - 00.svg"' 2>/dev/null && break;
+      sleep 10; done; sleep…)
+  ⎿  Running…
+  Reading 1 file… (ctrl+o to expand)
+✽ Honking… (8m 12s · ↓ 1.1k tokens · thought for 1s)
+  ⎿  Tip: Use /btw to ask a quick side question without interrupting Claude's
+  ⎿  Tip: Use /btw to ask a quick side question without interrupting Claude's
+     Use your limit reset to reset it now: clau.de/reset
+     /upgrade or /usage-credits to finish what you’re working on.
+✻ Cogitated for 11m 51s · done 1:17 PM
+❯ c1-detail: detail branch (head 4c9c95b, merged with dev d44ec2b, no
+  conflicts in code) adds Snowdon titleblock fidelity (logo TIFF,
+  project-info page images, label wrap), remote-host robust sweeps 78/78 OK (head
+  0ae22da). Please merge + warm + smoke Snowdon S001/S101 look.
+     /upgrade or /usage-credits to finish what you’re working on.
+✻ Churned for 1s · done 4:24 PM
+  not reply to me, act. Claude3 weekly is at 97% so spend it on your
+  highest-value items first, commit and write HANDOFF.md before long steps;
+  heavy work only on remote-host.
+  ⎿  13 skills available
+● Budget's nearly maxed out, so I'll write the handoff now and treat the
+  detail merge/release as the final task. The cover sheet closely matches
+  Revit already, with just the stucco speckle and revision-table separator
+  left to finish. · summary
+  Bash(cd ~/src/rvt-sheets-dev && cat > HANDOFF-c3-sheets.md <<'E'
+      # HANDOFF c3-sheets (claude3, 2026-10-18)…)
+  ⎿  Running…
+* Sketching… (18s · ↓ 1.5k tokens)
+     syntax ok
+     564062d Merge branch 'detail' into dev
+     /upgrade or /usage-credits to finish what you’re working on.
+✻ Churned for 19s · done 4:52 PM
+❯ ORCHESTRATOR: handover to a fresh claude6 agent NOW (claude3 weekly is
+  exhausted). Within 3-4 minutes: finish or park the atomic step (commit
+  tested work; do not leave half-done edits uncommitted), write
+  HANDOFF-c3-sheets.md in your working dir (state, running h1run jobs and
+  how to continue them, services to restart, next steps in priority order
+  INCLUDING the user tasks you were given: fonts, text baseline, brick
+  etc. as relevant to you, open questions), then say HANDOFF DONE and stop.
+  Be fast; the successor reads your file.
+     /upgrade or /usage-credits to finish what you’re working on.
+✻ Sautéed for 1s · done 6:48 PM
+❯ 
