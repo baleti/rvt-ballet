@@ -39,3 +39,4 @@
 - 2026-10-23: dev merged c10 (line/area load symbols, RVT_LINELOAD): UNRELEASED key change; batch with the next key changes, then warm (out/c5/warm_h1_c14a.sh template), release_check, smoke stale False, ff master, tag.
 - 2026-10-23: master = release 17 + pdf.py fix (e974ccf, demo-ready). dev has the unreleased c10 line loads; NEVER ff master to dev before the re-warm (I did once by mistake and reset it).
 - RELEASED 2026-10-23 (18): master = merge of dev d9d6df0 (line/area load symbols, schedule filters); warm c15a 22/149, release_check OK (rc15a), smoke OK stale False Residential/Commercial/Snowdon (viewer path included), tests 937. Master has cherry-picked pdf commits: merge dev (not ff) next time.
+- 2026-10-23: dev merged vg (23 commits: elevation fixes, planting above cut ON); tests 937 pass; A/B running remote-host job m19 -> out/c8/m19.tsv vs out/c8/bw1.tsv (python3 tools/ab_tsv.py). UNRELEASED key change (release 19).
