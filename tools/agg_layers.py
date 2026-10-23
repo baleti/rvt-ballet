@@ -3,7 +3,7 @@ import sys, json, collections
 rl = collections.defaultdict(lambda: [0.0, 0.0]); pl = collections.defaultdict(lambda: [0.0, 0.0]); worst = []
 for l in open(sys.argv[1]):
     d = json.loads(l)
-    if 'recall_by_revit_layer' not in d: continue
+    if 'recall_by_revit_layer' not in d or d.get('recall', 1) < 0.3: continue      # sheets / 3D views whose DXF is not comparable (recall near 0) would dominate
     for k, (mm, r) in d['recall_by_revit_layer'].items(): rl[k][0] += mm; rl[k][1] += mm * r; worst.append((mm * (1 - r), d['file'][:3], d['view'], d.get('name'), k, mm, r))
     for k, (mm, p) in d['precision_by_our_layer'].items(): pl[k][0] += mm; pl[k][1] += mm * p
 print('Revit layers by missed mm:')
