@@ -487,6 +487,10 @@ class ViewDrawer:
                 try: prims += self.stairs_path_text(eid, O, Mv, scale, v)
                 except Exception: self.stats['stairs_path_error'] += 1
                 continue
+            if info['cls'] == 'LineLoad' and os.environ.get('RVT_LINELOAD', '1') == '1':
+                try: prims += self.line_load(eid, v, O, Mv, scale, res, info['cat'])
+                except Exception: self.stats['line_load_error'] += 1
+                continue
             if info['cls'] == 'PropertyLineSegment':
                 rg_ = v.get('range') or {}
                 if os.environ.get('RVT_PROPLINE_LIST', '1') == '1' and os.environ.get('RVT_PROPLINE_Z', '1') == '1' and not property_line_candidate(
@@ -1866,6 +1870,34 @@ class ViewDrawer:
 
     def level_elevation(self, v, O):
         return O[2]
+
+    def line_load(self, eid, v, O, Mv, scale, res, cat):
+        """structural line load in a plan view (rst basic DXF S-LOAD-*): a vertical force is a circle (r = 1.5875 mm paper) with an inscribed X, repeated every 10 mm of paper
+        along the 3D length of the host beam's analytical curve, ends included (count = round(length / (10 mm * scale)))"""
+        if v['kind'] != 'plan': return []
+        r = self.f.rec(eid, 'LineLoad'); fl = r['fields']
+        fz = fl['m_force_1']['m_xyz']
+        if abs(fz[2]) < 1e-9 or max(abs(fz[0]), abs(fz[1])) > abs(fz[2]): return []
+        h = self.f.eid(fl['m_oPick']['obj']['m_elemPicks'][0]['m_elemId'])
+        a = self.f.rec(h)['fields']; own = self.f.rec(self.f.eid(a['m_ownerElementId']))
+        c = ob_(ob_(own['fields']['m_pCurveDriver'])['m_pCrv'])
+        if 'm_dirVec' not in c: return []
+        orr = np.asarray(c['m_origin'], float); d = np.asarray(c['m_dirVec'], float); t0, t1 = c['m_endParams']
+        L = t1 - t0; mm = 1 / 304.8
+        n = max(1, int(round(L / (10 * scale * mm))))
+        rad = 1.5875 * scale * mm; q = rad / math.sqrt(2)
+        st = res.line(None, cat, 'proj', eid)
+        out = []; rg_ = v.get('range') if (v.get('range') or {}).get('top') is not None else None
+        for k in range(n + 1):
+            P = orr + d * (t0 + L * k / n)
+            if rg_ and not (P[2] <= rg_['top'] + 1e-3): continue      # symbols above the view range top are not drawn (nothing is clipped below the bottom) (Top of Parapet: the sloped roof beams keep their eave symbols only)
+            u, w = ((P - O) @ Mv.T)[:2]
+            out.append({'t': 'line', 'pts': [[u - q, w - q], [u + q, w + q]], 'style': st, 'elem': eid, 'layer': 'projection'})
+            out.append({'t': 'line', 'pts': [[u - q, w + q], [u + q, w - q]], 'style': st, 'elem': eid, 'layer': 'projection'})
+            ring = [[u + rad * math.cos(2 * math.pi * i / 24), w + rad * math.sin(2 * math.pi * i / 24)] for i in range(25)]
+            out.append({'t': 'line', 'pts': ring, 'style': st, 'elem': eid, 'layer': 'projection'})
+        self.stats['line_loads'] += 1
+        return out
 
     def property_line(self, eid, O, Mv, res, v):
         """property line segment (site plans): its GLine / GArc curve in the 'Property Lines' category style (dash-dot pattern, pen 8)"""
