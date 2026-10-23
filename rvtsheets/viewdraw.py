@@ -1728,6 +1728,8 @@ class ViewDrawer:
         import mapbox_earcut as earcut
         out = []; keep = np.ones(len(T), bool)
         for lo, hi in bxs:
+            if os.environ.get('RVT_CARVE_SEQ', '1') == '1' and out:       # the pieces left by the previous openings are cut by this one too (a wall face with several windows lost every opening but the first: Residential north windows' lower sashes hidden)
+                T = np.concatenate([T[keep]] + out); keep = np.ones(len(T), bool); out = []
             tmin = T[:, :, :2].min(1); tmax = T[:, :, :2].max(1); wm = T[:, :, 2].mean(1)
             cand = np.where(keep & (tmax[:, 0] > lo[0]) & (tmin[:, 0] < hi[0]) & (tmax[:, 1] > lo[1]) & (tmin[:, 1] < hi[1]) & (wm > lo[2] - 0.08) & (wm < hi[2] + 0.08))[0]
             rect = sbox(lo[0], lo[1], hi[0], hi[1])
