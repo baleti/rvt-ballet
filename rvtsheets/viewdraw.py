@@ -745,6 +745,22 @@ class ViewDrawer:
                         fid_ = np.asarray(m_.get('fid') if m_.get('fid') is not None and len(m_.get('fid')) == len(tr_) else np.arange(len(tr_)))
                         solids.append((eid, cid, (tr_ - O) @ Mv.T, fid_, gs_, ov)); self.stats['railing_mesh'] += 1
                 except Exception: self.stats['railing_mesh_error'] += 1
+            if info['cls'] == 'FamilyInstance' and v['kind'] == 'section' and scale >= 24 and os.environ.get('RVT_FAM_MESHFIX', '1') == '1':
+                # elevations / sections: a family whose saved solids reach less than 60 % of the element's height (Residential 'wood post' columns: cut-condition geometry variants leave a 0.4 ft top block of an 8 ft post) takes the reader's element mesh
+                try:
+                    own_ = [x for x in solids if x[0] == eid]
+                    hb_ = self.vis.info.bbox(eid)
+                    if own_ and hb_ is not None:
+                        a_ = np.concatenate([x[2].reshape(-1, 3) for x in own_]); h_ = float(np.asarray(hb_[1], float)[2] - np.asarray(hb_[0], float)[2])
+                        import rvt_elemmesh as E_
+                        m_ = E_.element_mesh(self.f.g, eid); tr_ = np.asarray(m_.get('tris') or [], float).reshape(-1, 3, 3)
+                        hw_ = float(a_[:, 1].max() - a_[:, 1].min()) if len(a_) else 0.0   # view coordinates: u right, v up, w depth
+                        if len(tr_) and h_ > 1.0 and hw_ < 0.6 * h_:
+                            mb_ = tr_.reshape(-1, 3)
+                            if (mb_.min(0) >= np.asarray(hb_[0], float) - 0.6).all() and (mb_.max(0) <= np.asarray(hb_[1], float) + 0.6).all():
+                                solids = [x for x in solids if x[0] != eid]
+                                solids.append((eid, cid, (tr_ - O) @ Mv.T, np.arange(len(tr_)), own_[0][4], own_[0][5])); self.stats['family_meshfix'] += 1
+                except Exception: self.stats['family_meshfix_error'] += 1
         if datum_ids:
             from .datums import Datums
             from .sheet import SheetComposer
