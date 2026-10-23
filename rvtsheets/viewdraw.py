@@ -620,6 +620,20 @@ class ViewDrawer:
             if info['cls'] in ('Rebar', 'RebarInSystem'):
                 try: curves_ = self.rebar_bars(eid, curves_) or curves_
                 except Exception: self.stats['rebar_error'] += 1
+            if cid == -2001320 and info['cls'] == 'FamilyInstance' and v['kind'] == 'plan' and curves_ and os.environ.get('RVT_BEAM_WIDTH', '1') == '1':
+                # framing whose symbolic lines collapsed to ONE line (the family's width is a parameter the saved symbol does not carry: rst basic 'Level Lower' bar joists, 3 coincident lines
+                # on the axis): Revit draws the two edges, half the header bbox width either side of the axis (joist 0.16 ft: x 41.79 / 41.95 vs our single 41.9; S-BEAM recall .416)
+                try:
+                    allq_ = np.concatenate([np.asarray(c_['pts'], float)[:, :2] for c_ in curves_ if c_.get('pts') is not None and len(c_['pts'])])
+                    ext_ = allq_.max(0) - allq_.min(0); bb_ = self.vis.info.bbox(eid)
+                    if bb_ is not None and float(ext_.max()) > 1.0 and float(ext_.min()) < 0.02:
+                        hs_ = sorted(float(t_) for t_ in (bb_[1] - bb_[0])[:2]); w_ = hs_[0]
+                        if 0.05 <= w_ <= 3.0 and hs_[1] > 1.0:
+                            c0_ = max((c_ for c_ in curves_ if c_.get('pts') is not None and len(c_['pts']) >= 2), key=lambda c_: float(np.ptp(np.asarray(c_['pts'], float)[:, :2], axis=0).max()))
+                            a0_, b0_ = np.asarray(c0_['pts'], float)[0], np.asarray(c0_['pts'], float)[-1]; dd_ = (b0_ - a0_)[:2]; dd_ = dd_ / (np.linalg.norm(dd_) or 1.0); nn_ = np.array([-dd_[1], dd_[0], 0.0])
+                            curves_ = [dict(c0_, pts=[(a0_ + sg_ * nn_ * w_ / 2).tolist(), (b0_ + sg_ * nn_ * w_ / 2).tolist()]) for sg_ in (1.0, -1.0)]
+                            self.stats['beam_width_edges'] += 1
+                except Exception: self.stats['beam_width_error'] += 1
             plant_c = None
             if cid == -2001360 and info['cls'] == 'FamilyInstance' and v['kind'] == 'plan' and os.environ.get('RVT_PLANT', '1') == '1':
                 try:
