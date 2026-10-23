@@ -56,6 +56,7 @@ def _plane_section(T, n, d):
     return segs
 
 
+OCC_NOPLANE = os.environ.get('RVT_OCC_NOPLANE', '1') == '1'
 OCCLUDER_CATS = {-2000011, -2000032, -2000035, -2000038}          # walls, floors, roofs, ceilings
 
 
@@ -700,6 +701,9 @@ class ViewDrawer:
                     self.stats['hidden_internal_solids'] += 1
                     if cid in OCCLUDER_CATS:
                         T = self._tess(s)
+                        if T is not None and len(T[0]) <= 2 and cid == -2000011 and OCC_NOPLANE and scale >= 48:
+                            # a two-triangle sheet is a wall layer interface plane over the whole wall extent, without the openings of the wall body (Commercial East 29154: it hid the recessed storefront behind the canopy wall)
+                            self.stats['planar_occluder_skipped'] += 1; continue
                         if T is not None and len(T[0]): occluders.append((T[0] - O) @ Mv.T); occ_owner.append(eid)
                     continue
                 T = self._tess(s)
