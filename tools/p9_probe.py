@@ -11,3 +11,7 @@ for vid in map(int, sys.argv[2:]):
     for e in ('0', '1'):
         os.environ['RVT_SCHED_FILTER'] = e; n[e] = len(S.rows(df))
     print('P', vid, df['name'], 'filters', [(a, b) for a, b, c in df['filters']], 'rows unfiltered', n['0'], 'filtered', n['1'])
+    if len(sys.argv) > 2 and df['filters']:
+        os.environ['RVT_SCHED_FILTER'] = '0'; a = S.rows(df); os.environ['RVT_SCHED_FILTER'] = '1'; b = S.rows(df)
+        bs = [tuple(r) for r in b]; gone = [r for r in a if tuple(r) not in bs]
+        print('P  removed sample', gone[:3]); print('P  kept sample', b[:3])
