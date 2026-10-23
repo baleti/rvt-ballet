@@ -64,3 +64,6 @@ Validation tools: tools/check_settings.py, check_elements.py, compare_img.py, co
 Release routine (demo tree = master, tag demo-ready): merge into dev, run the tests (`python -m pytest -q tests`), warm the 5 demo files on remote-host WITHOUT editing rvtsheets/*.py meanwhile
 (`./rvt-sheets warm --remote-host FILES`), `tools/release_check.sh` on remote-host, fast-forward master, then `tools/smoke.sh FILE` for each demo file from the master tree: every cache.json
 must say `"stale": false` (a warm made from a different tree has another key), then `git tag -f demo-ready`. Never leave master on a commit whose cache is stale.
+
+## Large project files
+Files above 70 MB (RVT_MEMO_MAX_MB) draw without the tessellation / record memo: about 30 % less memory, about 2x slower (officeA 90 MB file: 5.7 GB, 70 s per plan view). Budget roughly 60 MB of RAM per MB of file for the first view; `rvt-sheets warm` workers must be reduced accordingly (`--workers 1`). Files of 400 MB and more are out of reach until the reader loads graphics lazily (NEEDS-FROM-READER.md, 2026-10-23).
