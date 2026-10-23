@@ -37,3 +37,4 @@
 
 - RELEASED 2026-10-23 (17): master = dev 4c18a50 (RVT_BEAM_WIDTH); warm c14a 22/149, release_check OK (rc14a), smoke OK stale False Residential/Commercial/Snowdon.
 - 2026-10-23: dev merged c10 (line/area load symbols, RVT_LINELOAD): UNRELEASED key change; batch with the next key changes, then warm (out/c5/warm_h1_c14a.sh template), release_check, smoke stale False, ff master, tag.
+- 2026-10-23: master = release 17 + pdf.py fix (e974ccf, demo-ready). dev has the unreleased c10 line loads; NEVER ff master to dev before the re-warm (I did once by mistake and reset it).
