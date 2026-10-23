@@ -804,11 +804,15 @@ class ViewDrawer:
             bx = [max(bx[0], cr[0] - mg), max(bx[1], cr[1] - mg), min(bx[2], cr[2] + mg), min(bx[3], cr[3] + mg)]
             if bx[0] >= bx[2] or bx[1] >= bx[3]: bx = [P[:, 0].min(), P[:, 1].min(), P[:, 0].max(), P[:, 1].max()]
         db = DepthBuffer(bx[0], bx[1], bx[2], bx[3], px)
+        tdb_ = None; tdb_t = 100.0
         noocc_all_ = os.environ.get('RVT_NOOCC') == 'all'; noocc_ = {int(x) for x in os.environ.get('RVT_NOOCC', '').split(',') if x and x != 'all'}
         for c in clipped:
             if noocc_all_ or c[1] in noocc_: continue
             if os.environ.get('RVT_ONLYOCC') and str(c[1]) not in os.environ['RVT_ONLYOCC'].split(','): continue
-            if os.environ.get('RVT_TRANSP_OCC', '1') == '1' and (c[6] or {}).get('transparency'): self.stats['transparent_not_occluder'] += 1; continue      # a surface made transparent by an override does not hide what lies behind it (oracle filters scene A: floor outline under 50 % transparent walls)
+            if os.environ.get('RVT_TRANSP_OCC', '1') == '1' and (c[6] or {}).get('transparency'):
+                if v['kind'] == '3d' and os.environ.get('RVT_TRANSP_FAINT', '0') == '1' and c[1] in (-2000032, -2000035, -2000011, -2001300, -2001320, -2001330):
+                    tdb_ = tdb_ if tdb_ is not None else DepthBuffer(bx[0], bx[1], bx[2], bx[3], px); tdb_.add(c[2]); tdb_t = min(tdb_t, float(c[6]['transparency']))      # lines behind a transparent surface stay visible, faintly (Snowdon CoverSheet: floors at 15 %)
+                self.stats['transparent_not_occluder'] += 1; continue      # a surface made transparent by an override does not hide what lies behind it (oracle filters scene A: floor outline under 50 % transparent walls)
             if c[1] == -2003500 and v['kind'] == 'section': continue        # stacked-wall parents duplicate their child walls (and cover curtain-wall storefronts): not occluders (Commercial east/south elevation DXF R 0.66/0.69 -> 0.80/0.85)
             db.add(self._carve_tris(c[2], carve_boxes[c[0]]) if c[0] in carve_boxes else c[2])
         for T in ([] if os.environ.get('RVT_NOOCC2') else occluders):
@@ -973,6 +977,14 @@ class ViewDrawer:
             else: vis = [(a, b) for a, b in db.visible_parts(E, eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]      # end-on edges collapse to points
             if not vis: continue
             st = res.line(gs, cid, 'proj', eid, ov=ov)
+            if tdb_ is not None and not wire_ and cid not in UNOBSCURED_CATS:
+                front = [(a, b) for a, b in tdb_.visible_parts(np.asarray(vis, float), eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
+                if sum(np.hypot(*(b[:2] - a[:2])) for a, b in front) < 0.98 * sum(np.hypot(*(b[:2] - a[:2])) for a, b in vis):
+                    al_ = max(min(tdb_t / 100.0, 1.0), 0.05); rgb_ = [int(round(255 - (255 - x_) * al_)) for x_ in list(st.get('rgb') or [0, 0, 0])[:3]]
+                    prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': dict(st, rgb=rgb_), 'elem': eid, 'layer': 'projection'})
+                    self.stats['transparent_faint'] += 1
+                    vis = front
+                    if not vis: continue
             prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': st, 'elem': eid, 'layer': 'projection'})
         # surface patterns of the visible faces (brick, shingles, block...): face material -> Material.surface_pattern, hatched on the
         # projected front-facing triangles, kept where the depth test says the face is visible (sample points of the hatch lines)
