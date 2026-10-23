@@ -38,3 +38,4 @@
 - RELEASED 2026-10-23 (17): master = dev 4c18a50 (RVT_BEAM_WIDTH); warm c14a 22/149, release_check OK (rc14a), smoke OK stale False Residential/Commercial/Snowdon.
 - 2026-10-23: dev merged c10 (line/area load symbols, RVT_LINELOAD): UNRELEASED key change; batch with the next key changes, then warm (out/c5/warm_h1_c14a.sh template), release_check, smoke stale False, ff master, tag.
 - 2026-10-23: master = release 17 + pdf.py fix (e974ccf, demo-ready). dev has the unreleased c10 line loads; NEVER ff master to dev before the re-warm (I did once by mistake and reset it).
+- 2026-10-23: RELEASE 18 IN FLIGHT: dev d3f2e46 (load symbols + schedule filters); warm c15a (out/c5/warm_c15a.log). DO NOT EDIT rvtsheets/*.py until done; then release_check (rc15a), smoke stale False, `git -C ~/src/rvt-sheets merge dev` (master has cherry-picked pdf commits, not ff), tag demo-ready.
