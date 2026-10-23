@@ -42,3 +42,33 @@ def test_old_behaviour_keeps_the_second_opening_filled(monkeypatch):
 def test_faces_outside_the_opening_depth_stay(monkeypatch):
     T = carve(quad(z=-5.0), monkeypatch, '1')
     assert covered(T, (2, 2)) and covered(T, (7, 2))
+
+
+def _tris(a, b, c):
+    return np.array([[a, b, c]], float)
+
+
+def planes(tris, up=(0, 1, 0), monkeypatch=None):
+    class D:
+        pass
+    d = D(); d._up_view = np.asarray(up, float)
+    n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    return ViewDrawer._face_planes(d, tris, np.arange(len(tris)), n)
+
+
+def test_vertical_face_is_unprojected():
+    ((idx, M),) = planes(_tris([0, 0, 0], [4, 0, 0], [4, 3, 0]))
+    assert M is None
+
+
+def test_sloped_face_is_foreshortened_by_its_pitch():
+    # 30 degree roof plane facing the viewer: along-slope length 2 projects to a height of 2 * sin(30)
+    s, c = np.sin(np.radians(30)), np.cos(np.radians(30))
+    T = _tris([0, 0, 0], [4, 0, 0], [4, 2 * s, -2 * c])
+    ((idx, M),) = planes(T)
+    assert M is not None and abs(M[0, 0] - 1) < 1e-6 and abs(M[1, 1] - s) < 1e-6 and abs(M[0, 1]) < 1e-6
+
+
+def test_horizontal_face_is_unprojected():
+    ((idx, M),) = planes(_tris([0, 0, 0], [4, 0, 0], [4, 0, -3]), up=(0, 1, 0))
+    assert M is None

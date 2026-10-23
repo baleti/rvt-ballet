@@ -374,6 +374,7 @@ class ViewDrawer:
         is_rcp = v.get('kind') == 'plan' and (v.get('range') or {}).get('plan_view_type') == 2
         if is_rcp and Z[2] > 0: Z = -Z                                # looking up: depth axis flipped, plan x/y unchanged
         Mv = np.stack([X, Y, Z])                                     # world -> view rows
+        self._up_view = Mv @ np.array([0.0, 0.0, 1.0])
         wc, wf, _ = self.planes(v, O, Z)
         is_section = v['kind'] == 'section' and v.get('class') == 'DBViewSection'
         cut_w = wc
@@ -646,6 +647,8 @@ class ViewDrawer:
                 lay = 'symbolic'
                 if v['kind'] == 'plan' and not anno and info['cls'] == 'FamilyInstance' and cid not in (-2001330, -2001320, -2001300) and cut_w is not None and (c.get('flags') or 0) & 0x80000 and not (c.get('flags') or 0) & 0x2a0 and (pts[:, 2] > cut_w + 1e-6).all():
                     self.stats['family_lines_above_cut'] += 1; continue      # family curves flagged 0x80000 (not 0x20/0x80/0x200) lying above the cut plane (door head / overhead track lines) are not in Revit's plan (Residential 32/36/basement: P +1.4..6 pts, R -0.3..1)
+                if cid == -2000014 and v['kind'] == 'section' and info['cls'] == 'FamilyInstance' and (c.get('flags') or 0) == 0x1088004 and os.environ.get('RVT_WIN_SYM', '1') == '1':
+                    self.stats['window_elev_symbol_skipped'] += 1; continue      # window family lines flagged 0x1088004 (opening bottom / sides + a vertical centre line) are not in Revit's elevations: the sash edges come from the solids (Residential north: the centre line crosses every double-hung window)
                 if is_rcp and not anno and cut_w is not None and (pts[:, 2] > cut_w + 1e-6).all():
                     # family plan symbols below a ceiling plan's cut (furniture, fixtures): only in the underlay, halftone
                     if rcp_under is None: continue
@@ -992,7 +995,9 @@ class ViewDrawer:
             try:
                 for eid, cid, T2, uvw, fid, gs, ov in clipped:
                     if ov.get('_frs') is not None: self.surface_hatch(eid, cid, uvw, ov['_frs'], db, eps, scale, prims, ov)
-            except Exception: self.stats['surface_error'] += 1
+            except Exception:
+                self.stats['surface_error'] += 1
+                if os.environ.get('RVT_DBG_SURF'): import traceback; traceback.print_exc()
         if v['kind'] in ('section', '3d') and os.environ.get('RVT_SOLID_FILL', '1') == '1':
             try:                                                        # solid surface fills of view / filter overrides (Snowdon 'Structure Only': columns by level, framing by z offset): flat colour on the visible front faces, under the linework
                 groups = []
@@ -2064,11 +2069,22 @@ class ViewDrawer:
             pid_ = ov.get('surf_fg_pattern') if ov.get('surf_fg_pattern') not in (None, -1) else sp.get('id')
             pat = self.doc['fill_patterns'].get(pid_) if pid_ is not None else None
             if not pat or pat.get('solid'): continue
-            polys = [patterns.region([uvw[i][:, :2].tolist() + [uvw[i][0, :2].tolist()]]) for i in idx]
             from shapely.ops import unary_union
-            reg = unary_union([p for p in polys if p is not None and p.area > 1e-6])
-            if reg.is_empty: continue
-            segs = patterns.hatch(reg, pat, scale)
+            segs = []
+            for jdx, M_ in self._face_planes(uvw, idx, n):
+                polys = [patterns.region([uvw[i][:, :2].tolist() + [uvw[i][0, :2].tolist()]]) for i in jdx]
+                reg = unary_union([p for p in polys if p is not None and p.area > 1e-6])
+                if reg.is_empty: continue
+                if M_ is None: segs += patterns.hatch(reg, pat, scale)
+                else:
+                    from shapely.affinity import affine_transform
+                    Mi = np.linalg.inv(M_); co_ = [Mi[0, 0], Mi[0, 1], Mi[1, 0], Mi[1, 1], 0.0, 0.0]; clip0_ = patterns.CLIP
+                    try:
+                        if clip0_ is not None: patterns.CLIP = affine_transform(clip0_, co_)         # the view clip lives in view coordinates, the hatch in face coordinates
+                        sg = patterns.hatch(affine_transform(reg, co_), pat, scale)
+                    finally: patterns.CLIP = clip0_
+                    if sg: segs += (np.asarray(sg, float) @ M_.T).tolist()
+            if not segs: continue
             if not segs or len(segs) > 80000: continue
             # depth of each hatch segment: nearest face plane under its midpoint is approximated by the buffer itself -> keep if the
             # buffer depth at the midpoint belongs to this element (|w - zb| small): sample w from the element's own triangles
@@ -2084,6 +2100,28 @@ class ViewDrawer:
             if os.environ.get('RVT_DBG_SURF'): print('SURF', eid, 'segs', len(segs), 'ok', int(ok.sum()), 'vis', len(vis), 'cut_w', cw_, 'w range', float(np.nanmin(w)), float(np.nanmax(w)))
             col = ov.get('surf_fg_color') if isinstance(ov.get('surf_fg_color'), list) else (sp.get('color') or [0, 0, 0])
             if vis: prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': {'w': 0.1, 'rgb': col, 'dash': None}, 'elem': eid, 'layer': 'surface_fill'})
+
+    def _face_planes(self, uvw, idx, n):
+        """front faces of one material grouped by plane: [(triangle indices, M)] where M maps the face's own (horizontal, up-slope) axes to view (u, v): surface patterns are laid in the face plane
+        and projected, so a sloped roof's courses are foreshortened by sin(pitch) (Residential north elevation: Revit's shingle rows 0.229 ft vs 0.504 ft unprojected = sin 26.6 deg);
+        M None = face parallel to the view plane (or horizontal / edge-on: identity)"""
+        up = getattr(self, '_up_view', None)
+        if up is None or os.environ.get('RVT_SURF_SLOPE', '1') != '1': return [(idx, None)]
+        nn = n[idx] / np.maximum(np.linalg.norm(n[idx], axis=1), 1e-12)[:, None]
+        groups = collections.defaultdict(list)
+        for k_, (i, nu) in enumerate(zip(idx, nn)): groups[tuple(np.round(nu, 2))].append(k_)
+        if len(groups) > 12: return [(idx, None)]
+        out = []
+        for key, ks in groups.items():
+            jdx = [idx[k_] for k_ in ks]
+            nu = nn[ks].mean(0); nu /= max(np.linalg.norm(nu), 1e-12)
+            a1 = np.cross(up, nu); ln = np.linalg.norm(a1)
+            if ln < 0.2: out.append((jdx, None)); continue
+            a1 /= ln; a2 = np.cross(nu, a1)
+            M = np.array([[a1[0], a2[0]], [a1[1], a2[1]]])
+            if abs(np.linalg.det(M)) < 0.12 or np.allclose(M, np.eye(2), atol=1e-3): out.append((jdx, None)); continue
+            out.append((jdx, M))
+        return out
 
     @staticmethod
     def _depth_at(tris, pts):
