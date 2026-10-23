@@ -10,11 +10,15 @@ def spy():
         r = rss()
         if r - last[0] >= 150:
             fr = sys._current_frames().get(main); st = traceback.extract_stack(fr)
-            tail = [f'{os.path.basename(s.filename)}:{s.lineno}:{s.name}' for s in st if 'rvtsheets' in s.filename or 'rvt_' in s.filename][-4:]
+            tail = [f'{os.path.basename(s.filename)}:{s.lineno}:{s.name}' for s in st if 'rvtsheets' in s.filename or 'rvt_' in s.filename][-6:]
             print('RSS %d (+%d)' % (r, r - last[0]), ' > '.join(tail), flush=True); last[0] = r
         time.sleep(0.1)
 threading.Thread(target=spy, daemon=True).start()
 from rvtsheets.decode import Decoder
 from rvtsheets.visibility import Visibility
 d = Decoder(sys.argv[1]); doc = d.doc(); vis = Visibility(d, doc); last[0] = rss()
-l = vis.elements(int(sys.argv[2])); print('elements', len(l), 'rss', rss(), flush=True); stop[0] = True
+l = vis.elements(int(sys.argv[2])); print('elements', len(l), 'rss', rss(), flush=True)
+if len(sys.argv) > 3:
+    from rvtsheets.viewdraw import ViewDrawer
+    vd = ViewDrawer(d, doc); vd.draw(int(sys.argv[2])); print('drawn rss', rss(), flush=True)
+stop[0] = True
