@@ -55,3 +55,9 @@ READ FIRST: LOG.md tail, STATUS.md, scenes/README.md, ~/rvt-research/NEEDS-FROM-
 - 2026-10-20: roofs5 (upper-level roofs) built; queued 1311_*; pending remote-host (down).
 - LESSON again: never pkill -f from a shell whose command line contains the pattern. tools/vm_up.sh watcher: waits for remote-host, starts CID 30 VM, moves pipeline/hold/131*_scene_roofs*.sh into queue (roofs4 jobs 1310 failed 55s each while remote-host was down; re-held there).
 - 2026-10-20 15:35: oracle (CID 30) UP; roofs4/roofs5 PASS 2024+2026; delivered to scenes/ (dev VM copy pending: dev VM not running).
+
+# 2026-10-25 c8-writer (claude8) STATE
+- Oracle VM (CID 30) had a wedged guest sshd (flood of gcp from another agent's rfacheck queue 084708_c8c3_*); killed stale gcp PIDs, restarted VM (cmd in the c7 section above), restarted jobq. The c8c3 queue (c8-fam studyx rfacheck, ~78 jobs of 8-25 min) holds vm.lock FIFO: my probes wait behind it.
+- New: jobs/elemprobe.cs + tools/probe_run.py YEAR FILE OUTDIR VIEWS ELEMS (read-only per view/element probe, pushes corpus file to C:/wl/corp/); jobs/dimrefs.cs, jobs/schedump.cs via tools/guestjob.py (placeholders KEY=VAL). Outputs gt_views/probe/*.
+- Findings: Revit 2024 dies on the in-memory upgrade of 2020 projects in this 6 GB guest; use Revit 2026 for 2020 files (works, dialog auto-answered).
+- Answered in NEEDS-FROM-ORACLE.md (batches 1-5): Snowdon Struct joists/rebar/floor, Facades 2026 walls (demolished-phase difference) and dim 785044, rst basic sections, Residential toilet, dim references. Pending: schedule exports (job running, gt_views/probe/sched_43_2024; Facades schedules 2026 still to run), c8-annot items 2/4, c8-vg rounds 3-4, spot elevation scene, Plumbing solids, studyx family instances, writer roadmap (viewports, tags, wall cuts, rooms, stairs...).
