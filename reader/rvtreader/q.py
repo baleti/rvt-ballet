@@ -1,7 +1,7 @@
 """rvtq: query CLI over the picker query DSL (~/dsl-spec/query-dsl.md) or SQL.
     rvtq '//row level //elevation <2m /s/elevation/asc' FILE...     DSL (needs the docq binary: DOCQ_BIN, PATH or ~/bin/docq)
     rvtq --sql "select ..." FILE...                                 SQL over the same extract (in-memory SQLite)
-Options: --catalog DB (prune files first), --elements (one row per element: `rvtq --elements '//row element //category walls //unconnected-height <2000' FILE`), --jsonl, --limit N."""
+Options: --jobs N, --catalog DB (prune files first), --elements (one row per element: `rvtq --elements '//row element //category walls //unconnected-height <2000' FILE`), --jsonl, --limit N."""
 import argparse, sys
 
 
@@ -13,6 +13,7 @@ def main(argv=None):
         return sql_main(argv)
     ap = argparse.ArgumentParser(prog='rvtq'); ap.add_argument('query'); ap.add_argument('files', nargs='+')
     ap.add_argument('--jsonl', action='store_true'); ap.add_argument('--limit', type=int)
+    ap.add_argument('--jobs', type=int, default=1, help='parallel extraction workers for several files')
     ap.add_argument('--catalog', metavar='DB', help='catalog DB (rvtreader.catalog): skip files that cannot match before opening them')
     ap.add_argument('--cache', metavar='DIR', help='sidecar cache dir for element rows (capped LRU, 500 MB), keyed by file content hash')
     ap.add_argument('--elements', action='store_true', help='add one row per element with its parameters (row=element; slower)')
@@ -25,7 +26,7 @@ def main(argv=None):
             files, skipped = candidates(a.query, a.files, a.catalog)
             print('rvtq: catalog skipped %d of %d files' % (skipped, len(a.files)), file=sys.stderr)
         if not files: return 0
-        code, out, err = rows.run(a.query, files, jsonl=a.jsonl, limit=a.limit, elements=a.elements, cache_dir=a.cache)
+        code, out, err = rows.run(a.query, files, jsonl=a.jsonl, limit=a.limit, elements=a.elements, cache_dir=a.cache, jobs=a.jobs)
     except FileNotFoundError as e:
         print('rvtq: %s' % e, file=sys.stderr); return 2
     sys.stdout.write(out); sys.stderr.write(err)

@@ -82,14 +82,17 @@ def cached_element_rows(path, base, cache):
     return out
 
 
-def build_table(paths, timeout=600, mem_mb=8192, elements=False, cache_dir=None, cache_mb=500):
+def build_table(paths, timeout=600, mem_mb=8192, elements=False, cache_dir=None, cache_mb=500, jobs=1):
     from .api import extract_many
+    from .cli import _results
+    from types import SimpleNamespace
+    a = SimpleNamespace(jobs=jobs, max_strings=30000, timeout=timeout, mem_mb=mem_mb)
     rows = []
     cache = None
     if cache_dir:
         from .cache import Cache
         cache = Cache(cache_dir, cache_mb)
-    for res, code in extract_many(paths, timeout=timeout, mem_mb=mem_mb):
+    for res, code in _results(list(paths), a, extract_many):
         if res.get('lines') is not None:
             rows += table_rows(res)
             if elements:
