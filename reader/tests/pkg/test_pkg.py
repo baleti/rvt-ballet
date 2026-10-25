@@ -33,7 +33,7 @@ class T(unittest.TestCase):
     def test_sample(self):
         f = sorted(glob.glob(os.path.join(ROOT, 'corpus', '2020', '*.rvt')))[0]
         res, code = rvtreader.extract_isolated(f, timeout=300, mem_mb=8192)
-        self.assertIn(code, (0, 3)); self.assertTrue(res['lines'][0].startswith('# Revit file')); self.assertTrue(res['version'])
+        self.assertIn(code, (0, 3)); self.assertTrue(res['lines'][0].startswith('# Revit file')); self.assertTrue(res['version']); self.assertFalse(res['errors'], res['errors']); self.assertTrue(any(l.startswith('Entities:') for l in res['lines']))
 
 
 if __name__ == '__main__': unittest.main()
