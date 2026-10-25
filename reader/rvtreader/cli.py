@@ -14,7 +14,9 @@ def _results(files, a, extract_many):
     code = 'import sys; from rvtreader.cli import main; sys.exit(main(sys.argv[1:]))'
 
     def one(p):
-        r = subprocess.run([sys.executable, '-c', code, p] + flags, capture_output=True, text=True)
+        import os
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(x for x in sys.path if x))   # also finds modules inside a zipapp
+        r = subprocess.run([sys.executable, '-c', code, p] + flags, capture_output=True, text=True, env=env)
         try:
             return json.loads(r.stdout.splitlines()[0], object_pairs_hook=collections.OrderedDict), r.returncode
         except Exception:
