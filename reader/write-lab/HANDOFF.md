@@ -69,3 +69,9 @@ READ FIRST: LOG.md tail, STATUS.md, scenes/README.md, ~/rvt-research/NEEDS-FROM-
 - Infra: vmwatchdog.service restarts the overlay VM when the guest stops answering; jobq sleeps 60 s after VM jobs; vm.lock is unfair.
 - Gotchas: Revit 2024 cannot upgrade 2020 projects in this 6 GB guest (use 2026 for 2020 files); C# job compile errors (non-existing API members) cost a full queue wait each: review members before queueing.
 - Open: c8-vg rounds 3 (display styles) and 4 (subcategory overrides), spot elevation scene, then the writer roadmap (viewports, tags, wall cuts, rooms, stairs...) never started this session.
+
+# 2026-10-25 22:55 c8-writer (claude8, new session) STATE
+- Read handoffs; oracle VM (CID 30) and jobq are up. studyx Site Model probe started 22:15 (tools/probe_run.py 2026 ... PROBE_JOB=studyx.cs, out ~/rvt-research/gt_geom/studyx_probe_site/, log /tmp/claude-1000/studyx.log); after 50 min it was STILL WAITING on campaign/vm.lock (unfair flock, ~8 waiters: mx/*.py, lkoracle.py of other agents). Find holders: loop over /proc/*/fd for campaign/vm.lock.
+- First (earlier) run of this probe died with a Revit dialog (Show/More Info/Expand = warning/error dialog) after the 40 min job timeout; if it recurs, read the guest journal (guest.journal_tail) before retrying.
+- pipeline/PAUSE_VM still exists: delete after the probe ends. Then answer studyx in NEEDS-FROM-ORACLE.md and run SO1_studyx (second client file).
+- Offline writer check: ./rvt-write scene specs/example_2024.json PASS (0 errors).
