@@ -18,7 +18,7 @@ def _results(files, a, extract_many):
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(x for x in sys.path if x))   # also finds modules inside a zipapp
         r = subprocess.run([sys.executable, '-c', code, p] + flags, capture_output=True, text=True, env=env)
         try:
-            return json.loads(r.stdout.splitlines()[0], object_pairs_hook=collections.OrderedDict), r.returncode
+            return json.loads(r.stdout.split('\n')[0], object_pairs_hook=collections.OrderedDict), r.returncode
         except Exception:
             return collections.OrderedDict(file=p, schema_version=1, status='error', errors=['worker failed: ' + r.stderr[-200:]]), 4
     with ThreadPoolExecutor(a.jobs) as ex:
