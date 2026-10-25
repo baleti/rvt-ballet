@@ -26,6 +26,13 @@ class T(unittest.TestCase):
             self.assertEqual(len(r.stdout.strip().splitlines()), 2); self.assertEqual(r.returncode, 4)
         finally: os.remove(p); os.remove(lst)
 
+    def test_memcap_error_not_crash(self):
+        p = tmpfile(b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' + b'\0' * 600)
+        try:
+            res, code = rvtreader.extract_isolated(p, timeout=30, mem_mb=1)
+            self.assertEqual(code, 4); self.assertEqual(res['status'], 'error')
+        finally: os.remove(p)
+
     def test_usage(self):
         self.assertEqual(subprocess.run([sys.executable, '-m', 'rvtreader.cli_main'], capture_output=True, cwd=ROOT).returncode, 1)
 
