@@ -53,9 +53,19 @@ def run(path,T=(6,4,6),quiet=False):
 if __name__=='__main__': run(sys.argv[1])
 
 
+import os as _os
+try:
+    from rvt_core import parse_formats as _native_fmt
+except ImportError:
+    _native_fmt = None
+
+
 def _parse_raw(b):
     """Parse a decompressed Formats/Latest stream. Tries the layout with and without per-class GUID tables;
     returns (classes, variant) for the variant that consumes the whole stream (trailing zeros allowed)."""
+    if not _os.environ.get('RVT_NO_NATIVE_FMT') and _native_fmt is not None:
+        r=_native_fmt(bytes(b))
+        if r is not None: return r      # None: no layout fits, the reference loop below raises the detailed error
     last=None
     for guid in (True,False):
         p=P(b,(6,4,6),guid); p.p=2
