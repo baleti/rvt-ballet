@@ -84,12 +84,13 @@ class Edit:
         import struct
         g=self.g; log=g.e.trace(eid)[3]; sets=[l for l in log if l[1]=='ParamValueSetAString.m_paramSet']
         if not sets: return self._new_string_set(eid,pid,text)
-        st=sets[0]; b=g.bj; cnt=struct.unpack_from('<I',b,st[2])[0]; p=st[2]+4; ent=[]
+        st=sets[0]; b=g.bj; cnt=struct.unpack_from('<I',b,st[2])[0]; p=st[2]+4; ent=[]; W=g.W; PF='<i' if W==4 else '<q'      # parameter ids are ElementIds: 4 bytes before 2024
         for _ in range(cnt):
-            pid_=struct.unpack_from('<q',b,p)[0]; n=struct.unpack_from('<I',b,p+8)[0]; ent.append((pid_,p)); p+=12+2*n
+            pid_=struct.unpack_from(PF,b,p)[0]; n=struct.unpack_from('<I',b,p+W)[0]; ent.append((pid_,p)); p+=W+4+2*n
+        assert p==st[3],'string set entries do not end at the set end (layout differs)'
         if any(x[0]==pid for x in ent): raise KeyError('param already present; use set_string')
         pos=next((x[1] for x in ent if x[0]>pid),p)
-        nb=struct.pack('<qI',pid,len(text))+text.encode('utf-16le')
+        nb=struct.pack(PF+'I',pid,len(text))+text.encode('utf-16le')
         self._rec_edit(eid,[(pos,0,nb),(st[2],4,struct.pack('<I',cnt+1))])
     def _new_string_set(self,eid,pid,text):
         """element without a string parameter set: its null pointer (4 bytes) becomes a new-object marker (ffffffff + class id taken from any element that owns a set) and the
@@ -108,7 +109,7 @@ class Edit:
         assert later,'cannot find the body area'; pos=min(later)
         self._newsets=getattr(self,'_newsets',{}); ent=self._newsets.setdefault(eid,{})
         if pid in ent: raise KeyError('param already added in this save')
-        ent[pid]=text; body=lambda: struct.pack('<I',len(ent))+b''.join(struct.pack('<qI',p,len(t))+t.encode('utf-16le') for p,t in sorted(ent.items()))
+        ent[pid]=text; body=lambda: struct.pack('<I',len(ent))+b''.join(struct.pack('<iI' if g.W==4 else '<qI',p,len(t))+t.encode('utf-16le') for p,t in sorted(ent.items()))
         if len(ent)==1: self._rec_edit(eid,[(ptr[2],4,self._setmark),(pos,0,body())]); self._newset_idx=getattr(self,'_newset_idx',{}); self._newset_idx[eid]=(len(self.pending[eid])-1,pos)
         else: k,pos=self._newset_idx[eid]; self.pending[eid][k]=(pos,0,body())
     def hide_in_view(self,view,*ids):
@@ -469,7 +470,8 @@ class Edit:
         g=self.g; et=g._et(); n=struct.unpack_from('<I',et,2)[0]
         S=min((s for s in (40,28,32,36,44) if 0<=len(et)-6-n*s<256),default=40)      # row stride: 40 B in 2024+, 28 B in the 2019 files
         best=max(range(n),key=lambda k:(struct.unpack_from('<I',et,6+S*k+12)[0],struct.unpack_from('<I',et,6+S*k+8)[0]))
-        ea,eb,_=struct.unpack_from('<3I',et,6+S*best+8); return (eb,eb,eb) if os.environ.get('TRIP')=='same' else (ea,eb,eb)
+        ea,eb,_=struct.unpack_from('<3I',et,6+S*best+8); t=(eb,eb,eb) if os.environ.get('TRIP')=='same' else (ea,eb,eb)
+        return tuple(x+int(os.environ.get('TRIPADD','0')) for x in t)      # TRIPADD=1: Revit's own save gave the new element the NEXT episode (gt_text: 0x251 -> 0x252)
     def add_wall(self,p0,p1,height,level_id,level_z,type_id,phase_id,like_wall,year=int(os.environ.get('YEAR','2024')),width=None):
         """new straight wall: the writer's fitted wall template (Revit-made rosetta wall) with level/type/phase ids remapped to this project;
         registered in Global/Latest next to like_wall (an existing wall of the project)"""
