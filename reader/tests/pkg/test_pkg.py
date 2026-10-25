@@ -68,10 +68,12 @@ class T(unittest.TestCase):
         from rvtreader import rows
         import rvt_params
         orig = rvt_params.params
+        rvt_params.STORED = {7: {'Mark', 'Comments'}}
         rvt_params.params = lambda path: {7: dict(**{'class': 'SWall', 'params': {'Unconnected Height': 10.0, 'Mark': 'W1', 'Unconnected Height|Double': 9.0, 'Category|ElementId': -2000011, 'Top Offset': -1.0, 'Comments': ''}})}
         try: r = rows.element_rows('/x/a.rvt', dict(file='a.rvt', version='2022'))[0]
         finally: rvt_params.params = orig
         self.assertEqual(r['category'], 'Walls'); self.assertAlmostEqual(r['unconnected-height'], 3048.0); self.assertAlmostEqual(r['top-offset'], -304.8)
+        self.assertEqual(sorted(r['reproduced']), ['top-offset', 'unconnected-height'])   # not in the stored set
         self.assertEqual(r['mark'], 'W1'); self.assertNotIn('unconnected-height|double', r)
 
     def test_catalog_prune(self):

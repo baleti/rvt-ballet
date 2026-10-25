@@ -92,10 +92,14 @@ def _conceptual_name(path, enum, subcat):
 _TYPEID_FIELD = {'WallSweep': 'm_typeId', 'SweepHost': 'm_typeId', 'StairsSupport': 'm_typeId', 'StairsPathElement': 'm_typeId', 'ProfileRoof': 'm_roofAttributesId', 'ArcWall': 'm_WallAttributesId', 'DBViewHVACLoadsReport': 'm_dbViewTypeId'}
 
 
+STORED = {}   # element id -> parameter names that came from stored parameter sets in the last params() call (provenance)
+
+
 def params(path, geom=None):
     """geom=True (or env RVT_PARAMS_GEOM=1): also geometry-derived Volume/Area/Length/Width/Height of family instances from the decoded solids
     (rvt_geomparams; meshes every family instance: minutes on large files)"""
     if geom is None: geom = bool(os.environ.get('RVT_PARAMS_GEOM'))
+    STORED.clear()
     import rvt_xcache; x = rvt_xcache.get_x_ro(path); recs = {}
     for (eid, c), r in x['recs'].items(): recs.setdefault(eid, r)
     hdr = {eid: {'fields': f} for eid, f in x['eh'].items()}
@@ -126,7 +130,7 @@ def params(path, geom=None):
                 if 'default' in cd: d[nm] = cd['default']; break
                 v = M.resolve(src, eid, cd.get('via', ''), cd['path'])
                 if v is not None and not (isinstance(v, int) and v in M.SENT): d[nm] = v; break
-        d.update(stored_params(f, by_name=True))
+        _sp_ = stored_params(f, by_name=True); d.update(_sp_); STORED[eid] = set(_sp_)   # provenance: names read from stored parameter sets (query layer); everything else is reproduced
         for p_ in (F.S_(f, 'm_pInstParams', 'm_params') or []):          # instance values stored under built-in ids next to the family parameters (Takeoff Length Projection -1114214, Offset ... of duct fittings; rme_basic 2020)
             try: bid_ = _sid(p_['m_paramId'])
             except Exception: continue

@@ -2,7 +2,7 @@
 One row per category / level / room / view / sheet / material / family / type / phase.
 Types: file, version, row, name, id, number, class, level, kind, count, length, elevation, elevation-ft, scale, issue-date, drawn-by.
 Units are normalised to millimetres (`length`, `elevation`); the original unit stays in `elevation-ft`. `//elevation <2m` or `<6ft` compare in mm.
-Every value is `stored` (parsed from the file); element-level parameters (e.g. wall height) are not rows yet."""
+Element rows (--elements) carry `reproduced`: the names of that element's parameters that are derived rather than read from stored parameter sets (e.g. `!//reproduced unconnected` keeps rows whose unconnected-height is stored)."""
 import json, os, shutil, subprocess
 
 TYPES = ['file', 'version', 'row', 'name', 'id', 'number', 'class', 'level', 'kind', 'count', 'length', 'elevation', 'elevation-ft', 'scale', 'issue-date', 'drawn-by']
@@ -39,7 +39,7 @@ def table_rows(res):
 # Length parameters stored in Revit's internal unit (feet); converted to mm. Other numeric parameters stay raw (areas ft2, volumes ft3, angles rad) with no unit.
 LENGTH_PARAMS = {'unconnected-height', 'length', 'base-offset', 'top-offset', 'offset', 'width', 'height', 'thickness', 'elevation', 'sill-height', 'head-height',
                  'perimeter', 'base-extension-distance', 'top-extension-distance', 'rough-width', 'rough-height', 'elevation-from-level'}
-ELEMENT_FIXED = ['id', 'class', 'category']
+ELEMENT_FIXED = ['id', 'class', 'category', 'reproduced']
 
 
 def norm(name):
@@ -53,7 +53,9 @@ def element_rows(path, base):
     import rvt_params
     cats = json.load(open(os.path.join(os.path.dirname(os.path.abspath(rvt_params.__file__)), 'category_names.json')))
     out = []
-    for eid, e in rvt_params.params(path).items():
+    allp = rvt_params.params(path)
+    stored = getattr(rvt_params, 'STORED', {})
+    for eid, e in allp.items():
         pr = e.get('params') or {}
         row = dict(base, row='element', id=eid, **{'class': e.get('class')})
         row['category'] = cats.get(str(pr.get('Category|ElementId')), '')
@@ -63,6 +65,9 @@ def element_rows(path, base):
             if n in row or n in ('uniqueid', 'ifcguid') and False: continue
             if isinstance(v, float) and n in LENGTH_PARAMS: v = round(v * FT, 1)
             row[n] = v
+        st = stored.get(eid)
+        if st is not None:   # names of parameters that are NOT read from stored parameter sets (derived/learned rules: ~96% exact against Revit)
+            row['reproduced'] = [norm(k) for k in pr if '|' not in k and k not in st and norm(k) in row]
         out.append(row)
     return out
 
