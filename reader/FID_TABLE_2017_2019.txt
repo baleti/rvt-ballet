@@ -1,0 +1,69 @@
+class                      n   ACCURATE   true-off   box-only   (median IoU, median |vol err| where Revit gives Volume)
+CurveElem                  6028    100.0%      0.0%      0.0%   iou nan  vol nan%
+FamilyInstance             5798     99.8%      0.2%      0.0%   iou 0.991  vol 0.00%
+RbsDuctCurve               2400    100.0%      0.0%      0.0%   iou 1.000  vol nan%
+RbsPipeCurve               2400    100.0%      0.0%      0.0%   iou 1.000  vol nan%
+SWall                      1311     99.1%      0.0%      0.9%   iou 0.977  vol 0.00%
+RoomElem                    978     99.4%      0.6%      0.0%   iou 1.000  vol 0.00%
+RbsFlexDuctCurve            678    100.0%      0.0%      0.0%   iou 1.000  vol nan%
+Ceiling                     402    100.0%      0.0%      0.0%   iou 1.000  vol 0.00%
+FilledRegion                249    100.0%      0.0%      0.0%   iou 0.000  vol nan%
+Floor                       207    100.0%      0.0%      0.0%   iou 1.000  vol 0.00%
+BaseRailing                 150    100.0%      0.0%      0.0%   iou 0.667  vol nan%
+DPart                       135    100.0%      0.0%      0.0%   iou 1.000  vol 0.00%
+RbsConduitCurve             117    100.0%      0.0%      0.0%   iou 1.000  vol nan%
+Stairs                       63    100.0%      0.0%      0.0%   iou 1.000  vol nan%
+WallSweep                    51    100.0%      0.0%      0.0%   iou 1.000  vol nan%
+CableTray                    51    100.0%      0.0%      0.0%   iou 1.000  vol nan%
+AnalyticalModelWall          45    100.0%      0.0%      0.0%   iou 0.000  vol nan%
+AnalyticalModelSlab          24    100.0%      0.0%      0.0%   iou 0.000  vol nan%
+ShaftOpening                 24    100.0%      0.0%      0.0%   iou 1.000  vol nan%
+ExtrusionElem                21    100.0%      0.0%      0.0%   iou 1.000  vol nan%
+MassLevelData                18    100.0%      0.0%      0.0%   iou 0.000  vol nan%
+ProfileRoof                  18    100.0%      0.0%      0.0%   iou 1.000  vol 0.04%
+ContFooting                  12    100.0%      0.0%      0.0%   iou 1.000  vol 0.00%
+SiteSurface                   9    100.0%      0.0%      0.0%   iou 1.000  vol nan%
+SWallRectOpening              9    100.0%      0.0%      0.0%   iou 1.000  vol nan%
+FormElem                      6    100.0%      0.0%      0.0%   iou 1.000  vol nan%
+StairsSupport                 6    100.0%      0.0%      0.0%   iou 0.238  vol nan%
+Text3dElem                    6    100.0%      0.0%      0.0%   iou 0.957  vol nan%
+BlendElem                     6    100.0%      0.0%      0.0%   iou 1.000  vol nan%
+FamilyGeomCombination         6    100.0%      0.0%      0.0%   iou 1.000  vol nan%
+
+per year (all classes with >=5 elements with graphics):
+CurveElem              2017:100/0/0(n2008) 2018:100/0/0(n2009) 2019:100/0/0(n2011)
+FamilyInstance         2017:100/0/0(n1911) 2018:100/0/0(n1937) 2019:99/1/0(n1950)
+RbsDuctCurve           2017:100/0/0(n800) 2018:100/0/0(n800) 2019:100/0/0(n800)
+RbsPipeCurve           2017:100/0/0(n800) 2018:100/0/0(n800) 2019:100/0/0(n800)
+SWall                  2017:99/0/1(n437) 2018:99/0/1(n437) 2019:99/0/1(n437)
+RoomElem               2017:99/1/0(n326) 2018:99/1/0(n326) 2019:99/1/0(n326)
+RbsFlexDuctCurve       2017:100/0/0(n226) 2018:100/0/0(n226) 2019:100/0/0(n226)
+Ceiling                2017:100/0/0(n134) 2018:100/0/0(n134) 2019:100/0/0(n134)
+FilledRegion           2017:100/0/0(n83) 2018:100/0/0(n83) 2019:100/0/0(n83)
+Floor                  2017:100/0/0(n69) 2018:100/0/0(n69) 2019:100/0/0(n69)
+BaseRailing            2017:100/0/0(n50) 2018:100/0/0(n50) 2019:100/0/0(n50)
+DPart                  2017:100/0/0(n45) 2018:100/0/0(n45) 2019:100/0/0(n45)
+RbsConduitCurve        2017:100/0/0(n39) 2018:100/0/0(n39) 2019:100/0/0(n39)
+Stairs                 2017:100/0/0(n21) 2018:100/0/0(n21) 2019:100/0/0(n21)
+WallSweep              2017:100/0/0(n17) 2018:100/0/0(n17) 2019:100/0/0(n17)
+CableTray              2017:100/0/0(n17) 2018:100/0/0(n17) 2019:100/0/0(n17)
+AnalyticalModelWall    2017:100/0/0(n15) 2018:100/0/0(n15) 2019:100/0/0(n15)
+AnalyticalModelSlab    2017:100/0/0(n8) 2018:100/0/0(n8) 2019:100/0/0(n8)
+ShaftOpening           2017:100/0/0(n8) 2018:100/0/0(n8) 2019:100/0/0(n8)
+ExtrusionElem          2017:100/0/0(n7) 2018:100/0/0(n7) 2019:100/0/0(n7)
+MassLevelData          2017:100/0/0(n6) 2018:100/0/0(n6) 2019:100/0/0(n6)
+ProfileRoof            2017:100/0/0(n6) 2018:100/0/0(n6) 2019:100/0/0(n6)
+ContFooting            2017:100/0/0(n4) 2018:100/0/0(n4) 2019:100/0/0(n4)
+SiteSurface            2017:100/0/0(n3) 2018:100/0/0(n3) 2019:100/0/0(n3)
+SWallRectOpening       2017:100/0/0(n3) 2018:100/0/0(n3) 2019:100/0/0(n3)
+FormElem               2017:100/0/0(n2) 2018:100/0/0(n2) 2019:100/0/0(n2)
+StairsSupport          2017:100/0/0(n2) 2018:100/0/0(n2) 2019:100/0/0(n2)
+Text3dElem             2017:100/0/0(n2) 2018:100/0/0(n2) 2019:100/0/0(n2)
+BlendElem              2017:100/0/0(n2) 2018:100/0/0(n2) 2019:100/0/0(n2)
+FamilyGeomCombination  2017:100/0/0(n2) 2018:100/0/0(n2) 2019:100/0/0(n2)
+
+(8153 type/symbol definition rows excluded; 0 rows judged against the same element in another year's Revit dump of the same model, because their own year's dump lacks them)
+
+not solids (2D / annotation / system / container classes, excluded from the solid criterion): Dimension (3), ElementGroup (249), FamilySymbol (2561), ImportInstance (12), LegendComponent (1863), LegendComponentGRepHolder (24), RbsPipingSystem (37), SketchGrid (872), TextNote (3183)
+sheet-like classes (zero-volume faces; counted ACCURATE when a mesh exists - validated vs the oracle): AnalyticalModelBeam (2346), AnalyticalModelColumn (2007), AnalyticalModelSlab (30), AnalyticalModelWall (49), FilledRegion (249), MassLevelData (18), SiteSurface (9)
+classes judged by the oracle comparison only (mesh exists; stored bbox includes child elements, Revit gives no Volume): BaseRailing (150), StairsElement (3), StairsRun (3), StairsSupport (6)

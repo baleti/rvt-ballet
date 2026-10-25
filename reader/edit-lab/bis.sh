@@ -1,0 +1,2 @@
+cd ~/rvt-research/edit-lab; S=~/rvt-research/corpus/2024/43_Snowdon_Towers_Sample_Structural.rvt
+for c in "$@"; do systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 timeout 110 python3 rvtedit.py $S work/t5.rvt del:$c >/dev/null; echo "== $c"; systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 timeout 110 python3 ../write-lab/vcheck.py work/t5.rvt --seed $S 2>&1 | grep -E "overruns|Adler|successor|RESULT"; done

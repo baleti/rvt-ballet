@@ -1,0 +1,677 @@
+"""rvtedit: in-place edits of a real Revit project (2024/2026) on top of write-lab rvtgen.Gen / wledit.Editor.
+    ed=Edit(src); ed.set_string(eid,old,new); ed.delete(eid,...); ed.save(dst)
+Findings: Gen.locate's 'zone' heuristic also matches 21-byte tag-0x100 (L=1) byte patterns that are not records (a Wall id appears 8 times);
+deleting them breaks the record chain -> zone candidates with L<2 are dropped here."""
+import sys,os; sys.path.insert(0,'~/rvt-research/write-lab')
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+import rvtgen_e as rvtgen
+def _modify_span(e,eid,edits,which=0):
+    """Editor.modify for records that span several gzip members (e.g. ProjectInfo, 200 KB): patch only the edited byte ranges, the length field, the Adler stamp and the
+    next record's A link in place (Editor.modify rewrites the whole record inside ONE member)"""
+    import struct,zlib
+    pn,i,r,log,q=e.trace(eid,which); pt=e.part(pn); b=e.m.parts[pn]['joined']; W=e.m.IDW; hs=12+W
+    k0,_=pt.locate(i); k1,_=pt.locate(q-1)
+    if k0==k1: return e._modify_orig(eid,edits,which)
+    assert not r['short'],'short record spanning members'
+    rec=bytearray(b[i:q])
+    for off,o,n in sorted(edits,key=lambda x:-x[0]): rec[off-i:off-i+o]=n
+    pt.replace(q,4,struct.pack('<I',len(rec)-hs))
+    for off,o,n in sorted(edits,key=lambda x:-x[0]): pt.replace(off,o,bytes(n))
+    pt.replace(i+4+W+4,4,struct.pack('<I',len(rec)-hs)); pt.replace(i+4+W,4,struct.pack('<I',zlib.adler32(bytes(rec[4+W+8:]))&0xffffffff))
+    return dict(member=k0,part=pn,spanned=True)
+class Edit:
+    def __init__(self,src):
+        self.src=src
+        self.g=rvtgen.Gen(src); g=self.g; ol=g.locate
+        g.e._modify_orig=g.e.modify; g.e.modify=lambda eid,edits,which=0: _modify_span(g.e,eid,edits,which)
+        self.sg=None
+        if os.environ.get('SRCPART'):       # templates come from another partition of the same file than the one that receives new elements
+            _p=os.environ.get('PART'); os.environ['PART']=os.environ['SRCPART']
+            try: self.sg=rvtgen.Gen(src)
+            finally:
+                if _p is None: os.environ.pop('PART',None)
+                else: os.environ['PART']=_p
+        def loc(tid):
+            L=ol(tid); L['zone']=[(s,l) for s,l in L['zone'] if l>21+0 or l!=21]; return L
+        g.locate=loc
+    def _chk(self,eid):
+        pn=self.g.e.trace(eid)[0]
+        if pn!=self.g.pn: raise RuntimeError('element %d lives in %s but this save edits %s (multi-partition file: edit one partition per save; env PART)'%(eid,pn,self.g.pn))
+    def _defer(self,eid,fn):
+        """edits are applied by Gen.commit in descending offset order (offsets refer to the unmodified file), so queue instead of applying"""
+        self._chk(eid); i=self.g.e.trace(eid)[1]; self.g.edits=getattr(self.g,'edits',[])+[(i,fn)]
+    def _rec_edit(self,eid,edits):
+        """several edits of ONE record must reach Editor.modify together (each modify rewrites the whole record from the unmodified bytes)"""
+        self.pending=getattr(self,'pending',{}); p=self.pending.setdefault(eid,[]); first=not p; p.extend(edits)
+        if first: self._defer(eid,lambda: self.g.e.modify(eid,self.pending[eid]))
+    def _str_edit(self,eid,fieldname,new,match=None):
+        import struct
+        log=self.g.e.trace(eid)[3]; ent=[l for l in log if l[1]==fieldname and (match is None or l[4]==match)][0]
+        nb=struct.pack('<I',len(new))+new.encode('utf-16le'); self._rec_edit(eid,[(ent[2],ent[3]-ent[2],nb)])
+    def set_string(self,eid,old,new): self._str_edit(eid,'ParamValueAString.m_value',new,old)
+    def set_field(self,eid,field,value,fmt='<d',occ=0):
+        """overwrite a fixed-size scalar field of an element record by its decoded field name (e.g. DBView.m_scale)"""
+        import struct
+        log=self.g.e.trace(eid)[3]; ent=[l for l in log if l[1]==field][occ]; nb=struct.pack(fmt,*value) if isinstance(value,(tuple,list)) else struct.pack(fmt,value); assert len(nb)==ent[3]-ent[2],(len(nb),ent[3]-ent[2])
+        self._rec_edit(eid,[(ent[2],len(nb),nb)])
+    def move_annotation(self,eid,dx,dy):
+        """translate a view annotation (TextNote ...): m_orig/leader points in the record, header outline triples when present"""
+        import struct
+        g=self.g; pn,i,r,log,q=g.e.trace(eid); T=g.template(eid); edits=[]
+        for l in log:
+            if l[1] in ('TextElement.m_orig','Leader.m_end','Leader.m_elbow','Leader.m_anchor','TagOrientationCell.m_headLocation') and l[3]-l[2]==24:
+                x,y,z=struct.unpack_from('<3d',g.bj,l[2]); edits.append((l[2],24,struct.pack('<3d',x+dx,y+dy,z)))
+        if not edits: raise NotImplementedError('no annotation origin fields in %s'%r['class'])
+        self._rec_edit(eid,edits)
+        hl={n:(o,e) for n,o,e,_ in T['hlog']}
+        if 'Outline.m_minmax' in hl:
+            o=hl['Outline.m_minmax'][0]; hdr=bytearray(T['hdr']); b=struct.unpack_from('<6d',hdr,o); struct.pack_into('<6d',hdr,o,b[0]+dx,b[1]+dy,b[2],b[3]+dx,b[4]+dy,b[5])
+            g.replace_existing(eid,hdr=bytes(hdr))
+        return len(edits)
+    def move_dim_line(self,eid,dx,dy):
+        """slide a dimension's line/text origin by (dx,dy) (references and the measured value are unchanged): DimSegInfo.m_origin + Dimension.m_oldOrigin"""
+        import struct
+        g=self.g; log=g.e.trace(eid)[3]; ed=[]
+        for l in log:
+            if l[1] in ('DimSegInfo.m_origin','Dimension.m_oldOrigin','GLine.m_origin') and l[3]-l[2]==24:
+                x,y,z=struct.unpack_from('<3d',g.bj,l[2]); ed.append((l[2],24,struct.pack('<3d',x+dx,y+dy,z)))
+        for l in log:
+            if l[1]=='Dimension.m_refPnts' and l[3]-l[2]>=28:       # u32 count, then points; the first one carries the dimension line position (learnt from a Revit MoveElement pair)
+                x,y,z=struct.unpack_from('<3d',g.bj,l[2]+4); ed.append((l[2]+4,24,struct.pack('<3d',x+dx,y+dy,z)))
+        assert ed,'not a dimension'; self._rec_edit(eid,ed); return len(ed)
+    def add_string_param(self,eid,pid,text):
+        """add a string parameter value (signed pid, e.g. -1010106 Comments) to an element that already owns a string parameter set; entries are sorted by signed id"""
+        import struct
+        g=self.g; log=g.e.trace(eid)[3]; sets=[l for l in log if l[1]=='ParamValueSetAString.m_paramSet']
+        if not sets: return self._new_string_set(eid,pid,text)
+        st=sets[0]; b=g.bj; cnt=struct.unpack_from('<I',b,st[2])[0]; p=st[2]+4; ent=[]
+        for _ in range(cnt):
+            pid_=struct.unpack_from('<q',b,p)[0]; n=struct.unpack_from('<I',b,p+8)[0]; ent.append((pid_,p)); p+=12+2*n
+        if any(x[0]==pid for x in ent): raise KeyError('param already present; use set_string')
+        pos=next((x[1] for x in ent if x[0]>pid),p)
+        nb=struct.pack('<qI',pid,len(text))+text.encode('utf-16le')
+        self._rec_edit(eid,[(pos,0,nb),(st[2],4,struct.pack('<I',cnt+1))])
+    def _new_string_set(self,eid,pid,text):
+        """element without a string parameter set: its null pointer (4 bytes) becomes a new-object marker (ffffffff + class id taken from any element that owns a set) and the
+        set body (count + entries) is inserted where the bodies of the later pointers (ElementId set, geometry steps, GeomTable) begin"""
+        import struct
+        g=self.g; t=g.e.trace(eid); log=t[3]; b=g.bj
+        ptr=[l for l in log if l[1]=='Element.m_pParamValueSetAString'][0]; assert ptr[3]-ptr[2]==4,'pointer is not null'
+        if not hasattr(self,'_setmark'):
+            self._setmark=None
+            for i in [576456]+sorted(g.e.m.ids)[:20000]:
+                try: ll=[l for l in g.e.trace(i)[3] if l[1]=='Element.m_pParamValueSetAString']
+                except Exception: continue
+                if ll and ll[0][3]-ll[0][2]==6: self._setmark=bytes(b[ll[0][2]:ll[0][3]]); break
+        assert self._setmark,'no element with a string set to learn the class marker from'
+        later=[l[2] for l in log if l[1].startswith(('ParamValueSetElementId','ParamValueElementId','GeomStepList','GeomTable')) and l[2]>ptr[2]]
+        assert later,'cannot find the body area'; pos=min(later)
+        self._newsets=getattr(self,'_newsets',{}); ent=self._newsets.setdefault(eid,{})
+        if pid in ent: raise KeyError('param already added in this save')
+        ent[pid]=text; body=lambda: struct.pack('<I',len(ent))+b''.join(struct.pack('<qI',p,len(t))+t.encode('utf-16le') for p,t in sorted(ent.items()))
+        if len(ent)==1: self._rec_edit(eid,[(ptr[2],4,self._setmark),(pos,0,body())]); self._newset_idx=getattr(self,'_newset_idx',{}); self._newset_idx[eid]=(len(self.pending[eid])-1,pos)
+        else: k,pos=self._newset_idx[eid]; self.pending[eid][k]=(pos,0,body())
+    def hide_in_view(self,view,*ids):
+        """Hide in View: ids appended to DBView.m_explicitlyHiddenElements (count + 8-byte ids)"""
+        import struct
+        b=self.g.bj; ent=[l for l in self.g.e.trace(view)[3] if l[1]=='HiddenElementsViewSettings.m_hiddenElements'][0]; n=struct.unpack_from('<I',b,ent[2])[0]
+        have=[struct.unpack_from('<Q',b,ent[2]+4+8*k)[0] for k in range(n)]; new=[i for i in ids if i not in have]
+        self._rec_edit(view,[(ent[3],0,b''.join(struct.pack('<Q',i) for i in new)),(ent[2],4,struct.pack('<I',n+len(new)))])
+    OVR_OGS=bytes.fromhex('00000000000101010100000000000000000000000000000000ffffffff6b0800000000000000000000000000000000000000000000000000000000000000000000000000000000')
+    def hide_categories(self,view,*cats):
+        """Visibility/Graphics: category unchecked = id in the view's IckyExcludedCategoriesSetPtrWrapper.m_categoryIds (count + ascending unsigned 8-byte ids; BuiltInCategory values are negative)"""
+        import struct
+        b=self.g.bj; ent=[l for l in self.g.e.trace(view)[3] if l[1]=='IckyExcludedCategoriesSetPtrWrapper.m_categoryIds'][0]; n=struct.unpack_from('<I',b,ent[2])[0]
+        ids=sorted(set([struct.unpack_from('<Q',b,ent[2]+4+8*k)[0] for k in range(n)]+[c&((1<<64)-1) for c in cats]))
+        self._rec_edit(view,[(ent[2],ent[3]-ent[2],struct.pack('<I',len(ids))+b''.join(struct.pack('<Q',i) for i in ids))])
+    def category_override(self,view,cat,rgb=None,lw=None,cut=False):
+        """V/G category override (projection, or cut with cut=True): entry (category id, GStyle) in GraphicOverrides.m_gStylesProj/Cut; GStyle = line pattern id, material id (both -1 = none),
+        pen number (0xffffffff = none), colour 0x00BBGGRR (0x01000000 = none), screen-sized flag. Structure from a Revit SetCategoryOverrides re-save diff"""
+        import struct
+        b=self.g.bj; nm='GraphicOverrides.m_gStyles'+('Cut' if cut else 'Proj'); ent=[l for l in self.g.e.trace(view)[3] if l[1]==nm][0]; n=struct.unpack_from('<I',b,ent[2])[0]
+        assert ent[3]-ent[2]==4+33*n,'unexpected entry size'
+        cid=cat&((1<<64)-1); col=(rgb[0]|rgb[1]<<8|rgb[2]<<16) if rgb else 0x01000000
+        e=struct.pack('<QQQIIB',cid,(1<<64)-1,(1<<64)-1,lw if lw is not None else 0xffffffff,col,0)
+        es=[(struct.unpack_from('<Q',b,ent[2]+4+33*k)[0],bytes(b[ent[2]+4+33*k:ent[2]+4+33*(k+1)])) for k in range(n) if struct.unpack_from('<Q',b,ent[2]+4+33*k)[0]!=cid]+[(cid,e)]
+        self._cat=getattr(self,'_cat',{}); key=(view,nm)
+        if key in self._cat: es=[x for x in self._cat[key] if x[0]!=cid]+[(cid,e)]       # several catovr on one list in one save: rewrite the pending edit
+        es.sort(); self._cat[key]=es; ed=(ent[2],ent[3]-ent[2],struct.pack('<I',len(es))+b''.join(x[1] for x in es))
+        if key in getattr(self,'_cat_at',{}): self.pending[view][self._cat_at[key]]=ed
+        else: self._rec_edit(view,[ed]); self._cat_at=getattr(self,'_cat_at',{}); self._cat_at[key]=len(self.pending[view])-1
+    OVR_FK={2024:(0x0845,0x0844),2026:(0x08a4,0x08a3)}       # GFillPatternOverrider / GFillColorOverrider class ids
+    OVR_MK={2024:(0x0857,0x0870),2026:(0x08b6,0x08ce)}       # class ids of GPenNumberOverrider / GSurfacesTransparencyOverrider (from Revit re-saves)
+    def override_in_view(self,view,ids,rgb=None,ht=False,lw=None,tr=None,fp=None,fc=None,clw=None,cc=None,cfp=None,cfc=None):
+        """per-element graphic override in a view (projection line colour rgb, halftone, projection line weight lw (pen number), surface transparency tr 0-100): fills the view's EMPTY
+        AdHocOverrides (map id->settings index 0, one AdHocGraphicSettings -> OverrideGraphicSettings -> overrider objects); the object bodies are inserted where Revit puts them
+        (before the first filter settings / override settings / overrider body). Structure learnt by diffing Revit SetElementOverrides re-saves (2024, 2026); AdHocGraphicSettings
+        and overrider class ids per year, the OverrideGraphicSettings / pen colour markers come from the view's own filter objects"""
+        import struct
+        if rgb=='ht': rgb,ht=None,True
+        g=self.g; b=g.bj; L=g.e.trace(view)[3]
+        by=lambda n:[l for l in L if l[1]==n]
+        em,os_=by('AdHocOverrides.m_elementMap')[0],by('AdHocOverrides.m_oaSettings')[0]
+        nmap=struct.unpack_from('<I',b,em[2])[0]; nset=struct.unpack_from('<I',b,os_[2])[0]; assert (nmap==0)==(nset==0)
+        fgs=by('FilterGraphicSettings.m_filterElemId'); ogs=by('OverrideGraphicSettings.m_detailLevel'); col=by('GStyleColorOverrider.m_color')
+        assert fgs and ogs and col,'view has no filter/override objects to anchor the new bodies'
+        pm=[l for l in L if l[1] in ('AdHocGraphicSettings.m_pOverrideGraphicSettings','FilterGraphicSettings.m_pOverrideGraphicSettings')]
+        ogs_mark=bytes(b[pm[0][2]:pm[0][2]+6]); assert ogs_mark[:4]==b'\xff'*4
+        pen=[l for l in L if l[1]=='OverrideGraphicSettings.m_oProjPenColor' and l[3]-l[2]==6][0]; pen_mark=bytes(b[pen[2]:pen[3]])
+        yr=2026 if os.environ.get('YEAR')=='2026' else 2024; pn_c,tr_c=self.OVR_MK[yr]; ff=b'\xff'*4
+        null=b'\0'*4; f=[null]*15; bod={}
+        mk=lambda c: ff+struct.pack('<H',c)
+        def put(i,marker,body): f[i]=marker; bod[i]=body
+        if lw is not None: put(0,mk(pn_c),struct.pack('<I',lw))
+        if clw is not None: put(1,mk(pn_c),struct.pack('<I',clw))
+        if rgb is not None: put(4,pen_mark,struct.pack('<I',rgb[0]|rgb[1]<<8|rgb[2]<<16))
+        if cc is not None: put(5,pen_mark,struct.pack('<I',cc[0]|cc[1]<<8|cc[2]<<16))
+        if fp is not None: put(6,mk(self.OVR_FK[yr][0]),struct.pack('<QB',fp,1))       # foreground surface pattern id
+        if cfp is not None: put(8,mk(self.OVR_FK[yr][0]),struct.pack('<QB',cfp,1))
+        if fc is not None: put(10,mk(self.OVR_FK[yr][1]),struct.pack('<IB',fc[0]|fc[1]<<8|fc[2]<<16,1))
+        if cfc is not None: put(12,mk(self.OVR_FK[yr][1]),struct.pack('<IB',cfc[0]|cfc[1]<<8|cfc[2]<<16,1))
+        if tr is not None: put(14,mk(tr_c),struct.pack('<I',tr))
+        bodies=b''.join(bod[i] for i in sorted(bod))
+        ogsb=struct.pack('<IBBBBB',0,1 if ht else 0,1,1,1,1)+b''.join(f)
+        if nset==0:
+            lists=struct.pack('<I',len(ids))+b''.join(struct.pack('<QI',x,0) for x in ids)+struct.pack('<I',1)+ff+struct.pack('<H',self._adhoc_cls(L,b))
+            ed_=[(em[2],os_[3]-em[2],lists),(fgs[0][2],0,ogs_mark+struct.pack('<I',1)),(ogs[0][2],0,ogsb),(col[0][2],0,bodies)]
+        else:
+            # APPEND (structure from a Revit second SetElementOverrides on a view that already has one): map re-sorted by element id, new settings index = old count,
+            # new AdHocGraphicSettings / OverrideGraphicSettings / overrider bodies go after the view's existing ad-hoc ones (before the filter objects)
+            ents=[(struct.unpack_from('<QI',b,em[2]+4+12*k)) for k in range(nmap)]; assert os_[3]-os_[2]==4+6*nset
+            ents=sorted([e for e in ents if e[0] not in ids]+[(x,nset) for x in ids])
+            mlist=struct.pack('<I',nset+1)+bytes(b[os_[2]+4:os_[3]])+ff+struct.pack('<H',self._adhoc_cls(L,b))
+            allogs=[k for k,l in enumerate(L) if l[1]=='OverrideGraphicSettings.m_detailLevel']
+            assert len(allogs)>nset,'no filter override object after the existing ad-hoc ones'
+            first_f=L[allogs[nset]][2]
+            size={pn_c:4,tr_c:4,self.OVR_FK[yr][0]:9,self.OVR_FK[yr][1]:5,struct.unpack('<H',pen_mark[4:6])[0]:4}; used=0
+            for k in allogs[:nset]:
+                for l in L[k:k+21]:
+                    if l[1].startswith('OverrideGraphicSettings.m_o') and l[3]-l[2]==6:
+                        c=struct.unpack('<H',bytes(b[l[2]+4:l[3]]))[0]; assert c in size,'unknown overrider class %x'%c; used+=size[c]
+            names=('GPenNumberOverrider.m_penNumber','GStyleColorOverrider.m_color','GSurfacesTransparencyOverrider.m_transparency','GFillColorOverrider.m_color','GFillPatternOverrider.m_fillPatternId')
+            b0=min(l[2] for l in L if l[1] in names)
+            ed_=[(em[2],4+12*nmap,struct.pack('<I',len(ents))+b''.join(struct.pack('<QI',*e) for e in ents)),(os_[2],os_[3]-os_[2],mlist),
+                 (fgs[0][2],0,ogs_mark+struct.pack('<I',1)),(first_f,0,ogsb),(b0+used,0,bodies)]
+        self._rec_edit(view,ed_)
+    def _adhoc_cls(self,L,b):
+        """class id of AdHocGraphicSettings = id used by the first non-empty AdHocOverrides.m_oaSettings of any view (2024: 133)"""
+        if not hasattr(self,'_ahc'):
+            self._ahc=int(os.environ.get('ADHOC_CLS','138' if os.environ.get('YEAR')=='2026' else '133'))
+        return self._ahc
+    def rename_level(self,eid,old,new): self._str_edit(eid,'DatumPlane.m_text',new,old)
+    def rename_view(self,eid,old,new): self._str_edit(eid,'DBView.m_viewName',new,old)
+    def set_num(self,eid,pid,value,kind='Double'):
+        """overwrite an EXISTING stored Double/Int parameter value (signed parameter id pid) in the element's own parameter set"""
+        import struct
+        log=self.g.e.trace(eid)[3]; want='EID(%d)'%(pid & ((1<<64)-1))
+        for k,l in enumerate(log):
+            if l[1]=='ParamValue%s.m_paramId'%kind and l[4]==want:
+                vn='ParamValue%s.m_value'%kind; vl=next((log[j] for j in range(k-1,max(k-8,-1),-1) if log[j][1]==vn),None) or next(log[j] for j in range(k+1,k+8) if log[j][1]==vn)
+                nb=struct.pack('<d' if kind=='Double' else '<i',value); assert len(nb)==vl[3]-vl[2]
+                self._rec_edit(eid,[(vl[2],vl[3]-vl[2],nb)]); return
+        raise KeyError('param %d (%s) not stored on %d'%(pid,kind,eid))
+    def dependents(self,eid):
+        """elements whose header deletion list names eid (they die with it): raw search of the id in the header region, then a decode of the owning headers"""
+        import struct,re,bisect
+        g=self._tgen(eid); W=g.W; bj=g.bj; EHT=g.EHT; starts=[]; q=0
+        while bj[q+W+4:q+W+6]==EHT:
+            starts.append(q); q+=W+4+struct.unpack_from('<I',bj,q+W)[0]+4
+        hend=q; idb=struct.pack('<Q',eid); owners=set(); k=-1
+        while True:
+            k=bj.find(idb,k+1)
+            if k<0 or k>=hend: break
+            owners.add(starts[bisect.bisect_right(starts,k)-1])
+        out=[]
+        for hk in sorted(owners):
+            oid=int.from_bytes(bj[hk:hk+W],'little')
+            if oid==eid: continue
+            g.e.m.dec.log=[]; g.e.m.dec.trace=True; g.e.m.dec.record(bj,hk-4,True)
+            for l in g.e.m.dec.log:
+                if l[1]=='ElementParents.m_deletion' and ('EID(%d)'%eid) in str(l[4]): out.append(oid)
+        return sorted(set(out))
+    def cascade(self,eid,seen=None):
+        """eid plus everything that dies with it (transitively)"""
+        seen=seen if seen is not None else []
+        if eid in seen: return seen
+        seen.append(eid)
+        for d in self.dependents(eid): self.cascade(d,seen)
+        return seen
+    def delete(self,*ids):
+        for i in ids: self._chk(i); self.g.delete(i)
+    def owned_set(self,eid):
+        """what Revit's Delete removes with eid (learnt against Delete sets of Structural 2024): direct header-list dependents that cannot survive: hosted FamilyInstances (InsertableInst.m_hostId),
+        tags whose only target is eid, dimensions/spot elevations/alignments left with fewer than 2 distinct references; joins, neighbours, floors and walls that merely list eid stay."""
+        import struct
+        g=self.g; e=g.e; idb=struct.pack('<Q',eid); out={eid}
+        for y in self.dependents(eid):
+            pn,i,r,log,q=e.trace(y); c=r['class']; refs=lambda name: {bytes(g.bj[l[2]:l[2]+8]) for l in log if l[1] in name}
+            if c=='FamilyInstance':
+                if any(l[1]=='InsertableInst.m_hostId' and bytes(g.bj[l[2]:l[2]+8])==idb for l in log): out.add(y)
+            elif c in ('IndependentTag','SpotElevation','AnnotationSymbol'):
+                t=refs(('RoomBoundingItem.m_linkInstOrHostId',))-{b'\xff'*8}
+                if t<={idb}: out.add(y)
+            elif c in ('LinearDimString','AngularDim','Dimension'):
+                t=[bytes(g.bj[l[2]:l[2]+8]) for l in log if l[1]=='GeomRef.m_elemId']       # entries, not distinct ids: a dimension to a grid and 2 refs of one link instance survives
+                if len([x for x in t if x!=idb and x!=b'\xff'*8])<2: out.add(y)
+            elif c=='Alignment': out.add(y)
+        return sorted(out)
+    def delete_floor(self,fid):
+        """delete a floor with what it owns: its VarSketch (named in its deletion list), the sketch curves/plane that die with the sketch, span-direction symbols with their instances,
+        regen splitters and the floor's direct dependents. Verified against Revit's Delete set (15 ids for Structural floor 621720)."""
+        import re
+        g=self.g; e=g.e; T=g.template(fid); cl=lambda x: e.trace(x)[2]['class']; SK=('VarSketch','CurveElem','SketchPlane'); out={fid}
+        for n,o,en,v in T['hlog']:
+            if n=='ElementParents.m_deletion':
+                out|={int(x) for x in re.findall(r'EID\((\d+)\)',str(v)) if int(x)<2**40 and int(x)!=fid and cl(int(x)) in SK}
+        out|=set(self.dependents(fid)); todo=[x for x in out if cl(x) in SK or cl(x)=='SpanDirectionSymbol']
+        while todo:
+            n=todo.pop()
+            for y in self.dependents(n):
+                if y not in out and (cl(y) in SK+('Floor',) or (cl(n)=='SpanDirectionSymbol' and cl(y)=='FamilyInstance')): out.add(y); todo.append(y)
+        ids=sorted(out); self.delete(*ids); return ids
+    def delete_view(self,vid):
+        """delete a view that is not on a sheet with everything that dies with it (view group, view-owned dims/tags); view sheet sets keep existing"""
+        ids=[i for i in self.cascade(vid) if self.g.e.trace(i)[2]['class']!='ViewSheetSet']; self.delete(*ids); return ids
+    def delete_sheet(self,sid):
+        """delete a sheet with its viewports/titleblock/sheet schedules (cascade) and un-place the views that were on it. 2024: a sheet schedule's ViewSchedule is not in the cascade and stays as an orphan view"""
+        import re
+        ids=self.cascade(sid); un=[]
+        for i in ids:
+            t=self.g.e.trace(i)
+            if t[2]['class']=='Viewport':
+                m=[l for l in t[3] if l[1]=='Viewport.m_dbViewId']; v=int(re.search(r'\d+',str(m[0][4])).group(0))
+                if v not in ids and v<2**40 and any(l[1]=='DBView.m_sheetViewportElemId' for l in self.g.e.trace(v)[3]): un.append(v)
+        self.delete(*ids)
+        for v in un: self.set_field(v,'DBView.m_sheetViewportElemId',b'\xff'*8,'8s')
+        return ids,un
+    def _shifted(self,T,dx,dy,dz):
+        """(hdr,rec,item) of template T translated by (dx,dy,dz): every (x,y,z) double triple inside the cached outline shifts (header, zone item), the
+        record's origin fields (FamilyInstance.m_instOrigin, Trf.m_or) shift, the spatial pick key is recomputed. Learnt from a Revit MoveElement save."""
+        import struct,genlib
+        hl={n:(o,e) for n,o,e,_ in T['hlog']}; bb=struct.unpack_from('<6d',T['hdr'],hl['Outline.m_minmax'][0]) if 'Outline.m_minmax' in hl else None; eps=1e-6
+        if T['cls']=='SWall' and bb is not None: eps=float(os.environ.get('WALL_MARGIN','2'))       # wall solids carry vertices slightly outside the outline (reveals / sweeps); unit vectors are excluded below
+        def shift(buf):
+            b=bytearray(buf); o=0; n=0
+            if bb is None: return b,0      # no cached outline (annotation-like): only the record's origin fields move
+            while o<=len(b)-24:
+                x,y,z=struct.unpack_from('<3d',b,o)
+                if x==x and y==y and z==z and bb[0]-eps<=x<=bb[3]+eps and bb[1]-eps<=y<=bb[4]+eps and bb[2]-eps<=z<=bb[5]+eps and abs(x)+abs(y)+abs(z)>0 and not (eps>1e-3 and abs(x*x+y*y+z*z-1)<1e-9):
+                    struct.pack_into('<3d',b,o,x+dx,y+dy,z+dz); o+=24; n+=1
+                else: o+=1
+            return b,n
+        hdr,nh=shift(T['hdr']); item,ni=shift(T['item'])
+        rec=bytearray(T['rec']); nr=0
+        for n,o,e,v in T['log']:
+            if n in ('FamilyInstance.m_instOrigin','Trf.m_or') and e-o==24:
+                x,y,z=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x+dx,y+dy,z+dz); nr+=1
+        if not nr and bb is not None and T['cls'] in ('SWall',):      # walls: location line / plane origins are stored as plain points inside the outline
+            rec,nr=shift(bytes(rec)); rec=bytearray(rec)
+        if not nr: raise NotImplementedError('move: class %s has no known origin fields in its record'%T['cls'])
+        item=genlib.restamp(bytes(genlib.rekey_item(item,T,bytes(hdr))),self.g.W)
+        return bytes(hdr),bytes(rec),item,(nh,nr,ni)
+    def move(self,eid,dx,dy,dz=0.0):
+        """translate an existing element in place"""
+        import rvtgen_e
+        self._chk(eid); g=self.g; T=g.template(eid)
+        if T['cls']=='SWall':      # template() guesses a small unrelated record for walls; the wall's own zone item is the one locate() reports
+            z=g.locate(eid)['zone']; assert len(z)==1; T['item']=bytes(g.bj[z[0][0]+4:z[0][0]+z[0][1]])
+        hdr,rec,item,cnt=self._shifted(T,dx,dy,dz)
+        i0=g.e.trace(eid)[1]; ed=[]; a,b=T['rec'],rec; k=0
+        while k<len(a):      # same-length rewrite: group the changed spans, hand them to the merged record editor
+            if a[k]!=b[k]:
+                j=k
+                while j<len(a) and (a[j]!=b[j] or (j+1<len(a) and a[j+1]!=b[j+1])): j+=1
+                ed.append((i0+k,j-k,bytes(b[k:j]))); k=j
+            else: k+=1
+        self._rec_edit(eid,ed); g.replace_existing(eid,hdr=hdr)
+        start=g.bj.find(T['item'])
+        if start>=0 and g.bj.find(T['item'],start+1)>=0:      # identical bytes elsewhere: take this element's own zone entry
+            c=[st for st,ln in g.locate(eid)['zone'] if bytes(g.bj[st:st+len(T['item'])])==T['item']]; assert len(c)==1,'zone item not unique'; start=c[0]
+        assert start>=0,'zone item not found'
+        pt=g.pt; old=T['item']
+        g.edits=getattr(g,'edits',[])+[(start,lambda: rvtgen_e._spans(pt,start,old,item))]
+        return dict(hdr=cnt[0],rec=cnt[1],item=cnt[2])
+    def _rotated(self,T,deg,cx=None,cy=None):
+        """(hdr,rec,item) of template T rotated by deg about the vertical axis through (cx,cy) (default: its instance origin). Points (triples inside the cached
+        outline) rotate about the axis, unit-vector triples (normals/directions) rotate about the origin, RefDir and Trf.m_3x3 rotate, the outline is
+        recomputed from the rotated corners."""
+        import struct,math,genlib
+        a=math.radians(deg); co,si=math.cos(a),math.sin(a); L={n:(o,e) for n,o,e,_ in T['log']}
+        io=L['FamilyInstance.m_instOrigin'][0]; ox,oy,oz=struct.unpack_from('<3d',T['rec'],io); cx=ox if cx is None else cx; cy=oy if cy is None else cy
+        hl={n:(o,e) for n,o,e,_ in T['hlog']}; ho=hl['Outline.m_minmax'][0]; bb=struct.unpack_from('<6d',T['hdr'],ho); eps=1e-6
+        P=lambda x,y:(cx+co*(x-cx)-si*(y-cy), cy+si*(x-cx)+co*(y-cy)); V=lambda x,y:(co*x-si*y, si*x+co*y)
+        corners=[P(x,y) for x in (bb[0],bb[3]) for y in (bb[1],bb[4])]; nb=(min(c[0] for c in corners),min(c[1] for c in corners),bb[2],max(c[0] for c in corners),max(c[1] for c in corners),bb[5])
+        def rot(buf,zone):
+            """outline boxes (header, first bytes of the zone item) are axis-aligned: old corner -> matching corner of the new box. The cached BRep behind them stays in
+            symbol coordinates (Revit's own rotate leaves it), only the item's copy of Trf.m_3x3 changes (below)."""
+            b=bytearray(buf); o=0
+            while o<=len(b)-24:
+                x,y,z=struct.unpack_from('<3d',b,o)
+                if o<zone and x==x and y==y and z==z and bb[0]-eps<=x<=bb[3]+eps and bb[1]-eps<=y<=bb[4]+eps and bb[2]-eps<=z<=bb[5]+eps and abs(x)+abs(y)+abs(z)>0:
+                    px,py=P(x,y)
+                    if abs(x-bb[0])<eps: px=nb[0]
+                    elif abs(x-bb[3])<eps: px=nb[3]
+                    if abs(y-bb[1])<eps: py=nb[1]
+                    elif abs(y-bb[4])<eps: py=nb[4]
+                    struct.pack_into('<3d',b,o,px,py,z); o+=24; continue
+                if o>=zone and os.environ.get('BREP','2')=='2' and x==x and y==y and z==z and bb[0]-eps<=x<=bb[3]+eps and bb[1]-eps<=y<=bb[4]+eps and bb[2]-eps<=z<=bb[5]+eps and o+72<=len(b):
+                    # face-frame block learnt from Revit's own rotate: [point][unit vec][unit vec]; only these are rotated
+                    nrm=lambda off: struct.unpack_from('<3d',b,off)
+                    v1=nrm(o+24); v2=nrm(o+48)
+                    isu=lambda v: all(w==w for w in v) and abs(v[0]**2+v[1]**2+v[2]**2-1)<1e-9
+                    if isu(v1) and isu(v2):
+                        px,py=P(x,y); struct.pack_into('<3d',b,o,px,py,z)
+                        for k,v in ((24,v1),(48,v2)):
+                            vx,vy=V(v[0],v[1]); struct.pack_into('<3d',b,o+k,vx,vy,v[2])
+                        o+=72; continue
+                if o>=zone and os.environ.get('BREP','2')=='1' and x==x and y==y and z==z:
+                    if bb[0]-eps<=x<=bb[3]+eps and bb[1]-eps<=y<=bb[4]+eps and bb[2]-eps<=z<=bb[5]+eps and abs(x)+abs(y)+abs(z)>0:
+                        px,py=P(x,y); struct.pack_into('<3d',b,o,px,py,z); o+=24; continue
+                    vs=float(os.environ.get('VEC','1'))
+                    if vs!=0 and abs(x*x+y*y+z*z-1)<1e-9 and abs(x)<=1 and abs(y)<=1 and (abs(x)>1e-12 or abs(y)>1e-12):
+                        vx,vy=V(x,y) if vs>0 else (co*x+si*y,-si*x+co*y); struct.pack_into('<3d',b,o,vx,vy,z); o+=24; continue
+                o+=1
+            return b
+        hdr=rot(T['hdr'],10**9); item=rot(T['item'],int(os.environ.get('AABB_BELOW','200'))); struct.pack_into('<6d',hdr,ho,*nb)
+        # the header outline triples were rotated as points above; then overwritten with the recomputed box
+        rec=bytearray(T['rec'])
+        for n,o,e,v in T['log']:
+            if n=='FamilyInstance.m_RefDir':
+                x,y,z=struct.unpack_from('<3d',rec,o); vx,vy=V(x,y); struct.pack_into('<3d',rec,o,vx,vy,z)
+            if n=='Trf.m_3x3':
+                m=[list(struct.unpack_from('<3d',rec,o+24*r)) for r in range(3)]
+                # Revit stores M' = R * M (rotation applied to the columns)
+                for j in range(3):
+                    x,y=m[0][j],m[1][j]; m[0][j]=co*x-si*y; m[1][j]=si*x+co*y
+                for r in range(3): struct.pack_into('<3d',rec,o+24*r,*m[r])
+        for n,o,e,v in T['log']:
+            if n=='Trf.m_3x3':
+                old=bytes(T['rec'][o:o+72]); new=bytes(rec[o:o+72]); k=-1       # located in the UNMODIFIED item: rot() above may have touched the block
+                while True:
+                    k=T['item'].find(old,k+1)
+                    if k<0: break
+                    item[k:k+72]=new
+        item=genlib.restamp(bytes(genlib.rekey_item(item,T,bytes(hdr))),self.g.W)
+        return bytes(hdr),bytes(rec),item
+    def rotate(self,eid,deg):
+        import rvtgen_e
+        g=self.g; T=g.template(eid); hdr,rec,item=self._rotated(T,deg)
+        g.replace_existing(eid,hdr=hdr,rec=rec); start=g.bj.find(T['item']); pt=g.pt; old=T['item']
+        g.edits=getattr(g,'edits',[])+[(start,lambda: rvtgen_e._spans(pt,start,old,item))]
+    def _tgen(self,tid):
+        """Gen holding the template element tid (its own partition); the receiving partition is self.g's"""
+        pn=self.g.e.trace(tid)[0]
+        if pn==self.g.pn: return self.g
+        if self.sg is None or self.sg.pn!=pn:
+            _p=os.environ.get('PART'); os.environ['PART']=pn
+            try: self.sg=rvtgen.Gen(self.src)
+            finally:
+                if _p is None: os.environ.pop('PART',None)
+                else: os.environ['PART']=_p
+        return self.sg
+    def add_copy(self,tid,dx,dy,dz=0.0):
+        """new element = copy of tid translated by (dx,dy,dz), registered in Global/Latest next to tid. Works for families with m_instOrigin."""
+        import genlib,genlib2,struct
+        g=self.g; T=self._tgen(tid).template(tid); hdr,rec,item,cnt=self._shifted(T,dx,dy,dz); nid=g.nextid; g.nextid+=1; m={tid:nid}
+        hdr=bytes(genlib2.rep_many(hdr,m)); rec=bytearray(genlib2.rep_many(rec,m)); rec[4:12]=nid.to_bytes(8,'little'); rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(genlib2.rep_many(item,m)),8)
+        r=bytearray(T['row']); r[0:8]=nid.to_bytes(8,'little'); r[20:28]=nid.to_bytes(8,'little'); struct.pack_into('<3I',r,8,*self._trip())
+        g.new.append((hdr,rec,item,nid)); g.rows.append(bytes(r)); self._register(tid,nid); return nid
+    def add_tag(self,tid,target,dx=0.0,dy=0.0):
+        """new IndependentTag = copy of tag tid retargeted to element target (same view/type), head moved by (dx,dy); the target's header deletion list names the tag"""
+        import genlib,genlib2,struct
+        g=self.g; T=self._tgen(tid).template(tid); L={n:(o,e,v) for n,o,e,v in T['log']}; old=[int(x) for n,o,e,v in T['log'] if n=='RoomBoundingItem.m_linkInstOrHostId' for x in __import__('re').findall(r'\d+',str(v)) if int(x)<2**40][0]       # first tagged host (2024: TaggedElem.m_taggedId, 2026: ReferenceIdKey)
+        nid=g.nextid; g.nextid+=1; m={tid:nid,old:target}
+        hdr=bytes(genlib2.rep_many(T['hdr'],m)); rec=bytearray(genlib2.rep_many(T['rec'],m)); item=bytearray(genlib2.rep_many(T['item'],m)); rec[4:12]=nid.to_bytes(8,'little')
+        o=L['TagOrientationCell.m_headLocation'][0]; x,y,z=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x+dx,y+dy,z)
+        rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),8)
+        r=bytearray(T['row']); r[0:8]=nid.to_bytes(8,'little'); r[20:28]=nid.to_bytes(8,'little'); struct.pack_into('<3I',r,8,*self._trip())
+        g.new.append((hdr,rec,item,nid)); g.rows.append(bytes(r)); self._register(tid,nid); self._hdr_add(target,{'ElementParents.m_deletion':[nid]}); return nid
+    def add_text(self,tid,x,y,text):
+        """new TextNote = copy of single-line text note tid at (x,y) (view coordinates) with new text; widths scaled by the character count, header outline moved; the owner view's deletion list names it"""
+        import genlib,genlib2,struct,re
+        g=self.g; T=self._tgen(tid).template(tid); L={n:(o,e,v) for n,o,e,v in T['log']}; nid=g.nextid; g.nextid+=1; m={tid:nid}
+        hdr=bytearray(genlib2.rep_many(T['hdr'],m)); rec=bytearray(genlib2.rep_many(T['rec'],m)); item=bytearray(genlib2.rep_many(T['item'],m)); rec[4:12]=nid.to_bytes(8,'little')
+        o,e,_=L['RtfData.m_arrRtfStream']; rtf=bytes(rec[o+4:e]); mt=re.search(rb'\\fs\d+ (.*?)\\par',rtf,re.S); assert mt,'not a single-run text note'; old=mt.group(1).decode('cp1252')
+        esc=''.join('\\'+c if c in '\\{}' else (c if ord(c)<128 else "\\'%02x"%ord(c.encode('cp1252'))) for c in text).encode('ascii')
+        rtf=rtf[:mt.start(1)]+esc+rtf[mt.end(1):]; rec[o:e]=struct.pack('<I',len(rtf))+rtf
+        k=len(text)/max(len(old),1)
+        for f in ('TextElement.m_lineWidth','TextElement.m_maxWidth','TextElement.m_trueWidth'):
+            if f in L and L[f][0]<o: struct.pack_into('<d',rec,L[f][0],struct.unpack_from('<d',rec,L[f][0])[0]*k)
+        oo=L['TextElement.m_orig'][0]; ox,oy,oz=struct.unpack_from('<3d',rec,oo); struct.pack_into('<3d',rec,oo,x,y,oz)
+        hl={n:(a,b) for n,a,b,_ in T['hlog']}
+        if 'Outline.m_minmax' in hl:
+            a=hl['Outline.m_minmax'][0]; b=struct.unpack_from('<6d',hdr,a); w=(b[3]-b[0])*k; struct.pack_into('<6d',hdr,a,b[0]+x-ox,b[1]+y-oy,b[2],b[0]+x-ox+w,b[4]+y-oy,b[5])
+        owner=int(re.search(r'EID\((\d+)\)',str({n:v for n,o_,e_,v in T['log']}['Element.m_ownerDBViewId'])).group(1))
+        rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),8)
+        r=bytearray(T['row']); r[0:8]=nid.to_bytes(8,'little'); r[20:28]=nid.to_bytes(8,'little'); struct.pack_into('<3I',r,8,*self._trip())
+        g.new.append((bytes(hdr),rec,item,nid)); g.rows.append(bytes(r)); self._register(tid,nid); self._hdr_add(owner,{'ElementParents.m_deletion':[nid]}); return nid
+    def _register(self,like,nid):
+        import genlib2
+        g=self.g; self.reg=getattr(self,'reg',{}); self.reg.setdefault(like,[]).append(nid); known=set(g.e.m.ids)
+        def comp(raw): return genlib2.apply_ops(raw,[o for o in genlib2.registry_update(raw,{k:v for k,v in self.reg.items()},known) if (o[1]-4)//8>=2])      # n==1 'lists' are per-element structures that merely contain the id (HVAC: corrupt model)
+        if not os.environ.get('NOREG'): g.latest_edits=[('Latest',comp)]
+    def _trip(self):
+        import struct
+        g=self.g; et=g._et(); n=struct.unpack_from('<I',et,2)[0]
+        best=max(range(n),key=lambda k:(struct.unpack_from('<I',et,6+40*k+12)[0],struct.unpack_from('<I',et,6+40*k+8)[0]))
+        ea,eb,_=struct.unpack_from('<3I',et,6+40*best+8); return (eb,eb,eb) if os.environ.get('TRIP')=='same' else (ea,eb,eb)
+    def add_wall(self,p0,p1,height,level_id,level_z,type_id,phase_id,like_wall,year=int(os.environ.get('YEAR','2024')),width=None):
+        """new straight wall: the writer's fitted wall template (Revit-made rosetta wall) with level/type/phase ids remapped to this project;
+        registered in Global/Latest next to like_wall (an existing wall of the project)"""
+        import struct,genlib,genlib2,rvtgen
+        WL='~/rvt-research/write-lab/'
+        wf,wid={2024:('files/kwalls60.rte',301553),2026:('files/kwalls60_26.rte',303689)}[year]; genlib.FITYEAR=year; genlib2.YEAR=year
+        g=self.g; tw=rvtgen.Gen(WL+wf).template(wid); nid=g.nextid; g.nextid+=1
+        T2old=0.32808398950131235
+        if width is not None:      # the fitted record is a 200 mm wall: scale the half-thickness terms (coefficients of dx/dy equal to +-T2) and the outline
+            import copy
+            fit=genlib._wallfit(); self._fit0=copy.deepcopy(fit); genlib.T2=width/2
+            for key in fit:
+                if isinstance(fit[key],dict) and 'found' in fit[key]:
+                    for o,(names,coef) in fit[key]['found'].items():
+                        for k,(nm,c) in enumerate(zip(names,coef)):
+                            if nm in ('dx','dy') and abs(abs(c)-T2old)<1e-6: coef[k]=(1 if c>0 else -1)*width/2
+                            elif nm=='1' and abs(abs(c)-T2old)<1e-6: coef[k]=(1 if c>0 else -1)*width/2
+                            elif nm=='1' and abs(abs(c)-2*T2old)<1e-6: coef[k]=(1 if c>0 else -1)*width
+        hd,rec,it,row=genlib.make_wall(g,tw,nid,level_id,p0,p1,height,level_z,self._trip(),355)
+        if width is not None:
+            genlib.T2=T2old
+            fit=genlib._wallfit()
+            for key in self._fit0: fit[key]=self._fit0[key]
+        def remap(b):
+            b=bytearray(b); genlib.rep(b,(1740).to_bytes(8,'little'),type_id.to_bytes(8,'little')); genlib.rep(b,genlib.PHASE_VISIBLE.to_bytes(8,'little'),phase_id.to_bytes(8,'little')); return bytes(b)
+        if width is not None:       # leftover thickness constants of the 200 mm template (not covered by the fit)
+            def wfix(b):
+                b=bytearray(b)
+                for o in range(len(b)-7):
+                    v=struct.unpack_from('<d',b,o)[0]
+                    if v==v:
+                        if abs(v-2*T2old)<1e-7: struct.pack_into('<d',b,o,width)
+                        elif abs(v-T2old)<1e-7: struct.pack_into('<d',b,o,width/2)
+                return bytes(b)
+            it=wfix(it); rec=wfix(rec); hd=wfix(hd)
+        hd=remap(hd); it=remap(it); rec=g.stamp(remap(rec)); it=genlib.restamp(it,8)
+        g.new.append((hd,rec,it,nid)); g.rows.append(row)
+        self._register(like_wall,nid)
+        return nid
+    def _clone_group(self,ids,drop,names=()):
+        """clone the elements ids (a self-contained group, e.g. a sheet or a view with viewer/viewport/drawing) under new ids. drop: ids that the clones must not keep in
+        header lists (placed viewports, annotations owned by the source). names: (field,new string) pairs replaced in the group's first record that has the field.
+        Returns the list of new ids (same order)."""
+        import struct,genlib,genlib2,re
+        g=self.g; W=g.W; Ts=[self._tgen(i).template(i) for i in ids]
+        selfvp=[t['tid'] for t in Ts if t['cls']=='Viewport']
+        nids=[]
+        for _ in ids: nids.append(g.nextid); g.nextid+=1
+        m=dict(zip(ids,nids)); dropb=[struct.pack('<Q',x) for x in drop]
+        for t,nid in zip(Ts,nids):
+            hdr=bytearray(genlib2.rep_many(t['hdr'],m)); rec=bytearray(genlib2.rep_many(t['rec'],m)); item=bytearray(genlib2.rep_many(t['item'],m))
+            hl={n:(o,e) for n,o,e,_ in t['hlog']}
+            for fld,(o,e) in sorted(hl.items(),key=lambda kv:-kv[1][0]):
+                if fld.startswith('ElementParents.') and any(pb in hdr[o:e] for pb in dropb):
+                    n=struct.unpack_from('<I',hdr,o)[0]; cur=[bytes(hdr[o+4+W*k:o+4+W*(k+1)]) for k in range(n)]; cur=[c for c in cur if c not in dropb]
+                    hdr[o:e]=struct.pack('<I',len(cur))+b''.join(cur)
+            struct.pack_into('<I',hdr,W,len(hdr)-W-4)
+            rec[4:12]=nid.to_bytes(8,'little')
+            L={n:(o,e) for n,o,e,_ in t['log']}
+            todo=[(f,new) for f,new in names if f in L]
+            for fld,new in sorted(todo,key=lambda kv:-L[kv[0]][0]):
+                o,e=L[fld]; rec[o:e]=struct.pack('<I',len(new))+new.encode('utf-16le')
+            if t['cls']=='DBDrawing':
+                o,e=L['DBDrawing.m_viewports']; rec[o:e]=struct.pack('<I',len(selfvp))+b''.join(struct.pack('<Q',m[v]) for v in selfvp)
+            for pb in dropb: assert rec.find(pb)<0,'dropped id still in %s record'%t['cls']
+            rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),8)
+            r=bytearray(t['row']); r[0:8]=nid.to_bytes(8,'little'); r[20:28]=nid.to_bytes(8,'little'); struct.pack_into('<3I',r,8,*self._trip())
+            g.new.append((bytes(hdr),rec,item,nid)); g.rows.append(bytes(r)); self._register(t['tid'],nid)
+        self.cloned=getattr(self,'cloned',{}); self.cloned_T=getattr(self,'cloned_T',{}); self.cloned[nids[0]]={t['cls']:n for t,n in zip(Ts,nids)}
+        for t,n in zip(Ts,nids): self.cloned_T[n]=t
+        return nids
+    def _ent(self,eid,field):
+        l=[l for l in self.g.e.trace(eid)[3] if l[1]==field][0]; return l[2],l[3],l[2]
+    def _grp(self,eid):
+        """class -> id of the structural group of a view/sheet: cloned in this run, or found in the cascade of an existing one"""
+        if eid in self.cloned: return self.cloned[eid]
+        gr={self.g.e.trace(eid)[2]['class']:eid}
+        for i in sorted(self.cascade(eid)): gr.setdefault(self.g.e.trace(i)[2]['class'],i)
+        return gr
+    def set_crop(self,view,x0,y0,x1,y1,active=True):
+        """crop region of an existing view (plan: viewer's BoundedSpace offsets in the view frame: [xmax,xmin],[ymax,ymin]); active switches Crop View on (bound flags + viewerFlags bits)"""
+        v=self._grp(view)['Viewer']; z=self._ent(v,'BoundedSpace.m_boundOffset'); import struct
+        zo=struct.unpack_from('<2d',self.g.bj,z[0]+32)
+        self.set_field(v,'BoundedSpace.m_boundOffset',(x1,x0,y1,y0)+zo,'<6d')
+        if active:
+            self.set_field(v,'BoundedSpace.m_boundActive',(1,1,1,1,0,0),'<6B')
+            fl=struct.unpack_from('<H',self.g.bj,self._ent(v,'Viewer.m_viewerFlags')[0])[0]; self.set_field(v,'Viewer.m_viewerFlags',fl|3,'<H')
+    def cloned_ids(self): return {t[3] for t in self.g.new}
+    ex_hdr={}; cloned={}; cloned_T={}
+    def _hlog(self,hdr):
+        """decode the field log of header bytes (offsets relative to hdr)"""
+        e=self.g.e; e.m.dec.log=[]; e.m.dec.trace=True; buf=b'\0\0\0\0'+bytes(hdr); e.m.dec.record(buf,0,True)
+        return [(l[1],l[2]-4,l[3]-4,l[4]) for l in e.m.dec.log]
+    def _new_idx(self,nid): return [k for k,t in enumerate(self.g.new) if t[3]==nid][0]
+    def _hdr_add(self,nid,adds):
+        import genlib2
+        if nid not in self.cloned_ids():       # existing element: header rewritten once at save
+            T=self._tgen(nid).template(nid); cur=self.ex_hdr.get(nid,T['hdr']); self.ex_hdr[nid]=genlib2.hdr_list_add(cur,self._hlog(cur),adds); return
+        k=self._new_idx(nid); hd,rec,it,_=self.g.new[k]; self.g.new[k]=(genlib2.hdr_list_add(hd,self._hlog(hd),adds),rec,it,nid)
+    def place_viewport(self,tvp,view,sheet,x=None,y=None,detail='1'):
+        """new Viewport placing `view` on `sheet` (both created in this save by add_view/add_sheet), a clone of the placed viewport tvp of the project (same scale/offset
+        unless x,y given). Updates plan view (m_sheetViewportElemId, regenOnly), viewer, sheet and drawing (viewport list, deletion list)."""
+        import struct,re,genlib,genlib2
+        g=self.g; W=g.W; T=self._tgen(tvp).template(tvp); L={n:(o,e,v) for n,o,e,v in T['log']}; ids=lambda n: int(re.search(r'(\d+)',str(L[n][2])).group(1))
+        tplan,tsheet,tdraw=ids('Viewport.m_dbViewId'),ids('Element.m_ownerDBViewId'),ids('Viewport.m_dbDrawingId')
+        tviewer=[x_ for x_ in (int(i) for i in re.findall(r'EID\((\d+)\)',str({n:v for n,o,e,v in T['hlog']}['ElementParents.m_regenOnly']))) if self.g.e.trace(x_)[2]['class']=='Viewer' and any(l[1]=='Viewer.m_dbViewId' and ('EID(%d)'%tplan) in str(l[4]) for l in self.g.e.trace(x_)[3])]
+        tviewer=(tviewer or [self._grp(tplan)['Viewer']])[0]
+        vg=self._grp(view); sg=self._grp(sheet); nid=g.nextid; g.nextid+=1
+        m={tvp:nid,tplan:view,tsheet:sheet,tdraw:sg['DBDrawing'],tviewer:vg['Viewer']}
+        hdr=bytes(genlib2.rep_many(T['hdr'],m)); rec=bytearray(genlib2.rep_many(T['rec'],m)); item=bytearray(genlib2.rep_many(T['item'],m)); rec[4:12]=nid.to_bytes(8,'little')
+        if x is not None:
+            o=L['Viewport.m_offset'][0]; ox,oy,_=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x,y,0.0)
+            o=L['Viewport.m_labelOrigin'][0]; lx,ly,lz=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,lx+x-ox,ly+y-oy,lz)
+        o,e,_=L['Viewport.m_detailNumber']; rec[o:e]=struct.pack('<I',len(detail))+detail.encode('utf-16le')
+        rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),8)
+        r=bytearray(T['row']); r[0:8]=nid.to_bytes(8,'little'); r[20:28]=nid.to_bytes(8,'little'); struct.pack_into('<3I',r,8,*self._trip())
+        g.new.append((hdr,rec,item,nid)); g.rows.append(bytes(r)); self._register(tvp,nid)
+        self._hdr_add(view,{'ElementParents.m_regenOnly':[sheet]}); self._hdr_add(vg['Viewer'],{'ElementParents.m_regenOnly':[sheet,nid]})
+        self._hdr_add(sheet,{'ElementParents.m_regenOnly':[view,nid]}); self._hdr_add(sg['DBDrawing'],{'ElementParents.m_deletion':[nid]})
+        # plan record: DBView.m_sheetViewportElemId; drawing record: viewport list
+        if view in self.cloned:
+            k=self._new_idx(view); hd,rc,it,_=g.new[k]; Tv=self.cloned_T[view]; lg={n:(o,e) for n,o,e,_ in Tv['log']}; o=lg['DBView.m_sheetViewportElemId'][0]; o+=(len(rc)-len(Tv['rec'])) if o>=lg['DBView.m_viewName'][1] else 0; rc=bytearray(rc); assert rc[o:o+8]==b'\xff'*8; rc[o:o+8]=nid.to_bytes(8,'little'); g.new[k]=(hd,g.stamp(bytes(rc)),it,view)
+        else:
+            assert g.bj[self._ent(view,'DBView.m_sheetViewportElemId')[2]:][:8]==b'\xff'*8,'view is already placed on a sheet'
+            self.set_field(view,'DBView.m_sheetViewportElemId',nid.to_bytes(8,'little'),'8s')
+        if sheet in self.cloned:
+            k=self._new_idx(sg['DBDrawing']); hd,rc,it,dn=g.new[k]; Td=self.cloned_T[dn]; lg={n:(o,e) for n,o,e,_ in Td['log']}; o=lg['DBDrawing.m_viewports'][0]; rc=bytearray(rc); n=struct.unpack_from('<I',rc,o)[0]; e=o+4+8*n
+            rc[o:e]=struct.pack('<I',n+1)+bytes(rc[o+4:e])+nid.to_bytes(8,'little'); g.new[k]=(hd,g.stamp(bytes(rc)),it,dn)
+        else:
+            d=sg['DBDrawing']; o,e,_=self._ent(d,'DBDrawing.m_viewports'); n=struct.unpack_from('<I',g.bj,o)[0]
+            self._rec_edit(d,[(o,e-o,struct.pack('<I',n+1)+bytes(g.bj[o+4:e])+nid.to_bytes(8,'little'))])
+        return nid
+    def _placed(self,Ts):
+        import re
+        dd=[t for t in Ts if t['cls']=='DBDrawing']
+        if not dd: return []
+        lst=[int(x) for x in re.findall(r'EID\((\d+)\)',str({n:v for n,o,e,v in dd[0]['log']}['DBDrawing.m_viewports']))]
+        selfvp=[t['tid'] for t in Ts if t['cls']=='Viewport']; return [x for x in lst if x not in selfvp]
+    def add_sheet(self,sheet_id,number,name,grp=6):
+        """new EMPTY sheet = clone of the 6-element group [ViewSheet,Viewer,self-Viewport,DBDrawing,SketchPlane,TitleBlock] that starts at sheet_id (an existing sheet of the
+        project, ids consecutive), the placed viewports are dropped from the clone (DBDrawing list, header deletion lists), number/name replaced. Returns the new sheet id."""
+        ids=list(range(sheet_id,sheet_id+grp)); Ts=[self._tgen(i).template(i) for i in ids]
+        return self._clone_group(ids,self._placed(Ts),(('DBViewDrafting.m_sheetNumber',number),('DBView.m_viewName',name)))[0]
+    VIEW_CLASSES=('ExtentElem','Viewer','SunAndShadowSettings','SunAnnotationElem','Viewport','DBDrawing','SketchGrid','SketchPlane')
+    def add_view(self,view_id,name):
+        """new empty view = clone of view_id with its structural group (crop extent, viewer, sun settings, self viewport, drawing, sketch grid/plane); annotations, dimensions,
+        tags, sections owned by the source are not cloned (dropped from the header lists). The source must not be placed on a sheet. Returns the new view id."""
+        cas=self.cascade(view_id); ids=[view_id]+[i for i in sorted(cas) if i!=view_id and self.g.e.trace(i)[2]['class'] in self.VIEW_CLASSES]
+        Ts=[self._tgen(i).template(i) for i in ids]; assert not self._placed(Ts),'source view is placed on a sheet'
+        return self._clone_group(ids,[i for i in cas if i not in ids],(('DBView.m_viewName',name),))[0]
+    def clone_raw(self,tid):
+        """mechanics test: byte-copy of element tid under a new id (no geometry change)"""
+        import genlib,genlib2
+        g=self.g; T=g.template(tid); nid=g.nextid; g.nextid+=1; m={tid:nid}
+        hd=bytes(genlib2.rep_many(T['hdr'],m)); rec=bytearray(genlib2.rep_many(T['rec'],m)); rec[4:12]=nid.to_bytes(8,'little'); rec=g.stamp(bytes(rec)); it=genlib.restamp(bytes(genlib2.rep_many(T['item'],m)),8)
+        r=bytearray(T['row']); r[0:8]=nid.to_bytes(8,'little'); r[20:28]=nid.to_bytes(8,'little'); import struct; struct.pack_into('<3I',r,8,*self._trip())
+        g.new.append((hd,rec,it,nid)); g.rows.append(bytes(r)); return nid
+    def save(self,dst):
+        for _k in ('HDR_SKIP','REC_SKIP','ITEM_SKIP'):
+            if not os.environ.get(_k): os.environ[_k]='1'      # index 0 of the header/record/item lists is special in real projects (corrupt model); Revit puts new elements after the first few
+        for _e,_h in self.ex_hdr.items(): self.g.replace_existing(_e,hdr=_h)
+        if os.environ.get('SKIPET'): self.g.skip_elemtable=True
+        self.g.commit(dst)
+if __name__=='__main__':
+    src,dst=sys.argv[1:3]
+    if not os.environ.get('PART') and any(o.split(':')[0] in ('cp','aw','as','av','pv','at','tn') for o in sys.argv[3:]):
+        import cfb       # multi-partition files: new elements must go into the LAST partition (Electrical 2026 / Site 2024 experiments)
+        _ps=sorted((n for n in cfb.CFB(open(src,'rb').read()).streams() if n.startswith('Partitions/')),key=lambda n:int(n.split('/')[1]))
+        os.environ['PART']=_ps[-1]
+    ed=Edit(src)
+    _auto=not os.environ.get('PARTSET')
+    if _auto and os.environ.get('PART') and any(o.split(':')[0] in ('as','av','pv','at','tn','crop') for o in sys.argv[3:]):
+        # view/sheet ops: new elements go into the partition that holds the edited view/sheet (their existing records are patched in the same save); Electrical 2026 has them in 39 of 38..41
+        _o=[o.split(':') for o in sys.argv[3:] if o.split(':')[0] in ('as','av','pv','at','tn','crop')][0]
+        try: _pn=ed.g.e.trace(int(_o[1]))[0]
+        except Exception: _pn=ed.g.pn
+        if _o[0]=='pv' and (_o[2].isdigit() or _o[3].isdigit()): _pn=ed.g.e.trace(int(_o[2]) if _o[2].isdigit() else int(_o[3]))[0]
+        if _pn!=ed.g.pn: os.environ['PART']=_pn; ed=Edit(src)
+    for o in sys.argv[3:]:
+        k,*a=o.split(':')
+        if k=='str': print(ed.set_string(int(a[0]),a[1],a[2]))
+        elif k=='fld': ed.set_field(int(a[0]),a[1],float(a[2]) if a[3]=='d' else int(a[2]),'<d' if a[3]=='d' else '<'+a[3])
+        elif k=='vpo': ed.set_field(int(a[0]),'Viewport.m_offset',(float(a[1]),float(a[2]),0.0),'<3d')
+        elif k=='mva': print(ed.move_annotation(int(a[0]),float(a[1]),float(a[2])))
+        elif k=='asp': ed.add_string_param(int(a[0]),{'Mark':-1001203,'Comments':-1010106}.get(a[1]) or int(a[1]),a[2])
+        elif k=='rl': ed.rename_level(int(a[0]),a[1],a[2])
+        elif k=='rv': ed.rename_view(int(a[0]),a[1],a[2])
+        elif k=='dbl': ed.set_num(int(a[0]),int(a[1]),float(a[2]))
+        elif k=='aw': print('new wall',ed.add_wall((float(a[0]),float(a[1])),(float(a[2]),float(a[3])),float(a[4]),int(a[5]),float(a[6]),int(a[7]),int(a[8]),int(a[9]),width=(float(a[10]) if len(a)>10 else None)))
+        elif k=='cl': print('clone',ed.clone_raw(int(a[0])))
+        elif k=='cp': print('copy',ed.add_copy(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
+        elif k=='av': ed.last_view=ed.add_view(int(a[0]),a[1]); print('new view',ed.last_view)
+        elif k=='as': ed.last_sheet=ed.add_sheet(int(a[0]),a[1],a[2]); print('new sheet',ed.last_sheet)
+        elif k=='pv': print('new viewport',ed.place_viewport(int(a[0]),ed.last_view if a[1]=='@' else int(a[1]),ed.last_sheet if a[2]=='@' else int(a[2]),*( [float(a[3]),float(a[4])] if len(a)>4 else [])))
+        elif k=='crop': ed.set_crop(int(a[0]),*[float(x) for x in a[1:5]])
+        elif k=='vt': ed.set_field(int(a[0]),'Viewport.m_attrId',int(a[1]).to_bytes(8,'little'),'8s')       # viewport type (Title w Line / No Title ..)
+        elif k=='vtpl': ed.set_field(int(a[0]),'DBView.m_viewTemplateId',(int(a[1]) if int(a[1])>=0 else (1<<64)-1).to_bytes(8,'little'),'8s')       # assign / clear (-1) the view template
+        elif k=='vds': ed.set_field(int(a[0]),'ViewDisplayModel.m_surfaces',{'wire':1,'wireframe':1,'hlr':2,'shaded':3,'shadededges':4,'rendering':5}.get(a[1].lower()) or int(a[1]),'<i')       # visual style
+        elif k=='int': ed.set_num(int(a[0]),int(a[1]),int(a[2]),'Int')       # stored Int parameter, e.g. -1011002 = view detail level (1 coarse, 2 medium, 3 fine)
+        elif k=='hide': ed.hide_in_view(int(a[0]),*[int(x) for x in a[1].split(',')])
+        elif k=='ovr': ed.override_in_view(int(a[0]),[int(x) for x in a[1].split(',')],(int(a[2]),int(a[3]),int(a[4])) if a[2]!='ht' else 'ht')
+        elif k=='ovx':
+            kv=dict(x.split('=') for x in a[2].split(',')); c=kv.get('color')
+            ed.override_in_view(int(a[0]),[int(x) for x in a[1].split(',')],rgb=(int(c[0:2],16),int(c[2:4],16),int(c[4:6],16)) if c else None,ht=kv.get('ht')=='1',lw=int(kv['lw']) if 'lw' in kv else None,tr=int(kv['tr']) if 'tr' in kv else None,fp=int(kv['fp']) if 'fp' in kv else None,fc=(int(kv['fc'][0:2],16),int(kv['fc'][2:4],16),int(kv['fc'][4:6],16)) if 'fc' in kv else None,clw=int(kv['clw']) if 'clw' in kv else None,cc=(int(kv['cc'][0:2],16),int(kv['cc'][2:4],16),int(kv['cc'][4:6],16)) if 'cc' in kv else None,cfp=int(kv['cfp']) if 'cfp' in kv else None,cfc=(int(kv['cfc'][0:2],16),int(kv['cfc'][2:4],16),int(kv['cfc'][4:6],16)) if 'cfc' in kv else None)       # ovx:VIEW:IDS:color=RRGGBB,ht=1,lw=7,tr=50
+        elif k=='hidecat': ed.hide_categories(int(a[0]),*[int(x) for x in a[1].split(',')])       # e.g. -2000011 Walls, -2001330 Structural Columns
+        elif k=='catovr':       # catovr:VIEW:CATID:RRGGBB|-[:lw[:cut]]
+            ed.category_override(int(a[0]),int(a[1]),(int(a[2][0:2],16),int(a[2][2:4],16),int(a[2][4:6],16)) if a[2]!='-' else None,int(a[3]) if len(a)>3 and a[3] not in ('','-') else None,len(a)>4 and a[4]=='cut')
+        elif k=='upl': ed.set_field(int(a[0]),'DBView.m_sheetViewportElemId',b'\xff'*8,'8s')       # un-place a view (after deleting its viewport)
+        elif k=='at': print('new tag',ed.add_tag(int(a[0]),int(a[1]),*[float(x) for x in a[2:4]]))
+        elif k=='tn': print('new text',ed.add_text(int(a[0]),float(a[1]),float(a[2]),':'.join(a[3:])))
+        elif k=='delv': print('deleted view',ed.delete_view(int(a[0])))
+        elif k=='dels': print('deleted sheet',ed.delete_sheet(int(a[0])))
+        elif k=='mvd': print(ed.move_dim_line(int(a[0]),float(a[1]),float(a[2])))
+        elif k=='delf': print('deleted floor',ed.delete_floor(int(a[0])))
+        elif k=='dele': ids=ed.owned_set(int(a[0])); print('deleting',ids); ed.delete(*ids)
+        elif k=='rot': ed.rotate(int(a[0]),float(a[1]))
+        elif k=='mv': print(ed.move(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
+        elif k=='deps': print('dependents',int(a[0]),[(i,ed.g.e.trace(i)[2]['class']) for i in ed.dependents(int(a[0]))]); sys.exit(0)
+        elif k=='del': ed.delete(*[int(x) for x in a[0].split(',')])
+    ed.save(dst); print('saved')
