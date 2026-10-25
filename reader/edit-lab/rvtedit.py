@@ -417,24 +417,24 @@ class Edit:
         """new element = copy of tid translated by (dx,dy,dz), registered in Global/Latest next to tid. Works for families with m_instOrigin."""
         import genlib,genlib2,struct
         g=self.g; T=self._tgen(tid).template(tid); hdr,rec,item,cnt=self._shifted(T,dx,dy,dz); nid=g.nextid; g.nextid+=1; m={tid:nid}
-        hdr=bytes(genlib2.rep_many(hdr,m)); rec=bytearray(genlib2.rep_many(rec,m)); rec[4:12]=nid.to_bytes(8,'little'); rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(genlib2.rep_many(item,m)),8)
-        r=bytearray(T['row']); r[0:8]=nid.to_bytes(8,'little'); r[20:28]=nid.to_bytes(8,'little'); struct.pack_into('<3I',r,8,*self._trip())
-        g.new.append((hdr,rec,item,nid)); g.rows.append(bytes(r)); self._register(tid,nid); return nid
+        W=g.W
+        hdr=bytes(genlib2.rep_many(hdr,m,W)); rec=bytearray(genlib2.rep_many(rec,m,W)); rec[4:4+W]=nid.to_bytes(W,'little'); rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(genlib2.rep_many(item,m,W)),W)
+        g.new.append((hdr,rec,item,nid)); g.rows.append(self._newrow(T,nid)); self._register(tid,nid); return nid
     def add_tag(self,tid,target,dx=0.0,dy=0.0):
         """new IndependentTag = copy of tag tid retargeted to element target (same view/type), head moved by (dx,dy); the target's header deletion list names the tag"""
         import genlib,genlib2,struct
         g=self.g; T=self._tgen(tid).template(tid); L={n:(o,e,v) for n,o,e,v in T['log']}; old=[int(x) for n,o,e,v in T['log'] if n=='RoomBoundingItem.m_linkInstOrHostId' for x in __import__('re').findall(r'\d+',str(v)) if int(x)<2**40][0]       # first tagged host (2024: TaggedElem.m_taggedId, 2026: ReferenceIdKey)
         nid=g.nextid; g.nextid+=1; m={tid:nid,old:target}
-        hdr=bytes(genlib2.rep_many(T['hdr'],m)); rec=bytearray(genlib2.rep_many(T['rec'],m)); item=bytearray(genlib2.rep_many(T['item'],m)); rec[4:12]=nid.to_bytes(8,'little')
+        hdr=bytes(genlib2.rep_many(T['hdr'],m,self.g.W)); rec=bytearray(genlib2.rep_many(T['rec'],m,self.g.W)); item=bytearray(genlib2.rep_many(T['item'],m,self.g.W)); rec[4:4+self.g.W]=nid.to_bytes(self.g.W,'little')
         o=L['TagOrientationCell.m_headLocation'][0]; x,y,z=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x+dx,y+dy,z)
-        rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),8)
-        r=bytearray(T['row']); r[0:8]=nid.to_bytes(8,'little'); r[20:28]=nid.to_bytes(8,'little'); struct.pack_into('<3I',r,8,*self._trip())
+        rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),self.g.W)
+        r=bytearray(self._newrow(T,nid))
         g.new.append((hdr,rec,item,nid)); g.rows.append(bytes(r)); self._register(tid,nid); self._hdr_add(target,{'ElementParents.m_deletion':[nid]}); return nid
     def add_text(self,tid,x,y,text):
         """new TextNote = copy of single-line text note tid at (x,y) (view coordinates) with new text; widths scaled by the character count, header outline moved; the owner view's deletion list names it"""
         import genlib,genlib2,struct,re
         g=self.g; T=self._tgen(tid).template(tid); L={n:(o,e,v) for n,o,e,v in T['log']}; nid=g.nextid; g.nextid+=1; m={tid:nid}
-        hdr=bytearray(genlib2.rep_many(T['hdr'],m)); rec=bytearray(genlib2.rep_many(T['rec'],m)); item=bytearray(genlib2.rep_many(T['item'],m)); rec[4:12]=nid.to_bytes(8,'little')
+        hdr=bytearray(genlib2.rep_many(T['hdr'],m,self.g.W)); rec=bytearray(genlib2.rep_many(T['rec'],m,self.g.W)); item=bytearray(genlib2.rep_many(T['item'],m,self.g.W)); rec[4:4+self.g.W]=nid.to_bytes(self.g.W,'little')
         o,e,_=L['RtfData.m_arrRtfStream']; rtf=bytes(rec[o+4:e]); mt=re.search(rb'\\fs\d+ (.*?)\\par',rtf,re.S); assert mt,'not a single-run text note'; old=mt.group(1).decode('cp1252')
         esc=''.join('\\'+c if c in '\\{}' else (c if ord(c)<128 else "\\'%02x"%ord(c.encode('cp1252'))) for c in text).encode('ascii')
         rtf=rtf[:mt.start(1)]+esc+rtf[mt.end(1):]; rec[o:e]=struct.pack('<I',len(rtf))+rtf
@@ -446,14 +446,24 @@ class Edit:
         if 'Outline.m_minmax' in hl:
             a=hl['Outline.m_minmax'][0]; b=struct.unpack_from('<6d',hdr,a); w=(b[3]-b[0])*k; struct.pack_into('<6d',hdr,a,b[0]+x-ox,b[1]+y-oy,b[2],b[0]+x-ox+w,b[4]+y-oy,b[5])
         owner=int(re.search(r'EID\((\d+)\)',str({n:v for n,o_,e_,v in T['log']}['Element.m_ownerDBViewId'])).group(1))
-        rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),8)
-        r=bytearray(T['row']); r[0:8]=nid.to_bytes(8,'little'); r[20:28]=nid.to_bytes(8,'little'); struct.pack_into('<3I',r,8,*self._trip())
+        rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),self.g.W)
+        r=bytearray(self._newrow(T,nid))
         g.new.append((bytes(hdr),rec,item,nid)); g.rows.append(bytes(r)); self._register(tid,nid); self._hdr_add(owner,{'ElementParents.m_deletion':[nid]}); return nid
     def _register(self,like,nid):
         import genlib2
         g=self.g; self.reg=getattr(self,'reg',{}); self.reg.setdefault(like,[]).append(nid); known=set(g.e.m.ids)
         def comp(raw): return genlib2.apply_ops(raw,[o for o in genlib2.registry_update(raw,{k:v for k,v in self.reg.items()},known) if (o[1]-4)//8>=2])      # n==1 'lists' are per-element structures that merely contain the id (HVAC: corrupt model)
         if not os.environ.get('NOREG'): g.latest_edits=[('Latest',comp)]
+    def _pkid(self,x):
+        import struct
+        return struct.pack('<I' if self.g.W==4 else '<Q',x)
+    def _newrow(self,T,nid):
+        """ElemTable row of a new element: 8-byte ids: id @0 and @20; 4-byte ids (28 B rows, before 2024): id @0 and @4; the generation triple is at @8 in both"""
+        import struct
+        W=self.g.W; r=bytearray(T['row']); r[0:W]=nid.to_bytes(W,'little')
+        if W==8: r[20:28]=nid.to_bytes(self.g.W,'little')
+        else: r[4:8]=nid.to_bytes(4,'little')
+        struct.pack_into('<3I',r,8,*self._trip()); return bytes(r)
     def _trip(self):
         import struct
         g=self.g; et=g._et(); n=struct.unpack_from('<I',et,2)[0]
@@ -495,7 +505,7 @@ class Edit:
                         elif abs(v-T2old)<1e-7: struct.pack_into('<d',b,o,width/2)
                 return bytes(b)
             it=wfix(it); rec=wfix(rec); hd=wfix(hd)
-        hd=remap(hd); it=remap(it); rec=g.stamp(remap(rec)); it=genlib.restamp(it,8)
+        hd=remap(hd); it=remap(it); rec=g.stamp(remap(rec)); it=genlib.restamp(it,self.g.W)
         g.new.append((hd,rec,it,nid)); g.rows.append(row)
         self._register(like_wall,nid)
         return nid
@@ -508,25 +518,25 @@ class Edit:
         selfvp=[t['tid'] for t in Ts if t['cls']=='Viewport']
         nids=[]
         for _ in ids: nids.append(g.nextid); g.nextid+=1
-        m=dict(zip(ids,nids)); dropb=[struct.pack('<Q',x) for x in drop]
+        m=dict(zip(ids,nids)); dropb=[self._pkid(x) for x in drop]
         for t,nid in zip(Ts,nids):
-            hdr=bytearray(genlib2.rep_many(t['hdr'],m)); rec=bytearray(genlib2.rep_many(t['rec'],m)); item=bytearray(genlib2.rep_many(t['item'],m))
+            hdr=bytearray(genlib2.rep_many(t['hdr'],m,self.g.W)); rec=bytearray(genlib2.rep_many(t['rec'],m,self.g.W)); item=bytearray(genlib2.rep_many(t['item'],m,self.g.W))
             hl={n:(o,e) for n,o,e,_ in t['hlog']}
             for fld,(o,e) in sorted(hl.items(),key=lambda kv:-kv[1][0]):
                 if fld.startswith('ElementParents.') and any(pb in hdr[o:e] for pb in dropb):
                     n=struct.unpack_from('<I',hdr,o)[0]; cur=[bytes(hdr[o+4+W*k:o+4+W*(k+1)]) for k in range(n)]; cur=[c for c in cur if c not in dropb]
                     hdr[o:e]=struct.pack('<I',len(cur))+b''.join(cur)
             struct.pack_into('<I',hdr,W,len(hdr)-W-4)
-            rec[4:12]=nid.to_bytes(8,'little')
+            rec[4:4+self.g.W]=nid.to_bytes(self.g.W,'little')
             L={n:(o,e) for n,o,e,_ in t['log']}
             todo=[(f,new) for f,new in names if f in L]
             for fld,new in sorted(todo,key=lambda kv:-L[kv[0]][0]):
                 o,e=L[fld]; rec[o:e]=struct.pack('<I',len(new))+new.encode('utf-16le')
             if t['cls']=='DBDrawing':
-                o,e=L['DBDrawing.m_viewports']; rec[o:e]=struct.pack('<I',len(selfvp))+b''.join(struct.pack('<Q',m[v]) for v in selfvp)
+                o,e=L['DBDrawing.m_viewports']; rec[o:e]=struct.pack('<I',len(selfvp))+b''.join(self._pkid(m[v]) for v in selfvp)
             for pb in dropb: assert rec.find(pb)<0,'dropped id still in %s record'%t['cls']
-            rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),8)
-            r=bytearray(t['row']); r[0:8]=nid.to_bytes(8,'little'); r[20:28]=nid.to_bytes(8,'little'); struct.pack_into('<3I',r,8,*self._trip())
+            rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),self.g.W)
+            r=bytearray(self._newrow(t,nid))
             g.new.append((bytes(hdr),rec,item,nid)); g.rows.append(bytes(r)); self._register(t['tid'],nid)
         self.cloned=getattr(self,'cloned',{}); self.cloned_T=getattr(self,'cloned_T',{}); self.cloned[nids[0]]={t['cls']:n for t,n in zip(Ts,nids)}
         for t,n in zip(Ts,nids): self.cloned_T[n]=t
@@ -570,28 +580,28 @@ class Edit:
         tviewer=(tviewer or [self._grp(tplan)['Viewer']])[0]
         vg=self._grp(view); sg=self._grp(sheet); nid=g.nextid; g.nextid+=1
         m={tvp:nid,tplan:view,tsheet:sheet,tdraw:sg['DBDrawing'],tviewer:vg['Viewer']}
-        hdr=bytes(genlib2.rep_many(T['hdr'],m)); rec=bytearray(genlib2.rep_many(T['rec'],m)); item=bytearray(genlib2.rep_many(T['item'],m)); rec[4:12]=nid.to_bytes(8,'little')
+        hdr=bytes(genlib2.rep_many(T['hdr'],m,self.g.W)); rec=bytearray(genlib2.rep_many(T['rec'],m,self.g.W)); item=bytearray(genlib2.rep_many(T['item'],m,self.g.W)); rec[4:4+self.g.W]=nid.to_bytes(self.g.W,'little')
         if x is not None:
             o=L['Viewport.m_offset'][0]; ox,oy,_=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x,y,0.0)
             o=L['Viewport.m_labelOrigin'][0]; lx,ly,lz=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,lx+x-ox,ly+y-oy,lz)
         o,e,_=L['Viewport.m_detailNumber']; rec[o:e]=struct.pack('<I',len(detail))+detail.encode('utf-16le')
-        rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),8)
-        r=bytearray(T['row']); r[0:8]=nid.to_bytes(8,'little'); r[20:28]=nid.to_bytes(8,'little'); struct.pack_into('<3I',r,8,*self._trip())
+        rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),self.g.W)
+        r=bytearray(self._newrow(T,nid))
         g.new.append((hdr,rec,item,nid)); g.rows.append(bytes(r)); self._register(tvp,nid)
         self._hdr_add(view,{'ElementParents.m_regenOnly':[sheet]}); self._hdr_add(vg['Viewer'],{'ElementParents.m_regenOnly':[sheet,nid]})
         self._hdr_add(sheet,{'ElementParents.m_regenOnly':[view,nid]}); self._hdr_add(sg['DBDrawing'],{'ElementParents.m_deletion':[nid]})
         # plan record: DBView.m_sheetViewportElemId; drawing record: viewport list
         if view in self.cloned:
-            k=self._new_idx(view); hd,rc,it,_=g.new[k]; Tv=self.cloned_T[view]; lg={n:(o,e) for n,o,e,_ in Tv['log']}; o=lg['DBView.m_sheetViewportElemId'][0]; o+=(len(rc)-len(Tv['rec'])) if o>=lg['DBView.m_viewName'][1] else 0; rc=bytearray(rc); assert rc[o:o+8]==b'\xff'*8; rc[o:o+8]=nid.to_bytes(8,'little'); g.new[k]=(hd,g.stamp(bytes(rc)),it,view)
+            k=self._new_idx(view); hd,rc,it,_=g.new[k]; Tv=self.cloned_T[view]; lg={n:(o,e) for n,o,e,_ in Tv['log']}; o=lg['DBView.m_sheetViewportElemId'][0]; o+=(len(rc)-len(Tv['rec'])) if o>=lg['DBView.m_viewName'][1] else 0; rc=bytearray(rc); assert rc[o:o+8]==b'\xff'*8; rc[o:o+8]=nid.to_bytes(self.g.W,'little'); g.new[k]=(hd,g.stamp(bytes(rc)),it,view)
         else:
             assert g.bj[self._ent(view,'DBView.m_sheetViewportElemId')[2]:][:8]==b'\xff'*8,'view is already placed on a sheet'
-            self.set_field(view,'DBView.m_sheetViewportElemId',nid.to_bytes(8,'little'),'8s')
+            self.set_field(view,'DBView.m_sheetViewportElemId',nid.to_bytes(self.g.W,'little'),'%ds'%self.g.W)
         if sheet in self.cloned:
             k=self._new_idx(sg['DBDrawing']); hd,rc,it,dn=g.new[k]; Td=self.cloned_T[dn]; lg={n:(o,e) for n,o,e,_ in Td['log']}; o=lg['DBDrawing.m_viewports'][0]; rc=bytearray(rc); n=struct.unpack_from('<I',rc,o)[0]; e=o+4+8*n
-            rc[o:e]=struct.pack('<I',n+1)+bytes(rc[o+4:e])+nid.to_bytes(8,'little'); g.new[k]=(hd,g.stamp(bytes(rc)),it,dn)
+            rc[o:e]=struct.pack('<I',n+1)+bytes(rc[o+4:e])+nid.to_bytes(self.g.W,'little'); g.new[k]=(hd,g.stamp(bytes(rc)),it,dn)
         else:
             d=sg['DBDrawing']; o,e,_=self._ent(d,'DBDrawing.m_viewports'); n=struct.unpack_from('<I',g.bj,o)[0]
-            self._rec_edit(d,[(o,e-o,struct.pack('<I',n+1)+bytes(g.bj[o+4:e])+nid.to_bytes(8,'little'))])
+            self._rec_edit(d,[(o,e-o,struct.pack('<I',n+1)+bytes(g.bj[o+4:e])+nid.to_bytes(self.g.W,'little'))])
         return nid
     def _placed(self,Ts):
         import re
@@ -631,8 +641,8 @@ class Edit:
         """mechanics test: byte-copy of element tid under a new id (no geometry change)"""
         import genlib,genlib2
         g=self.g; T=g.template(tid); nid=g.nextid; g.nextid+=1; m={tid:nid}
-        hd=bytes(genlib2.rep_many(T['hdr'],m)); rec=bytearray(genlib2.rep_many(T['rec'],m)); rec[4:12]=nid.to_bytes(8,'little'); rec=g.stamp(bytes(rec)); it=genlib.restamp(bytes(genlib2.rep_many(T['item'],m)),8)
-        r=bytearray(T['row']); r[0:8]=nid.to_bytes(8,'little'); r[20:28]=nid.to_bytes(8,'little'); import struct; struct.pack_into('<3I',r,8,*self._trip())
+        hd=bytes(genlib2.rep_many(T['hdr'],m,self.g.W)); rec=bytearray(genlib2.rep_many(T['rec'],m,self.g.W)); rec[4:4+self.g.W]=nid.to_bytes(self.g.W,'little'); rec=g.stamp(bytes(rec)); it=genlib.restamp(bytes(genlib2.rep_many(T['item'],m,self.g.W)),8)
+        r=bytearray(self._newrow(T,nid))
         g.new.append((hd,rec,it,nid)); g.rows.append(bytes(r)); return nid
     def save(self,dst):
         for _k in ('HDR_SKIP','REC_SKIP','ITEM_SKIP'):
