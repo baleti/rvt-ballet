@@ -1,0 +1,39 @@
+"""Packaging tests for rvtreader: library API, CLI exit codes, batch mode. Synthetic data only plus the first Autodesk sample if present."""
+import glob, json, os, subprocess, sys, tempfile, unittest
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, ROOT)
+import rvtreader
+
+
+def tmpfile(data, suffix='.rvt'):
+    fd, p = tempfile.mkstemp(suffix=suffix); os.write(fd, data); os.close(fd); return p
+
+
+class T(unittest.TestCase):
+    def test_garbage_is_corrupt(self):
+        p = tmpfile(b'not revit' * 20)
+        try:
+            res, code = rvtreader.extract(p); self.assertEqual(code, 4); self.assertEqual(res['schema_version'], 1); self.assertEqual(res['status'], 'error')
+        finally: os.remove(p)
+
+    def test_missing(self):
+        self.assertEqual(rvtreader.extract('/nonexistent/x.rvt')[1], 4)
+
+    def test_batch_cli(self):
+        p = tmpfile(b'junk'); lst = tmpfile(('%s\n%s\n' % (p, p)).encode(), '.txt')
+        try:
+            r = subprocess.run([sys.executable, '-m', 'rvtreader.cli_main', '--batch', lst, '--timeout', '30'], capture_output=True, text=True, cwd=ROOT)
+            self.assertEqual(len(r.stdout.strip().splitlines()), 2); self.assertEqual(r.returncode, 4)
+        finally: os.remove(p); os.remove(lst)
+
+    def test_usage(self):
+        self.assertEqual(subprocess.run([sys.executable, '-m', 'rvtreader.cli_main'], capture_output=True, cwd=ROOT).returncode, 1)
+
+    @unittest.skipUnless(glob.glob(os.path.join(ROOT, 'corpus', '2020', '*.rvt')), 'no Autodesk sample')
+    def test_sample(self):
+        f = sorted(glob.glob(os.path.join(ROOT, 'corpus', '2020', '*.rvt')))[0]
+        res, code = rvtreader.extract_isolated(f, timeout=300, mem_mb=8192)
+        self.assertIn(code, (0, 3)); self.assertTrue(res['lines'][0].startswith('# Revit file')); self.assertTrue(res['version'])
+
+
+if __name__ == '__main__': unittest.main()
