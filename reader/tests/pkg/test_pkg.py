@@ -33,6 +33,11 @@ class T(unittest.TestCase):
             self.assertEqual(code, 4); self.assertEqual(res['status'], 'error')
         finally: os.remove(p)
 
+    def test_catalog_parse_counts(self):
+        from rvtreader import catalog
+        ent, cats = catalog.parse_counts(['Entities: 9 levels, 16 grids, 8 sheets', 'Elements by category: cat -1 5398, Lines 3956, <Sketch> 383, Text Notes 229'])
+        self.assertEqual(ent['levels'], 9); self.assertEqual(cats['Lines'], 3956); self.assertEqual(cats['<Sketch>'], 383); self.assertEqual(len(cats), 4)
+
     def test_usage(self):
         self.assertEqual(subprocess.run([sys.executable, '-m', 'rvtreader.cli_main'], capture_output=True, cwd=ROOT).returncode, 1)
 
