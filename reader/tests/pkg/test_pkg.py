@@ -38,6 +38,16 @@ class T(unittest.TestCase):
         ent, cats = catalog.parse_counts(['Entities: 9 levels, 16 grids, 8 sheets', 'Elements by category: cat -1 5398, Lines 3956, <Sketch> 383, Text Notes 229'])
         self.assertEqual(ent['levels'], 9); self.assertEqual(cats['Lines'], 3956); self.assertEqual(cats['<Sketch>'], 383); self.assertEqual(len(cats), 4)
 
+    def test_cache_roundtrip(self):
+        from rvtreader.cache import Cache
+        d = tempfile.mkdtemp(); p = tmpfile(b'x' * 100)
+        try:
+            c = Cache(d, 5); self.assertIsNone(c.get(p)); c.put(p, {'a': 1}, 3); self.assertEqual(c.get(p), ({'a': 1}, 3))
+        finally:
+            os.remove(p)
+            for n in os.listdir(d): os.remove(os.path.join(d, n))
+            os.rmdir(d)
+
     def test_usage(self):
         self.assertEqual(subprocess.run([sys.executable, '-m', 'rvtreader.cli_main'], capture_output=True, cwd=ROOT).returncode, 1)
 
