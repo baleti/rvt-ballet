@@ -1,0 +1,55 @@
+"""link edit helpers on top of rvtedit.Edit (RvtLinkSymbol path strings). usage: links_edit.py SRC DST EID NEWPATH [--absolute-display NEWDISPLAY]"""
+import sys,os,struct
+sys.path.insert(0,os.path.expanduser('~/rvt-research/edit-lab')); sys.path.insert(0,os.path.expanduser('~/rvt-research'))
+import rvtedit
+def enc(s): return struct.pack('<I',len(s))+s.encode('utf-16le')
+def set_link_path(ed,eid,new,display=None,pathtype=None):
+    """new = file name / relative path (ModelPath.m_path, ref Path); display = ExternalResourceRef.m_displayPath (default new)"""
+    log=ed.g.e.trace(eid)[3]; edits=[]
+    for i,l in enumerate(log):
+        n=l[1]
+        if n in('ModelPath.m_path','RvtLinkConversionData.m_path'): edits.append((l[2],l[3]-l[2],enc(new)))
+        elif n=='ExternalResourceRef.m_displayPath': edits.append((l[2],l[3]-l[2],enc(display or new)))
+        elif n=='std::pair< AString, AString >.second' and i>0 and log[i-1][1]=='std::pair< AString, AString >.first' and log[i-1][4]=='Path': edits.append((l[2],l[3]-l[2],enc(new)))
+        elif pathtype and n=='std::pair< AString, AString >.second' and i>0 and log[i-1][4]=='PathType': edits.append((l[2],l[3]-l[2],enc(pathtype)))
+    ed._rec_edit(eid,edits); return len(edits)
+if __name__=='__main__':
+    src,dst,eid,new=sys.argv[1:5]; ed=rvtedit.Edit(src)
+    print(set_link_path(ed,int(eid),new,sys.argv[5] if len(sys.argv)>5 else None)); ed.save(dst)
+
+def td_patch(raw,eid,newpath=None,absolute=None,pathtype=None,state=None):
+    """pure: TransmissionData stream bytes -> patched bytes. Length field = len(xml chars)+2; Revit leaves a stale tail after the document and it must be kept apart from the length."""
+    import re
+    xo=raw[4:].decode('utf-16le'); _end=xo.index('</TransmissionData>')+len('</TransmissionData>'); x=xo[:_end]; tail=xo[_end:]
+    def blk(m):
+        b=m.group(0)
+        if '<ElementId>%d</ElementId>'%eid not in b: return b
+        def sub(tag,v):
+            nonlocal b
+            if v is not None: b=re.sub('<%s>.*?</%s>'%(tag,tag),lambda _:'<%s>%s</%s>'%(tag,v,tag),b)
+        sub('LastSavedPath',newpath); sub('DesiredPath',newpath); sub('LastSavedAbsolutePath',absolute if absolute is not None else newpath)
+        sub('LastSavedPathType',pathtype); sub('DesiredPathType',pathtype); sub('LastSavedLoadState',state); sub('DesiredLoadState',state)
+        return b
+    x=re.sub(r'<ExternalFileReference>.*?</ExternalFileReference>',blk,x,flags=re.S)
+    return struct.pack('<I',len(x)+2)+(x+tail).encode('utf-16le')
+
+def td_set(path,eid,newpath=None,absolute=None,pathtype=None,state=None):
+    """rewrite the TransmissionData external-file-reference block of element eid (in place on PATH)"""
+    sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','write-lab')); import cfb
+    c=cfb.CFB(open(path,'rb').read()); e=c.streams()['TransmissionData']
+    e.data=td_patch(e.data,eid,newpath,absolute,pathtype,state); cfb.write(c,path)
+
+def set_instance_transform(ed,eid,dx=0,dy=0,dz=0,rot_deg=0.0,absolute=False):
+    """RvtLinkInstance: Trf.m_3x3 (rows) + Trf.m_or. Relative: translate by (dx,dy,dz) after rotating about Z by rot_deg around the current origin."""
+    import math
+    log=ed.g.e.trace(eid)[3]; bj=ed.g.bj
+    l3=[l for l in log if l[1]=='Trf.m_3x3'][0]; lo=[l for l in log if l[1]=='Trf.m_or'][0]
+    m=list(struct.unpack_from('<9d',bj,l3[2])); o=list(struct.unpack_from('<3d',bj,lo[2]))
+    if rot_deg:
+        c,s=math.cos(math.radians(rot_deg)),math.sin(math.radians(rot_deg))
+        R=[[c,-s,0],[s,c,0],[0,0,1]]; M=[m[0:3],m[3:6],m[6:9]]
+        # rotating the placement: new basis = R * old basis (basis vectors are the columns or rows: rotate both consistently by checking orientation)
+        M=[[sum(R[i][k]*M[k][j] for k in range(3)) for j in range(3)] for i in range(3)]; m=[x for r in M for x in r]
+        o=[R[0][0]*o[0]+R[0][1]*o[1],R[1][0]*o[0]+R[1][1]*o[1],o[2]]
+    o=[dx,dy,dz] if absolute else [o[0]+dx,o[1]+dy,o[2]+dz]
+    ed._rec_edit(eid,[(l3[2],72,struct.pack('<9d',*m)),(lo[2],24,struct.pack('<3d',*o))])
