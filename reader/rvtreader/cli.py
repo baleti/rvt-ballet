@@ -2,6 +2,27 @@
 import argparse, json, sys
 
 
+def _results(files, a, extract_many):
+    if a.jobs <= 1 or len(files) < 2:
+        yield from extract_many(files, max_strings=a.max_strings, timeout=a.timeout, mem_mb=a.mem_mb)
+        return
+    import collections, subprocess
+    from concurrent.futures import ThreadPoolExecutor
+    flags = ['--jsonl'] + (['--max-strings', str(a.max_strings)])
+    if a.timeout: flags += ['--timeout', str(a.timeout)]
+    if a.mem_mb: flags += ['--mem-mb', str(a.mem_mb)]
+    code = 'import sys; from rvtreader.cli import main; sys.exit(main(sys.argv[1:]))'
+
+    def one(p):
+        r = subprocess.run([sys.executable, '-c', code, p] + flags, capture_output=True, text=True)
+        try:
+            return json.loads(r.stdout.splitlines()[0], object_pairs_hook=collections.OrderedDict), r.returncode
+        except Exception:
+            return collections.OrderedDict(file=p, schema_version=1, status='error', errors=['worker failed: ' + r.stderr[-200:]]), 4
+    with ThreadPoolExecutor(a.jobs) as ex:
+        yield from ex.map(one, files)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='rvt2text', description='Revit text/metadata extraction for indexing. Exit: 0 ok, 2 unsupported, 3 partial, 4 corrupt; several files: maximum.')
     ap.add_argument('files', nargs='*')
@@ -11,6 +32,7 @@ def main(argv=None):
     ap.add_argument('--timeout', type=float, metavar='S', help='per-file wall-clock limit (hard kill)')
     ap.add_argument('--mem-mb', type=int, metavar='M', help='per-file address-space cap in MB')
     ap.add_argument('--max-strings', type=int, default=30000)
+    ap.add_argument('--jobs', type=int, default=1, metavar='N', help='parallel worker processes for several files (output order is kept)')
     a = ap.parse_args(argv)
     files = list(a.files)
     if a.batch:
@@ -21,7 +43,7 @@ def main(argv=None):
     from .api import extract_many
     mode = 'json' if a.json else ('jsonl' if (a.jsonl or a.batch) else 'text')
     worst = 0
-    for res, code in extract_many(files, max_strings=a.max_strings, timeout=a.timeout, mem_mb=a.mem_mb):
+    for res, code in _results(files, a, extract_many):
         worst = max(worst, code)
         if mode == 'jsonl': print(json.dumps(res, ensure_ascii=False, separators=(',', ':')))
         elif mode == 'json': print(json.dumps(res, ensure_ascii=False, indent=1))
