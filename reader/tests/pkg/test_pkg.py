@@ -57,6 +57,10 @@ class T(unittest.TestCase):
             with self.assertRaises(sqlite3.Error): sqlq.query('drop table files', [p])
         finally: os.remove(p)
 
+    def test_rvtq_dsl_not_available_exit_2(self):
+        r = subprocess.run([sys.executable, '-c', 'import sys; from rvtreader.q import main; sys.exit(main(sys.argv[1:]))', '/rvt/wall', 'x'], capture_output=True, cwd=ROOT)
+        self.assertEqual(r.returncode, 2)
+
     def test_usage(self):
         self.assertEqual(subprocess.run([sys.executable, '-m', 'rvtreader.cli_main'], capture_output=True, cwd=ROOT).returncode, 1)
 
