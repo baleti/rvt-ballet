@@ -6,7 +6,7 @@
 
 Schema (one JSON object per file): file, schema_version, status ('ok'|'partial'|'unsupported'|'error'), errors [str], size, seconds,
   version (Revit release as stored, may be None), format, build, lines [str] (the rvt2text text output, header first), strings (count of
-  distinct names/text recovered), entities (counts of levels/grids/rooms/views/sheets...), category_counts (full element count per category).
+  distinct names/text recovered), entities (counts of levels/grids/rooms/views/sheets...), category_counts (full element count per category), entity_rows (levels, rooms, views, sheets, quantities, materials, families, types, phases as parsed).
 Exit codes: 0 ok, 2 unsupported, 3 partial (some stage failed, text still produced), 4 corrupt/unreadable.
 """
 import collections, gc, json, multiprocessing, os, re, signal, sys, time
@@ -52,7 +52,7 @@ def extract(path, max_strings=30000, timeout=None, mem_mb=None):
         out = collections.OrderedDict(file=path, schema_version=SCHEMA_VERSION, status=status, errors=errs, size=os.path.getsize(path),
                                       seconds=round(time.time() - t0, 3), version=info.get('revit'), format=info.get('format'),
                                       build=info.get('build'), lines=lines, strings=res.get('strings', 0),
-                                      entities=res.get('entities'), category_counts=res.get('category_counts'))
+                                      entities=res.get('entities'), category_counts=res.get('category_counts'), entity_rows=res.get('entity_rows'))
         return out, (3 if errs else 0)
     except _Timeout:
         return _error(path, 'timeout after %ss' % timeout)

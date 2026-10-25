@@ -1,5 +1,8 @@
-"""rvtq: query CLI. `rvtq --sql "select ..." FILE...` works now; the DSL form (`rvtq '/rvt/text/...' FILE...`) arrives with the pickerdsl row source."""
-import sys
+"""rvtq: query CLI over the picker query DSL (~/dsl-spec/query-dsl.md) or SQL.
+    rvtq '//row level //elevation <2m /s/elevation/asc' FILE...     DSL (needs the docq binary: DOCQ_BIN, PATH or ~/bin/docq)
+    rvtq --sql "select ..." FILE...                                 SQL over the same extract (in-memory SQLite)
+Options: --jsonl, --limit N."""
+import argparse, sys
 
 
 def main(argv=None):
@@ -8,5 +11,13 @@ def main(argv=None):
         argv.remove('--sql')
         from .sqlq import main as sql_main
         return sql_main(argv)
-    print('rvtq: DSL queries are not available yet in this build (needs the pickerdsl row source); use --sql "select ..." FILE...', file=sys.stderr)
-    return 2
+    ap = argparse.ArgumentParser(prog='rvtq'); ap.add_argument('query'); ap.add_argument('files', nargs='+')
+    ap.add_argument('--jsonl', action='store_true'); ap.add_argument('--limit', type=int)
+    a = ap.parse_args(argv)
+    from . import rows
+    try:
+        code, out, err = rows.run(a.query, a.files, jsonl=a.jsonl, limit=a.limit)
+    except FileNotFoundError as e:
+        print('rvtq: %s' % e, file=sys.stderr); return 2
+    sys.stdout.write(out); sys.stderr.write(err)
+    return code

@@ -130,6 +130,7 @@ def run(path, max_strings=30000):
     try:
         import rvt_entities as RE2
         ent = RE2.parse(path); res['entities'] = {k: (len(v) if hasattr(v, '__len__') else v) for k, v in ent.items()}
+        res['entity_rows'] = {k: ent[k] for k in ('levels', 'rooms', 'views', 'sheets', 'quantities', 'materials', 'families', 'types', 'phases') if k in ent}   # row data for the query layer (additive)
         add(f"Entities: {len(ent['levels'])} levels, {len(ent['grids'])} grids, {len(ent['rooms'])} rooms/spaces/areas, {len(ent['views'])} views, {len(ent['sheets'])} sheets")
         if ent['counts']:
             res['category_counts'] = {str(k): v for k, v in ent['counts'].items()}  # full table for the JSON API/catalog (the text line keeps the top 40)

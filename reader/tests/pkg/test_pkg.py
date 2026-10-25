@@ -57,9 +57,12 @@ class T(unittest.TestCase):
             with self.assertRaises(sqlite3.Error): sqlq.query('drop table files', [p])
         finally: os.remove(p)
 
-    def test_rvtq_dsl_not_available_exit_2(self):
-        r = subprocess.run([sys.executable, '-c', 'import sys; from rvtreader.q import main; sys.exit(main(sys.argv[1:]))', '/rvt/wall', 'x'], capture_output=True, cwd=ROOT)
-        self.assertEqual(r.returncode, 2)
+    def test_rows_units_to_mm(self):
+        from rvtreader import rows
+        r = rows.table_rows(dict(file='/x/a.rvt', version=2022, entity_rows=dict(levels=[dict(id=1, name='L', elevation_ft=10.0)]), category_counts={'Walls': 3}))
+        lv = [x for x in r if x['row'] == 'level'][0]
+        self.assertAlmostEqual(lv['elevation'], 3048.0); self.assertEqual(lv['elevation-ft'], 10.0)
+        self.assertEqual([x for x in r if x['row'] == 'category'][0]['count'], 3)
 
     def test_usage(self):
         self.assertEqual(subprocess.run([sys.executable, '-m', 'rvtreader.cli_main'], capture_output=True, cwd=ROOT).returncode, 1)
