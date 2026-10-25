@@ -316,6 +316,10 @@ class Edit:
         if T['cls']=='SWall':      # template() guesses a small unrelated record for walls; the wall's own zone item is the one locate() reports
             z=g.locate(eid)['zone']; assert len(z)==1; T['item']=bytes(g.bj[z[0][0]+4:z[0][0]+z[0][1]])
         hdr,rec,item,cnt=self._shifted(T,dx,dy,dz)
+        _sk=os.environ.get('MV_SKIP','')      # bisect knob: keep the original header / record / zone item
+        if 'h' in _sk: hdr=T['hdr']
+        if 'r' in _sk: rec=T['rec']
+        if 'i' in _sk: item=T['item']
         i0=g.e.trace(eid)[1]; ed=[]; a,b=T['rec'],rec; k=0
         while k<len(a):      # same-length rewrite: group the changed spans, hand them to the merged record editor
             if a[k]!=b[k]:
@@ -551,6 +555,7 @@ class Edit:
     def _new_idx(self,nid): return [k for k,t in enumerate(self.g.new) if t[3]==nid][0]
     def _hdr_add(self,nid,adds):
         import genlib2
+        if os.environ.get('SKIP_HDRADD'): return      # bisect knob
         if nid not in self.cloned_ids():       # existing element: header rewritten once at save
             T=self._tgen(nid).template(nid); cur=self.ex_hdr.get(nid,T['hdr']); self.ex_hdr[nid]=genlib2.hdr_list_add(cur,self._hlog(cur),adds); return
         k=self._new_idx(nid); hd,rec,it,_=self.g.new[k]; self.g.new[k]=(genlib2.hdr_list_add(hd,self._hlog(hd),adds),rec,it,nid)
