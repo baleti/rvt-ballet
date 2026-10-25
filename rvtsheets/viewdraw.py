@@ -1931,8 +1931,11 @@ class ViewDrawer:
         curves = []
         if r['class'] == 'LineLoad':
             h = self.f.eid(fl['m_oPick']['obj']['m_elemPicks'][0]['m_elemId'])
-            a = self.f.rec(h)['fields']; own = self.f.rec(self.f.eid(a['m_ownerElementId']))
-            curves = [ob_(ob_(own['fields']['m_pCurveDriver'])['m_pCrv'])]
+            a = self.f.rec(h)['fields']
+            if 'm_oCurve' in a: curves = [ob_(a['m_oCurve'])]          # 2023+: the pick names the AnalyticalMember, its curve is m_oCurve
+            else:
+                own = self.f.rec(self.f.eid(a['m_ownerElementId']))
+                curves = [ob_(ob_(own['fields']['m_pCurveDriver'])['m_pCrv'])]
         else:
             if (v.get('range') or {}).get('top') is not None and fl['m_planeOrigin'][2] > v['range']['top'] + 1e-3: return []      # the load plane above the view range top (rst basic Level Lower: Revit draws 2 of the 3 area loads)
             sk = self.f.rec(self.f.eid(fl['m_sketchId']))
