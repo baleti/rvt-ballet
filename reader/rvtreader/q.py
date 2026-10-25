@@ -14,6 +14,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog='rvtq'); ap.add_argument('query'); ap.add_argument('files', nargs='+')
     ap.add_argument('--jsonl', action='store_true'); ap.add_argument('--limit', type=int)
     ap.add_argument('--catalog', metavar='DB', help='catalog DB (rvtreader.catalog): skip files that cannot match before opening them')
+    ap.add_argument('--cache', metavar='DIR', help='sidecar cache dir for element rows (capped LRU, 500 MB), keyed by file content hash')
     ap.add_argument('--elements', action='store_true', help='add one row per element with its parameters (row=element; slower)')
     a = ap.parse_args(argv)
     from . import rows
@@ -24,7 +25,7 @@ def main(argv=None):
             files, skipped = candidates(a.query, a.files, a.catalog)
             print('rvtq: catalog skipped %d of %d files' % (skipped, len(a.files)), file=sys.stderr)
         if not files: return 0
-        code, out, err = rows.run(a.query, files, jsonl=a.jsonl, limit=a.limit, elements=a.elements)
+        code, out, err = rows.run(a.query, files, jsonl=a.jsonl, limit=a.limit, elements=a.elements, cache_dir=a.cache)
     except FileNotFoundError as e:
         print('rvtq: %s' % e, file=sys.stderr); return 2
     sys.stdout.write(out); sys.stderr.write(err)

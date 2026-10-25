@@ -67,14 +67,28 @@ def element_rows(path, base):
     return out
 
 
-def build_table(paths, timeout=600, mem_mb=8192, elements=False):
+def cached_element_rows(path, base, cache):
+    """element_rows through the sidecar cache (key: content hash + reader version; slot text_only=True is the element table)."""
+    if cache is None: return element_rows(path, base)
+    hit = cache.get(path, True)
+    if hit: return [dict(r, **base) for r in hit[0]]
+    out = element_rows(path, base)
+    cache.put(path, out, 0, True)
+    return out
+
+
+def build_table(paths, timeout=600, mem_mb=8192, elements=False, cache_dir=None, cache_mb=500):
     from .api import extract_many
     rows = []
+    cache = None
+    if cache_dir:
+        from .cache import Cache
+        cache = Cache(cache_dir, cache_mb)
     for res, code in extract_many(paths, timeout=timeout, mem_mb=mem_mb):
         if res.get('lines') is not None:
             rows += table_rows(res)
             if elements:
-                try: rows += element_rows(res['file'], dict(file=os.path.basename(res['file']), version=str(res.get('version'))))
+                try: rows += cached_element_rows(res['file'], dict(file=os.path.basename(res['file']), version=str(res.get('version'))), cache)
                 except Exception as ex: import sys; print('rvtq: element rows failed for one file: %r' % ex, file=sys.stderr)
     types = list(TYPES)
     units = dict(UNITS)
