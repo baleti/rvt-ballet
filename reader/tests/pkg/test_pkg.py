@@ -74,6 +74,23 @@ class T(unittest.TestCase):
         self.assertEqual(r['category'], 'Walls'); self.assertAlmostEqual(r['unconnected-height'], 3048.0); self.assertAlmostEqual(r['top-offset'], -304.8)
         self.assertEqual(r['mark'], 'W1'); self.assertNotIn('unconnected-height|double', r)
 
+    def test_catalog_prune(self):
+        from rvtreader import catalog, prune, rows
+        try: rows.docq_bin()
+        except FileNotFoundError: self.skipTest('docq not built')
+        a = tmpfile(b'x' * 10); b = tmpfile(b'y' * 12); db = tmpfile(b'', '.db')
+        try:
+            con = catalog.connect(db)
+            for p, cats in ((a, {'Walls': 5}), (b, {'Doors': 2})):
+                st = os.stat(p)
+                con.execute('insert into files(path,size,mtime,version,categories) values(?,?,?,?,?)', (p, st.st_size, st.st_mtime, '2022', json.dumps(cats)))
+            con.commit(); con.close()
+            self.assertEqual(prune.candidates('//category wall', [a, b], db), ([a], 1))
+            self.assertEqual(prune.candidates('//version 2024', [a, b], db), ([], 2))
+            self.assertEqual(prune.candidates('!//category wall', [a, b], db), ([a, b], 0))
+        finally:
+            for p in (a, b, db): os.remove(p)
+
     def test_usage(self):
         self.assertEqual(subprocess.run([sys.executable, '-m', 'rvtreader.cli_main'], capture_output=True, cwd=ROOT).returncode, 1)
 

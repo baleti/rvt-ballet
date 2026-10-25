@@ -37,6 +37,7 @@ def add(db, paths, timeout=600, mem_mb=8192, force=False):
     from .api import extract_isolated
     c = connect(db); n = 0
     for p in paths:
+        p = os.path.abspath(p)
         st = os.stat(p)
         row = c.execute('select size, mtime from files where path=?', (p,)).fetchone()
         if row and not force and row == (st.st_size, st.st_mtime): continue
