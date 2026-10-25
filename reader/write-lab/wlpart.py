@@ -116,7 +116,7 @@ class Partition:
         newm=[]
         for pr in parts:
             nm=dict(gzhdr=m['gzhdr'],raw=bytearray(pr),pos=0,end=0,dirty=True,delta=0,hs=hs); newm.append(nm)
-        tailgap=self.gaps[k] if k<len(self.gaps) else None
+        tailgap=self.gaps[k] if k<len(self.gaps) else (self.gaps[k-1] if k>0 and self.gaps else None)      # last member has no following frame: new inner boundaries copy the previous one (2020 files: IndexError in rebuild)
         # gaps: inner boundaries get a copy of the frame that followed member k
         frames=[bytearray(tailgap) for _ in range(len(parts)-1)] if tailgap is not None else []
         self.mem[k:k+1]=newm
