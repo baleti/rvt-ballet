@@ -48,6 +48,15 @@ class T(unittest.TestCase):
             for n in os.listdir(d): os.remove(os.path.join(d, n))
             os.rmdir(d)
 
+    def test_sql_adapter(self):
+        from rvtreader import sqlq
+        import sqlite3
+        p = tmpfile(b'junk')
+        try:
+            cols, rows = sqlq.query('select status from files', [p]); self.assertEqual(rows, [('error',)])
+            with self.assertRaises(sqlite3.Error): sqlq.query('drop table files', [p])
+        finally: os.remove(p)
+
     def test_usage(self):
         self.assertEqual(subprocess.run([sys.executable, '-m', 'rvtreader.cli_main'], capture_output=True, cwd=ROOT).returncode, 1)
 
