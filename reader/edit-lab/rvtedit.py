@@ -641,7 +641,7 @@ class Edit:
         """mechanics test: byte-copy of element tid under a new id (no geometry change)"""
         import genlib,genlib2
         g=self.g; T=g.template(tid); nid=g.nextid; g.nextid+=1; m={tid:nid}
-        hd=bytes(genlib2.rep_many(T['hdr'],m,self.g.W)); rec=bytearray(genlib2.rep_many(T['rec'],m,self.g.W)); rec[4:4+self.g.W]=nid.to_bytes(self.g.W,'little'); rec=g.stamp(bytes(rec)); it=genlib.restamp(bytes(genlib2.rep_many(T['item'],m,self.g.W)),8)
+        hd=bytes(genlib2.rep_many(T['hdr'],m,self.g.W)); rec=bytearray(genlib2.rep_many(T['rec'],m,self.g.W)); rec[4:4+self.g.W]=nid.to_bytes(self.g.W,'little'); rec=g.stamp(bytes(rec)); it=genlib.restamp(bytes(genlib2.rep_many(T["item"],m,self.g.W)),self.g.W)
         r=bytearray(self._newrow(T,nid))
         g.new.append((hd,rec,it,nid)); g.rows.append(bytes(r)); return nid
     def save(self,dst):
