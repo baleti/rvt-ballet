@@ -42,6 +42,7 @@ def add(db, paths, timeout=600, mem_mb=8192, force=False):
         if row and not force and row == (st.st_size, st.st_mtime): continue
         res, code = extract_isolated(p, timeout=timeout, mem_mb=mem_mb)
         ent, cats = parse_counts(res.get('lines') or [])
+        cats = res.get('category_counts') or cats   # full table when the extractor provides it
         c.execute('insert or replace into files values(?,?,?,?,?,?,?,?,?,?,?,?,?)',
                   (p, st.st_size, st.st_mtime, sha1_of(p), str(res.get('version')), str(res.get('format')), str(res.get('build')), res.get('status'), code,
                    json.dumps(ent), json.dumps(cats), sum(cats.values()), time.time()))

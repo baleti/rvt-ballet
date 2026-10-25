@@ -132,6 +132,7 @@ def run(path, max_strings=30000):
         ent = RE2.parse(path); res['entities'] = {k: (len(v) if hasattr(v, '__len__') else v) for k, v in ent.items()}
         add(f"Entities: {len(ent['levels'])} levels, {len(ent['grids'])} grids, {len(ent['rooms'])} rooms/spaces/areas, {len(ent['views'])} views, {len(ent['sheets'])} sheets")
         if ent['counts']:
+            res['category_counts'] = {str(k): v for k, v in ent['counts'].items()}  # full table for the JSON API/catalog (the text line keeps the top 40)
             add('Elements by category: ' + ', '.join(f'{k} {v}' for k, v in list(ent['counts'].items())[:40]))
         try:
             import rvt_uid; _u = rvt_uid.unique_ids(path)
