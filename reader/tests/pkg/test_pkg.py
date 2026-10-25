@@ -64,6 +64,16 @@ class T(unittest.TestCase):
         self.assertAlmostEqual(lv['elevation'], 3048.0); self.assertEqual(lv['elevation-ft'], 10.0)
         self.assertEqual([x for x in r if x['row'] == 'category'][0]['count'], 3)
 
+    def test_element_rows_normalise_and_convert(self):
+        from rvtreader import rows
+        import rvt_params
+        orig = rvt_params.params
+        rvt_params.params = lambda path: {7: dict(**{'class': 'SWall', 'params': {'Unconnected Height': 10.0, 'Mark': 'W1', 'Unconnected Height|Double': 9.0, 'Category|ElementId': -2000011, 'Top Offset': -1.0, 'Comments': ''}})}
+        try: r = rows.element_rows('/x/a.rvt', dict(file='a.rvt', version='2022'))[0]
+        finally: rvt_params.params = orig
+        self.assertEqual(r['category'], 'Walls'); self.assertAlmostEqual(r['unconnected-height'], 3048.0); self.assertAlmostEqual(r['top-offset'], -304.8)
+        self.assertEqual(r['mark'], 'W1'); self.assertNotIn('unconnected-height|double', r)
+
     def test_usage(self):
         self.assertEqual(subprocess.run([sys.executable, '-m', 'rvtreader.cli_main'], capture_output=True, cwd=ROOT).returncode, 1)
 

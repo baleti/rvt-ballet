@@ -36,16 +36,57 @@ def table_rows(res):
     return rows
 
 
-def build_table(paths, timeout=600, mem_mb=8192):
+# Length parameters stored in Revit's internal unit (feet); converted to mm. Other numeric parameters stay raw (areas ft2, volumes ft3, angles rad) with no unit.
+LENGTH_PARAMS = {'unconnected-height', 'length', 'base-offset', 'top-offset', 'offset', 'width', 'height', 'thickness', 'elevation', 'sill-height', 'head-height',
+                 'perimeter', 'base-extension-distance', 'top-extension-distance', 'rough-width', 'rough-height', 'elevation-from-level'}
+ELEMENT_FIXED = ['id', 'class', 'category']
+
+
+def norm(name):
+    import re
+    return re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
+
+
+def element_rows(path, base):
+    """One row per element from rvt_params.params (stored + reproduced parameter values). Parameter names are normalised to kebab-case
+    (`Unconnected Height` -> `unconnected-height`); `X|Double` / `X|ElementId` duplicates are dropped; known length parameters are in mm."""
+    import rvt_params
+    cats = json.load(open(os.path.join(os.path.dirname(os.path.abspath(rvt_params.__file__)), 'category_names.json')))
+    out = []
+    for eid, e in rvt_params.params(path).items():
+        pr = e.get('params') or {}
+        row = dict(base, row='element', id=eid, **{'class': e.get('class')})
+        row['category'] = cats.get(str(pr.get('Category|ElementId')), '')
+        for k, v in pr.items():
+            if '|' in k: continue
+            n = norm(k)
+            if n in row or n in ('uniqueid', 'ifcguid') and False: continue
+            if isinstance(v, float) and n in LENGTH_PARAMS: v = round(v * FT, 1)
+            row[n] = v
+        out.append(row)
+    return out
+
+
+def build_table(paths, timeout=600, mem_mb=8192, elements=False):
     from .api import extract_many
     rows = []
     for res, code in extract_many(paths, timeout=timeout, mem_mb=mem_mb):
-        if res.get('lines') is not None: rows += table_rows(res)
-    return dict(types=TYPES, defaults=DEFAULTS, exact=EXACT, units=UNITS, rows=rows)
+        if res.get('lines') is not None:
+            rows += table_rows(res)
+            if elements:
+                try: rows += element_rows(res['file'], dict(file=os.path.basename(res['file']), version=str(res.get('version'))))
+                except Exception as ex: import sys; print('rvtq: element rows failed for one file: %r' % ex, file=sys.stderr)
+    types = list(TYPES)
+    units = dict(UNITS)
+    for r in rows:
+        for k in r:
+            if k not in types: types.append(k)
+    for n in LENGTH_PARAMS: units[n] = 'mm'
+    return dict(types=types, defaults=DEFAULTS, exact=EXACT, units=units, rows=rows)
 
 
 def run(query, paths, jsonl=False, limit=None, **kw):
-    tbl = build_table(paths, **kw)
+    tbl = build_table(paths, **kw)  # elements=True adds one row per element (slow: reads all parameters)
     cmd = [docq_bin(), query] + (['--jsonl'] if jsonl else []) + (['--limit', str(limit)] if limit else [])
     r = subprocess.run(cmd, input=json.dumps(tbl, ensure_ascii=False), capture_output=True, text=True)
     return r.returncode, r.stdout, r.stderr
