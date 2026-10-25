@@ -99,10 +99,10 @@ class Edit:
         ptr=[l for l in log if l[1]=='Element.m_pParamValueSetAString'][0]; assert ptr[3]-ptr[2]==4,'pointer is not null'
         if not hasattr(self,'_setmark'):
             self._setmark=None
-            for i in [576456]+sorted(g.e.m.ids)[:20000]:
-                try: ll=[l for l in g.e.trace(i)[3] if l[1]=='Element.m_pParamValueSetAString']
+            for i in [576456]+sorted(g.e.m.ids)[::-1][:20000]+sorted(g.e.m.ids)[:20000]:      # newest elements first: the lowest ids (types, datums) rarely own a set
+                try: tt=g.e.trace(i); ll=[l for l in tt[3] if l[1]=='Element.m_pParamValueSetAString']
                 except Exception: continue
-                if ll and ll[0][3]-ll[0][2]==6: self._setmark=bytes(b[ll[0][2]:ll[0][3]]); break
+                if ll and ll[0][3]-ll[0][2]==6: self._setmark=bytes(g.e.m.parts[tt[0]]['joined'][ll[0][2]:ll[0][3]]); break
         assert self._setmark,'no element with a string set to learn the class marker from'
         later=[l[2] for l in log if l[1].startswith(('ParamValueSetElementId','ParamValueElementId','GeomStepList','GeomTable')) and l[2]>ptr[2]]
         assert later,'cannot find the body area'; pos=min(later)
@@ -655,7 +655,8 @@ if __name__=='__main__':
     if not os.environ.get('PART') and any(o.split(':')[0] in ('cp','aw','as','av','pv','at','tn') for o in sys.argv[3:]):
         import cfb       # multi-partition files: new elements must go into the LAST partition (Electrical 2026 / Site 2024 experiments)
         _ps=sorted((n for n in cfb.CFB(open(src,'rb').read()).streams() if n.startswith('Partitions/')),key=lambda n:int(n.split('/')[1]))
-        os.environ['PART']=_ps[-1]
+        _big=[n for n in _ps if len(cfb.CFB(open(src,'rb').read()).streams()[n].data)>20000] if len(_ps)>1 else _ps
+        os.environ['PART']=(_big or _ps)[-1]      # the last partition can be a tiny stub without the serialized dummy item that anchors new zone items (Site 2026, 2022 multi-partition files)
     _EX=('str','fld','vpo','mva','asp','rl','rv','dbl','int','mv','rot','mvd','delf','dele','del','vtpl','vds','hide','ovr','ovx','hidecat','catovr','vt','upl','delv','dels')
     if not os.environ.get('PART') and not os.environ.get('PARTSET'):      # existing-element edits must run in the partition that owns the element
         _x=[o.split(':') for o in sys.argv[3:] if o.split(':')[0] in _EX]
