@@ -593,10 +593,26 @@ class Edit:
         if not dd: return []
         lst=[int(x) for x in re.findall(r'EID\((\d+)\)',str({n:v for n,o,e,v in dd[0]['log']}['DBDrawing.m_viewports']))]
         selfvp=[t['tid'] for t in Ts if t['cls']=='Viewport']; return [x for x in lst if x not in selfvp]
+    SHEET_SEQ=('Viewer','Viewport','DBDrawing','SketchPlane','FamilyInstance')
+    def _sheet_group(self,sheet_id,grp=6):
+        """[sheet, Viewer, self-Viewport, DBDrawing, SketchPlane, TitleBlock]: the consecutive ids of a sheet created by Revit when they have those classes, else (ids scattered in real projects)
+        the lowest-id element of each class in the sheet's cascade"""
+        t=self.g.e.trace
+        ids=list(range(sheet_id,sheet_id+grp))
+        try:
+            if [t(i)[2]['class'] for i in ids[1:]]==list(self.SHEET_SEQ): return ids
+        except Exception: pass
+        cas=sorted(i for i in self.cascade(sheet_id) if i!=sheet_id); byc={}
+        for i in cas: byc.setdefault(t(i)[2]['class'],[]).append(i)
+        out=[sheet_id]
+        for c in self.SHEET_SEQ:
+            assert byc.get(c),'sheet %d: no %s in its cascade'%(sheet_id,c)
+            out.append(byc[c][0])
+        return out
     def add_sheet(self,sheet_id,number,name,grp=6):
         """new EMPTY sheet = clone of the 6-element group [ViewSheet,Viewer,self-Viewport,DBDrawing,SketchPlane,TitleBlock] that starts at sheet_id (an existing sheet of the
         project, ids consecutive), the placed viewports are dropped from the clone (DBDrawing list, header deletion lists), number/name replaced. Returns the new sheet id."""
-        ids=list(range(sheet_id,sheet_id+grp)); Ts=[self._tgen(i).template(i) for i in ids]
+        ids=self._sheet_group(sheet_id,grp); Ts=[self._tgen(i).template(i) for i in ids]
         return self._clone_group(ids,self._placed(Ts),(('DBViewDrafting.m_sheetNumber',number),('DBView.m_viewName',name)))[0]
     VIEW_CLASSES=('ExtentElem','Viewer','SunAndShadowSettings','SunAnnotationElem','Viewport','DBDrawing','SketchGrid','SketchPlane')
     def add_view(self,view_id,name):
@@ -624,6 +640,14 @@ if __name__=='__main__':
         import cfb       # multi-partition files: new elements must go into the LAST partition (Electrical 2026 / Site 2024 experiments)
         _ps=sorted((n for n in cfb.CFB(open(src,'rb').read()).streams() if n.startswith('Partitions/')),key=lambda n:int(n.split('/')[1]))
         os.environ['PART']=_ps[-1]
+    _EX=('str','fld','vpo','mva','asp','rl','rv','dbl','int','mv','rot','mvd','delf','dele','del','vtpl','vds','hide','ovr','ovx','hidecat','catovr','vt','upl','delv','dels')
+    if not os.environ.get('PART') and not os.environ.get('PARTSET'):      # existing-element edits must run in the partition that owns the element
+        _x=[o.split(':') for o in sys.argv[3:] if o.split(':')[0] in _EX]
+        if _x and not any(o.split(':')[0] in ('cp','aw','as','av','pv','at','tn') for o in sys.argv[3:]):
+            _e0=Edit(src)
+            try: os.environ['PART']=_e0.g.e.trace(int(_x[0][1].split(',')[0]))[0]
+            except Exception: pass
+            del _e0
     ed=Edit(src)
     _auto=not os.environ.get('PARTSET')
     if _auto and os.environ.get('PART') and any(o.split(':')[0] in ('as','av','pv','at','tn','crop') for o in sys.argv[3:]):
