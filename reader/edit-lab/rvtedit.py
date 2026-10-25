@@ -457,8 +457,9 @@ class Edit:
     def _trip(self):
         import struct
         g=self.g; et=g._et(); n=struct.unpack_from('<I',et,2)[0]
-        best=max(range(n),key=lambda k:(struct.unpack_from('<I',et,6+40*k+12)[0],struct.unpack_from('<I',et,6+40*k+8)[0]))
-        ea,eb,_=struct.unpack_from('<3I',et,6+40*best+8); return (eb,eb,eb) if os.environ.get('TRIP')=='same' else (ea,eb,eb)
+        S=min((s for s in (40,28,32,36,44) if 0<=len(et)-6-n*s<256),default=40)      # row stride: 40 B in 2024+, 28 B in the 2019 files
+        best=max(range(n),key=lambda k:(struct.unpack_from('<I',et,6+S*k+12)[0],struct.unpack_from('<I',et,6+S*k+8)[0]))
+        ea,eb,_=struct.unpack_from('<3I',et,6+S*best+8); return (eb,eb,eb) if os.environ.get('TRIP')=='same' else (ea,eb,eb)
     def add_wall(self,p0,p1,height,level_id,level_z,type_id,phase_id,like_wall,year=int(os.environ.get('YEAR','2024')),width=None):
         """new straight wall: the writer's fitted wall template (Revit-made rosetta wall) with level/type/phase ids remapped to this project;
         registered in Global/Latest next to like_wall (an existing wall of the project)"""
