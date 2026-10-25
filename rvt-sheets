@@ -1,6 +1,6 @@
 #!/bin/sh
 # rvt-sheets serve FILE.rvt [--port N]  -> sheets/views browser at http://127.0.0.1:N/sheets/
-# rvt-sheets warm FILE... [--workers N] [--mem 3G] [--remote-host]  -> pre-render every sheet and view into the cache
+# rvt-sheets warm FILE... [--workers N] [--mem 3G] [--remote-host|--remote-host]  -> pre-render every sheet and view into the cache
 # rvt-sheets pdf FILE OUT.pdf [SHEET_NUMBER...]               -> sheets as a multi-page vector PDF
 here=$(dirname "$(readlink -f "$0")")
 cmd=$1; shift
@@ -9,5 +9,5 @@ case "$cmd" in
   serve) exec "$PY" -m rvtsheets.server "$@" ;;
   warm) PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m rvtsheets.warm "$@" ;;
   pdf) PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m rvtsheets.pdf "$@" ;;
-  *) echo "usage: rvt-sheets serve FILE.rvt [--port N] | rvt-sheets warm FILE... [--workers N] [--mem 3G] [--remote-host] | rvt-sheets pdf FILE OUT.pdf [SHEET...]"; exit 1 ;;
+  *) echo "usage: rvt-sheets serve FILE.rvt [--port N] | rvt-sheets warm FILE... [--workers N] [--mem 3G] [--remote-host|--remote-host] | rvt-sheets pdf FILE OUT.pdf [SHEET...]"; exit 1 ;;
 esac
