@@ -365,7 +365,7 @@ class Edit:
                     # face-frame block learnt from Revit's own rotate: [point][unit vec][unit vec]; only these are rotated
                     nrm=lambda off: struct.unpack_from('<3d',b,off)
                     v1=nrm(o+24); v2=nrm(o+48)
-                    isu=lambda v: all(w==w for w in v) and abs(v[0]**2+v[1]**2+v[2]**2-1)<1e-9
+                    isu=lambda v: all(w==w and abs(w)<=1.0000001 for w in v) and abs(v[0]**2+v[1]**2+v[2]**2-1)<1e-9      # |component|<=1 first: garbage doubles (1e200) overflow the square
                     if isu(v1) and isu(v2):
                         px,py=P(x,y); struct.pack_into('<3d',b,o,px,py,z)
                         for k,v in ((24,v1),(48,v2)):
