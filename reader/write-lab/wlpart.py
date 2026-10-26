@@ -39,7 +39,13 @@ class Partition:
         o=self.offs(); k=int(np.searchsorted(o,off,side='right'))-1; return k,off-o[k]
     def replace(self, off, oldlen, new):
         k,a=self.locate(off); m=self.mem[k]
-        assert a+oldlen<=len(m['raw']), 'edit straddles members'
+        if a+oldlen>len(m['raw']):      # deletion/replacement spanning a member boundary: the new bytes go into the first member, the rest is cut from the following members
+            first=len(m['raw'])-a; m['raw'][a:]=new; m['dirty']=True; m['delta']+=len(new)-first
+            rest=oldlen-first; j=k+1
+            while rest>0:
+                assert j<self.n, 'edit runs past the last member'
+                mj=self.mem[j]; take=min(rest,len(mj['raw'])); del mj['raw'][:take]; mj['dirty']=True; mj['delta']-=take; rest-=take; j+=1
+            return k
         m['raw'][a:a+oldlen]=new; m['dirty']=True; m['delta']+=len(new)-oldlen
         return k
     LIMIT=131071   # Revit's own members reach 131088 in places; larger ones are left alone
