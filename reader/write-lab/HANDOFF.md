@@ -80,3 +80,4 @@ READ FIRST: LOG.md tail, STATUS.md, scenes/README.md, ~/rvt-research/NEEDS-FROM-
 - 2026-10-26 04:58: studyx Site probe DONE (reply in NEEDS-FROM-ORACLE.md); PAUSE_VM removed. Download gotcha: guest.get of a directory returns empty; fetch the single file.
 - 2026-10-26 06:08: SO1_studyx probe done (reply in NEEDS-FROM-ORACLE.md). studyx requests all answered.
 - 2026-10-26 06:12: queued cutpat.cs probe (rst basic framing cut patterns; out gt_views/probe/cutpat_rst_basic, log /tmp/claude-1000/cutpat.log; fetch single file C:/wl/out/<tag>/cutpat.tsv with guest.get). Then reply in NEEDS-FROM-ORACLE.md (c8-sheets cut pattern request, line ~297).
+- 2026-10-26 06:20: queued wallfill.cs probe (Facades 2026 wall coarse fill + window patterns; out gt_views/probe/wallfill_facades, tsv wallfill.tsv, log /tmp/claude-1000/wallfill.log). Reply goes under NEEDS-FROM-ORACLE.md 'wall hatch source' (line ~300).
