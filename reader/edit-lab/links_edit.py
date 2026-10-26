@@ -53,3 +53,15 @@ def set_instance_transform(ed,eid,dx=0,dy=0,dz=0,rot_deg=0.0,absolute=False):
         o=[R[0][0]*o[0]+R[0][1]*o[1],R[1][0]*o[0]+R[1][1]*o[1],o[2]]
     o=[dx,dy,dz] if absolute else [o[0]+dx,o[1]+dy,o[2]+dz]
     ed._rec_edit(eid,[(l3[2],72,struct.pack('<9d',*m)),(lo[2],24,struct.pack('<3d',*o))])
+
+def set_cad_path(ed,eid,new_full,display=None):
+    """CAD link/import type (MasterImportSymbol): ImportFileData.m_fullName / m_fileNameOnly / ExternalResourceRef.m_displayPath and the Path pair"""
+    import ntpath
+    log=ed.g.e.trace(eid)[3]; edits=[]
+    for i,l in enumerate(log):
+        n=l[1]
+        if n=='ImportFileData.m_fullName': edits.append((l[2],l[3]-l[2],enc(new_full)))
+        elif n=='ImportFileData.m_fileNameOnly': edits.append((l[2],l[3]-l[2],enc(ntpath.basename(new_full))))
+        elif n=='ExternalResourceRef.m_displayPath': edits.append((l[2],l[3]-l[2],enc(display or new_full)))
+        elif n=='std::pair< AString, AString >.second' and i>0 and log[i-1][1]=='std::pair< AString, AString >.first' and log[i-1][4]=='Path': edits.append((l[2],l[3]-l[2],enc(new_full)))
+    ed._rec_edit(eid,edits); return len(edits)
