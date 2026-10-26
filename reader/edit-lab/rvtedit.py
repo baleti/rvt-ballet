@@ -581,6 +581,12 @@ class Edit:
         g=self.g; W=g.W; T=self._tgen(tvp).template(tvp); L={n:(o,e,v) for n,o,e,v in T['log']}; ids=lambda n: int(re.search(r'(\d+)',str(L[n][2])).group(1))
         tplan,tsheet,tdraw=ids('Viewport.m_dbViewId'),ids('Element.m_ownerDBViewId'),ids('Viewport.m_dbDrawingId')
         tviewer=[x_ for x_ in (int(i) for i in re.findall(r'EID\((\d+)\)',str({n:v for n,o,e,v in T['hlog']}['ElementParents.m_regenOnly']))) if self.g.e.trace(x_)[2]['class']=='Viewer' and any(l[1]=='Viewer.m_dbViewId' and ('EID(%d)'%tplan) in str(l[4]) for l in self.g.e.trace(x_)[3])]
+        if not tviewer:      # neither the viewport header nor the plan view's cascade names the viewer in some real files: look for the Viewer element that points at the plan view (ids are allocated close together)
+            for cand in list(range(tplan-8,tplan+120)):
+                try:
+                    tt=self._tgen(cand).g.e.trace(cand) if False else self.g.e.trace(cand)
+                except Exception: continue
+                if tt[2]['class']=='Viewer' and any(l[1]=='Viewer.m_dbViewId' and ('EID(%d)'%tplan) in str(l[4]) for l in tt[3]): tviewer=[cand]; break
         tviewer=(tviewer or [self._grp(tplan)['Viewer']])[0]
         vg=self._grp(view); sg=self._grp(sheet); nid=g.nextid; g.nextid+=1
         m={tvp:nid,tplan:view,tsheet:sheet,tdraw:sg['DBDrawing'],tviewer:vg['Viewer']}
