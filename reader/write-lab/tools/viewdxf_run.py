@@ -9,7 +9,9 @@ os.makedirs(out,exist_ok=True)
 with guest.vmlock():
     guest.script('New-Item -ItemType Directory -Force C:/wl/corp | Out-Null; "ok"',60)
     guest.put(lf,gf,600)
-    p=guest.fresh(year); o=guest.run_job(year,p,src,tag,3000); print(o[-800:]); open(out+'/job.log','w').write(o)
+    for it in range(8):
+        p=guest.fresh(year); o=guest.run_job(year,p,src,tag,900); print(it,o[-300:]); open(out+'/job.log','a').write(o)
+        if 'DONE' in o and 'left=0' in o: break
     names=guest.script('Get-ChildItem C:/wl/out/%s -File | ForEach-Object { $_.Name }'%tag,90).split()
     for n in names:
         ok=guest.get('C:/wl/out/%s/%s'%(tag,n),os.path.join(out,n),600); print(n,ok)
