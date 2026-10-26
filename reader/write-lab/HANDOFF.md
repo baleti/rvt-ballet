@@ -83,3 +83,4 @@ READ FIRST: LOG.md tail, STATUS.md, scenes/README.md, ~/rvt-research/NEEDS-FROM-
 - 2026-10-26 06:20: queued wallfill.cs probe (Facades 2026 wall coarse fill + window patterns; out gt_views/probe/wallfill_facades, tsv wallfill.tsv, log /tmp/claude-1000/wallfill.log). Reply goes under NEEDS-FROM-ORACLE.md 'wall hatch source' (line ~300).
 - 2026-10-26 06:57: cutpat probe done + replied. wallfill probe still running/queued.
 - 2026-10-26 07:00: wallfill probe done + replied. cutpat + wallfill answered. Next: remaining NEEDS-FROM-ORACLE items (c8-sheets MEP view exports 2022 rme; studyx done; writer roadmap).
+- 2026-10-26 07:10: queued viewdxf (rme_basic 2022 in Revit 2026, per-plan DXF + element list for c8-sheets MEP_ABOVE request); out gt_views/probe/viewdxf_rme_basic_2022, log /tmp/claude-1000/viewdxf.log; then rme_advanced (35_*). Untested job: compile errors possible.
