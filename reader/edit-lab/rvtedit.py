@@ -356,10 +356,12 @@ class Edit:
         def rot(buf,zone):
             """outline boxes (header, first bytes of the zone item) are axis-aligned: old corner -> matching corner of the new box. The cached BRep behind them stays in
             symbol coordinates (Revit's own rotate leaves it), only the item's copy of Trf.m_3x3 changes (below)."""
-            b=bytearray(buf); o=0
+            b=bytearray(buf); o=self.g.W+8 if buf is not T['hdr'] else self.g.W+4      # leave the leading [id][stamp][length] words alone
+            anchors=[(x,y,z) for x in (bb[0],bb[3]) for y in (bb[1],bb[4]) for z in (bb[2],bb[5])]+[(ox,oy,oz)]
+            isanchor=lambda x,y,z: any(abs(x-a)<1e-7 and abs(y-b_)<1e-7 and abs(z-c)<1e-7 for a,b_,c in anchors)      # Revit's own rotate moves only the origin and the outline corners of the zone box (see _shifted)
             while o<=len(b)-24:
                 x,y,z=struct.unpack_from('<3d',b,o)
-                if o<zone and x==x and y==y and z==z and bb[0]-eps<=x<=bb[3]+eps and bb[1]-eps<=y<=bb[4]+eps and bb[2]-eps<=z<=bb[5]+eps and abs(x)+abs(y)+abs(z)>0:
+                if o<zone and x==x and y==y and z==z and all(w==0.0 or abs(w)>1e-9 for w in (x,y,z)) and abs(x*x+y*y+z*z-1)>1e-9 and isanchor(x,y,z) and bb[0]-eps<=x<=bb[3]+eps and bb[1]-eps<=y<=bb[4]+eps and bb[2]-eps<=z<=bb[5]+eps and abs(x)+abs(y)+abs(z)>0:
                     px,py=P(x,y)
                     if abs(x-bb[0])<eps: px=nb[0]
                     elif abs(x-bb[3])<eps: px=nb[3]
