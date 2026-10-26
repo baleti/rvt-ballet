@@ -291,12 +291,17 @@ class Edit:
         import struct,genlib
         hl={n:(o,e) for n,o,e,_ in T['hlog']}; bb=struct.unpack_from('<6d',T['hdr'],hl['Outline.m_minmax'][0]) if 'Outline.m_minmax' in hl else None; eps=1e-6
         if T['cls']=='SWall' and bb is not None: eps=float(os.environ.get('WALL_MARGIN','2'))       # wall solids carry vertices slightly outside the outline (reveals / sweeps); unit vectors are excluded below
+        anchors=None
+        if T['cls']=='FamilyInstance' and bb is not None:      # Revit's own MoveElement shifts only the instance origin and the cached outline corners of the zone item (gt: b0623 inst 314315); anything else that merely looks like a point is data
+            Lr={n:(o,e) for n,o,e,_ in T['log']}; anchors=[tuple(bb[0::3][:0]) ]
+            anchors=[(x,y,z) for x in (bb[0],bb[3]) for y in (bb[1],bb[4]) for z in (bb[2],bb[5])]
+            if 'FamilyInstance.m_instOrigin' in Lr: anchors.append(struct.unpack_from('<3d',T['rec'],Lr['FamilyInstance.m_instOrigin'][0]))
         def shift(buf):
-            b=bytearray(buf); o=0; n=0
+            b=bytearray(buf); o=self.g.W+8; n=0      # never touch the leading [id][stamp][length] words (small integers there decode as denormal doubles inside the box)
             if bb is None: return b,0      # no cached outline (annotation-like): only the record's origin fields move
             while o<=len(b)-24:
                 x,y,z=struct.unpack_from('<3d',b,o)
-                if x==x and y==y and z==z and bb[0]-eps<=x<=bb[3]+eps and bb[1]-eps<=y<=bb[4]+eps and bb[2]-eps<=z<=bb[5]+eps and abs(x)+abs(y)+abs(z)>0 and not (eps>1e-3 and abs(x*x+y*y+z*z-1)<1e-9):
+                if x==x and y==y and z==z and all(w==0.0 or abs(w)>1e-9 for w in (x,y,z)) and bb[0]-eps<=x<=bb[3]+eps and bb[1]-eps<=y<=bb[4]+eps and bb[2]-eps<=z<=bb[5]+eps and abs(x)+abs(y)+abs(z)>0 and not abs(x*x+y*y+z*z-1)<1e-9 and (anchors is None or any(abs(x-a)<1e-7 and abs(y-b_)<1e-7 and abs(z-c)<1e-7 for a,b_,c in anchors)):      # unit vectors (identity-matrix rows in Trf copies) are directions, never points: Revit's own MoveElement leaves them alone
                     struct.pack_into('<3d',b,o,x+dx,y+dy,z+dz); o+=24; n+=1
                 else: o+=1
             return b,n
