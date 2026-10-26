@@ -217,7 +217,7 @@ class Edit:
         g=self._tgen(eid); W=g.W; bj=g.bj; EHT=g.EHT; starts=[]; q=0
         while bj[q+W+4:q+W+6]==EHT:
             starts.append(q); q+=W+4+struct.unpack_from('<I',bj,q+W)[0]+4
-        hend=q; idb=struct.pack('<Q',eid); owners=set(); k=-1
+        hend=q; idb=eid.to_bytes(self.g.W,'little'); owners=set(); k=-1
         while True:
             k=bj.find(idb,k+1)
             if k<0 or k>=hend: break
@@ -243,7 +243,7 @@ class Edit:
         """what Revit's Delete removes with eid (learnt against Delete sets of Structural 2024): direct header-list dependents that cannot survive: hosted FamilyInstances (InsertableInst.m_hostId),
         tags whose only target is eid, dimensions/spot elevations/alignments left with fewer than 2 distinct references; joins, neighbours, floors and walls that merely list eid stay."""
         import struct
-        g=self.g; e=g.e; idb=struct.pack('<Q',eid); out={eid}
+        g=self.g; e=g.e; idb=eid.to_bytes(self.g.W,'little'); out={eid}
         for y in self.dependents(eid):
             pn,i,r,log,q=e.trace(y); c=r['class']; refs=lambda name: {bytes(g.bj[l[2]:l[2]+8]) for l in log if l[1] in name}
             if c=='FamilyInstance':
