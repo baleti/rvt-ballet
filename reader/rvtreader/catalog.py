@@ -33,6 +33,16 @@ def connect(db):
     c = sqlite3.connect(db); c.executescript(SCHEMA); return c
 
 
+def record(c, p, res, code):
+    """Store one already-extracted result (no commit); lets rvt2recoll fill the catalog without a second extraction."""
+    st = os.stat(p)
+    ent, cats = parse_counts(res.get('lines') or [])
+    cats = res.get('category_counts') or cats   # full table when the extractor provides it
+    c.execute('insert or replace into files values(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+              (p, st.st_size, st.st_mtime, sha1_of(p), str(res.get('version')), str(res.get('format')), str(res.get('build')), res.get('status'), code,
+               json.dumps(ent), json.dumps(cats), sum(cats.values()), time.time()))
+
+
 def add(db, paths, timeout=600, mem_mb=8192, force=False):
     from .api import extract_isolated
     c = connect(db); n = 0
@@ -42,11 +52,7 @@ def add(db, paths, timeout=600, mem_mb=8192, force=False):
         row = c.execute('select size, mtime from files where path=?', (p,)).fetchone()
         if row and not force and row == (st.st_size, st.st_mtime): continue
         res, code = extract_isolated(p, timeout=timeout, mem_mb=mem_mb)
-        ent, cats = parse_counts(res.get('lines') or [])
-        cats = res.get('category_counts') or cats   # full table when the extractor provides it
-        c.execute('insert or replace into files values(?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                  (p, st.st_size, st.st_mtime, sha1_of(p), str(res.get('version')), str(res.get('format')), str(res.get('build')), res.get('status'), code,
-                   json.dumps(ent), json.dumps(cats), sum(cats.values()), time.time()))
+        record(c, p, res, code)
         n += 1
     c.commit(); c.close(); return n
 

@@ -10,6 +10,13 @@ def main(argv=None):
     from .api import extract_isolated
     res, code = extract_isolated(argv[0], timeout=float(os.environ.get('RVT2RECOLL_TIMEOUT', 300)),
                                  mem_mb=int(os.environ.get('RVT2RECOLL_MEM_MB', 8192)))
+    cat = os.environ.get('RVT2RECOLL_CATALOG')   # fill the catalog DB from this extraction (never fails the filter)
+    if cat:
+        try:
+            from . import catalog
+            c = catalog.connect(cat); catalog.record(c, os.path.abspath(argv[0]), res, code); c.commit(); c.close()
+        except Exception as e:
+            print('rvt2recoll: catalog not updated: %s' % e, file=sys.stderr)
     body = '\n'.join('<p>%s</p>' % html.escape(l) for l in res.get('lines', []) if l.strip())
     print('<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><title>%s</title></head><body>\n%s\n</body></html>'
           % (html.escape(os.path.basename(argv[0])), body))

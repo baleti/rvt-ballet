@@ -10,6 +10,16 @@ def tmpfile(data, suffix='.rvt'):
 
 
 class T(unittest.TestCase):
+    def test_recoll_fills_catalog(self):
+        from rvtreader import catalog
+        p = tmpfile(b'not a revit file' * 20, '.rvt'); db = tmpfile(b'', '.db')
+        try:
+            env = dict(os.environ, RVT2RECOLL_CATALOG=db)
+            r = subprocess.run([sys.executable, '-m', 'rvtreader.recoll', p], cwd=ROOT, env=env, capture_output=True)
+            self.assertIn(r.returncode, (2, 3, 4))
+            self.assertEqual(catalog.add(db, [p]), 0)   # already recorded by the filter
+        finally: os.remove(p); os.remove(db)
+
     def test_garbage_is_corrupt(self):
         p = tmpfile(b'not revit' * 20)
         try:
