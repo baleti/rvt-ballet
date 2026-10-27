@@ -93,6 +93,16 @@ class T(unittest.TestCase):
         finally:
             for p in (a, b, db): os.remove(p)
 
+    def test_sql_virtual_tables_pushdown(self):
+        try: import apsw  # noqa
+        except ImportError: self.skipTest('apsw not installed')
+        from rvtreader import sqlvt
+        a = tmpfile(b'not a revit file ' * 10); b = tmpfile(b'neither is this one ' * 10)
+        cols, rows = sqlvt.query('select file from files', [a, b])
+        self.assertEqual(len(rows), 2)
+        cols, rows = sqlvt.query("select file from files where file = '%s'" % os.path.basename(b), [a, b])
+        self.assertEqual([r[0] for r in rows], [b])
+
     def test_usage(self):
         self.assertEqual(subprocess.run([sys.executable, '-m', 'rvtreader.cli_main'], capture_output=True, cwd=ROOT).returncode, 1)
 
