@@ -3,7 +3,7 @@ One row per category / level / room / view / sheet / material / family / type / 
 Types: file, version, row, name, id, number, class, level, kind, count, length, elevation, elevation-ft, scale, issue-date, drawn-by.
 Units are normalised to millimetres (`length`, `elevation`); the original unit stays in `elevation-ft`. `//elevation <2m` or `<6ft` compare in mm.
 Element rows (--elements) carry `reproduced`: the names of that element's parameters that are derived rather than read from stored parameter sets (e.g. `!//reproduced unconnected` keeps rows whose unconnected-height is stored)."""
-import json, os, shutil, subprocess
+import json, math, os, shutil, subprocess
 
 TYPES = ['file', 'version', 'row', 'name', 'id', 'number', 'class', 'level', 'kind', 'count', 'length', 'elevation', 'elevation-ft', 'scale', 'issue-date', 'drawn-by']
 DEFAULTS = ['file', 'row', 'name', 'count']
@@ -39,6 +39,10 @@ def table_rows(res):
 # Length parameters stored in Revit's internal unit (feet); converted to mm. Other numeric parameters stay raw (areas ft2, volumes ft3, angles rad) with no unit.
 LENGTH_PARAMS = {'unconnected-height', 'length', 'base-offset', 'top-offset', 'offset', 'width', 'height', 'thickness', 'elevation', 'sill-height', 'head-height',
                  'perimeter', 'base-extension-distance', 'top-extension-distance', 'rough-width', 'rough-height', 'elevation-from-level'}
+# Internal feet^2 / feet^3 / radians parameters converted to m2 / m3 / degrees (only names whose value type is certain from the corpus)
+AREA_PARAMS = {'area'}
+VOLUME_PARAMS = {'volume'}
+ANGLE_PARAMS = {'arrow-width-angle', 'hook-angle'}
 ELEMENT_FIXED = ['id', 'class', 'category', 'reproduced']
 
 
@@ -64,6 +68,9 @@ def element_rows(path, base):
             n = norm(k)
             if n in row or n in ('uniqueid', 'ifcguid') and False: continue
             if isinstance(v, float) and n in LENGTH_PARAMS: v = round(v * FT, 1)
+            elif isinstance(v, float) and n in AREA_PARAMS: v = round(v * 0.09290304, 6)
+            elif isinstance(v, float) and n in VOLUME_PARAMS: v = round(v * 0.028316846592, 6)
+            elif isinstance(v, float) and n in ANGLE_PARAMS: v = round(math.degrees(v), 4)
             row[n] = v
         st = stored.get(eid)
         if st is not None:   # names of parameters that are NOT read from stored parameter sets (derived/learned rules: ~96% exact against Revit)
@@ -104,6 +111,9 @@ def build_table(paths, timeout=600, mem_mb=8192, elements=False, cache_dir=None,
         for k in r:
             if k not in types: types.append(k)
     for n in LENGTH_PARAMS: units[n] = 'mm'
+    for n in AREA_PARAMS: units[n] = 'm2'
+    for n in VOLUME_PARAMS: units[n] = 'm3'
+    for n in ANGLE_PARAMS: units[n] = 'deg'
     return dict(types=types, defaults=DEFAULTS, exact=EXACT, units=units, rows=rows)
 
 
