@@ -12,3 +12,21 @@ def test_rename_len_and_tail():
     xml=out[4:].decode('utf-16le'); end=xml.index('</TransmissionData>')+19
     assert struct.unpack('<I',out[:4])[0]==end+2 and xml[end:]==TAIL
     assert xml.count('bb.rvt')==3 and 'a.rvt' not in xml
+
+def test_set_cad_path_fields():
+    from links_edit import set_cad_path, enc
+    P='std::pair< AString, AString >.'
+    log=[(0,'ImportFileData.m_fullName',10,30,'x'),(0,'ImportFileData.m_fileNameOnly',30,50,'x'),
+         (0,'ExternalResourceRef.m_displayPath',50,70,'x'),
+         (0,P+'first',70,80,'Path'),(0,P+'second',80,100,'x'),
+         (0,P+'first',100,110,'Other'),(0,P+'second',110,120,'x')]
+    got=[]
+    class E:  # synthetic stand-in for Edit: no Autodesk data
+        class g:
+            class e:
+                @staticmethod
+                def trace(eid): return (0,0,0,log)
+        def _rec_edit(self,eid,edits): got.extend(edits)
+    n=set_cad_path(E(),5,'C:\\d\\Renamed.dwg')
+    assert n==4 and [g[0] for g in got]==[10,30,50,80]
+    assert got[0][2]==enc('C:\\d\\Renamed.dwg') and got[1][2]==enc('Renamed.dwg')
