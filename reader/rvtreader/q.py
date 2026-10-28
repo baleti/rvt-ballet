@@ -31,3 +31,7 @@ def main(argv=None):
         print('rvtq: %s' % e, file=sys.stderr); return 2
     sys.stdout.write(out); sys.stderr.write(err)
     return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
