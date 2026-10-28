@@ -349,8 +349,10 @@ class Edit:
         a=math.radians(deg); co,si=math.cos(a),math.sin(a); L={n:(o,e) for n,o,e,_ in T['log']}
         io=L['FamilyInstance.m_instOrigin'][0]; ox,oy,oz=struct.unpack_from('<3d',T['rec'],io); cx=ox if cx is None else cx; cy=oy if cy is None else cy
         hl={n:(o,e) for n,o,e,_ in T['hlog']}
-        if 'Outline.m_minmax' not in hl: raise NotImplementedError('rotate: header has no stored bounding box (ElementHeader.m_pBBox null; 2020/2022 header variant) - class rot-nobbox')
-        ho=hl['Outline.m_minmax'][0]; bb=struct.unpack_from('<6d',T['hdr'],ho); eps=1e-6
+        nobb='Outline.m_minmax' not in hl      # 2020/2022 header variant (m_pBBox null): no cached outline to rotate, only the record (RefDir, Trf) changes, as in _shifted
+        if nobb: ho=0; bb=(ox,oy,oz,ox,oy,oz)
+        else: ho=hl['Outline.m_minmax'][0]; bb=struct.unpack_from('<6d',T['hdr'],ho)
+        eps=1e-6
         P=lambda x,y:(cx+co*(x-cx)-si*(y-cy), cy+si*(x-cx)+co*(y-cy)); V=lambda x,y:(co*x-si*y, si*x+co*y)
         corners=[P(x,y) for x in (bb[0],bb[3]) for y in (bb[1],bb[4])]; nb=(min(c[0] for c in corners),min(c[1] for c in corners),bb[2],max(c[0] for c in corners),max(c[1] for c in corners),bb[5])
         def rot(buf,zone):
@@ -386,7 +388,8 @@ class Edit:
                         vx,vy=V(x,y) if vs>0 else (co*x+si*y,-si*x+co*y); struct.pack_into('<3d',b,o,vx,vy,z); o+=24; continue
                 o+=1
             return b
-        hdr=rot(T['hdr'],10**9); item=rot(T['item'],int(os.environ.get('AABB_BELOW','200'))); struct.pack_into('<6d',hdr,ho,*nb)
+        if nobb: hdr=bytearray(T['hdr']); item=bytearray(T['item'])
+        else: hdr=rot(T['hdr'],10**9); item=rot(T['item'],int(os.environ.get('AABB_BELOW','200'))); struct.pack_into('<6d',hdr,ho,*nb)
         # the header outline triples were rotated as points above; then overwritten with the recomputed box
         rec=bytearray(T['rec'])
         for n,o,e,v in T['log']:
