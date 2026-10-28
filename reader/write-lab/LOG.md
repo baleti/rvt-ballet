@@ -364,3 +364,8 @@ scenes/2024_writer_house1.rte (+37 elements) and 2024_writer_house2.rte (+48) PA
 - 2026-10-20 UPPER-LEVEL ROOFS: spec `roof_rects` takes `level` (name); make_roof_group maps level 355 -> target level id and adds the fitted z slopes (rooffit3p zslope) x level elevation. specs/roofs5_{2024,2026}.json (two roofs on level R2 z=14, one on L1): vcheck PASS, own reader bbox z 14.0..14.984 (R2), 0..0.984 (L1), xy exact. stageb_check also checks bbox z. Revit protocol queued 1311_scene_roofs5_*; remote-host still unreachable.
 - README.md added (entry point for the CLI deliverable).
 - 2026-10-20 15:35 (c7-writer): remote-host back; overlay VM CID 30 restarted (HANDOFF.md cmd). roofs4 (portrait) and roofs5 (upper-level) PASS the full Revit protocol in 2024 AND 2026 (API audit off/on ok, UI ok, manifest check incl. bbox z, PICKCHECK 0 misses). Needs generated/stageb/<name>_<year>.rte copies before queueing stageb_job (jobs 1310/1311).
+
+## 2026-10-28 (c8-writer, new session on remote-host)
+- Oracle: viewwall probe (jobs/viewwall.cs) answered the c8-sheets L3/L4 wall-hatch request in NEEDS-FROM-ORACLE.md; compile lesson: ParameterFilterElement has no PassesFilter in the 2026 API (cost one extra vm.lock wait of ~5 h; the lock is unfair, 5-6 agents compete).
+- State check: scenes/REGRESSION.md has 0 FAIL; 2026 tower20/campus3/campus5 and fitout are PASS; viewports exist for 2024+2026. Real gaps left: free-shape stairs/railings/curtain walls, general door/window wall cuts, free-position rooms by writer, blend/sweep family rosettas, worksets/design options.
+- remote-host MemAvailable is ~3-4 GB (other agents): no scene builds or new VM VMs until it exceeds 6 GB.
