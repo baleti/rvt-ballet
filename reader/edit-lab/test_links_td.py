@@ -30,3 +30,13 @@ def test_set_cad_path_fields():
     n=set_cad_path(E(),5,'C:\\d\\Renamed.dwg')
     assert n==4 and [g[0] for g in got]==[10,30,50,80]
     assert got[0][2]==enc('C:\\d\\Renamed.dwg') and got[1][2]==enc('Renamed.dwg')
+
+def test_add_link_instance_roundtrip():
+    import pytest,tempfile
+    src=os.path.expanduser('~/studyx-tests/links/w/mk_link24.rvt')       # Revit-made empty project + one link type + 2 instances (no Autodesk sample content)
+    if not os.path.exists(src): pytest.skip('mk_link24.rvt not present')
+    os.environ['PART']='Partitions/1'
+    import rvtedit,links_edit
+    ed=rvtedit.Edit(src); nid=links_edit.add_link_instance(ed,2747,50); dst=os.path.join(tempfile.mkdtemp(),'o.rvt'); ed.save(dst)
+    t=rvtedit.Edit(dst).g.e.trace(nid); assert t[2]['class']=='RvtLinkInstance' if isinstance(t[2],dict) else 'RvtLinkInstance' in str(t[2])
+    f={l[1]:l[4] for l in t[3] if len(l)>4}; assert f['RvtLinkInstance.m_name']=='3' and abs(float(str(f['Trf.m_or']).strip('[]').split(',')[0])-100.0)<1e-9

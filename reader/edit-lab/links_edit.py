@@ -65,3 +65,16 @@ def set_cad_path(ed,eid,new_full,display=None):
         elif n=='ExternalResourceRef.m_displayPath': edits.append((l[2],l[3]-l[2],enc(display or new_full)))
         elif n=='std::pair< AString, AString >.second' and i>0 and log[i-1][1]=='std::pair< AString, AString >.first' and log[i-1][4]=='Path': edits.append((l[2],l[3]-l[2],enc(new_full)))
     ed._rec_edit(eid,edits); return len(edits)
+
+def add_link_instance(ed,src_inst,dx=0.0,dy=0.0,dz=0.0,name=None):
+    """new RvtLinkInstance = clone of src_inst translated by (dx,dy,dz) and registered; the instance name (unique per link type) defaults to str(old+1)
+    (a one-character name is patched in place). Verified in Revit 2024 on a Revit-made file (single partition); pre-2024 hosts reject any insertion (4-byte ids)."""
+    g=ed.g; nid=ed.clone_raw(src_inst); ed._register(src_inst,nid)
+    log=g.e.trace(src_inst)[3]; base=log[0][2]-22; hd,rec,it,n=g.new[-1]; rec=bytearray(rec)
+    for l in log:
+        if l[1]=='RvtLinkInstance.m_name':
+            old=bytes(rec[l[2]-base+4:l[3]-base]).decode('utf-16le'); new=name or str(int(old)+1); assert len(new)==len(old),'name length change not supported'
+            rec[l[2]-base+4:l[3]-base]=new.encode('utf-16le')
+        if l[1]=='Trf.m_or':
+            o=l[2]-base; x,y,z=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x+dx,y+dy,z+dz)
+    g.new[-1]=(hd,bytes(rec),it,n); return nid
