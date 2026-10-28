@@ -40,3 +40,25 @@ def test_add_link_instance_roundtrip():
     ed=rvtedit.Edit(src); nid=links_edit.add_link_instance(ed,2747,50); dst=os.path.join(tempfile.mkdtemp(),'o.rvt'); ed.save(dst)
     t=rvtedit.Edit(dst).g.e.trace(nid); assert t[2]['class']=='RvtLinkInstance' if isinstance(t[2],dict) else 'RvtLinkInstance' in str(t[2])
     f={l[1]:l[4] for l in t[3] if len(l)>4}; assert f['RvtLinkInstance.m_name']=='3' and abs(float(str(f['Trf.m_or']).strip('[]').split(',')[0])-100.0)<1e-9
+
+def _mk():
+    import pytest
+    src=os.path.expanduser('~/studyx-tests/links/w/mk_link24.rvt')
+    if not os.path.exists(src): pytest.skip('mk_link24.rvt not present')
+    os.environ['PART']='Partitions/1'; return src
+def _fields(path,eid):
+    import rvtedit
+    return {l[1]:l[4] for l in rvtedit.Edit(path).g.e.trace(eid)[3] if len(l)>4}
+def test_move_instance_roundtrip(tmp_path):
+    import rvtedit,links_edit
+    src=_mk(); ed=rvtedit.Edit(src); links_edit.set_instance_transform(ed,2747,dx=10); ed.save(str(tmp_path/'o.rvt'))
+    f=_fields(str(tmp_path/'o.rvt'),2747); assert abs(float(str(f['Trf.m_or']).strip('[]').split(',')[0])-60.0)<1e-9
+    g=_fields(str(tmp_path/'o.rvt'),2745); assert abs(float(str(g['Trf.m_or']).strip('[]').split(',')[0]))<1e-9      # untouched
+def test_link_path_edit_roundtrip(tmp_path):
+    import rvtedit,links_edit
+    src=_mk(); ed=rvtedit.Edit(src); n=links_edit.set_link_path(ed,2744,'C:/wl/T24b.rvt'); assert n>=3; ed.save(str(tmp_path/'o.rvt'))
+    f=_fields(str(tmp_path/'o.rvt'),2744); assert f['ModelPath.m_path']=='C:/wl/T24b.rvt' and f['ExternalResourceRef.m_displayPath']=='C:/wl/T24b.rvt'
+def test_delete_instance_roundtrip(tmp_path):
+    import rvtedit
+    src=_mk(); ed=rvtedit.Edit(src); ed.delete(2747); ed.save(str(tmp_path/'o.rvt'))
+    ids=set(rvtedit.Edit(str(tmp_path/'o.rvt')).g.e.m.ids); assert 2747 not in ids and 2745 in ids and 2744 in ids
