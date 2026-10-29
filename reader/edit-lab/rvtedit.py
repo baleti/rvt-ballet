@@ -478,11 +478,28 @@ class Edit:
         else: r[4:8]=nid.to_bytes(4,'little')
         if os.environ.get('TRIP')!='tmpl': struct.pack_into('<3I',r,8,*self._trip())      # TRIP=tmpl: keep the template row's own triple (the episode of the partition that holds the template)
         return bytes(r)
+    def _part_of_rows(self,et,n,S):
+        """partition name of every ElemTable row (cached): header candidates per partition (numpy), id at i+4"""
+        import struct,rvt_scan
+        if getattr(self,'_por',None) is None or len(self._por)!=n:
+            m=self.g.e.m; W=self.g.W; owner={}
+            for pn,p in m.parts.items():
+                for i in rvt_scan.header_candidates_tagged(p['joined'],m.idarr,W,m.etags):
+                    owner.setdefault(int.from_bytes(p['joined'][int(i)+4:int(i)+4+W],'little'),pn)
+            self._por=[owner.get(int.from_bytes(et[6+S*k:6+S*k+W],'little')) for k in range(n)]
+        return self._por
     def _trip(self):
         import struct
         g=self.g; et=g._et(); n=struct.unpack_from('<I',et,2)[0]
         S=min((s for s in (40,28,32,36,44) if 0<=len(et)-6-n*s<256),default=40)      # row stride: 40 B in 2024+, 28 B in the 2019 files
-        best=max(range(n),key=lambda k:(struct.unpack_from('<I',et,6+S*k+12)[0],struct.unpack_from('<I',et,6+S*k+8)[0]))
+        rng=range(n)
+        if g.pn and len(g.e.m.parts)>1 and not os.environ.get('TRIP_GLOBAL'):      # multi-partition files: the triple is the episode of the partition the element goes into (b0623 P1 0x24a, P3 0x24b, P4 0x24c)
+            po=self._part_of_rows(et,n,S); rng=[k for k in range(n) if po[k]==g.pn] or range(n)
+            if not os.environ.get('TRIP'):      # most common triple of that partition's rows (max picks late-modified rows: P1 would get (0x24a,0x24c,0x24c) and the copy is not loaded)
+                import collections
+                t=collections.Counter(struct.unpack_from('<3I',et,6+S*k+8) for k in rng).most_common(1)[0][0]
+                return tuple(x+int(os.environ.get('TRIPADD','0')) for x in t)
+        best=max(rng,key=lambda k:(struct.unpack_from('<I',et,6+S*k+12)[0],struct.unpack_from('<I',et,6+S*k+8)[0]))
         ea,eb,_=struct.unpack_from('<3I',et,6+S*best+8); t=(eb,eb,eb) if os.environ.get('TRIP')=='same' else (ea,eb,eb)
         return tuple(x+int(os.environ.get('TRIPADD','0')) for x in t)      # TRIPADD=1: Revit's own save gave the new element the NEXT episode (gt_text: 0x251 -> 0x252)
     def add_wall(self,p0,p1,height,level_id,level_z,type_id,phase_id,like_wall,year=int(os.environ.get('YEAR','2024')),width=None):

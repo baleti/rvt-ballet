@@ -8,7 +8,7 @@ _ins0=wlpart.Partition.insert_at
 def _ins_merge(self,pos,data):
     """INS_MERGE=1: grow the member that holds pos in place when the result still fits (Revit's own save does this: gt_copy header chain 130330 -> 130579 B) instead of
     splitting it into new members (first-member descriptor in the partition header then describes a one-record member)"""
-    if os.environ.get('INS_MERGE'):
+    if os.environ.get('INS_MERGE','1')!='0':
         k,off=self.locate(pos); m=self.mem[k]
         if len(m['raw'])+len(data)<=self.LIMIT:
             raw=bytes(m['raw']); m['raw']=bytearray(raw[:off]+data+raw[off:]); m['dirty']=True; return
