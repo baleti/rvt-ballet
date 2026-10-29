@@ -169,9 +169,7 @@ def _font(name, bold):
                 out = subprocess.run(['fc-match', '-f', '%{file}|%{family}', '%s:%s' % (name, 'bold' if bold else 'regular')], capture_output=True, text=True, timeout=5).stdout
                 path, fam = out.split('|', 1)
             else:      # Windows / macOS: no fontconfig, look in the system font folders (rvtplat.fonts)
-                try: from rvtplat import fonts as _pf
-                except ImportError:
-                    sys.path.insert(0, os.path.join(os.path.expanduser('~'), 'src', 'rvtplat')); from rvtplat import fonts as _pf
+                from . import _plat; _pf = _plat.fonts()
                 path, fam = _pf.find(name, bold)
             f = ImageFont.truetype(path, 200)
             sub = _SUBST.get(name.lower())
