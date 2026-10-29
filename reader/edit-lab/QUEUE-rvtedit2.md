@@ -8,7 +8,7 @@ NB: the plan file ~/demo-state/PLAN-viewers-editors.md named by the orchestrator
 3. [ ] Pre-2024 insertion default path: re-run b0292 (2022) cp with CLI defaults (expect element +1) and add text/sheet/clone on a 2022 and a 2019 file; classify.
 4. [ ] Pre-2024 untouched-content check: control vs edited fingerprint diff for mv/rot/dele/asp on 6 files of 2019/2020/2022/2023 (PASS-W budget).
 5. [ ] Zero-edit rewrite (noop save) of 30 studyx files across years: open + SaveAs + fingerprint identical to the original (corruption baseline for the save path).
-6. [ ] Byte-level guarantee: for every edit op, assert that all partitions/streams not touched by the op are byte-identical to the source (offline test over the 35 offsweep files).
+6. [~] (2026-10-29: b0629 + b0623 done, 11 ops: each touches only the owning partition (+ElemTable/Latest for insert/delete); extend to the 35 files) Byte-level guarantee: for every edit op, assert that all partitions/streams not touched by the op are byte-identical to the source (offline test over the 35 offsweep files).
 7. [ ] Edit chains: edit-save-reopen x5 (mv, rot, cp, asp, dele in sequence) on 8 files, Revit 2026 open after every step.
 8. [ ] Multi-edit single save: 20 mixed ops in one rvtedit call (move/rotate/copy/delete/param/rename/crop/vds/text/sheet) on 5 files; Revit open + readback of all.
 9. [ ] Insert into every partition of the other multi-partition 2024 files (not only b0623): pick 6, cp into each partition, Revit 2026 loads the copy (elements +1).
