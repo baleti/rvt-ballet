@@ -1,6 +1,6 @@
 # QUEUE c8-writer (write-lab). Newest status at top of each item; tick when done.
 
-1. [ ] Wall cuts, isolated walls: rosettas walls_open_geom3 (2024, 2026) queued (jobq 220200_*); then fit_open_geom3.py with SRC += geom3, per direction, extended features (L*H, hp*H, direction sign); target: rec/item unexplained < 5 per direction.
+1. [~] Wall cuts, isolated walls: 2026 geom3 DONE and fitted (rec 0 unexplained in all 4 directions, item 17-39 unexplained, files/openfit_geom3iso_2026.json); next: explain the remaining item doubles (position regime? try features x*L, positions beyond 75 ft), then 2024 (rosetta 220240 queued).
 2. [ ] Wall cuts, joined walls: decode why the wall record grows (geom2: 4087..10905 B) = join/neighbour sections; diff one 4087 B and one 9146 B record.
 3. [ ] Window instance record 571/573 B regimes: fit_inst on geom3 windows.
 4. [ ] Wire fitted cuts into genlib2.make_wall_open (any direction, within the isolated-wall regime); new spec key; vcheck + full protocol 2024/2026.

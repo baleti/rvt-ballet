@@ -1,6 +1,6 @@
 import sys,os,re,json,struct,collections; sys.path.insert(0,os.path.expanduser('~/rvt-research/write-lab'))
 import rvtgen,fitgen
-Y=int(sys.argv[1]); SRC=[('walls_open_geom_base',[10,12,9,14,10,11]),('walls_open_geom2_base',[10,12,9,14,11,13])]
+Y=int(sys.argv[1]); SRC=[('walls_open_geom3_base',None)] if os.environ.get('ISOLATED') else [('walls_open_geom_base',[10,12,9,14,10,11]),('walls_open_geom2_base',[10,12,9,14,11,13])]
 by=collections.defaultdict(list)
 for tag,Hs in SRC:
     g=rvtgen.Gen(os.path.expanduser('~/rvt-research/rosetta/%d_%s.rte'%(Y,tag)))
@@ -15,7 +15,7 @@ for tag,Hs in SRC:
         # window of this wall: nearest window origin to the 0.4 point
         wx0,wy0=sx+(ex-sx)*0.4,sy+(ey-sy)*0.4
         wi=min(wins,key=lambda a:(a[1][0]-wx0)**2+(a[1][1]-wy0)**2)
-        L=((ex-sx)**2+(ey-sy)**2)**.5; H=Hs[n//4]; q=n%4
+        L=((ex-sx)**2+(ey-sy)**2)**.5; H=(Hs[n//4] if Hs else float([r for r in rows if r[0]=='BB' and r[1]==str(w)][0][3].split(',')[2])); q=n%4
         f={'1':1.0,'sx':sx,'sy':sy,'ex':ex,'ey':ey,'L':L,'H':H,'wx':wi[1][0],'wy':wi[1][1],'hp':0.4*L,'LH':L*H,'hpH':0.4*L*H,'H2':H*H,'L2':L*L}
         by[q].append((w,t,f,wi[0]))
     
@@ -33,4 +33,4 @@ for q,lst in sorted(by.items()):
     for key in ('rec','item','hdr'):
         r=fitgen.fit_samples([t[key] for w,t,f,i in lst],[f for w,t,f,i in lst],maxterms=3); out[str(q)][key]=r
         print('  ',key,'fitted',len(r['found']) if r else None,'unexpl',len((r or {}).get('unexpl',[])))
-json.dump(out,open(os.path.expanduser('~/rvt-research/write-lab/files/openfit_geom3_%d.json'%Y+''),'w'))
+json.dump(out,open(os.path.expanduser('~/rvt-research/write-lab/files/openfit_geom3%s_%d.json'%(('iso' if os.environ.get('ISOLATED') else ''),Y)+''),'w'))
