@@ -1,2 +1,0 @@
-rvt-sheets: ~/rvt-research/corpus/2020/20_Residential_Sample_Project.rvt
-  open http://127.0.0.1:8813/sheets/#local   (Ctrl-C to stop)

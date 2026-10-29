@@ -1,2 +1,0 @@
-rvt-sheets: ~/rosetta/2026_view_e_category_base.rte
-  open http://127.0.0.1:8812/sheets/#local   (Ctrl-C to stop)

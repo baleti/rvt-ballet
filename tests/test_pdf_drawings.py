@@ -88,6 +88,7 @@ def test_real_svg_pdf(tmp_path, sizes):
 
 def test_pdf_missing_converter(monkeypatch, tmp_path):
     monkeypatch.setattr(pdf.shutil, "which", lambda name: None)
+    monkeypatch.setenv("RVT_BROWSER", "/nonexistent/browser")        # no rsvg-convert and no Chromium-family browser either
     with pytest.raises(RuntimeError, match="rsvg-convert not installed"):
         pdf.svgs_to_pdf([], str(tmp_path / "out.pdf"))
     assert not list(tmp_path.iterdir())

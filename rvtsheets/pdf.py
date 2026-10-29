@@ -13,7 +13,7 @@ def _font(bold=False):
         f = ''
         if shutil.which('fc-match'): f = subprocess.run(['fc-match', '-f', '%{file}', 'Arial:bold' if bold else 'Arial'], capture_output=True, text=True).stdout.strip()
         if not f:
-            from . import _plat; f = _plat.fonts().find('Arial', bold=bold) or ''
+            from . import _plat; r = _plat.fonts().find('Arial', bold=bold); f = (r[0] if isinstance(r, (tuple, list)) else r) or ''
         _FONT[bold] = TTFont(f)
     return _FONT[bold]
 

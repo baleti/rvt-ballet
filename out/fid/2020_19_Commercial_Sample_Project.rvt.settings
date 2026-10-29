@@ -1,8 +1,0 @@
-Traceback (most recent call last):
-  File "~/src/rvt-sheets/tools/check_settings.py", line 154, in <module>
-    if __name__ == '__main__': main()
-                               ~~~~^^
-  File "~/src/rvt-sheets/tools/check_settings.py", line 123, in main
-    T.add('viewport.scale', abs(1 / vp['scale'] - float(ovw.get('Scale', 0))) < 1e-6, vpid)
-                                ~~^~~~~~~~~~~~~
-ZeroDivisionError: division by zero
