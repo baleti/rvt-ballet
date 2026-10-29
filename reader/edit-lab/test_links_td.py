@@ -62,3 +62,17 @@ def test_delete_instance_roundtrip(tmp_path):
     import rvtedit
     src=_mk(); ed=rvtedit.Edit(src); ed.delete(2747); ed.save(str(tmp_path/'o.rvt'))
     ids=set(rvtedit.Edit(str(tmp_path/'o.rvt')).g.e.m.ids); assert 2747 not in ids and 2745 in ids and 2744 in ids
+
+def test_save_atomic_overwrite_in_place(tmp_path):
+    import shutil,rvtedit,links_edit
+    src=_mk(); work=str(tmp_path/'w.rvt'); shutil.copy(src,work)
+    ed=rvtedit.Edit(work); links_edit.set_instance_transform(ed,2747,dx=10); links_edit.save_atomic(ed,work)       # overwrite the file it was read from
+    f=_fields(work,2747); assert abs(float(str(f['Trf.m_or']).strip('[]').split(',')[0])-60.0)<1e-9
+    assert [p.name for p in tmp_path.iterdir()]==['w.rvt']          # no temp leftovers
+def test_save_atomic_failure_keeps_original(tmp_path):
+    import shutil,pytest,links_edit
+    src=_mk(); work=str(tmp_path/'w.rvt'); shutil.copy(src,work); before=open(work,'rb').read()
+    class Bad:
+        def save(self,p): open(p,'wb').write(b'partial'); raise RuntimeError('boom')
+    with pytest.raises(RuntimeError): links_edit.save_atomic(Bad(),work)
+    assert open(work,'rb').read()==before and [p.name for p in tmp_path.iterdir()]==['w.rvt']

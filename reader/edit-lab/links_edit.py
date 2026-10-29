@@ -78,3 +78,15 @@ def add_link_instance(ed,src_inst,dx=0.0,dy=0.0,dz=0.0,name=None):
         if l[1]=='Trf.m_or':
             o=l[2]-base; x,y,z=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x+dx,y+dy,z+dz)
     g.new[-1]=(hd,bytes(rec),it,n); return nid
+
+def save_atomic(ed,dst):
+    """save to a temp file in the destination directory, fsync, then os.replace: an interrupted save never leaves a half-written .rvt (dst may be the source file itself)"""
+    import tempfile
+    d=os.path.dirname(os.path.abspath(dst)); fd,tmp=tempfile.mkstemp(prefix='.rvtedit-',suffix='.tmp',dir=d); os.close(fd)
+    try:
+        ed.save(tmp)
+        with open(tmp,'rb') as f: os.fsync(f.fileno())
+        os.replace(tmp,dst)
+    except BaseException:
+        if os.path.exists(tmp): os.remove(tmp)
+        raise
