@@ -42,7 +42,7 @@ def file_hash(path):
     idx_fn = os.path.join(ROOT, 'filehash.json')
     try: idx = json.load(open(idx_fn, encoding='utf-8'))
     except Exception: idx = {}
-    st = os.stat(path); k = '%s|%d|%d' % (os.path.abspath(path), st.st_size, int(st.st_mtime))
+    st = os.stat(path); k = '%s|%d|%d' % (os.path.normcase(os.path.abspath(path)), st.st_size, int(st.st_mtime))      # normcase: C:\Users and c:\users are one file on Windows
     if k in idx: return idx[k]
     h = hashlib.sha1()
     with open(path, 'rb') as fh:

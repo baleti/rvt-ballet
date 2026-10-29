@@ -41,7 +41,7 @@ def test_directory_key_and_metadata(model):
         "settings": cache.SETTINGS_VERSION,
     }
     key = hashlib.sha1(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:16]
-    assert item.path == str(model.resolve())
+    assert os.path.normcase(item.path) == os.path.normcase(str(model.resolve()))
     assert item.key == key
     assert item.dir == str(Path(cache.ROOT) / key)
     assert item.fn("sheet_1.svg") == str(Path(item.dir) / "sheet_1.svg")
@@ -125,7 +125,7 @@ def test_file_hash_and_index(model, contents):
     assert cache.file_hash(model) == expected
     assert cache.file_hash(model) == expected
     stat = model.stat()
-    key = "%s|%d|%d" % (model.resolve(), stat.st_size, int(stat.st_mtime))
+    key = "%s|%d|%d" % (os.path.normcase(str(model.resolve())), stat.st_size, int(stat.st_mtime))
     assert json.loads((Path(cache.ROOT) / "filehash.json").read_text()) == {key: expected}
     assert list(Path(cache.ROOT).iterdir()) == [Path(cache.ROOT) / "filehash.json"]
 
