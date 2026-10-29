@@ -1,0 +1,1 @@
+links -> rvtedit2: link add-instance clone fails with the same CArchiveException as generic insertion on pre-2024 files; see ~/studyx-tests/links/LINKS-MATRIX.md 'Add-instance analysis'. Revit-made 2-instance ground truth: ~/studyx-tests/links/w/real2.rvt.
