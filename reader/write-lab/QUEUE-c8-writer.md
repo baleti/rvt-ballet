@@ -26,4 +26,4 @@
 22. [ ] Revit open audit ON (Document.Open with audit) for every savegate output: no repair prompts; add audit step to matrix_rvt_edit.py --open.
 23. [ ] Semantic diff: dump (jobs/geomdump) of source vs edited file in Revit: only the declared element differs (element count, ids, parameters).
 24. [ ] Revit 2024 kill-rate: rerun tools/mini_open.py 16 opens now that the host disk has 42 GB free; if still ~50% restart overlay VM with MEM=10G and compare.
-25. [ ] Savegate gate evidence file: generate the oracle matrix result file (--evidence F) from the PASS rows so 'gate open RVT 2024/2026' can be opened with evidence.
+25. [~] (generator tools/make_gate_evidence.py + evidence/ rows written; needs more rows before gate open) Savegate gate evidence file: generate the oracle matrix result file (--evidence F) from the PASS rows so 'gate open RVT 2024/2026' can be opened with evidence.
