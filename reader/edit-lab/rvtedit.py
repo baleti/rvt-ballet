@@ -493,7 +493,7 @@ class Edit:
         g=self.g; et=g._et(); n=struct.unpack_from('<I',et,2)[0]
         S=min((s for s in (40,28,32,36,44) if 0<=len(et)-6-n*s<256),default=40)      # row stride: 40 B in 2024+, 28 B in the 2019 files
         rng=range(n)
-        if g.pn and len(g.e.m.parts)>1 and not os.environ.get('TRIP_GLOBAL'):      # multi-partition files: the triple is the episode of the partition the element goes into (b0623 P1 0x24a, P3 0x24b, P4 0x24c)
+        if g.pn and g.W==8 and len(g.e.m.parts)>1 and not os.environ.get('TRIP_GLOBAL'):      # 4-byte-id (pre-2024) files: the global maximum triple loads the copy (b0292 2022), the per-partition one does not      # multi-partition files: the triple is the episode of the partition the element goes into (b0623 P1 0x24a, P3 0x24b, P4 0x24c)
             po=self._part_of_rows(et,n,S); rng=[k for k in range(n) if po[k]==g.pn] or range(n)
             if not os.environ.get('TRIP'):      # most common triple of that partition's rows (max picks late-modified rows: P1 would get (0x24a,0x24c,0x24c) and the copy is not loaded)
                 import collections
