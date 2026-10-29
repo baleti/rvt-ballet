@@ -8,7 +8,7 @@
 6. [ ] SCOREBOARD-h2.md: keep savegate rows (2024 full+colmove ok, 2026 example+colmove ok); add rows for wall move, wall delete, param edit through savegate (tools/matrix_rvt_edit.py with spec pairs from full_2024/2026).
 7. [~] (queued 220220_scene_example_{2024,2026}: full protocol + pick check) Run protocol on specs/example_2024.json and example_2026.json (never Revit-tested); add to scenes/REGRESSION.md.
 8. [ ] Free-size roofs: D>W landscape/portrait done; levels above L1 done; sloped/hip roofs rosetta.
-9. [ ] Stairs/railings/curtain walls writer (free shape): rosettas with 2 lengths each, fit linear in length.
+9. [~] (rosettas stair_len, railing_len, curtain_len defined + queued 220230_rosetta_len_{2024,2026}; then fit linear in length)  Stairs/railings/curtain walls writer (free shape): rosettas with 2 lengths each, fit linear in length.
 10. [ ] Rooms on L1 / bounded by arbitrary walls without the finishing pass.
 11. [x] DONE 2026-10-14 (LOG.md): blend needs top profile at its own z; sweep needs a vertical sketch plane, profile in XY at path start. 12 complex-geometry family rosettas for 2024+2026.
 12. [ ] Tags by pure writer (type import + Latest delta).

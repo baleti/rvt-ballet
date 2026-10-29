@@ -382,6 +382,29 @@ using (var t = new Transaction(d, "wg2")) { t.Start();
  t.Commit(); }
 ''')
 
+F['stair_len']=("[SEED house_base] straight stair Level 1 -> Level 2, run (60,40)-(75+12*v,40) justification Center; variant: 12 ft longer run (same riser count? Revit may add risers: the differential shows which doubles move with the length)",r'''
+double LEN = v == 1 ? 12 : 0;
+var scope = new StairsEditScope(d, "stairs"); ElementId sid = scope.Start(l1.Id, l2.Id);
+using (var t = new Transaction(d, "run")) { t.Start(); StairsRun.CreateStraightRun(d, sid, Line.CreateBound(new XYZ(60,40,0), new XYZ(75+LEN,40,0)), StairsRunJustification.Center); t.Commit(); }
+scope.Commit(new StairsFailurePreprocessor()); out_ += "stair=" + sid;
+''')
+F['railing_len']=("[SEED house_base] railing on Level 1 along (60,50)-(80+10*v,50)-(80+10*v,58), first RailingType; variant: first segment 10 ft longer",r'''
+double LEN = v == 1 ? 10 : 0;
+using (var t = new Transaction(d, "r")) { t.Start(); var rt = new FilteredElementCollector(d).OfClass(typeof(RailingType)).FirstElement().Id;
+ var loop = new CurveLoop(); loop.Append(Line.CreateBound(new XYZ(60,50,0), new XYZ(80+LEN,50,0))); loop.Append(Line.CreateBound(new XYZ(80+LEN,50,0), new XYZ(80+LEN,58,0))); var r = Railing.Create(d, loop, rt, l1.Id); t.Commit(); out_ += "railing=" + r.Id; }
+''')
+F['curtain_len']=("[SEED house_base] curtain wall (first Curtain WallType) (60,62)-(84+12*v,62) height 12 on Level 1, grid lines u at x=66,72,78 and v at z=4,8 (same in both), mullions on every grid segment; variant: wall 12 ft longer",r'''
+double LEN = v == 1 ? 12 : 0;
+using (var t = new Transaction(d, "cw")) { t.Start();
+ var cwt = new FilteredElementCollector(d).OfClass(typeof(WallType)).Cast<WallType>().First(x => x.Kind == WallKind.Curtain);
+ var w = Wall.Create(d, Line.CreateBound(new XYZ(60,62,0), new XYZ(84+LEN,62,0)), cwt.Id, l1.Id, 12, 0, false, false); d.Regenerate();
+ var mt = new FilteredElementCollector(d).OfClass(typeof(MullionType)).Cast<MullionType>().First(); var cg = w.CurtainGrid; var gl = new List<CurtainGridLine>();
+ foreach (var x in new double[] { 66, 72, 78 }) gl.Add(cg.AddGridLine(false, new XYZ(x, 62, 0), false));
+ foreach (var z in new double[] { 4, 8 }) gl.Add(cg.AddGridLine(true, new XYZ(60, 62, z), false));
+ d.Regenerate(); int nm = 0; foreach (var g in gl) foreach (Curve c in g.AllSegmentCurves) { try { g.AddMullions(c, mt, false); nm++; } catch { } }
+ t.Commit(); out_ += "cw=" + w.Id + " mullions=" + nm; }
+''')
+
 F['walls_open_geom3']=("48 ISOLATED walls (cells 110 ft apart on an 8x6 grid, cell (cx,cy) origin (110*cx-300,110*cy-250)), exactly ONE window (first Windows symbol, sill 3) at relative position 0.4; wall i: dir=[+x,+y,-x,-y][i%4], length L in 14..64 and height H in 9..14 from System.Random(7), start offset inside the cell; variant: windows at relative position 0.6. Isolated walls never join, so the wall record size is constant (walls_open_geom2 walls touch and have variable records)",r'''
 using (var t = new Transaction(d, "wg3")) { t.Start();
  var wt = new FilteredElementCollector(d).OfClass(typeof(WallType)).Cast<WallType>().First(x => x.Kind == WallKind.Basic);
