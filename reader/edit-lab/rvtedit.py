@@ -765,4 +765,12 @@ if __name__=='__main__':
         elif k=='mv': print(ed.move(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
         elif k=='deps': print('dependents',int(a[0]),[(i,ed.g.e.trace(i)[2]['class']) for i in ed.dependents(int(a[0]))]); sys.exit(0)
         elif k=='del': ed.delete(*[int(x) for x in a[0].split(',')])
-    ed.save(dst); print('saved')
+    ed.save(dst)
+    if os.environ.get('RVTEDIT_GATE','0')!='0':      # save gate (rvt-ballet): structural self-check of the written file; refuse (delete the output, exit 2) on any problem. RVTEDIT_GATE=strict also checks added/deleted counts
+        import selfcheck
+        _ad=len(getattr(ed.g,'new',[]) or []) if os.environ['RVTEDIT_GATE']=='strict' else None; _de=len(getattr(ed.g,'deleted',[]) or []) if _ad is not None else None
+        _pr=selfcheck.check(src,dst,_ad,_de)
+        if _pr:
+            os.remove(dst); print('GATE FAIL (output removed):'); [print('  '+x) for x in _pr]; sys.exit(2)
+        print('gate ok')
+    print('saved')
