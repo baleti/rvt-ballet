@@ -1,0 +1,27 @@
+# QUEUE rvtedit2 (edit matrix + edit-lab), written 2026-10-29
+Goal: every .rvt written by rvt-ballet / rvtedit opens in Revit (2024, 2026) without repair, untouched content identical, edit visible as intended.
+Oracle now: Revit 2026 (MX_VM=2026 / PROBE_VM=2026, 2024 files upgrade on open); Revit 2024 guest is intermittently killed. Work top to bottom; tick with date + measured result.
+NB: the plan file ~/demo-state/PLAN-viewers-editors.md named by the orchestrator does not exist; derived from PROGRESS.md.
+
+1. [ ] Finish sweep s2 (groups 2,3) and publish the aggregate in SCOREBOARD (cells run / PASS / PASS-W / FAIL by class).
+2. [ ] mv-origin0: b0614 inst 22239 (origin 0,0,0, identity Trf, geometry in project coords): offline +1,+1 but Revit bbox moves 3,2. Revit-made MoveElement ground truth (mx/gt_move2.py pattern), diff item/record, fix _shifted.
+3. [ ] Pre-2024 insertion default path: re-run b0292 (2022) cp with CLI defaults (expect element +1) and add text/sheet/clone on a 2022 and a 2019 file; classify.
+4. [ ] Pre-2024 untouched-content check: control vs edited fingerprint diff for mv/rot/dele/asp on 6 files of 2019/2020/2022/2023 (PASS-W budget).
+5. [ ] Zero-edit rewrite (noop save) of 30 studyx files across years: open + SaveAs + fingerprint identical to the original (corruption baseline for the save path).
+6. [ ] Byte-level guarantee: for every edit op, assert that all partitions/streams not touched by the op are byte-identical to the source (offline test over the 35 offsweep files).
+7. [ ] Edit chains: edit-save-reopen x5 (mv, rot, cp, asp, dele in sequence) on 8 files, Revit 2026 open after every step.
+8. [ ] Multi-edit single save: 20 mixed ops in one rvtedit call (move/rotate/copy/delete/param/rename/crop/vds/text/sheet) on 5 files; Revit open + readback of all.
+9. [ ] Insert into every partition of the other multi-partition 2024 files (not only b0623): pick 6, cp into each partition, Revit 2026 loads the copy (elements +1).
+10. [ ] Large files: cp/text/sheet on the 3 biggest 2024 studyx files (>100 MB), memory (RSS) and time numbers, Revit open.
+11. [ ] Workshared / central / detached models: cp, move, param edit on 4 workshared 2024 files; check worksets (element keeps its workset) and that Revit opens detached.
+12. [ ] Delete cascade: dele of hosted instances, walls with inserts, groups, views with viewports, sheets; Revit open + no orphan errors.
+13. [ ] Group edits: move/copy/delete a group instance and a member of a group; Revit read-back.
+14. [ ] Type edits: change type (instance -> other symbol), type parameter edit, rename type, duplicate type; Revit read-back.
+15. [ ] Create elements from scratch in an existing file: wall, floor, column, door in wall (hosted add), room, grid, level: one probe each on 2 files; Revit open + collector count (reuse add_wall, extend).
+16. [ ] Views/sheets/viewports: place_view (needs a plan-view template viewport), schedule instance, tag, dimension create; fix the SKIP classes of s2 (place_view/hide/ovx = SKIP on tiny files, find files that have targets).
+17. [ ] Phases, design options, worksets, filters, view templates: one read-modify op each; Revit read-back.
+18. [ ] Purge / delete unused types, upgrade/save-as across years: our file opened in 2026 and re-saved; reader (our own) must still read it identically to the source.
+19. [ ] Regression suite: turn the verified minimal repros (b0623 cp into P0/P1/P3/P4, b0615 sheet/text/clone, b0629 mv/rot/cp, b0623 view 312 rename/vds/crop, b0292 cp) into one script `mx/regress.py` runnable in one Revit session (probe), aggregate pass count to SCOREBOARD.
+20. [ ] Retry policy in vmbatch: re-verify FAIL-OPEN CorruptModel cells once in a fresh batch (b0615 new_sheet flake: identical bytes opened fine twice) and report flake rate.
+21. [ ] Save-gate for rvt-ballet: before overwrite, run the edit, then offline self-check (reader re-read of the output: element count, ids unique, ElemTable rows = records, chain walks) and refuse to write on failure; add tests that mutate the output to prove the gate refuses.
+22. [ ] Revit 2024 comparison once the guest is stable: re-run the s2 groups on the 2024 oracle and diff results against 2026 (expect upgrade artifacts to vanish).
