@@ -19,7 +19,9 @@ H1RUN = os.path.expanduser('~/.local/share/offload/h1run')
 
 def rss_mb():
     try: return int(open('/proc/self/statm').read().split()[1]) * 4096 // 2 ** 20
-    except Exception: return 0
+    except Exception:
+        try: from . import _plat; return _plat.mem().rss_bytes() // 2 ** 20        # Windows / macOS
+        except Exception: return 0
 
 
 def parse_mem(s):

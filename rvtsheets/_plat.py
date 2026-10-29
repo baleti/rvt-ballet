@@ -17,3 +17,4 @@ def _mod(name):
 def render(): return _mod('render')
 def fonts(): return _mod('fonts')
 def fsio(): return _mod('fsio')
+def mem(): return _mod('mem')
