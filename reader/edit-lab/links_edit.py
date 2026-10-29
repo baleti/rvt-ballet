@@ -90,3 +90,20 @@ def save_atomic(ed,dst):
     except BaseException:
         if os.path.exists(tmp): os.remove(tmp)
         raise
+
+def target_problem(path):
+    """None if `path` looks like a readable Revit file (exists, non-empty, compound file with BasicFileInfo); else a reason string.
+    Revit 2024 refuses to OPEN a host whose link target is truncated, random or empty (Software problem / Unspecified error), so callers should check before relinking to a local file."""
+    sys.path.insert(0,os.path.expanduser('~/rvt-research/write-lab')); import cfb
+    if not os.path.isfile(path): return 'missing'
+    if os.path.getsize(path)==0: return 'empty'
+    try:
+        c=cfb.CFB(open(path,'rb').read()); s=c.streams()
+    except Exception as e: return 'not a compound file (%s)'%type(e).__name__
+    if 'BasicFileInfo' not in s: return 'no BasicFileInfo stream'
+    try:
+        import olefile,io; o=olefile.OleFileIO(io.BytesIO(open(path,'rb').read()))      # allocation table must not point past the end of the file (truncated copy)
+        used=[i for i,v in enumerate(o.fat) if v!=0xFFFFFFFF]
+        if used and (max(used)+2)*o.sectorsize>os.path.getsize(path): return 'truncated (allocation table beyond end of file)'
+    except ImportError: pass
+    return None

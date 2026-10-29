@@ -76,3 +76,12 @@ def test_save_atomic_failure_keeps_original(tmp_path):
         def save(self,p): open(p,'wb').write(b'partial'); raise RuntimeError('boom')
     with pytest.raises(RuntimeError): links_edit.save_atomic(Bad(),work)
     assert open(work,'rb').read()==before and [p.name for p in tmp_path.iterdir()]==['w.rvt']
+
+def test_target_problem(tmp_path):
+    import shutil,links_edit
+    src=_mk(); good=str(tmp_path/'g.rvt'); shutil.copy(src,good)
+    assert links_edit.target_problem(good) is None
+    assert links_edit.target_problem(str(tmp_path/'none.rvt'))=='missing'
+    open(tmp_path/'e.rvt','wb').write(b''); assert links_edit.target_problem(str(tmp_path/'e.rvt'))=='empty'
+    open(tmp_path/'r.rvt','wb').write(os.urandom(5000)); assert 'compound' in links_edit.target_problem(str(tmp_path/'r.rvt'))
+    data=open(src,'rb').read(); open(tmp_path/'t.rvt','wb').write(data[:len(data)//2]); assert links_edit.target_problem(str(tmp_path/'t.rvt'))
