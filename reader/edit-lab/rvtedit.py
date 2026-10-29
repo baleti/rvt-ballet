@@ -707,7 +707,7 @@ if __name__=='__main__':
         _ps=sorted((n for n in cfb.CFB(open(src,'rb').read()).streams() if n.startswith('Partitions/')),key=lambda n:int(n.split('/')[1]))
         _big=[n for n in _ps if len(cfb.CFB(open(src,'rb').read()).streams()[n].data)>20000] if len(_ps)>1 else _ps
         os.environ['PART']=(_big or _ps)[-1]      # the last partition can be a tiny stub without the serialized dummy item that anchors new zone items (Site 2026, 2022 multi-partition files)
-    _EX=('str','fld','vpo','mva','asp','rl','rv','dbl','int','mv','rot','mvd','delf','dele','del','vtpl','vds','hide','ovr','ovx','hidecat','catovr','vt','upl','delv','dels')
+    _EX=('crop','str','fld','vpo','mva','asp','rl','rv','dbl','int','mv','rot','mvd','delf','dele','del','vtpl','vds','hide','ovr','ovx','hidecat','catovr','vt','upl','delv','dels')
     if not os.environ.get('PART') and not os.environ.get('PARTSET'):      # existing-element edits must run in the partition that owns the element
         _x=[o.split(':') for o in sys.argv[3:] if o.split(':')[0] in _EX]
         if _x and not any(o.split(':')[0] in ('cp','aw','as','av','pv','at','tn') for o in sys.argv[3:]):
@@ -720,7 +720,7 @@ if __name__=='__main__':
     if _auto and os.environ.get('PART') and any(o.split(':')[0] in ('as','av','pv','at','tn','crop') for o in sys.argv[3:]):
         # view/sheet ops: new elements go into the partition that holds the edited view/sheet (their existing records are patched in the same save); Electrical 2026 has them in 39 of 38..41
         _o=[o.split(':') for o in sys.argv[3:] if o.split(':')[0] in ('as','av','pv','at','tn','crop')][0]
-        try: _pn=ed.g.e.trace(int(_o[1]))[0]
+        try: _pn=ed.latest_partition(int(_o[1])) or ed.g.e.trace(int(_o[1]))[0]      # newest record of a duplicated element
         except Exception: _pn=ed.g.pn
         if _o[0]=='pv' and (_o[2].isdigit() or _o[3].isdigit()): _pn=ed.g.e.trace(int(_o[2]) if _o[2].isdigit() else int(_o[3]))[0]
         if _pn!=ed.g.pn: os.environ['PART']=_pn; ed=Edit(src)
