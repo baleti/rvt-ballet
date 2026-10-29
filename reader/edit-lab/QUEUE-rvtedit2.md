@@ -4,7 +4,7 @@ Oracle now: Revit 2026 (MX_VM=2026 / PROBE_VM=2026, 2024 files upgrade on open);
 NB: the plan file ~/demo-state/PLAN-viewers-editors.md named by the orchestrator does not exist; derived from PROGRESS.md.
 
 1. [ ] Finish sweep s2 (groups 2,3) and publish the aggregate in SCOREBOARD (cells run / PASS / PASS-W / FAIL by class).
-2. [ ] mv-origin0: b0614 inst 22239 (origin 0,0,0, identity Trf, geometry in project coords): offline +1,+1 but Revit bbox moves 3,2. Revit-made MoveElement ground truth (mx/gt_move2.py pattern), diff item/record, fix _shifted.
+2. [x] (2026-10-29: Revit's own MoveElement throws on that beam; discovery now skips absurd-extent instances) mv-origin0: b0614 inst 22239 (origin 0,0,0, identity Trf, geometry in project coords): offline +1,+1 but Revit bbox moves 3,2. Revit-made MoveElement ground truth (mx/gt_move2.py pattern), diff item/record, fix _shifted.
 3. [ ] Pre-2024 insertion default path: re-run b0292 (2022) cp with CLI defaults (expect element +1) and add text/sheet/clone on a 2022 and a 2019 file; classify.
 4. [ ] Pre-2024 untouched-content check: control vs edited fingerprint diff for mv/rot/dele/asp on 6 files of 2019/2020/2022/2023 (PASS-W budget).
 5. [ ] Zero-edit rewrite (noop save) of 30 studyx files across years: open + SaveAs + fingerprint identical to the original (corruption baseline for the save path).
