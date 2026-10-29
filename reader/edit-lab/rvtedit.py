@@ -476,7 +476,8 @@ class Edit:
         W=self.g.W; r=bytearray(T['row']); r[0:W]=nid.to_bytes(W,'little')
         if W==8: r[20:28]=nid.to_bytes(self.g.W,'little')
         else: r[4:8]=nid.to_bytes(4,'little')
-        struct.pack_into('<3I',r,8,*self._trip()); return bytes(r)
+        if os.environ.get('TRIP')!='tmpl': struct.pack_into('<3I',r,8,*self._trip())      # TRIP=tmpl: keep the template row's own triple (the episode of the partition that holds the template)
+        return bytes(r)
     def _trip(self):
         import struct
         g=self.g; et=g._et(); n=struct.unpack_from('<I',et,2)[0]
