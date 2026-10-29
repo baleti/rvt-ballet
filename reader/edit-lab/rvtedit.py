@@ -39,7 +39,7 @@ class Edit:
         if pn!=self.g.pn: raise RuntimeError('element %d lives in %s but this save edits %s (multi-partition file: edit one partition per save; env PART)'%(eid,pn,self.g.pn))
     def _defer(self,eid,fn):
         """edits are applied by Gen.commit in descending offset order (offsets refer to the unmodified file), so queue instead of applying"""
-        self._chk(eid); i=self.g.e.trace(eid)[1]; self.g.edits=getattr(self.g,'edits',[])+[(i,fn)]
+        self._chk(eid); _t=self.g.e.trace(eid); i=_t[1]; self.g.edits=getattr(self.g,'edits',[])+[(_t[4]+0.5,fn)]      # keyed at the record END: an insertion (new record chain) lands 4 bytes after the record start and must run after this edit, not inside the span it rewrites
     def _rec_edit(self,eid,edits):
         """several edits of ONE record must reach Editor.modify together (each modify rewrites the whole record from the unmodified bytes)"""
         self.pending=getattr(self,'pending',{}); p=self.pending.setdefault(eid,[]); first=not p; p.extend(edits)

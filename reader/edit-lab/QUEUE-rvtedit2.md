@@ -10,7 +10,7 @@ NB: the plan file ~/demo-state/PLAN-viewers-editors.md named by the orchestrator
 5. [ ] Zero-edit rewrite (noop save) of 30 studyx files across years: open + SaveAs + fingerprint identical to the original (corruption baseline for the save path).
 6. [~] (2026-10-29: b0629 + b0623 done, 11 ops: each touches only the owning partition (+ElemTable/Latest for insert/delete); extend to the 35 files) Byte-level guarantee: for every edit op, assert that all partitions/streams not touched by the op are byte-identical to the source (offline test over the 35 offsweep files).
 7. [ ] Edit chains: edit-save-reopen x5 (mv, rot, cp, asp, dele in sequence) on 8 files, Revit 2026 open after every step.
-8. [ ] Multi-edit single save: 20 mixed ops in one rvtedit call (move/rotate/copy/delete/param/rename/crop/vds/text/sheet) on 5 files; Revit open + readback of all.
+8. [~] (2026-10-29: 11 mixed ops in one save on b0615 pass the strict gate after the _defer ordering fix; Revit read-back queued) Multi-edit single save: 20 mixed ops in one rvtedit call (move/rotate/copy/delete/param/rename/crop/vds/text/sheet) on 5 files; Revit open + readback of all.
 9. [ ] Insert into every partition of the other multi-partition 2024 files (not only b0623): pick 6, cp into each partition, Revit 2026 loads the copy (elements +1).
 10. [ ] Large files: cp/text/sheet on the 3 biggest 2024 studyx files (>100 MB), memory (RSS) and time numbers, Revit open.
 11. [ ] Workshared / central / detached models: cp, move, param edit on 4 workshared 2024 files; check worksets (element keeps its workset) and that Revit opens detached.
