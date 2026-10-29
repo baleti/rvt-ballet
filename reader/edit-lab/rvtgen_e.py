@@ -3,6 +3,17 @@ Seed = a Revit-saved file that already contains ONE element of the wanted kind (
 import sys,struct,os,zlib; sys.path.insert(0,'~/rvt-research/write-lab')
 os.environ.setdefault('RVT_GEOM','1')
 import wledit,wlrec,rvtw,cfb,wlpart
+
+_ins0=wlpart.Partition.insert_at
+def _ins_merge(self,pos,data):
+    """INS_MERGE=1: grow the member that holds pos in place when the result still fits (Revit's own save does this: gt_copy header chain 130330 -> 130579 B) instead of
+    splitting it into new members (first-member descriptor in the partition header then describes a one-record member)"""
+    if os.environ.get('INS_MERGE'):
+        k,off=self.locate(pos); m=self.mem[k]
+        if len(m['raw'])+len(data)<=self.LIMIT:
+            raw=bytes(m['raw']); m['raw']=bytearray(raw[:off]+data+raw[off:]); m['dirty']=True; return
+    return _ins0(self,pos,data)
+wlpart.Partition.insert_at=_ins_merge
 def _spans(pt,base,old,new):
     """apply old->new at partition offset base as the minimal changed spans (back to front), so a record that straddles two gzip
     members is edited inside each member without moving bytes across the boundary"""
