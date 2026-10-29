@@ -33,6 +33,12 @@ for name in only:
             SEEDPATH=OVR.get(name) or 'C:\\wl\\'+seed
             cs=(PRE+body+POST).replace("__Y__",str(year)).replace('__SEEDPATH__',SEEDPATH).replace('__V__',str(v)).replace('__SEED__',seed).replace('__NAME__',tag)
             o=guest.run_job(year,port,cs,tag,400)
+            for att in range(4):  # Revit in the CI guest is killed at random right after start (measured ~50% for 2024): retry with a fresh Revit
+                if 'ROSETTA' in o or 'urlopen error' not in o: break
+                port=guest.fresh(year)
+                if not port: break
+                if name in SEEDUP: guest.put(SEEDUP[name],'C:/wl/hb_%d.rte'%year)
+                o=guest.run_job(year,port,cs,tag,400)
             ok='ROSETTA' in o
             print(name,lab,('created '+o[o.find('ROSETTA'):][:1500].replace('\n',' ')) if ok else 'FAIL: '+o[:900].replace('\n',' '),flush=True)
             if not ok: continue
