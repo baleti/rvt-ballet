@@ -382,6 +382,19 @@ using (var t = new Transaction(d, "wg2")) { t.Start();
  t.Commit(); }
 ''')
 
+F['walls_open_geom3']=("48 ISOLATED walls (cells 110 ft apart on an 8x6 grid, cell (cx,cy) origin (110*cx-300,110*cy-250)), exactly ONE window (first Windows symbol, sill 3) at relative position 0.4; wall i: dir=[+x,+y,-x,-y][i%4], length L in 14..64 and height H in 9..14 from System.Random(7), start offset inside the cell; variant: windows at relative position 0.6. Isolated walls never join, so the wall record size is constant (walls_open_geom2 walls touch and have variable records)",r'''
+using (var t = new Transaction(d, "wg3")) { t.Start();
+ var wt = new FilteredElementCollector(d).OfClass(typeof(WallType)).Cast<WallType>().First(x => x.Kind == WallKind.Basic);
+ var ws = new FilteredElementCollector(d).OfClass(typeof(FamilySymbol)).OfCategory(BuiltInCategory.OST_Windows).Cast<FamilySymbol>().First(); ws.Activate(); d.Regenerate();
+ var rnd = new System.Random(7); double[][] dirs = { new double[]{1,0}, new double[]{0,1}, new double[]{-1,0}, new double[]{0,-1} };
+ for (int i = 0; i < 48; i++) { int q = i % 4, cx = i % 8, cy = i / 8; double L = 14 + Math.Round(rnd.NextDouble() * 50, 1), H = 9 + Math.Round(rnd.NextDouble() * 5, 1);
+  double ox = 110 * cx - 300 + 10 + (q == 2 ? 70 : 0), oy = 110 * cy - 250 + 10 + (q == 3 ? 70 : 0);
+  var p0 = new XYZ(ox, oy, 0); var p1 = new XYZ(ox + dirs[q][0] * L, oy + dirs[q][1] * L, 0);
+  var w = Wall.Create(d, Line.CreateBound(p0, p1), wt.Id, l1.Id, H, 0, false, false); d.Regenerate();
+  double f = v == 0 ? 0.4 : 0.6; var pos = p0 + (p1 - p0) * f; d.Create.NewFamilyInstance(new XYZ(pos.X, pos.Y, 3), ws, w, l1, StructuralType.NonStructural); out_ += i + ":" + ox + "," + oy + ";"; }
+ t.Commit(); }
+''')
+
 F['topography_shift']=("same 5-point surface as 'topography' (corners (0,0,0),(40,0,2),(40,40,4),(0,40,2), centre (20,20,5)) translated by (+100,+50) in the variant (same z)",r'''
 using (var t = new Transaction(d, "ts")) { t.Start(); double dx = v == 1 ? 100 : 0, dy = v == 1 ? 50 : 0; var pts = new List<XYZ> { new XYZ(dx, dy, 0), new XYZ(40 + dx, dy, 2), new XYZ(40 + dx, 40 + dy, 4), new XYZ(dx, 40 + dy, 2), new XYZ(20 + dx, 20 + dy, 5) }; TopographySurface.Create(d, pts); t.Commit(); }
 ''')
