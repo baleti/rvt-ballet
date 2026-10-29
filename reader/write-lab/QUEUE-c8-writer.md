@@ -18,7 +18,7 @@
 
 ## Added 2026-10-29 (user order: rvt-ballet open/edit/save/overwrite with zero corruption; Revit VM is the verifier)
 16. [ ] Save-gate Revit matrix, class by class (tools/matrix_rvt_edit.py pairs, open via open_test.py with api_stage retry): param edit, wall move, wall delete, column move (done 2024+2026), door add, window add, floor add, level add, view add, sheet add, text note, rename type. Record PASS/FAIL per row per year in SCOREBOARD-h2.md.
-17. [ ] Identity save: untouched copy of 10 delivered scenes through savegate save_as and overwrite; byte-identical output expected; Revit open ok each (2024 + 2026).
+17. [~] (offline part DONE 2026-10-29: 10/10 scenes byte-identical through savegate save_as; Revit open of the originals = protocol PASS; overwrite variant + Revit reopen of outputs still open) Identity save: untouched copy of 10 delivered scenes through savegate save_as and overwrite; byte-identical output expected; Revit open ok each (2024 + 2026).
 18. [ ] Overwrite safety: kill the save mid-write (journal recovery), concurrent-modification guard, readonly target, full disk (tmpfs) : original untouched in every case; document results.
 19. [ ] Extreme files: 300 MB container (exp/huge_raw.py), 0 elements template, 200k-entity DWG-style stress is dwg side; RVT: tower20 (736 elements) save + open in both years.
 20. [ ] All writable versions: 2024, 2026 verified; try 2020-2023, 2025 corpus files through savegate identity save and open in Revit 2026 (2020 opens via upgrade) : list which versions are safe.
