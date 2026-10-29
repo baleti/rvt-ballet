@@ -702,6 +702,39 @@ class Edit:
         self.g.commit(dst)
 if __name__=='__main__':
     src,dst=sys.argv[1:3]
+    if not os.environ.get('PART') and not os.environ.get('PARTSET') and not os.environ.get('RVTEDIT_NOSPLIT'):
+        # ops on elements that live in DIFFERENT partitions of a multi-partition file cannot share one save (one partition per Gen): run them as sequential passes,
+        # each pass reading the previous output (same result as an edit chain); the gate (if on) runs on the last pass against the original source
+        _NEW=('cp','aw','as','av','pv','at','tn')
+        _ops=sys.argv[3:]
+        if len(_ops)>1:
+            _e0=Edit(src); _grp={}
+            if len(_e0.g.e.m.parts)>1:
+                for _o in _ops:
+                    _k=_o.split(':')
+                    try: _pn='NEW' if _k[0] in _NEW else (_e0.latest_partition(int(_k[1].split(',')[0])) or _e0.g.e.trace(int(_k[1].split(',')[0]))[0])
+                    except Exception: _pn='?'
+                    _grp.setdefault(_pn,[]).append(_o)
+            del _e0
+            if len(_grp)>1:
+                import subprocess,tempfile
+                _cur=src; _tmps=[]; _gate=os.environ.get('RVTEDIT_GATE','0')
+                _order=list(_grp.items())
+                for _n,(_pn,_g) in enumerate(_order):
+                    _last=_n==len(_order)-1; _out=dst if _last else tempfile.mktemp(suffix='.rvt',dir=os.path.dirname(os.path.abspath(dst)) or '.')
+                    _env=dict(os.environ,RVTEDIT_NOSPLIT='1',RVTEDIT_GATE='0')
+                    _r=subprocess.run([sys.executable,os.path.abspath(__file__),_cur,_out]+_g,env=_env,capture_output=True,text=True)
+                    sys.stdout.write(_r.stdout)
+                    if _r.returncode!=0 or not os.path.exists(_out):
+                        sys.stderr.write(_r.stderr); [os.remove(t) for t in _tmps if os.path.exists(t)]; sys.exit(_r.returncode or 1)
+                    if _cur!=src and os.path.exists(_cur): os.remove(_cur)
+                    _cur=_out
+                if _gate!='0':
+                    import selfcheck
+                    _pr=selfcheck.check(src,dst,None,None)
+                    if _pr: os.remove(dst); print('GATE FAIL (output removed):'); [print('  '+x) for x in _pr]; sys.exit(2)
+                    print('gate ok')
+                print('saved (%d passes: %s)'%(len(_order),', '.join(str(k) for k,_ in _order))); sys.exit(0)
     if not os.environ.get('PART') and any(o.split(':')[0] in ('cp','aw','as','av','pv','at','tn') for o in sys.argv[3:]):
         import cfb       # multi-partition files: new elements must go into the LAST partition (Electrical 2026 / Site 2024 experiments)
         _ps=sorted((n for n in cfb.CFB(open(src,'rb').read()).streams() if n.startswith('Partitions/')),key=lambda n:int(n.split('/')[1]))
