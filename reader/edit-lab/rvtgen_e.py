@@ -4,6 +4,15 @@ import sys,struct,os,zlib; sys.path.insert(0,'~/rvt-research/write-lab')
 os.environ.setdefault('RVT_GEOM','1')
 import wledit,wlrec,rvtw,cfb,wlpart
 
+_tr0=wledit.Editor.trace
+def _trace_part(self,eid,which=0):
+    """an element can have records in several partitions (older copy + newest save); with PART set, prefer the record of that partition"""
+    P=os.environ.get('PART')
+    if P and which==0:
+        for r in self.m.find(eid):
+            if r[0]==P: return r
+    return _tr0(self,eid,which)
+wledit.Editor.trace=_trace_part
 _ins0=wlpart.Partition.insert_at
 def _ins_merge(self,pos,data):
     """INS_MERGE=1: grow the member that holds pos in place when the result still fits (Revit's own save does this: gt_copy header chain 130330 -> 130579 B) instead of
