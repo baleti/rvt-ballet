@@ -46,6 +46,11 @@ for name in only:
             gt=GT.replace('__FILE__','C:/wl/out/%s.rte'%tag).replace('__TAG__',tag+'_gt').replace('__START__','0').replace('__COUNT__','1000000').replace('__FAMMAX__','20')
             o2=guest.run_job(year,port,gt,tag+'_gt',600)
             if 'DONE' not in o2: time.sleep(20); o2=guest.run_job(year,port,gt,tag+'_gt',900)   # one retry: the first call right after the open can hit the client read timeout
+            for att in range(4):  # Revit killed at random (urlopen error): fresh Revit, rerun the export of the saved file
+                if 'DONE' in o2 or 'urlopen error' not in o2: break
+                port=guest.fresh(year)
+                if not port: break
+                o2=guest.run_job(year,port,gt,tag+'_gt',900)
             if 'DONE' in o2: guest.get('C:/wl/out/%s_gt.gt'%tag,os.path.expanduser('~/rvt-research/gt_geom/%s.tsv'%fn)); print('  gt ok',flush=True)
             else: print('  gt FAIL',o2[-300:].replace('\n',' '),flush=True)
             guest.down(year)
