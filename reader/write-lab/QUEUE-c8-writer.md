@@ -15,3 +15,15 @@
 13. [ ] Worksets / design options rosettas.
 14. [ ] 2021-23, 2025 add-ins (Revit 2021 never exposed the agent port).
 15. [ ] Oracle requests: check ~/rvt-research/NEEDS-FROM-ORACLE.md bottom each hour; answer c8-sheets/c8-geometry/rvtedit2.
+
+## Added 2026-10-29 (user order: rvt-ballet open/edit/save/overwrite with zero corruption; Revit VM is the verifier)
+16. [ ] Save-gate Revit matrix, class by class (tools/matrix_rvt_edit.py pairs, open via open_test.py with api_stage retry): param edit, wall move, wall delete, column move (done 2024+2026), door add, window add, floor add, level add, view add, sheet add, text note, rename type. Record PASS/FAIL per row per year in SCOREBOARD-h2.md.
+17. [ ] Identity save: untouched copy of 10 delivered scenes through savegate save_as and overwrite; byte-identical output expected; Revit open ok each (2024 + 2026).
+18. [ ] Overwrite safety: kill the save mid-write (journal recovery), concurrent-modification guard, readonly target, full disk (tmpfs) : original untouched in every case; document results.
+19. [ ] Extreme files: 300 MB container (exp/huge_raw.py), 0 elements template, 200k-entity DWG-style stress is dwg side; RVT: tower20 (736 elements) save + open in both years.
+20. [ ] All writable versions: 2024, 2026 verified; try 2020-2023, 2025 corpus files through savegate identity save and open in Revit 2026 (2020 opens via upgrade) : list which versions are safe.
+21. [ ] Edit classes on a REAL corpus file copy (not writer scenes): single param edit, move, delete on Snowdon samples; open in 2024/2026 VM; pass matrix.
+22. [ ] Revit open audit ON (Document.Open with audit) for every savegate output: no repair prompts; add audit step to matrix_rvt_edit.py --open.
+23. [ ] Semantic diff: dump (jobs/geomdump) of source vs edited file in Revit: only the declared element differs (element count, ids, parameters).
+24. [ ] Revit 2024 kill-rate: rerun tools/mini_open.py 16 opens now that the host disk has 42 GB free; if still ~50% restart overlay VM with MEM=10G and compare.
+25. [ ] Savegate gate evidence file: generate the oracle matrix result file (--evidence F) from the PASS rows so 'gate open RVT 2024/2026' can be opened with evidence.
