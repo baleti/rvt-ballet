@@ -14,7 +14,7 @@ NB: the plan file ~/demo-state/PLAN-viewers-editors.md named by the orchestrator
 9. [ ] Insert into every partition of the other multi-partition 2024 files (not only b0623): pick 6, cp into each partition, Revit 2026 loads the copy (elements +1).
 10. [ ] Large files: cp/text/sheet on the 3 biggest 2024 studyx files (>100 MB), memory (RSS) and time numbers, Revit open.
 11. [ ] Workshared / central / detached models: cp, move, param edit on 4 workshared 2024 files; check worksets (element keeps its workset) and that Revit opens detached.
-12. [ ] Delete cascade: dele of hosted instances, walls with inserts, groups, views with viewports, sheets; Revit open + no orphan errors.
+12. [~] (2026-10-29: b0615 delv section/plan, dele text/instance save + strict gate ok offline; Revit probe_del.log queued) Delete cascade: dele of hosted instances, walls with inserts, groups, views with viewports, sheets; Revit open + no orphan errors.
 13. [ ] Group edits: move/copy/delete a group instance and a member of a group; Revit read-back.
 14. [ ] Type edits: change type (instance -> other symbol), type parameter edit, rename type, duplicate type; Revit read-back.
 15. [ ] Create elements from scratch in an existing file: wall, floor, column, door in wall (hosted add), room, grid, level: one probe each on 2 files; Revit open + collector count (reuse add_wall, extend).
