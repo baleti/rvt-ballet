@@ -10,7 +10,7 @@
 8. [ ] Free-size roofs: D>W landscape/portrait done; levels above L1 done; sloped/hip roofs rosetta.
 9. [ ] Stairs/railings/curtain walls writer (free shape): rosettas with 2 lengths each, fit linear in length.
 10. [ ] Rooms on L1 / bounded by arbitrary walls without the finishing pass.
-11. [ ] Blend/sweep family rosettas (Revit API rejects: find why).
+11. [x] DONE 2026-10-14 (LOG.md): blend needs top profile at its own z; sweep needs a vertical sketch plane, profile in XY at path start. 12 complex-geometry family rosettas for 2024+2026.
 12. [ ] Tags by pure writer (type import + Latest delta).
 13. [ ] Worksets / design options rosettas.
 14. [ ] 2021-23, 2025 add-ins (Revit 2021 never exposed the agent port).

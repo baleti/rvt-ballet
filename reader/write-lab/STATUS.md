@@ -14,7 +14,7 @@ Years: Revit oracle runs available for 2020, 2024, 2026 (add-ins installed for 2
 | curtain walls | - | prof_curtain_mullion (retry queued) | no |
 | rooms | ROOM/ROOMBOUND rows | room, rooms_lv | writer clones rejected by Revit (area 0); rooms via Revit finishing pass (flagged) |
 | topography | - | topography | no |
-| family generative forms | - | fam_extrusion_arc, cone, sphere, torus, voidcut, sketch_profile_spline; blend+sweep FAIL in Revit API (retry queued) | n/a |
+| family generative forms | - | fam_extrusion_arc, cone, sphere, torus, voidcut, sketch_profile_spline; blend, sweep, swept blend, revolve, voids DONE 2026-10-14 (2024+2026; see LOG.md 10-14: blend needs the top profile at its own z, sweep needs a vertical sketch plane) | n/a |
 | profiles (framing, mullion, sweep/reveal, handrail, sketch) | profile rows in every TSV (PROFCURVE/PROFPARAM) | prof_* | n/a |
 | text notes | - | house | YES variable length |
 | views (plan) | - | view_sheet | YES (10-element group), named, per level |
