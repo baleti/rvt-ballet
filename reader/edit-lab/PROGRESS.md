@@ -165,3 +165,4 @@ Bug fixed (offline regression on the 5 MB Construction template, work/small1.rvt
 - 2026-10-29 (c8 rvtedit2) vm.lock starved >10 h (lkoracle loops); asked c8-writer in NEEDS-FROM-ORACLE.md.
 - 2026-10-29 (c8 rvtedit2) gt_copy/probe were WAITERS in guest.py lock __enter__ (faulthandler SIGUSR1 added to gt_copy.py/probe.py), not holders; killed once by mistake on writer's report, re-queued (gtcopy2.log). probe623c died with scp polling errors without a result (to rerun).
 - 2026-10-29 (c8 rvtedit2) gt_copy reached the lock but sits in guest.up's memory gate (remote-host MemAvailable 4.0 GB < 6000 MB; RSS: revit-win 33.7 GB, autocad-win 8.5, fresh-win 7.7, ci VM 5.7; not mine to stop). It raises after 1 h of waiting.
+- 2026-10-29 (c8 rvtedit2) killed gt_copy (held vm.lock idle in guest.up mem gate 1h45m). Re-run only when remote-host MemAvailable > 6 GB: python3 mx/gt_copy.py then probe b0623 (PROBE_BODY).
