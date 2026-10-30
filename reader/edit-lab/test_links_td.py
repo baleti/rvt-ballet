@@ -85,3 +85,11 @@ def test_target_problem(tmp_path):
     open(tmp_path/'e.rvt','wb').write(b''); assert links_edit.target_problem(str(tmp_path/'e.rvt'))=='empty'
     open(tmp_path/'r.rvt','wb').write(os.urandom(5000)); assert 'compound' in links_edit.target_problem(str(tmp_path/'r.rvt'))
     data=open(src,'rb').read(); open(tmp_path/'t.rvt','wb').write(data[:len(data)//2]); assert links_edit.target_problem(str(tmp_path/'t.rvt'))
+def test_transform_extremes_roundtrip(tmp_path):
+    import rvtedit,links_edit
+    src=_mk(); ed=rvtedit.Edit(src)
+    links_edit.set_instance_transform(ed,2747,dx=1e7,dy=-1e7,dz=123456.789,rot_deg=90,absolute=True); ed.save(str(tmp_path/'o.rvt'))
+    f=_fields(str(tmp_path/'o.rvt'),2747); o=[float(x) for x in str(f['Trf.m_or']).strip('[]').split(',')]
+    assert o==[1e7,-1e7,123456.789]
+    import re; m=[float(x) for x in re.findall(r'-?[\d.]+(?:e-?\d+)?',str(f['Trf.m_3x3']))]
+    assert abs(m[0])<1e-12 and abs(abs(m[1])-1)<1e-12      # 90 degree rotation about Z
