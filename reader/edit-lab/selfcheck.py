@@ -15,9 +15,9 @@ def _members(P):
         if not ok: pos=P.find(rvtw.GZ,pos+4); continue
         end=len(P)-len(do.unused_data)+8; out.append((pos,end,len(raw))); pos=P.find(rvtw.GZ,end)
     return out
-def _scan(path):
+def _scan(path,extra=()):
     c=cfb.CFB(open(path,'rb').read()); st=c.streams(); o,cls,ids=S.load(path); W=S.id_size(cls)
-    sch=D.Schema(cls); etags=I.element_tags(cls); arr=np.array(sorted(ids),dtype=np.uint32 if W==4 else np.uint64); found=set(); problems=[]
+    sch=D.Schema(cls); etags=I.element_tags(cls); arr=np.array(sorted(set(ids)|set(extra)),dtype=np.uint32 if W==4 else np.uint64); found=set(); problems=[]
     for sn,e in st.items():
         if not sn.startswith('Partitions/'): continue
         try:
@@ -29,7 +29,7 @@ def _scan(path):
     return set(ids),found,W,st,problems
 def check(src,out,added=None,deleted=None):
     i0,f0,W0,st0,p0=_scan(src); p=[]
-    try: i1,f1,W1,st1,p1=_scan(out)
+    try: i1,f1,W1,st1,p1=_scan(out,i0)
     except Exception as ex: return ['output unreadable: %r'%(ex,)]
     p+=p1
     ALLOW=('Global/ElemTable','Global/Latest','Global/History','Global/DocumentIncrementTable')      # streams an edit may legitimately rewrite besides partitions
@@ -37,7 +37,19 @@ def check(src,out,added=None,deleted=None):
         if n.startswith('Partitions/') or n in ALLOW: continue
         if (st0[n].data if n in st0 else None)!=(st1[n].data if n in st1 else None): p.append('stream %s differs from the source (not an allowed rewrite)'%n)
     if W0!=W1: p.append('id width changed %d -> %d'%(W0,W1))
-    et=st1['Global/ElemTable'].data
+    def _rows(st):
+        Pt=rvtw.Stream(st['Global/ElemTable'].data).payload; raw,_=rvtw.read_member(Pt,Pt.find(rvtw.GZ)); n=struct.unpack_from('<I',raw,2)[0]
+        return [struct.unpack_from('<Q',raw,6+40*k)[0] for k in range(n)] if 6+40*n<=len(raw) else None
+    try:
+        r0=_rows(st0) if W0==8 else None; r1=_rows(st1) if W1==8 else None
+        if W1==8:
+            if r1 is None: p.append('ElemTable count exceeds its data')
+            else:
+                if len(set(r1))!=len(r1): p.append('ElemTable has %d duplicate ids'%(len(r1)-len(set(r1))))
+                if r0 is not None and r1.count(0)>r0.count(0): p.append('ElemTable gained %d zero id rows'%(r1.count(0)-r0.count(0)))
+    except Exception as ex: p.append('ElemTable unreadable (%r)'%(ex,))
+    orph=[i for i in f1-i1 if i not in (f0-i0) and not (i in i0-i1)]      # headers of deleted elements stay in the partition; the strict gate checks the deleted count
+    if orph: p.append('%d element headers have no ElemTable row (e.g. %s)'%(len(orph),sorted(orph)[:5]))
     if added is not None and deleted is not None and len(i1)!=len(i0)+added-deleted: p.append('element count %d != %d + %d - %d'%(len(i1),len(i0),added,deleted))
     unres0=i0-f0; miss=[i for i in i1-f1 if i not in unres0]
     if miss: p.append('%d ElemTable ids have no element header (e.g. %s)'%(len(miss),sorted(miss)[:5]))

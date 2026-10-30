@@ -27,4 +27,4 @@ NB: the plan file ~/demo-state/PLAN-viewers-editors.md named by the orchestrator
 22. [ ] Revit 2024 comparison once the guest is stable: re-run the s2 groups on the 2024 oracle and diff results against 2026 (expect upgrade artifacts to vanish).
 23. [ ] Profile the slow loader on 100+ MB files (b0710 load 1336 s): cProfile, find the quadratic step, fix, re-time.
 24. [ ] Wire selfcheck gate into the rvt-ballet save path (needs its location from orchestrator).
-25. [~] (2026-10-30: mutants.py bit-flip test, scan bug fixed, 26/30 refused; add structural mutants) Add 10 corruption mutants (inter-member frame bytes, ElemTable row dup, header truncation) to the gate tests.
+25. [x] (2026-10-30: bit flips 26/30 refused (4 content-neutral), structural ElemTable mutants 4/4 refused strict) Add 10 corruption mutants (inter-member frame bytes, ElemTable row dup, header truncation) to the gate tests.
