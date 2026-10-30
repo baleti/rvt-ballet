@@ -3,7 +3,7 @@ import sys,os,struct
 sys.path.insert(0,os.path.expanduser('~/rvt-research/edit-lab')); sys.path.insert(0,os.path.expanduser('~/rvt-research'))
 import rvtedit
 def enc(s): return struct.pack('<I',len(s))+s.encode('utf-16le')
-def set_link_path(ed,eid,new,display=None,pathtype=None):
+def set_link_path(ed,eid,new,display=None,pathtype=None,relative=None):
     """new = file name / relative path (ModelPath.m_path, ref Path); display = ExternalResourceRef.m_displayPath (default new)"""
     log=ed.g.e.trace(eid)[3]; edits=[]
     for i,l in enumerate(log):
@@ -12,6 +12,9 @@ def set_link_path(ed,eid,new,display=None,pathtype=None):
         elif n=='ExternalResourceRef.m_displayPath': edits.append((l[2],l[3]-l[2],enc(display or new)))
         elif n=='std::pair< AString, AString >.second' and i>0 and log[i-1][1]=='std::pair< AString, AString >.first' and log[i-1][4]=='Path': edits.append((l[2],l[3]-l[2],enc(new)))
         elif pathtype and n=='std::pair< AString, AString >.second' and i>0 and log[i-1][4]=='PathType': edits.append((l[2],l[3]-l[2],enc(pathtype)))
+    if relative is not None:      # RvtLinkSymbol.m_relative (1 byte): 1 for a link whose path is relative to the host
+        for l in log:
+            if l[1]=='RvtLinkSymbol.m_relative': edits.append((l[2],l[3]-l[2],bytes([1 if relative else 0])))
     ed._rec_edit(eid,edits); return len(edits)
 if __name__=='__main__':
     src,dst,eid,new=sys.argv[1:5]; ed=rvtedit.Edit(src)

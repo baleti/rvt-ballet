@@ -115,3 +115,8 @@ def test_save_atomic_refuses_empty_partition_member(tmp_path):
     ed=rvtedit.Edit(str(tmp_path/'a.rvt')); links_edit.delete_link_instance(ed,nid)       # the only added instance: empties its members
     with pytest.raises(ValueError): links_edit.save_atomic(ed,str(tmp_path/'b.rvt'))
     assert not (tmp_path/'b.rvt').exists()
+def test_set_link_path_relative_sets_flag(tmp_path):
+    import rvtedit,links_edit
+    src=_mk(); ed=rvtedit.Edit(src); n=links_edit.set_link_path(ed,2744,'T24.rvt',pathtype='Relative to Central Model',relative=True); assert n>=4; ed.save(str(tmp_path/'o.rvt'))
+    f=_fields(str(tmp_path/'o.rvt'),2744); assert f['ModelPath.m_path']=='T24.rvt'
+    g=rvtedit.Edit(str(tmp_path/'o.rvt')).g; log=g.e.trace(2744)[3]; l=[x for x in log if x[1]=='RvtLinkSymbol.m_relative'][0]; assert bytes(g.bj[l[2]:l[3]])==b'\x01'
