@@ -99,3 +99,12 @@ def test_remove_link_type_and_instances_roundtrip(tmp_path):
     for i in (2747,2745,2744): ed.delete(i)
     ed.save(str(tmp_path/'o.rvt'))
     ids=set(rvtedit.Edit(str(tmp_path/'o.rvt')).g.e.m.ids); assert not ({2744,2745,2747}&ids)
+def test_delete_added_instance_cleans_registry(tmp_path):
+    import rvtedit,links_edit,struct,sys
+    sys.path.insert(0,'~/rvt-research/write-lab'); import rvtw
+    def latest(f):
+        c=rvtedit.Edit(f).g.e.m.c; s=rvtw.Stream(c.streams()['Global/Latest'].data); P=s.payload; return rvtw.read_member(P,P.find(rvtw.GZ))[0]
+    src=_mk(); ed=rvtedit.Edit(src); nid=links_edit.add_link_instance(ed,2745,10,0,name='3'); ed.save(str(tmp_path/'a.rvt'))
+    ed=rvtedit.Edit(str(tmp_path/'a.rvt')); links_edit.delete_link_instance(ed,nid); ed.save(str(tmp_path/'b.rvt'))
+    ids=set(rvtedit.Edit(str(tmp_path/'b.rvt')).g.e.m.ids); assert nid not in ids and 2745 in ids and 2747 in ids
+    assert latest(str(tmp_path/'b.rvt')).count(nid.to_bytes(8,'little'))==0 and latest(src)==latest(str(tmp_path/'b.rvt'))      # registry back to the host's own

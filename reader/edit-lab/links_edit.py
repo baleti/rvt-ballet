@@ -107,3 +107,44 @@ def target_problem(path):
         if used and (max(used)+2)*o.sectorsize>os.path.getsize(path): return 'truncated (allocation table beyond end of file)'
     except ImportError: pass
     return None
+def _latest_remove_ids(raw,ids,known):
+    """drop ids from every Global/Latest id-list [count u32][ids u64 ascending, all known elements] that contains one of them"""
+    lists={}
+    for tid in ids:
+        b=struct.pack('<Q',tid); k=-1
+        while True:
+            k=raw.find(b,k+1)
+            if k<0: break
+            for j in range(0,400):
+                s=k-8*j
+                if s<4: break
+                n=struct.unpack_from('<I',raw,s-4)[0]
+                if n<j+1 or n>20000 or s+8*n>len(raw): continue
+                l=struct.unpack_from('<%dQ'%n,raw,s)
+                if list(l)==sorted(l) and all(i in known for i in l): lists[s]=(n,l); break
+    out=bytearray(raw)
+    for s,(n,l) in sorted(lists.items(),reverse=True):
+        keep=[i for i in l if i not in ids]; out[s-4:s+8*n]=struct.pack('<I',len(keep))+b''.join(struct.pack('<Q',i) for i in keep)
+    return bytes(out)
+def delete_link_instance(ed,eid):
+    """delete an RvtLinkInstance the way Revit 2024 accepts for an instance that an earlier edit ADDED: besides the element, remove its id from the Global/Latest id-lists and
+    lower the ElemTable max-id trailer if it named a deleted element. Verified: single added instance and an original instance open; deleting two added instances in one save
+    still fails (the partition keeps an empty gzip member), so delete added instances one per save."""
+    import types
+    ed.delete(eid); g=ed.g
+    if getattr(g,'_ld_patched',False): return
+    g._ld_patched=True
+    def fin(self):
+        e=self.e; dl=set(self.deleted); W=self.W; RW=self.RW; pt=self.pt; known=set(e.m.ids); rem=max(known-dl)
+        def fn(raw):
+            n=struct.unpack_from('<I',raw,2)[0]; rows=raw[6:]; keep=[rows[k*RW:(k+1)*RW] for k in range(n) if int.from_bytes(rows[k*RW:k*RW+W],'little') not in dl]
+            out=bytearray(raw[:6]); struct.pack_into('<I',out,2,len(keep)); out+=b''.join(keep)+rows[n*RW:]
+            if W==8 and struct.unpack_from('<Q',out,len(out)-12)[0] in dl: struct.pack_into('<Q',out,len(out)-12,rem)
+            return bytes(out)
+        e.global_edit('Global/ElemTable',fn); pt.hdr_dn=-len(dl)
+        fs=[f for _,f in getattr(self,'latest_edits',[])]
+        def comp(raw):
+            for f in fs: raw=f(raw)
+            return _latest_remove_ids(raw,dl,known)
+        e.global_edit('Global/Latest',comp)
+    g._finish_delete=types.MethodType(fin,g)
