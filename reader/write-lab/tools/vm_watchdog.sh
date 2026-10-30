@@ -6,7 +6,7 @@ while true; do
   if [ $fails -ge 3 ]; then
     echo "$(date) guest dead, restarting VM"
     pid=$(pgrep -f "name ci-20261011-194452" | head -1); [ -n "$pid" ] && kill -TERM $pid; sleep 20
-    (cd $RD && VM_DIR=/srv/vm/win NAME=ci-20261011-194452 CID=30 GPU=0 BALLOON=1 MEM=6G SMP=4 IMG=runs/20261011-194452/disk.qcow2 nohup bash start-vm.sh >/tmp/vmstart.log 2>&1 &)
+    (cd $RD && VM_DIR=/srv/vm/win NAME=ci-20261011-194452 CID=30 GPU=0 BALLOON=1 MEM=10G SMP=4 IMG=runs/20261011-194452/disk.qcow2 nohup bash start-vm.sh >/tmp/vmstart.log 2>&1 &)
     sleep 240; fails=0
   fi
   sleep 180
