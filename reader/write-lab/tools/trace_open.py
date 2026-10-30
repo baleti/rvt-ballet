@@ -4,9 +4,8 @@ Revit pid/CPU/WS, the add-in /v1/dialog answer, listener presence, journal tail 
 import sys,os,time,threading; WL=os.path.expanduser('~/rvt-research/write-lab'); sys.path.insert(0,WL+'/campaign')
 import guest
 year=int(sys.argv[1]); f=os.path.abspath(sys.argv[2])
-job='''var app = UIApp.Application; UIApp.DialogBoxShowing += (s1, e1) => { try { System.IO.File.AppendAllText(@"C:\\wl\\trace_dialogs.txt", DateTime.Now.ToString("HH:mm:ss.f") + " " + e1.DialogId + " " + e1.GetType().Name + "\r\n"); e1.OverrideResult(1); } catch { } };
-app.DocumentClosing += (s2, e2) => { try { System.IO.File.AppendAllText(@"C:\\wl\\trace_dialogs.txt", DateTime.Now.ToString("HH:mm:ss.f") + " DocumentClosing\r\n"); } catch { } };
-try { UIApp.ApplicationClosing += (s3, e3) => { System.IO.File.AppendAllText(@"C:\\wl\\trace_dialogs.txt", DateTime.Now.ToString("HH:mm:ss.f") + " ApplicationClosing\r\n"); }; } catch { }
+job='''var app = UIApp.Application; UIApp.DialogBoxShowing += (s1, e1) => { try { System.IO.File.AppendAllText(@"C:\\wl\\trace_dialogs.txt", DateTime.Now.ToString("HH:mm:ss.f") + " " + e1.DialogId + " " + e1.GetType().Name + "\\r\\n"); e1.OverrideResult(1); } catch { } };
+app.DocumentClosing += (s2, e2) => { try { System.IO.File.AppendAllText(@"C:\\wl\\trace_dialogs.txt", DateTime.Now.ToString("HH:mm:ss.f") + " DocumentClosing\\r\\n"); } catch { } };
 Document d = app.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(@"C:\\\\wl\\\\trace.rte"), new OpenOptions());
 Console.WriteLine("OPENED " + d.Title + " elems=" + new Autodesk.Revit.DB.FilteredElementCollector(d).WhereElementIsNotElementType().GetElementCount()); d.Close(false);'''
 POLL=r'''"dialogs: "+((Get-Content C:\wl\trace_dialogs.txt -ErrorAction SilentlyContinue) -join " | ")
