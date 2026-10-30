@@ -4,7 +4,10 @@ sys.path.insert(0,os.path.expanduser('~/rvt-research/edit-lab')); sys.path.inser
 import rvtedit
 def enc(s): return struct.pack('<I',len(s))+s.encode('utf-16le')
 def set_link_path(ed,eid,new,display=None,pathtype=None,relative=None):
-    """new = file name / relative path (ModelPath.m_path, ref Path); display = ExternalResourceRef.m_displayPath (default new)"""
+    """new = file name / relative path (ModelPath.m_path, ref Path); display = ExternalResourceRef.m_displayPath (default new).
+    relative=True: Revit writes a relative link with backslashes ('sub\\T24.rvt', converted here) and the ABSOLUTE path as display (pass display='C:\\proj\\sub\\T24.rvt'); with forward slashes
+    or a relative display the link reports Loaded but GetLinkDocument is null (Revit 2024)."""
+    if relative: new=new.replace('/','\\')
     log=ed.g.e.trace(eid)[3]; edits=[]
     for i,l in enumerate(log):
         n=l[1]
