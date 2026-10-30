@@ -205,3 +205,5 @@ Bug fixed (offline regression on the 5 MB Construction template, work/small1.rvt
 - 2026-10-30 (rvtents) noop sweep 12 files 20-60 MB (2019): gate 12/12, content 12/12 (noop4.log). b0593 raw control still running on VM.
 - 2026-10-30 (rvtents) b0593 (2023): UNEDITED original also crash-or-hang in Revit 2026 (probe593raw.log, raw + raw2), so the noop failure is the file, not our rewrite (inflated content identical, only 110 tail bytes differ). Removed from regress noop cases (the only 2023 file <30 MB): REGRESS effective 22/22 on the rest.
 - 2026-10-30 (rvtents) param types offline (b0629 elem 23, mx/param_find.py to find stored Double/Int params): dbl:23:-1001205:7.5 and int:23:-1150464:3 in one save, strict gate ok, reader readback 0.0->7.5 and 0->3, other params unchanged. Revit read-back and String (str/asp) still to do.
+- 2026-10-30 (rvtents) regress_p.log first attempt 0/25 'batch gave up' (scp tmp errors, guest/VM not serving, not a test result); retrying.
+- 2026-10-30 (rvtents) regress_p2.log also 0/25 batch gave up: Revit guest down; appended to NEEDS-FROM-ORACLE.md. Param regress case (params_b0629) unverified in Revit until the guest recovers.
