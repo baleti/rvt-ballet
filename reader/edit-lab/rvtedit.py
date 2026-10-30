@@ -732,6 +732,8 @@ class Edit:
         self.g.commit(dst)
 if __name__=='__main__':
     src,dst=sys.argv[1:3]
+    _final=dst; dst=_final+'.part%d'%os.getpid()      # atomic save: all work (and the gate) happens on a sibling temp file; the target (possibly the source itself) is replaced only after 'gate ok'
+    import atexit; atexit.register(lambda _t=dst: os.path.exists(_t) and os.remove(_t))
     if not os.environ.get('PART') and not os.environ.get('PARTSET') and not os.environ.get('RVTEDIT_NOSPLIT'):
         # ops on elements that live in DIFFERENT partitions of a multi-partition file cannot share one save (one partition per Gen): run them as sequential passes,
         # each pass reading the previous output (same result as an edit chain); the gate (if on) runs on the last pass against the original source
@@ -764,6 +766,7 @@ if __name__=='__main__':
                     _pr=selfcheck.check(src,dst,None,None)
                     if _pr: os.remove(dst); print('GATE FAIL (output removed):'); [print('  '+x) for x in _pr]; sys.exit(2)
                     print('gate ok')
+                os.replace(dst,_final)
                 print('saved (%d passes: %s)'%(len(_order),', '.join(str(k) for k,_ in _order))); sys.exit(0)
     if not os.environ.get('PART') and any(o.split(':')[0] in ('cp','aw','as','av','pv','at','tn') for o in sys.argv[3:]):
         import cfb       # multi-partition files: new elements must go into the LAST partition (Electrical 2026 / Site 2024 experiments)
@@ -836,4 +839,5 @@ if __name__=='__main__':
         if _pr:
             os.remove(dst); print('GATE FAIL (output removed):'); [print('  '+x) for x in _pr]; sys.exit(2)
         print('gate ok')
+    os.replace(dst,_final)
     print('saved')
