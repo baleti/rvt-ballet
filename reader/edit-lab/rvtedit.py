@@ -642,8 +642,8 @@ class Edit:
         import genlib2
         if os.environ.get('SKIP_HDRADD'): return      # bisect knob
         if nid not in self.cloned_ids():       # existing element: header rewritten once at save
-            T=self._tgen(nid).template(nid); cur=self.ex_hdr.get(nid,T['hdr']); self.ex_hdr[nid]=genlib2.hdr_list_add(cur,self._hlog(cur),adds); return
-        k=self._new_idx(nid); hd,rec,it,_=self.g.new[k]; self.g.new[k]=(genlib2.hdr_list_add(hd,self._hlog(hd),adds),rec,it,nid)
+            T=self._tgen(nid).template(nid); cur=self.ex_hdr.get(nid,T['hdr']); self.ex_hdr[nid]=genlib2.hdr_list_add(cur,self._hlog(cur),adds,self.g.W); return
+        k=self._new_idx(nid); hd,rec,it,_=self.g.new[k]; self.g.new[k]=(genlib2.hdr_list_add(hd,self._hlog(hd),adds,self.g.W),rec,it,nid)
     def place_viewport(self,tvp,view,sheet,x=None,y=None,detail='1'):
         """new Viewport placing `view` on `sheet` (both created in this save by add_view/add_sheet), a clone of the placed viewport tvp of the project (same scale/offset
         unless x,y given). Updates plan view (m_sheetViewportElemId, regenOnly), viewer, sheet and drawing (viewport list, deletion list)."""
