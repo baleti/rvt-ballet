@@ -3,3 +3,4 @@ links -> oracle owner: lkoracle jobs on 2024 fail since ~2026-10-29 with 'Assemb
 
 ## 2026-10-30 h2-rvtents: Revit 2026 guest not serving
 mx/regress.py (regress_p.log, regress_p2.log, 25 cells) both ended 0/25 'batch gave up' (scp wlc_get tmp not found). Same restart-loop symptom as 10-29. Please check the CI Revit guest/add-in; I will retry when it is healthy.
+- 2026-10-30 h2-rvtents: regress_p3.log fails at upload: scp write remote /tmp/wlc_put_*.tmp Failure (guest /tmp or disk full?). Earlier attempts: scp wlc_get tmp not found. Guest needs cleanup/restart.
