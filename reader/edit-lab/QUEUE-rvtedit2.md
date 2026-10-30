@@ -15,7 +15,7 @@ NB: the plan file ~/demo-state/PLAN-viewers-editors.md named by the orchestrator
 10. [~] (2026-10-29: offline only: b0710 151 MB Editor load alone 367 s / 1.2 GB RSS (the 1336 s included my 3000-id search), one trace 1.2 s, b0702 edit+gate 1425 s; load dominates, profile it; /usr/bin/time missing, use resource.getrusage; Revit open pending) Large files: cp/text/sheet on the 3 biggest 2024 studyx files (>100 MB), memory (RSS) and time numbers, Revit open.
 11. [ ] Workshared / central / detached models: cp, move, param edit on 4 workshared 2024 files; check worksets (element keeps its workset) and that Revit opens detached.
 12. [x] (2026-10-29: b0615 delete section/plan/text/instance: all 4 open in Revit 2026, element counts 4316 -> 4307/4308/4315/4307, no dialog) Delete cascade: dele of hosted instances, walls with inserts, groups, views with viewports, sheets; Revit open + no orphan errors.
-13. [ ] Group edits: move/copy/delete a group instance and a member of a group; Revit read-back.
+13. [~] (2026-10-30: 4/6 PASS, group move/copy semantic gap F8) Group edits: move/copy/delete a group instance and a member of a group; Revit read-back.
 14. [ ] Type edits: change type (instance -> other symbol), type parameter edit, rename type, duplicate type; Revit read-back.
 15. [ ] Create elements from scratch in an existing file: wall, floor, column, door in wall (hosted add), room, grid, level: one probe each on 2 files; Revit open + collector count (reuse add_wall, extend).
 16. [ ] Views/sheets/viewports: place_view (needs a plan-view template viewport), schedule instance, tag, dimension create; fix the SKIP classes of s2 (place_view/hide/ovx = SKIP on tiny files, find files that have targets).
@@ -33,3 +33,4 @@ NB: the plan file ~/demo-state/PLAN-viewers-editors.md named by the orchestrator
 28. [ ] Text/sheet for pre-2024: find template elements (text note, sheet) in older files so the ops are no longer UNSUPPORTED.
 29. [ ] F2: test 2022 cp hypotheses: DocumentIncrementTable/History episode entry for the new element; cp on single-partition 2020/2022 files (b0192).
 30. [ ] F2: byte-diff a single-partition 4-byte insertion that Revit loads (b0192 text) against a multi-partition one (b0251 cp): list every stream/structure that differs in kind (PartitionTable, DocumentIncrementTable, partition header counts), then test each.
+31. [ ] F8: group move carries members; group copy duplicates members and lists them in the new group (Revit CopyElement/MoveElement ground truth on b0630 group 825343).
