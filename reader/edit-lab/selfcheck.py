@@ -45,7 +45,8 @@ def check(src,out,added=None,deleted=None):
         if W1==8:
             if r1 is None: p.append('ElemTable count exceeds its data')
             else:
-                if len(set(r1))!=len(r1): p.append('ElemTable has %d duplicate ids'%(len(r1)-len(set(r1))))
+                d1=len(r1)-len(set(r1)); d0=(len(r0)-len(set(r0))) if r0 is not None else 0      # duplicates already present in the source (b0652: 4) are not our fault; only new ones are refused
+                if d1>d0: p.append('ElemTable has %d duplicate ids (source %d)'%(d1,d0))
                 if r0 is not None and r1.count(0)>r0.count(0): p.append('ElemTable gained %d zero id rows'%(r1.count(0)-r0.count(0)))
     except Exception as ex: p.append('ElemTable unreadable (%r)'%(ex,))
     orph=[i for i in f1-i1 if i not in (f0-i0) and not (i in i0-i1)]      # headers of deleted elements stay in the partition; the strict gate checks the deleted count
