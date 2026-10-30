@@ -18,5 +18,5 @@ for i in new:
         ch=[]
         for o in range(0,len(a)-7):
             x=struct.unpack_from('<d',a,o)[0]; z=struct.unpack_from('<d',b,o)[0]
-            if x!=z and abs(x)<1e6 and abs(z)<1e6 and x==x and z==z: ch.append((o,x,z))
+            if x!=z and abs(x)<1e6 and abs(z)<1e6 and x==x and z==z and (abs(x)>1e-6 or abs(z)>1e-6) and (x==0 or abs(x)>1e-6) and (z==0 or abs(z)>1e-6): ch.append((o,x,z))   # skip denormal junk from non-double bytes
         if ch: print(i,k,len(ch),'doubles changed; first:',[(o,round(x,4),round(z,4),round((z-x)/LEN,4)) for o,x,z in ch[:6]])
