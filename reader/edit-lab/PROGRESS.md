@@ -203,3 +203,4 @@ Bug fixed (offline regression on the 5 MB Construction template, work/small1.rvt
 - 2026-10-30 (rvtents) kill -9 during in-place save: source md5 intact, orphan k.rvt.part<pid> left (acceptable; callers may sweep *.part*).
 - 2026-10-30 (rvtents) REGRESS 22/23 PASS on Revit 2026 incl. 6/7 noop rewrites (2019,2020,2022x2,2024x2); noop_b0593 (2023) crash-or-hang twice -> checking whether the unedited original also crashes (probe593.log).
 - 2026-10-30 (rvtents) noop sweep 12 files 20-60 MB (2019): gate 12/12, content 12/12 (noop4.log). b0593 raw control still running on VM.
+- 2026-10-30 (rvtents) b0593 (2023): UNEDITED original also crash-or-hang in Revit 2026 (probe593raw.log, raw + raw2), so the noop failure is the file, not our rewrite (inflated content identical, only 110 tail bytes differ). Removed from regress noop cases (the only 2023 file <30 MB): REGRESS effective 22/22 on the rest.
