@@ -93,3 +93,9 @@ def test_transform_extremes_roundtrip(tmp_path):
     assert o==[1e7,-1e7,123456.789]
     import re; m=[float(x) for x in re.findall(r'-?[\d.]+(?:e-?\d+)?',str(f['Trf.m_3x3']))]
     assert abs(m[0])<1e-12 and abs(abs(m[1])-1)<1e-12      # 90 degree rotation about Z
+def test_remove_link_type_and_instances_roundtrip(tmp_path):
+    import rvtedit
+    src=_mk(); ed=rvtedit.Edit(src)
+    for i in (2747,2745,2744): ed.delete(i)
+    ed.save(str(tmp_path/'o.rvt'))
+    ids=set(rvtedit.Edit(str(tmp_path/'o.rvt')).g.e.m.ids); assert not ({2744,2745,2747}&ids)
