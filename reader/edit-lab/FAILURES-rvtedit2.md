@@ -12,3 +12,7 @@ rvtw.members() stops at the first inter-member frame that is not 32 bytes. selfc
 
 ## F5 (fixed 2026-10-30) mv + rot + asp on one record lost the element in Revit
 b0615 title block 179438: any two of mv/rot/asp fine, all three: record truncated 559 -> 409 bytes, instOrigin z garbage, Revit drops the instance (elements 4316 -> 4307). Root cause: rotate used g.replace_existing(rec=whole record) keyed at record end, the same key as the deferred record editor (mv/asp), both rewriting the record from the original bytes. rotate now emits same-length byte spans through _rec_edit; overlapping spans are overlaid (_merge_spans). Offline: 128 trace entries, z 0.0, strict gate ok; single rot byte-identical to before. Revit 2026 re-verified: 5-op prefix 4316, all 11 ops 4323, instance found.
+
+## F6 (open, 2026-10-30) pre-2024 rot has no effect in Revit (b0292, 2022)
+mx pre24a: rot_inst on b0292 inst 1771026 opens clean but Revit reports dRot 0.0 deg and origin unchanged (2019 b0005 rot PASS). The record-only rotation (no header Outline.m_minmax path) is not what Revit reads for 2022; next: GT with Revit's own RotateElement on 2022 (gt_move3 pattern, GT_VM=2026) and diff item/record.
+## F2 update (open): pre-2024 cp default path, b0292 (2022): opens, but "added 43 elements, expected 1, no added element is a copy" with many removed ids: copy not loaded as an element (INS_MERGE and 8-byte triple rules do not apply to 4-byte-id files). Needs the same GT diff as 2024 (gt_copy.py on a 2022 file).

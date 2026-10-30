@@ -28,3 +28,6 @@ NB: the plan file ~/demo-state/PLAN-viewers-editors.md named by the orchestrator
 23. [ ] Profile the slow loader on 100+ MB files (b0710 load 1336 s): cProfile, find the quadratic step, fix, re-time.
 24. [ ] Wire selfcheck gate into the rvt-ballet save path (needs its location from orchestrator).
 25. [x] (2026-10-30: bit flips 26/30 refused (4 content-neutral), structural ElemTable mutants 4/4 refused strict) Add 10 corruption mutants (inter-member frame bytes, ElemTable row dup, header truncation) to the gate tests.
+26. [ ] F6: pre-2024 rot no effect (b0292 2022): Revit-made RotateElement ground truth on 2022, diff, fix.
+27. [ ] F2: 2022 cp not loaded as element: gt_copy on a 2022 file, apply the 4-byte-id insertion rules.
+28. [ ] Text/sheet for pre-2024: find template elements (text note, sheet) in older files so the ops are no longer UNSUPPORTED.
