@@ -392,6 +392,52 @@ def make_wall_open(g,OW,nid_wall,nids_win,y,xs,tr):
         out.append((hd,rc,it,nid,bytes(r)))
     return out
 
+# ---------------- cut walls of ANY axis direction (isolated walls, 2026): wall with ONE window at 0.4 of its length, cloned from rosetta walls_open_geom3 (fit_open_geom3.py, ISOLATED=1) ----------------
+class OpenIsoTpl:
+    """per direction q (0:+x 1:+y 2:-x 3:-y) one template wall + its window (window record length 573 regime) and the fits files/openfit_geom3iso_<year>.json"""
+    def __init__(self,gen,year):
+        import re as _re
+        Y=year; tag='walls_open_geom3_base'; self.fit=_json.load(open(os.path.expanduser('~/rvt-research/write-lab/files/openfit_geom3iso_%d.json'%Y)))
+        rows=[l.rstrip('\n').split('\t') for l in open(os.path.expanduser('~/rvt-research/gt_geom/%d_%s.tsv'%(Y,tag)),errors='replace')]
+        walls=[int(r[1]) for r in rows if r[0]=='EL' and r[2]=='Wall']
+        fin={r[1]:[float(v) for v in _re.search(r'transform=([^;]*)',' '.join(r)).group(1).split(',')] for r in rows if r[0]=='FINST'}
+        cat={r[1]:r[3] for r in rows if r[0]=='EL'}
+        wins=[(int(i),xyz) for i,xyz in fin.items() if cat.get(i)=='Windows']
+        self.T={}; self.TW={}
+        for n,w in enumerate(walls):
+            q=n%4
+            if q in self.T: continue
+            wl=[r for r in rows if r[0]=='WALLLOC' and r[1]==str(w)][0]; m=_re.findall(r'(-?[0-9.eE+-]+),(-?[0-9.eE+-]+),(-?[0-9.eE+-]+)',wl[2]); sx,sy,ex,ey=float(m[0][0]),float(m[0][1]),float(m[1][0]),float(m[1][1])
+            wx0,wy0=sx+(ex-sx)*0.4,sy+(ey-sy)*0.4; wi=min(wins,key=lambda a:(a[1][0]-wx0)**2+(a[1][1]-wy0)**2)
+            tw=gen.template(wi[0])
+            if len(tw['rec'])!=573: continue
+            self.T[q]=gen.template(w); self.TW[q]=tw
+        assert len(self.T)==4,'need a 573-regime template window for every direction'
+def make_wall_open_iso(g,OI,nid_wall,nid_win,p0,p1,H,tr):
+    dx,dy=p1[0]-p0[0],p1[1]-p0[1]
+    assert (abs(dx)<1e-9)!=(abs(dy)<1e-9),'cut walls must run along an axis'
+    q=0 if dx>0 and abs(dy)<1e-9 else 1 if dy>0 else 2 if dx<0 else 3
+    L=(dx*dx+dy*dy)**0.5; sx,sy=p0; ex,ey=p1; wx,wy=sx+dx*0.4,sy+dy*0.4
+    assert 14.0<=L<=64.0 and 9.0<=H<=14.0 and -100.0<=min(sy,ey) and max(sy,ey)<=370.0 and -300.0<=min(sx,ex) and max(sx,ex)<=500.0,'outside the fitted domain (L 14..64, H 9..14, x -300..500, y -100..370)'
+    T,TW=OI.T[q],OI.TW[q]
+    feat={'1':1.0,'sx':sx,'sy':sy,'ex':ex,'ey':ey,'L':L,'H':H,'wx':wx,'wy':wy,'hp':0.4*L,'LH':L*H,'hpH':0.4*L*H,'H2':H*H,'L2':L*L}
+    idmap={T['tid']:nid_wall,TW['tid']:nid_win}; parts={}
+    for key in ('rec','hdr','item'):
+        b=bytearray(T[key])
+        for off,(fn,co) in ((OI.fit[str(q)][key] or {}).get('found') or {}).items(): struct.pack_into('<d',b,int(off),sum(c*feat[f] for f,c in zip(fn,co)))
+        parts[key]=bytearray(rep_many(b,idmap))
+    rec=parts['rec']; rec[4:12]=nid_wall.to_bytes(8,'little'); hdr=parts['hdr']; item=parts['item']
+    setphase(hdr); setphase(rec); rec=bytearray(g.stamp(bytes(rec))); setphase(item); item=restamp(bytes(item),8)
+    row=bytearray(T['row']); row[0:8]=nid_wall.to_bytes(8,'little'); row[20:28]=nid_wall.to_bytes(8,'little'); struct.pack_into('<3I',row,8,*tr)
+    out=[(bytes(hdr),bytes(rec),item,nid_wall,bytes(row))]
+    Lg={n:(o,e) for n,o,e,_ in TW['log']}; ox,oy,oz=struct.unpack_from('<3d',TW['rec'],Lg['FamilyInstance.m_instOrigin'][0])
+    wf=OI.fit['win%d_573'%q]; f2={'1':1.0,'x':wx,'y':wy,'z':oz,'hp':0.4*L,'sx':sx,'sy':sy,'L':L}
+    def ol(o,x=wx,y=wy,ox=ox,oy=oy): return (o[0]+x-ox,o[1]+y-oy,o[2],o[3]+x-ox,o[4]+y-oy,o[5])
+    hd,rc,it=make_inst_fit(g,TW,{'rec':wf['rec'] or {'found':{}},'item':wf['item'],'len':573},nid_win,f2,{T['tid']:nid_wall},ol)
+    r=bytearray(TW['row']); r[0:8]=nid_win.to_bytes(8,'little'); r[20:28]=nid_win.to_bytes(8,'little'); struct.pack_into('<3I',r,8,*tr)
+    out.append((hd,rc,it,nid_win,bytes(r)))
+    return out
+
 # ---------------- topography: the rosetta 5-point hill translated in x,y (contours are shifted too); offsets learnt from rosetta/topography_shift base vs var (+100,+50) ----------------
 class TopoTpl:
     def __init__(self,genb,genv,first):

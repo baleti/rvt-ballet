@@ -193,6 +193,13 @@ class Scene:
             self.g.new.append((hd,rec,it,nid)); self.g.rows.append(row)
         self.man.setdefault('walls',[]).append([wid,0.0,y,60.0,y,10.0,355,0.0,None,None,{},len(xs)]); self.man.setdefault('windows',[]).extend([[w,x,y] for w,x in zip(wins,xs)])
         self.reg.setdefault(self.wall_seed,[]).append(wid); self.reg.setdefault(self.seedtpl['win'],[]).extend(wins); self.counts['wall_open']=self.counts.get('wall_open',0)+1; self.counts['win_cut']=self.counts.get('win_cut',0)+len(xs); return wid
+    def wall_open_iso(self,p0,p1,H):
+        """axis-aligned ISOLATED wall p0->p1 (level 1) with one window at 0.4 of its length that cuts the wall (2026: clone of rosetta walls_open_geom3, fitted)"""
+        if not hasattr(self,'OI'): self.OI=genlib2.OpenIsoTpl(rvtgen.Gen('%s/%d_walls_open_geom3_base.rte'%(ROS,self.year)),self.year)
+        wid=self.nid(); win=self.nid()
+        for hd,rec,it,nid,row in genlib2.make_wall_open_iso(self.g,self.OI,wid,win,p0,p1,H,self.tr): self.g.new.append((hd,rec,it,nid)); self.g.rows.append(row)
+        self.man.setdefault('walls',[]).append([wid,p0[0],p0[1],p1[0],p1[1],H,355,0.0,None,None,{},1]); self.man.setdefault('windows',[]).append([win,p0[0]+(p1[0]-p0[0])*0.4,p0[1]+(p1[1]-p0[1])*0.4])
+        self.reg.setdefault(self.wall_seed,[]).append(wid); self.reg.setdefault(self.seedtpl['win'],[]).append(win); self.counts['wall_open']=self.counts.get('wall_open',0)+1; self.counts['win_cut']=self.counts.get('win_cut',0)+1; return wid
     def door_lv(self,wall_id,wall_x0,wall_y,x,level):
         T=self.DL_; i=self.nid(); lz=self.lvz.get(level,0.0); L={n:(o,e) for n,o,e,_ in T['log']}
         oz=struct.unpack_from('<3d',T['rec'],L['FamilyInstance.m_instOrigin'][0]); ox,oy,ozz=oz

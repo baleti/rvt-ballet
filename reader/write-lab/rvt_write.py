@@ -112,6 +112,11 @@ def validate(sp):
     for k,rf in enumerate(sp.get('roof_rects',[])):
         if rf['width']==rf['depth']: err.append('roof_rects %d: square roofs are not supported (width != depth)'%k)
         if rf['width']<6 or rf['depth']<4: err.append('roof_rects %d: at least 6 x 4 ft'%k)
+    for k,o in enumerate(sp.get('cut_walls',[])):
+        (x0,y0),(x1,y1)=o['from'],o['to']; Lw=((x1-x0)**2+(y1-y0)**2)**.5; Hh=float(o.get('height',10.0))
+        if sp.get('year')!=2026: err.append('cut_walls %d: only implemented for 2026 (needs the walls_open_geom3 rosetta of that year)'%k)
+        if not ((x0==x1)!=(y0==y1)): err.append('cut_walls %d: wall must run along x or y'%k)
+        if not (14<=Lw<=64 and 9<=Hh<=14 and min(y0,y1)>=-100 and max(y0,y1)<=370 and min(x0,x1)>=-300 and max(x0,x1)<=500): err.append('cut_walls %d: outside the fitted domain (length 14..64 ft, height 9..14, x -300..500, y -100..370)'%k)
     for kind in ('stairs','railings','curtain_walls','roofs','topography','beams','wall_foundations','mep','groups'):
         for k,o in enumerate(sp.get(kind,[])):
             if len(o.get('offset',[]))!=2: err.append('%s %d: offset [dx,dy] required'%(kind,k))
@@ -171,6 +176,7 @@ def build(sp,out):
     for gd in sp.get('grids',[]): S.grid(gd['name'],tuple(gd['from']),tuple(gd['to']))
     for kind,feat in (('stairs','stair_shift'),('railings','railing_shift'),('curtain_walls','curtain_shift'),('roofs','roof_shift'),('beams','beam_shift'),('wall_foundations','wallfound_shift'),('mep','duct_shift'),('groups','group_shift')):
         for o in sp.get(kind,[]): S.shifted(feat,o['offset'][0],o['offset'][1],o.get('length',0.0)) if kind=='railings' else S.shifted(feat,o['offset'][0],o['offset'][1])
+    for o in sp.get('cut_walls',[]): S.wall_open_iso(tuple(o['from']),tuple(o['to']),float(o.get('height',10.0)))
     for o in sp.get('topography',[]): S.topo(o['offset'][0],o['offset'][1])
     for a in sp.get('detail_lines',[]): S.detail_line(vid[a['view']],tuple(a['from']),tuple(a['to']))
     for a in sp.get('view_text',[]): S.view_text(vid[a['view']],a['x'],a['y'],a['text'])

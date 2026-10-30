@@ -29,6 +29,11 @@ for q,lst in sorted(by.items()):
     # window fits per direction
     wt=[g.template(i) for w,t,f,i in lst]; wf=[{'1':1.0,'x':f['wx'],'y':f['wy'],'z':3.0,'hp':f['hp'],'sx':f['sx'],'sy':f['sy'],'L':f['L']} for w,t,f,i in lst]
     out['win%d'%q]={}
+    for ln in sorted({len(t['rec']) for t in wt}):   # windows come in two record lengths (571/573): fit each group on its own
+        ix=[j for j,t in enumerate(wt) if len(t['rec'])==ln]; nm='win%d_%d'%(q,ln); out[nm]={}
+        for key in ('rec','item'):
+            r=fitgen.fit_samples([wt[j][key] for j in ix],[wf[j] for j in ix],maxterms=3) if len(ix)>=5 else None; out[nm][key]=r
+        print('  ',nm,'samples',len(ix),'rec fitted',len(out[nm]['rec']['found']) if out[nm]['rec'] else None,'unexpl',len((out[nm]['rec'] or {}).get('unexpl',[])),'| item fitted',len(out[nm]['item']['found']) if out[nm]['item'] else None,'unexpl',len((out[nm]['item'] or {}).get('unexpl',[])))
     for key in ('rec','item'):
         r=fitgen.fit_samples([t[key] for t in wt],wf,maxterms=3); out['win%d'%q][key]=r; print('  win',q,key,'fitted',len(r['found']) if r else None,'unexpl',len((r or {}).get('unexpl',[])),'lens',sorted({len(t['rec']) for t in wt}))
 for q,lst in sorted(by.items()):
