@@ -19,21 +19,25 @@ def _inflate(P,pos,CH=1<<16):
     mv=memoryview(P); do=zlib.decompressobj(-15); p=pos+10; n=len(P); parts=[]
     while p<n and not do.eof: parts.append(do.decompress(mv[p:p+CH])); p=min(p+CH,n)
     return b''.join(parts),((p-len(do.unused_data))+8 if do.eof else None),do.eof
-def _scan(path,extra=()):
+def _scan(path,extra=(),reuse=None):
     c=cfb.CFB(open(path,'rb').read()); st=c.streams(); o,cls,ids=S.load(path); W=S.id_size(cls)
-    sch=D.Schema(cls); etags=I.element_tags(cls); arr=np.array(sorted(set(ids)|set(extra)),dtype=np.uint32 if W==4 else np.uint64); found=set(); problems=[]
+    sch=D.Schema(cls); etags=I.element_tags(cls); arr=np.array(sorted(set(ids)|set(extra)),dtype=np.uint32 if W==4 else np.uint64); found=set(); problems=[]; per={}
     for sn,e in st.items():
         if not sn.startswith('Partitions/'): continue
+        if reuse and sn in reuse and reuse[sn][0]==e.data:      # partition byte-identical to the source: its chain and headers were already checked in the source scan
+            found|=reuse[sn][1]; continue
         try:
             P=rvtw.Stream(e.data).payload; mem=_members(P); raw=b''.join(_inflate(P,pos)[0] for pos,end,_ in mem)
             for pos,end,_ in mem:      # inflate with the gzip wrapper: header, deflate data and CRC32/ISIZE trailer must all be valid
                 zlib.decompressobj(31).decompress(bytes(P[pos:end]))
         except Exception as ex: problems.append('%s: gzip chain unreadable (%r)'%(sn,ex)); continue
-        for i in S.header_candidates_tagged(raw,arr,W,etags): found.add(int.from_bytes(raw[int(i)+4:int(i)+4+W],'little'))
+        fs={int.from_bytes(raw[int(i)+4:int(i)+4+W],'little') for i in S.header_candidates_tagged(raw,arr,W,etags)}; found|=fs
+        if reuse is not None: per[sn]=(e.data,fs)
+    if reuse is not None: reuse.update(per)
     return set(ids),found,W,st,problems
 def check(src,out,added=None,deleted=None):
-    i0,f0,W0,st0,p0=_scan(src); p=[]
-    try: i1,f1,W1,st1,p1=_scan(out,i0)
+    cache={}; i0,f0,W0,st0,p0=_scan(src,reuse=cache); p=[]
+    try: i1,f1,W1,st1,p1=_scan(out,i0,reuse=dict(cache) if cache else None)
     except Exception as ex: return ['output unreadable: %r'%(ex,)]
     p+=p1
     ALLOW=('Global/ElemTable','Global/Latest','Global/History','Global/DocumentIncrementTable')      # streams an edit may legitimately rewrite besides partitions
