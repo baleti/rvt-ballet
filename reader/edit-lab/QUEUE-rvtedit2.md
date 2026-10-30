@@ -25,7 +25,7 @@ NB: the plan file ~/demo-state/PLAN-viewers-editors.md named by the orchestrator
 20. [ ] Retry policy in vmbatch: re-verify FAIL-OPEN CorruptModel cells once in a fresh batch (b0615 new_sheet flake: identical bytes opened fine twice) and report flake rate.
 21. [x] (2026-10-29: selfcheck.py + RVTEDIT_GATE=1|strict in rvtedit; passes mv/cp/dele on b0629, refuses SKIPET cp (exit 2, output removed), catches a 1-bit flip inside a gzip member; TODO wire into rvt-ballet save path + more corruption mutants) Save-gate for rvt-ballet: before overwrite, run the edit, then offline self-check (reader re-read of the output: element count, ids unique, ElemTable rows = records, chain walks) and refuse to write on failure; add tests that mutate the output to prove the gate refuses.
 22. [ ] Revit 2024 comparison once the guest is stable: re-run the s2 groups on the 2024 oracle and diff results against 2026 (expect upgrade artifacts to vanish).
-23. [ ] Profile the slow loader on 100+ MB files (b0710 load 1336 s): cProfile, find the quadratic step, fix, re-time.
+23. [~] (2026-10-30 root cause found, 40x patch measured, handed to writer) Profile the slow loader on 100+ MB files
 24. [ ] Wire selfcheck gate into the rvt-ballet save path (needs its location from orchestrator).
 25. [x] (2026-10-30: bit flips 26/30 refused (4 content-neutral), structural ElemTable mutants 4/4 refused strict) Add 10 corruption mutants (inter-member frame bytes, ElemTable row dup, header truncation) to the gate tests.
 26. [ ] F6: pre-2024 rot no effect (b0292 2022): Revit-made RotateElement ground truth on 2022, diff, fix.

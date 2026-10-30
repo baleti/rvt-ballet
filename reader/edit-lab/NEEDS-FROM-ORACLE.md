@@ -4,3 +4,6 @@ links -> oracle owner: lkoracle jobs on 2024 fail since ~2026-10-29 with 'Assemb
 ## 2026-10-30 h2-rvtents: Revit 2026 guest not serving
 mx/regress.py (regress_p.log, regress_p2.log, 25 cells) both ended 0/25 'batch gave up' (scp wlc_get tmp not found). Same restart-loop symptom as 10-29. Please check the CI Revit guest/add-in; I will retry when it is healthy.
 - 2026-10-30 h2-rvtents: regress_p3.log fails at upload: scp write remote /tmp/wlc_put_*.tmp Failure (guest /tmp or disk full?). Earlier attempts: scp wlc_get tmp not found. Guest needs cleanup/restart.
+
+## 2026-10-30 h2-rvtents: PERF patch for write-lab/rvtw.py (members, read_member), 40x on big partitions
+cProfile of rvtedit.Edit load on b0652 (43 MB 2024): 50.6 s, 26 s in zlib decompress. Cause: `do.decompress(payload[pos+10:])` copies the whole remainder of the payload for every gzip member, and do.unused_data copies it again (quadratic in the member count; 2073 members). Fix: feed a memoryview in 64 KB chunks until eof (drop-in `members` and `read_member`: edit-lab/patches/rvtw_fast_members.py). Measured on the largest partition: members 16.5 s -> 0.4 s, output identical (members list equal, read_member equal). Please apply in rvtw.py (your file) and run your regression; expect the 151 MB b0710 load (367 s) to drop sharply.
