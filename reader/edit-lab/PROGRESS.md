@@ -213,3 +213,4 @@ Bug fixed (offline regression on the 5 MB Construction template, work/small1.rvt
 - 2026-10-30 (rvtents) regress_p3: scp upload to guest /tmp fails ('write remote Failure'), probably guest disk full; reported in NEEDS-FROM-ORACLE.md
 - 2026-10-30 (rvtents) class sweep b0629 (60 classes): 22 ok, 98 clean refusals, 0 gate failures (same class mix as b0623). b0251 (2022) and b0003 (2019) running (cs_old.log).
 - 2026-10-30 (rvtents) class sweeps older formats: b0251 (2022, 34 classes) 11 ok / 57 clean refusals; b0003 (2019, 60 classes) 13 ok / 107 clean refusals; 0 gate failures in both. All five files total (b0615,b0623,b0629,b0251,b0003): 0 gate failures over 548 edit attempts.
+- 2026-10-30 (rvtents) regress_p4.log 0/26 batch gave up (guest still down); no more blind retries until the oracle owner reports healthy.
