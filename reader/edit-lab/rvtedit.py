@@ -515,7 +515,7 @@ class Edit:
         ps=list(dict.fromkeys(pn for pn,*_ in self.g.e.m.find(eid)))
         if len(ps)<=1: return ps[0] if ps else None
         et=self.g._et(); n=struct.unpack_from('<I',et,2)[0]
-        S=min((s for s in (40,28,32,36,44) if 0<=len(et)-6-n*s<256),default=40); po=self._part_of_rows(et,n,S)
+        S=min((s for s in (40,28,32,36,44) if 0<=len(et)-6-n*s<256),default=40 if self.g.W==8 else 28); po=self._part_of_rows(et,n,S)
         def ep(pn):
             c=collections.Counter(struct.unpack_from('<3I',et,6+S*k+8) for k in range(n) if po[k]==pn)
             return max((t[1] for t in c),default=0) if not c else c.most_common(1)[0][0][1]
@@ -533,7 +533,7 @@ class Edit:
     def _trip(self):
         import struct
         g=self.g; et=g._et(); n=struct.unpack_from('<I',et,2)[0]
-        S=min((s for s in (40,28,32,36,44) if 0<=len(et)-6-n*s<256),default=40)      # row stride: 40 B in 2024+, 28 B in the 2019 files
+        S=min((s for s in (40,28,32,36,44) if 0<=len(et)-6-n*s<256),default=40 if g.W==8 else 28)      # row stride: 40 B in 2024+, 28 B in the 2019 files
         rng=range(n)
         if g.pn and g.W==8 and len(g.e.m.parts)>1 and not os.environ.get('TRIP_GLOBAL'):      # 4-byte-id (pre-2024) files: the global maximum triple loads the copy (b0292 2022), the per-partition one does not      # multi-partition files: the triple is the episode of the partition the element goes into (b0623 P1 0x24a, P3 0x24b, P4 0x24c)
             po=self._part_of_rows(et,n,S); rng=[k for k in range(n) if po[k]==g.pn] or range(n)
