@@ -1,6 +1,8 @@
 """locate/decode single element records with field offsets (uses session-176 modules read-only)"""
 import sys, struct
-sys.path.insert(0,'~/rvt-research'); sys.path.insert(0,'~/rvt-research/write-lab')
+import os as _os; _H=_os.path.dirname(_os.path.abspath(__file__))
+for _p in (_H, _os.path.dirname(_H)):
+    if _p not in sys.path: sys.path.insert(0,_p)
 import numpy as np
 import rvt_scan as S, rvt_decode as D, rvt2text as T, rvt_es as ES, rvt_inventory as I
 import cfb, rvtw

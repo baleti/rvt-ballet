@@ -1,7 +1,9 @@
 """size-changing edits: string field of one element record (+ record length chain + member frames)"""
 import sys, os, struct
 os.environ.setdefault('EXACT','1'); os.environ.setdefault('KEEPREST','1')
-sys.path.insert(0,'~/rvt-research/write-lab')
+import os as _os; _H=_os.path.dirname(_os.path.abspath(__file__))
+for _p in (_H, _os.path.dirname(_H)):
+    if _p not in sys.path: sys.path.insert(0,_p)
 os.environ.setdefault('RVT_GEOM','1')
 import wlrec, wlpart, rvtw, cfb
 def _shrinkpad(payload,st):

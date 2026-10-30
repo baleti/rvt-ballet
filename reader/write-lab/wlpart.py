@@ -1,6 +1,8 @@
 """Partition-level rebuild with size-changing edits (member re-deflate, frame updates, page ECC)."""
 import sys, struct, zlib, os
-sys.path.insert(0,'~/rvt-research/write-lab')
+import os as _os; _H=_os.path.dirname(_os.path.abspath(__file__))
+for _p in (_H, _os.path.dirname(_H)):
+    if _p not in sys.path: sys.path.insert(0,_p)
 import numpy as np, rvtw, cfb
 class Partition:
     """payload = hdr(44) + sum( member_k + gap_k ), gap_k = frame (32 bytes, [2:6]=own comp+8, [16:20]=next comp+8, [20:24]=X2 of next) [+ section end data]"""

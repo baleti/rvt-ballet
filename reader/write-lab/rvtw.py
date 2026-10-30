@@ -1,6 +1,8 @@
 """rvtw: paged / gzip-member / ECC stream writer for Revit files (see LOG.md)"""
 import sys, zlib, struct
-sys.path.insert(0,'~/rvt-research'); sys.path.insert(0,'~/rvt-research/write-lab')
+import os as _os; _H=_os.path.dirname(_os.path.abspath(__file__))
+for _p in (_H, _os.path.dirname(_H)):
+    if _p not in sys.path: sys.path.insert(0,_p)
 import numpy as np
 import cfb, ecc
 PAGE_STORED=65249; PAGE_PAYLOAD=64896
