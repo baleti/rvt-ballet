@@ -9,3 +9,6 @@ Not our bug: Revit's own MoveElement throws on b0614 beam 22239 (huge bbox); b02
 
 ## G1 (fixed 2026-10-30) selfcheck gate scanned only the first 67 of 528 gzip members of a partition
 rvtw.members() stops at the first inter-member frame that is not 32 bytes. selfcheck now scans for members like wlpart. Random single-bit flips in a saved b0629 output (mutants.py, 30 trials): accepted 18/30 before, 4/30 after. Remaining accepted flips sit inside a member but leave the inflated bytes and CRC valid (deflate padding) or in frame bytes: content-neutral.
+
+## F5 (fixed 2026-10-30) mv + rot + asp on one record lost the element in Revit
+b0615 title block 179438: any two of mv/rot/asp fine, all three: record truncated 559 -> 409 bytes, instOrigin z garbage, Revit drops the instance (elements 4316 -> 4307). Root cause: rotate used g.replace_existing(rec=whole record) keyed at record end, the same key as the deferred record editor (mv/asp), both rewriting the record from the original bytes. rotate now emits same-length byte spans through _rec_edit; overlapping spans are overlaid (_merge_spans). Offline: 128 trace entries, z 0.0, strict gate ok; single rot byte-identical to before. Revit re-verification queued.
