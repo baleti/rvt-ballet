@@ -5,7 +5,7 @@ Additional items (tick with date + number):
 2. [ ] Revit 2026 open of every noop output (batch via probe) : open + SaveAs + element count equal.
 3. [x] (2026-10-30: 104 files incl. rerun, 104/104 gate+content) noop sweep with strict gate on manifest files <20 MB
 4. [x] (2026-10-30: mutants_ole.py 12/13 refused, the 13th changes a v3-ignored header field) Mutant corpus 2: container mutants (truncation x4, magic, dir start, DIFAT, dir sector zero, dir entry dup, FAT chain zero, gzip trailer zero, partition random bytes)
-5. [x] (2026-10-30: in-place save dst==src was unsafe, gate failure deleted the source; now sibling .part temp + gate + os.replace; tested success + forced-gate-fail source md5 unchanged, no leftovers; kill -9 mid-write not yet tested) Savegate overwrite semantics
+5. [x] (2026-10-30: in-place save dst==src was unsafe, gate failure deleted the source; now sibling .part temp + gate + os.replace; tested success + forced-gate-fail source md5 unchanged, no leftovers; kill -9 mid-write tested: source md5 intact, orphan .part<pid> remains) Savegate overwrite semantics
 6. [x] (2026-10-30: read-only dir: exit 1, PermissionError, source md5 intact, no temp; ENOSPC covered by same path, not simulated) Disk-full / read-only target: gate leaves source untouched, clear error.
 7. [ ] Parameter storage types edit matrix (string/int/double/id/bool) on 3 files, Revit read-back.
 8. [ ] Rooms/MEP/annotation classes: pick one instance each, mv + asp, read-back.
