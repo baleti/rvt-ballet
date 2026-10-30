@@ -219,6 +219,16 @@ class Edit:
             self._ahc=int(os.environ.get('ADHOC_CLS','138' if os.environ.get('YEAR')=='2026' else '133'))
         return self._ahc
     def rename_level(self,eid,old,new): self._str_edit(eid,'DatumPlane.m_text',new,old)
+    def rename_type(self,eid,old,new): self._str_edit(eid,'SymbolInfo.m_name',new,old or None)      # empty old: the type's own name
+    def set_type_param(self,eid,pid,value):
+        """overwrite the double value of the NamedParam with paramId pid (positive id, e.g. 134304) of a type element"""
+        import struct
+        log=self.g.e.trace(eid)[3]; want='EID(%d)'%pid
+        for k,l in enumerate(log):
+            if l[1]=='NamedParam.m_paramId' and l[4]==want:
+                vl=next(log[j] for j in range(k-1,max(k-12,-1),-1) if log[j][1]=='NamedParam.m_value'); nb=struct.pack('<d',value); assert len(nb)==vl[3]-vl[2]
+                self._rec_edit(eid,[(vl[2],len(nb),nb)]); return
+        raise KeyError('no NamedParam with paramId %d'%pid)
     def rename_view(self,eid,old,new): self._str_edit(eid,'DBView.m_viewName',new,old)
     def set_num(self,eid,pid,value,kind='Double'):
         """overwrite an EXISTING stored Double/Int parameter value (signed parameter id pid) in the element's own parameter set"""
@@ -797,7 +807,7 @@ if __name__=='__main__':
         _ps=sorted((n for n in cfb.CFB(open(src,'rb').read()).streams() if n.startswith('Partitions/')),key=lambda n:int(n.split('/')[1]))
         _big=[n for n in _ps if len(cfb.CFB(open(src,'rb').read()).streams()[n].data)>20000] if len(_ps)>1 else _ps
         os.environ['PART']=(_big or _ps)[-1]      # the last partition can be a tiny stub without the serialized dummy item that anchors new zone items (Site 2026, 2022 multi-partition files)
-    _EX=('ct','mvg','crop','str','fld','vpo','mva','asp','rl','rv','dbl','int','mv','rot','mvd','delf','dele','del','vtpl','vds','hide','ovr','ovx','hidecat','catovr','vt','upl','delv','dels')
+    _EX=('rt','tpv','ct','mvg','crop','str','fld','vpo','mva','asp','rl','rv','dbl','int','mv','rot','mvd','delf','dele','del','vtpl','vds','hide','ovr','ovx','hidecat','catovr','vt','upl','delv','dels')
     if not os.environ.get('PART') and not os.environ.get('PARTSET'):      # existing-element edits must run in the partition that owns the element
         _x=[o.split(':') for o in sys.argv[3:] if o.split(':')[0] in _EX]
         if _x and not any(o.split(':')[0] in ('cp','aw','as','av','pv','at','tn') for o in sys.argv[3:]):
@@ -826,6 +836,8 @@ if __name__=='__main__':
         elif k=='dbl': ed.set_num(int(a[0]),int(a[1]),float(a[2]))
         elif k=='aw': print('new wall',ed.add_wall((float(a[0]),float(a[1])),(float(a[2]),float(a[3])),float(a[4]),int(a[5]),float(a[6]),int(a[7]),int(a[8]),int(a[9]),width=(float(a[10]) if len(a)>10 else None)))
         elif k=='cl': print('clone',ed.clone_raw(int(a[0])))
+        elif k=='rt': ed.rename_type(int(a[0]),a[1],a[2])
+        elif k=='tpv': ed.set_type_param(int(a[0]),int(a[1]),float(a[2]))
         elif k=='ct': ed.set_field(int(a[0]),'FamilyInstance.m_masterSymbolId',int(a[1]),'<Q'); ed.set_field(int(a[0]),'InstInfoBase.m_symbolId',int(a[2]),'<Q')      # change type: new symbol + the instance-symbol element of the new type (the m_symbolId of any instance already using it)
         elif k=='mvg': print(ed.move_group(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
         elif k=='cpg': print('group copy',ed.add_group_copy(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
