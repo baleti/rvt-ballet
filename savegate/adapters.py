@@ -22,6 +22,13 @@ class RawAdapter:
         return 'ok'
 
 
+def _model_dropped_anon(ms, mo, h):
+    """an anonymous *U/*E block that nothing references any more (its last INSERT was erased) is dropped by the model (as AutoCAD does on load): the block
+    record is still in the file, it just no longer shows in the block list; that is not a rename"""
+    n = ms.blocks.get(h)
+    return h not in mo.blocks and isinstance(n, str) and n.upper().startswith(('*U', '*E'))
+
+
 def _plain(v):
     """repr with the model's duplicate-name suffix '~<handle>' removed (two anonymous '*D' blocks are told apart by the model only while both exist)."""
     return re.sub(r"(\*[A-Za-z]+)~[0-9a-f]+", r"\1", repr(v) if not isinstance(v, str) else v)
@@ -128,7 +135,7 @@ class DwgAdapter:
             p = mo.objs.get(h)
             if p is None or p.raw == o.raw: continue
             if o.type in (4, 5): bad.append(('struct_changed', 'obj:%x' % h))
-            elif o.type == 49 and _plain(ms.blocks.get(h)) != _plain(mo.blocks.get(h)): bad.append(('block_renamed', 'obj:%x' % h))
+            elif o.type == 49 and _plain(ms.blocks.get(h)) != _plain(mo.blocks.get(h)) and not _model_dropped_anon(ms, mo, h): bad.append(('block_renamed', 'obj:%x' % h))
         for h, n in ms.blocks.items():
             if h in mo.blocks and _plain(mo.blocks[h]) != _plain(n) and ('block_renamed', 'obj:%x' % h) not in bad: bad.append(('block_renamed', 'obj:%x' % h))
         # a block record that stops being listed turns every entity it owns into an orphan that no reader walks (entities silently vanish; c8-perf 2026-10-30):
