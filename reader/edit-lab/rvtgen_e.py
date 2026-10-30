@@ -27,8 +27,22 @@ def _spans(pt,base,old,new):
     """apply old->new at partition offset base as the minimal changed spans (back to front), so a record that straddles two gzip
     members is edited inside each member without moving bytes across the boundary"""
     import difflib
-    for tag,a0,a1,b0,b1 in reversed(difflib.SequenceMatcher(None,old,new,autojunk=False).get_opcodes()):
-        if tag!='equal': pt.replace(base+a0,a1-a0,new[b0:b1])
+    p=0; m=min(len(old),len(new))
+    while p<m and old[p]==new[p]: p+=1          # common prefix/suffix first: SequenceMatcher is quadratic and hung on large items with a small edit (c3x-rvtmatrix)
+    q=0
+    while q<m-p and old[len(old)-1-q]==new[len(new)-1-q]: q+=1
+    if len(old)==len(new):      # same length: nothing shifts, replace the differing runs only (difflib on a 69 KB item with differences at both ends ran >10 min)
+        runs=[]; i=p
+        while i<len(old)-q:
+            if old[i]!=new[i]:
+                j=i
+                while j<len(old)-q and old[j]!=new[j]: j+=1
+                runs.append((i,j)); i=j
+            else: i+=1
+        for i,j in reversed(runs): pt.replace(base+i,j-i,new[i:j])
+        return
+    for tag,a0,a1,b0,b1 in reversed(difflib.SequenceMatcher(None,old[p:len(old)-q],new[p:len(new)-q],autojunk=False).get_opcodes()):
+        if tag!='equal': pt.replace(base+p+a0,a1-a0,new[p+b0:p+b1])
 class Gen:
     def __init__(self, seed):
         self.e=wledit.Editor(seed); e=self.e; self.W=e.m.IDW; W=self.W
