@@ -797,7 +797,7 @@ if __name__=='__main__':
         _ps=sorted((n for n in cfb.CFB(open(src,'rb').read()).streams() if n.startswith('Partitions/')),key=lambda n:int(n.split('/')[1]))
         _big=[n for n in _ps if len(cfb.CFB(open(src,'rb').read()).streams()[n].data)>20000] if len(_ps)>1 else _ps
         os.environ['PART']=(_big or _ps)[-1]      # the last partition can be a tiny stub without the serialized dummy item that anchors new zone items (Site 2026, 2022 multi-partition files)
-    _EX=('mvg','crop','str','fld','vpo','mva','asp','rl','rv','dbl','int','mv','rot','mvd','delf','dele','del','vtpl','vds','hide','ovr','ovx','hidecat','catovr','vt','upl','delv','dels')
+    _EX=('ct','mvg','crop','str','fld','vpo','mva','asp','rl','rv','dbl','int','mv','rot','mvd','delf','dele','del','vtpl','vds','hide','ovr','ovx','hidecat','catovr','vt','upl','delv','dels')
     if not os.environ.get('PART') and not os.environ.get('PARTSET'):      # existing-element edits must run in the partition that owns the element
         _x=[o.split(':') for o in sys.argv[3:] if o.split(':')[0] in _EX]
         if _x and not any(o.split(':')[0] in ('cp','aw','as','av','pv','at','tn') for o in sys.argv[3:]):
@@ -826,6 +826,7 @@ if __name__=='__main__':
         elif k=='dbl': ed.set_num(int(a[0]),int(a[1]),float(a[2]))
         elif k=='aw': print('new wall',ed.add_wall((float(a[0]),float(a[1])),(float(a[2]),float(a[3])),float(a[4]),int(a[5]),float(a[6]),int(a[7]),int(a[8]),int(a[9]),width=(float(a[10]) if len(a)>10 else None)))
         elif k=='cl': print('clone',ed.clone_raw(int(a[0])))
+        elif k=='ct': ed.set_field(int(a[0]),'FamilyInstance.m_masterSymbolId',int(a[1]),'<Q'); ed.set_field(int(a[0]),'InstInfoBase.m_symbolId',int(a[2]),'<Q')      # change type: new symbol + the instance-symbol element of the new type (the m_symbolId of any instance already using it)
         elif k=='mvg': print(ed.move_group(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
         elif k=='cpg': print('group copy',ed.add_group_copy(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
         elif k=='cp': print('copy',ed.add_copy(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
