@@ -12,5 +12,5 @@ Additional items (tick with date + number):
 9. [ ] Worksets: element keeps workset after cp/mv on workshared file.
 10. [ ] Nested family instance edit (mv/del inside family doc files).
 11. [~] (2026-10-30 classified: all-null pointer block, no body anchor; fix needs Revit ground truth, VM down) asp coverage on 45 classes of b0615
-12. [ ] class_sweep on 4 more files (b0623, b0629, a 2022, a 2019) and aggregate.
+12. [x] (2026-10-30: b0623 22 ok, b0629 22 ok, b0251 11 ok, b0003 13 ok; 0 gate failures) class_sweep on 4 more files
 13. [ ] Revit read-back of params_b0629 and the 16 ok class cells once the guest is healthy.
