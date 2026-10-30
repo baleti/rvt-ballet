@@ -456,13 +456,37 @@ class Edit:
                 if _p is None: os.environ.pop('PART',None)
                 else: os.environ['PART']=_p
         return self.sg
-    def add_copy(self,tid,dx,dy,dz=0.0):
-        """new element = copy of tid translated by (dx,dy,dz), registered in Global/Latest next to tid. Works for families with m_instOrigin."""
+    def add_copy(self,tid,dx,dy,dz=0.0,nid=None,extra=None):
+        """new element = copy of tid translated by (dx,dy,dz), registered in Global/Latest next to tid. Works for families with m_instOrigin.
+        nid: preallocated new id; extra: more old->new id substitutions (group copy: members and group name each other)"""
         import genlib,genlib2,struct
-        g=self.g; T=self._tgen(tid).template(tid); hdr,rec,item,cnt=self._shifted(T,dx,dy,dz); nid=g.nextid; g.nextid+=1; m={tid:nid}
+        g=self.g; T=self._tgen(tid).template(tid); hdr,rec,item,cnt=self._shifted(T,dx,dy,dz)
+        if nid is None: nid=g.nextid; g.nextid+=1
+        m=dict(extra or {}); m[tid]=nid
         W=g.W
         hdr=bytes(genlib2.rep_many(hdr,m,W)); rec=bytearray(genlib2.rep_many(rec,m,W)); rec[4:4+W]=nid.to_bytes(W,'little'); rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(genlib2.rep_many(item,m,W)),W)
         g.new.append((hdr,rec,item,nid)); g.rows.append(self._newrow(T,nid)); self._register(tid,nid); return nid
+    def group_members(self,gid):
+        import re
+        log=self._tgen(gid).e.trace(gid)[3]; ms=[]
+        for l in log:
+            if l[1]=='ElementIdPlusIndex.m_elementId':
+                x=int(re.search(r'(\d+)',str(l[4])).group(1))
+                if x not in ms: ms.append(x)
+        return ms
+    def move_group(self,gid,dx,dy,dz=0.0):
+        """Revit's MoveElement on a group moves the group element and every member (gt_group: Trf.m_or / Plane.m_origin of the group, m_instOrigin / Trf.m_or of each member)"""
+        r=[self.move(gid,dx,dy,dz)]
+        for m in self.group_members(gid): r.append(self.move(m,dx,dy,dz))
+        return r
+    def add_group_copy(self,gid,dx,dy,dz=0.0):
+        """CopyElement of a group: one copy of each member plus a copy of the group that lists the new members, members point at the new group (Revit: members first, then the group, ids consecutive)"""
+        ms=self.group_members(gid); g=self.g
+        nm=[]
+        for _ in ms: nm.append(g.nextid); g.nextid+=1
+        ng=g.nextid; g.nextid+=1; mp=dict(zip(ms,nm)); mp[gid]=ng
+        for m,n in zip(ms,nm): self.add_copy(m,dx,dy,dz,nid=n,extra=mp)
+        self.add_copy(gid,dx,dy,dz,nid=ng,extra=mp); return ng,nm
     def add_tag(self,tid,target,dx=0.0,dy=0.0):
         """new IndependentTag = copy of tag tid retargeted to element target (same view/type), head moved by (dx,dy); the target's header deletion list names the tag"""
         import genlib,genlib2,struct
@@ -773,7 +797,7 @@ if __name__=='__main__':
         _ps=sorted((n for n in cfb.CFB(open(src,'rb').read()).streams() if n.startswith('Partitions/')),key=lambda n:int(n.split('/')[1]))
         _big=[n for n in _ps if len(cfb.CFB(open(src,'rb').read()).streams()[n].data)>20000] if len(_ps)>1 else _ps
         os.environ['PART']=(_big or _ps)[-1]      # the last partition can be a tiny stub without the serialized dummy item that anchors new zone items (Site 2026, 2022 multi-partition files)
-    _EX=('crop','str','fld','vpo','mva','asp','rl','rv','dbl','int','mv','rot','mvd','delf','dele','del','vtpl','vds','hide','ovr','ovx','hidecat','catovr','vt','upl','delv','dels')
+    _EX=('mvg','crop','str','fld','vpo','mva','asp','rl','rv','dbl','int','mv','rot','mvd','delf','dele','del','vtpl','vds','hide','ovr','ovx','hidecat','catovr','vt','upl','delv','dels')
     if not os.environ.get('PART') and not os.environ.get('PARTSET'):      # existing-element edits must run in the partition that owns the element
         _x=[o.split(':') for o in sys.argv[3:] if o.split(':')[0] in _EX]
         if _x and not any(o.split(':')[0] in ('cp','aw','as','av','pv','at','tn') for o in sys.argv[3:]):
@@ -802,6 +826,8 @@ if __name__=='__main__':
         elif k=='dbl': ed.set_num(int(a[0]),int(a[1]),float(a[2]))
         elif k=='aw': print('new wall',ed.add_wall((float(a[0]),float(a[1])),(float(a[2]),float(a[3])),float(a[4]),int(a[5]),float(a[6]),int(a[7]),int(a[8]),int(a[9]),width=(float(a[10]) if len(a)>10 else None)))
         elif k=='cl': print('clone',ed.clone_raw(int(a[0])))
+        elif k=='mvg': print(ed.move_group(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
+        elif k=='cpg': print('group copy',ed.add_group_copy(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
         elif k=='cp': print('copy',ed.add_copy(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
         elif k=='av': ed.last_view=ed.add_view(int(a[0]),a[1]); print('new view',ed.last_view)
         elif k=='as': ed.last_sheet=ed.add_sheet(int(a[0]),a[1],a[2]); print('new sheet',ed.last_sheet)
