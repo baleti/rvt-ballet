@@ -43,7 +43,26 @@ class Edit:
     def _rec_edit(self,eid,edits):
         """several edits of ONE record must reach Editor.modify together (each modify rewrites the whole record from the unmodified bytes)"""
         self.pending=getattr(self,'pending',{}); p=self.pending.setdefault(eid,[]); first=not p; p.extend(edits)
-        if first: self._defer(eid,lambda: self.g.e.modify(eid,self.pending[eid]))
+        if first: self._defer(eid,lambda: self._dbgmod(eid))
+        if os.environ.get("EDIT_DBG"): print("REC_EDIT",eid,[(o,n,b.hex()[:40]) for o,n,b in edits])
+    def _dbgmod(self,eid):
+        m=self._merge_spans(self.pending[eid])
+        if os.environ.get('EDIT_DBG'): print('MODIFY',eid,[(o,n,len(b),b.hex()[:24]) for o,n,b in m])
+        return self.g.e.modify(eid,m)
+    @staticmethod
+    def _merge_spans(edits):
+        """same-length edits (offset, n, bytes) from several ops (mv + rot diff the same original record) may overlap: overlay them byte by byte, later ops win, and regroup into disjoint spans; length-changing edits pass through"""
+        ov={}; rest=[]
+        for o,n,b in edits:
+            if len(b)==n:
+                for k in range(n): ov[o+k]=b[k:k+1]
+            else: rest.append((o,n,b))
+        out=[]; ks=sorted(ov); k=0
+        while k<len(ks):
+            j=k
+            while j+1<len(ks) and ks[j+1]==ks[j]+1: j+=1
+            out.append((ks[k],j-k+1,b''.join(ov[x] for x in ks[k:j+1]))); k=j+1
+        return sorted(out+rest)
     def _str_edit(self,eid,fieldname,new,match=None):
         import struct
         log=self.g.e.trace(eid)[3]; ent=[l for l in log if l[1]==fieldname and (match is None or l[4]==match)][0]
@@ -413,7 +432,18 @@ class Edit:
     def rotate(self,eid,deg):
         import rvtgen_e
         g=self.g; T=g.template(eid); hdr,rec,item=self._rotated(T,deg)
-        g.replace_existing(eid,hdr=hdr,rec=rec); start=g.bj.find(T['item']); pt=g.pt; old=T['item']
+        if len(rec)==len(T['rec']):      # same length: merge into the record editor like move (a whole-record replace here raced the other edits of the record, e.g. a parameter insertion, at the same key and truncated it)
+            i0=g.e.trace(eid)[1]; ed=[]; a,b=T['rec'],rec; k=0
+            while k<len(a):
+                if a[k]!=b[k]:
+                    j=k
+                    while j<len(a) and (a[j]!=b[j] or (j+1<len(a) and a[j+1]!=b[j+1])): j+=1
+                    ed.append((i0+k,j-k,bytes(b[k:j]))); k=j
+                else: k+=1
+            if ed: self._rec_edit(eid,ed)
+            g.replace_existing(eid,hdr=hdr)
+        else: g.replace_existing(eid,hdr=hdr,rec=rec)
+        start=g.bj.find(T['item']); pt=g.pt; old=T['item']
         g.edits=getattr(g,'edits',[])+[(start,lambda: rvtgen_e._spans(pt,start,old,item))]
     def _tgen(self,tid):
         """Gen holding the template element tid (its own partition); the receiving partition is self.g's"""
