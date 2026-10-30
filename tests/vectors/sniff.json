@@ -1,0 +1,103 @@
+{
+ "dwg_writable": [
+  "AC1015",
+  "AC1018",
+  "AC1024",
+  "AC1027",
+  "AC1032"
+ ],
+ "rvt_writable": [
+  "2024",
+  "2026"
+ ],
+ "cases": [
+  {
+   "tag": "AC1006",
+   "ok": false,
+   "message_has": [
+    "AC1006",
+    "DXF",
+    "not touched"
+   ]
+  },
+  {
+   "tag": "AC1009",
+   "ok": false,
+   "message_has": [
+    "AC1009",
+    "DXF",
+    "not touched"
+   ]
+  },
+  {
+   "tag": "AC1012",
+   "ok": false,
+   "message_has": [
+    "AC1012",
+    "DXF",
+    "not touched"
+   ]
+  },
+  {
+   "tag": "AC1014",
+   "ok": false,
+   "message_has": [
+    "AC1014",
+    "DXF",
+    "not touched"
+   ]
+  },
+  {
+   "tag": "AC1015",
+   "ok": true
+  },
+  {
+   "tag": "AC1018",
+   "ok": true
+  },
+  {
+   "tag": "AC1021",
+   "ok": false,
+   "message_has": [
+    "AC1021",
+    "DXF",
+    "not touched"
+   ]
+  },
+  {
+   "tag": "AC1024",
+   "ok": true
+  },
+  {
+   "tag": "AC1027",
+   "ok": true
+  },
+  {
+   "tag": "AC1032",
+   "ok": true
+  },
+  {
+   "tag": "AC1035",
+   "ok": false,
+   "message_has": [
+    "AC1035",
+    "DXF",
+    "not touched"
+   ]
+  },
+  {
+   "tag": "AC1099",
+   "ok": false,
+   "message_has": [
+    "AC1099",
+    "DXF",
+    "not touched"
+   ]
+  },
+  {
+   "tag": "ZZ9999",
+   "ok": false,
+   "message_has": []
+  }
+ ]
+}

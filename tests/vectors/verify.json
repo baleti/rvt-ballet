@@ -1,0 +1,7525 @@
+{
+"cases": [
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1",
+"k1"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v0x"
+},
+"src": {
+"k0": "v4",
+"k1": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k2"
+],
+[
+"lost",
+"k6"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k6",
+"k5"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v1",
+"k2": "v0x",
+"k3": "v3",
+"k4": "v0",
+"k5": "v3x"
+},
+"src": {
+"k0": "v3",
+"k1": "v1",
+"k2": "v0",
+"k3": "v3",
+"k4": "v0",
+"k5": "v3",
+"k6": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v0",
+"k2": "v2"
+},
+"src": {
+"k0": "v4",
+"k1": "v0",
+"k2": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n14"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k3"
+],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v1",
+"k4": "v0",
+"k5": "v4",
+"k6": "v1",
+"k7": "v3",
+"n14": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v1",
+"k3": "v3",
+"k4": "v0",
+"k5": "v4",
+"k6": "v1",
+"k7": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v3",
+"k3": "v4",
+"k4": "v0",
+"k5": "v1",
+"k6": "v2"
+},
+"src": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v3",
+"k3": "v4",
+"k4": "v0",
+"k5": "v1",
+"k6": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n31"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k4"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v3",
+"k2": "v4",
+"k3": "v1",
+"k4": "v2",
+"n31": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v3",
+"k2": "v4",
+"k3": "v1",
+"k4": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k4"
+],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v0",
+"k2": "v3",
+"k3": "v1",
+"k5": "v3"
+},
+"src": {
+"k0": "v4",
+"k1": "v0",
+"k2": "v3",
+"k3": "v1",
+"k4": "v3",
+"k5": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k0"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k3"
+],
+"modified": [
+"k3"
+]
+},
+"out": {
+"k1": "v3",
+"k2": "v4",
+"k4": "v1"
+},
+"src": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v4",
+"k3": "v0",
+"k4": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n32"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v4",
+"k2": "v4",
+"k3": "v3",
+"n32": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v4",
+"k2": "v4",
+"k3": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n22"
+]
+],
+"manifest": {
+"added": [
+"n25"
+],
+"deleted": [
+"k1"
+],
+"modified": [
+"k2"
+]
+},
+"out": {
+"k0": "v0",
+"k2": "v4",
+"n22": "new",
+"n25": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v1",
+"k2": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k0"
+],
+[
+"unexpected",
+"n13"
+],
+[
+"unexpected",
+"n49"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v4x",
+"k1": "v4",
+"k2": "v0",
+"k3": "v3",
+"n13": "new",
+"n49": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v4",
+"k2": "v0",
+"k3": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k2"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k4"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v4",
+"k2": "v4x",
+"k3": "v1",
+"k4": "v4x",
+"k5": "v3",
+"k6": "v3"
+},
+"src": {
+"k0": "v2",
+"k1": "v4",
+"k2": "v4",
+"k3": "v1",
+"k4": "v4",
+"k5": "v3",
+"k6": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n11"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1",
+"k4",
+"k1"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v4x",
+"k2": "v2",
+"k3": "v3",
+"k4": "v4",
+"k5": "v0",
+"k6": "v1",
+"k7": "v1",
+"n11": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v4",
+"k2": "v2",
+"k3": "v3",
+"k4": "v4",
+"k5": "v0",
+"k6": "v1",
+"k7": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n17"
+],
+"deleted": [],
+"modified": [
+"k0",
+"k0"
+]
+},
+"out": {
+"k0": "v0xx",
+"n17": "new"
+},
+"src": {
+"k0": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k3"
+]
+],
+"manifest": {
+"added": [
+"n42"
+],
+"deleted": [
+"k2"
+],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v0",
+"k3": "v1x",
+"k4": "v2",
+"n42": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v1",
+"k3": "v1",
+"k4": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k0"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0xx"
+},
+"src": {
+"k0": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k0"
+]
+],
+"manifest": {
+"added": [
+"n1"
+],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v0x",
+"k1": "v2xx",
+"k2": "v4",
+"k3": "v1",
+"n1": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v4",
+"k3": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k0"
+],
+[
+"lost",
+"k5"
+],
+[
+"unexpected",
+"n20"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k1": "v3",
+"k2": "v4",
+"k3": "v1",
+"k4": "v4",
+"k6": "v1",
+"n20": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v3",
+"k2": "v4",
+"k3": "v1",
+"k4": "v4",
+"k5": "v3",
+"k6": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v1",
+"k3": "v1",
+"k4": "v0",
+"k5": "v2"
+},
+"src": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v1",
+"k3": "v1",
+"k4": "v0",
+"k5": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k0"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {
+"k0": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v4"
+},
+"src": {
+"k0": "v0",
+"k1": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n2"
+]
+],
+"manifest": {
+"added": [
+"n36"
+],
+"deleted": [
+"k0"
+],
+"modified": []
+},
+"out": {
+"k1": "v3",
+"k2": "v1",
+"n2": "new",
+"n36": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v3",
+"k2": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k4",
+"k0"
+],
+"modified": [
+"k3"
+]
+},
+"out": {
+"k1": "v1",
+"k2": "v3",
+"k3": "v0",
+"k5": "v2"
+},
+"src": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v3",
+"k3": "v0",
+"k4": "v3",
+"k5": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k0"
+]
+],
+"manifest": {
+"added": [
+"n17"
+],
+"deleted": [
+"k1"
+],
+"modified": [
+"k0"
+]
+},
+"out": {
+"n17": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v4",
+"k3": "v3",
+"k4": "v4",
+"k5": "v1"
+},
+"src": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v4",
+"k3": "v3",
+"k4": "v4",
+"k5": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n32"
+]
+],
+"manifest": {
+"added": [
+"n17"
+],
+"deleted": [],
+"modified": [
+"k1",
+"k1"
+]
+},
+"out": {
+"k0": "v1",
+"k1": "v1",
+"n17": "new",
+"n32": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n49"
+]
+],
+"manifest": {
+"added": [
+"n37"
+],
+"deleted": [],
+"modified": [
+"k3",
+"k2"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v0x",
+"k3": "v2",
+"k4": "v1",
+"n37": "new",
+"n49": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v0",
+"k3": "v2",
+"k4": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v2"
+},
+"src": {
+"k0": "v1",
+"k1": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n34"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k2"
+],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v4",
+"k3": "v1",
+"k4": "v4",
+"k5": "v0",
+"n34": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v4",
+"k2": "v4",
+"k3": "v1",
+"k4": "v4",
+"k5": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0",
+"k0"
+]
+},
+"out": {
+"k0": "v3x"
+},
+"src": {
+"k0": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n37"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"n37": "new"
+},
+"src": {
+"k0": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v0",
+"k2": "v3",
+"k3": "v1",
+"k4": "v1",
+"k5": "v1"
+},
+"src": {
+"k0": "v1",
+"k1": "v0",
+"k2": "v3",
+"k3": "v1",
+"k4": "v1",
+"k5": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k2"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v4x",
+"k3": "v4",
+"k4": "v2",
+"k5": "v3"
+},
+"src": {
+"k0": "v3",
+"k1": "v4",
+"k2": "v2",
+"k3": "v4",
+"k4": "v2",
+"k5": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n20"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"n20": "new"
+},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n39"
+],
+"deleted": [],
+"modified": [
+"k2",
+"k4"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v2",
+"k2": "v3x",
+"k3": "v0",
+"k4": "v0",
+"k5": "v2",
+"k6": "v4",
+"n39": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v2",
+"k2": "v3",
+"k3": "v0",
+"k4": "v0",
+"k5": "v2",
+"k6": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k0"
+],
+"modified": []
+},
+"out": {
+"k1": "v2",
+"k2": "v1",
+"k3": "v4",
+"k4": "v1",
+"k5": "v2",
+"k6": "v1"
+},
+"src": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v1",
+"k3": "v4",
+"k4": "v1",
+"k5": "v2",
+"k6": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n24"
+],
+"deleted": [
+"k0"
+],
+"modified": []
+},
+"out": {
+"k1": "v3",
+"k2": "v0",
+"k3": "v4",
+"n24": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v0",
+"k3": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n37"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k4"
+]
+},
+"out": {
+"k0": "v1",
+"k1": "v2",
+"k2": "v4",
+"k3": "v2",
+"k4": "v1x",
+"n37": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v2",
+"k2": "v4",
+"k3": "v2",
+"k4": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v1x"
+},
+"src": {
+"k0": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v4",
+"k3": "v0",
+"k4": "v0",
+"k5": "v0"
+},
+"src": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v4",
+"k3": "v0",
+"k4": "v0",
+"k5": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v3",
+"k2": "v3",
+"k3": "v1"
+},
+"src": {
+"k0": "v2",
+"k1": "v3",
+"k2": "v3",
+"k3": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n13"
+],
+"deleted": [],
+"modified": [
+"k4"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v4",
+"k3": "v1",
+"k4": "v1x",
+"k5": "v1",
+"k6": "v1",
+"k7": "v2",
+"n13": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v4",
+"k3": "v1",
+"k4": "v1",
+"k5": "v1",
+"k6": "v1",
+"k7": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n19"
+],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v0",
+"n19": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n16"
+],
+[
+"unexpected",
+"n28"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k3"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v0",
+"k3": "v1",
+"k4": "v2",
+"k5": "v0",
+"n16": "new",
+"n28": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v0",
+"k3": "v1",
+"k4": "v2",
+"k5": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n1"
+],
+[
+"unexpected",
+"n8"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k5"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v0",
+"k2": "v3",
+"k3": "v2",
+"k4": "v1",
+"k5": "v2x",
+"k6": "v3",
+"k7": "v0",
+"n1": "new",
+"n8": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v0",
+"k2": "v3",
+"k3": "v2",
+"k4": "v1",
+"k5": "v2",
+"k6": "v3",
+"k7": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k1"
+]
+],
+"manifest": {
+"added": [
+"n39"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v2x",
+"n39": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n20"
+],
+[
+"unexpected",
+"n41"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v1x",
+"n20": "new",
+"n41": "new"
+},
+"src": {
+"k0": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k5"
+],
+[
+"unexpected",
+"n39"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v1",
+"k2": "v2",
+"k3": "v3",
+"k4": "v3",
+"k6": "v3",
+"n39": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v1",
+"k2": "v2",
+"k3": "v3",
+"k4": "v3",
+"k5": "v1",
+"k6": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n32"
+],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v1",
+"k1": "v0",
+"k2": "v0",
+"k3": "v4",
+"n32": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v0",
+"k2": "v0",
+"k3": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k3"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v4"
+},
+"src": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v4",
+"k3": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k0"
+],
+[
+"unexpected",
+"n36"
+]
+],
+"manifest": {
+"added": [
+"n16"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0xx",
+"n16": "new",
+"n36": "new"
+},
+"src": {
+"k0": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k0"
+]
+],
+"manifest": {
+"added": [
+"n49"
+],
+"deleted": [],
+"modified": [
+"k2"
+]
+},
+"out": {
+"k1": "v4",
+"k2": "v1x",
+"k3": "v4",
+"k4": "v0",
+"n49": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v4",
+"k2": "v1",
+"k3": "v4",
+"k4": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v3"
+},
+"src": {
+"k0": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k4"
+],
+[
+"unexpected",
+"n26"
+]
+],
+"manifest": {
+"added": [
+"n7"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"k1": "v1",
+"k2": "v2",
+"k3": "v3",
+"k4": "v1x",
+"k5": "v4",
+"n26": "new",
+"n7": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v1",
+"k2": "v2",
+"k3": "v3",
+"k4": "v1",
+"k5": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k0"
+]
+],
+"manifest": {
+"added": [
+"n24"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"n24": "new"
+},
+"src": {
+"k0": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v3",
+"k2": "v4"
+},
+"src": {
+"k0": "v4",
+"k1": "v3",
+"k2": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n16",
+"n11",
+"n34"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"n11": "new",
+"n16": "new",
+"n34": "new"
+},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k0"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k2"
+]
+},
+"out": {
+"k0": "v2x",
+"k1": "v2",
+"k2": "v4"
+},
+"src": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1",
+"k0"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v3",
+"k2": "v3",
+"k3": "v0",
+"k4": "v1",
+"k5": "v4",
+"k6": "v3",
+"k7": "v1"
+},
+"src": {
+"k0": "v2",
+"k1": "v3",
+"k2": "v3",
+"k3": "v0",
+"k4": "v1",
+"k5": "v4",
+"k6": "v3",
+"k7": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4"
+},
+"src": {
+"k0": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k7"
+],
+[
+"lost",
+"k5"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k5",
+"k1"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v1x",
+"k2": "v0",
+"k3": "v4",
+"k4": "v2",
+"k6": "v2",
+"k7": "v3x"
+},
+"src": {
+"k0": "v2",
+"k1": "v1",
+"k2": "v0",
+"k3": "v4",
+"k4": "v2",
+"k5": "v4",
+"k6": "v2",
+"k7": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k1"
+],
+[
+"unexpected",
+"n0"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k3"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v4x",
+"k2": "v3",
+"k3": "v2x",
+"k4": "v4",
+"n0": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v4",
+"k2": "v3",
+"k3": "v2",
+"k4": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k1"
+],
+[
+"lost",
+"k2"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k3"
+]
+},
+"out": {
+"k0": "v4",
+"k3": "v3"
+},
+"src": {
+"k0": "v4",
+"k1": "v4",
+"k2": "v1",
+"k3": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k0"
+],
+[
+"unexpected",
+"n46"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k4"
+],
+"modified": []
+},
+"out": {
+"k1": "v0",
+"k2": "v3",
+"k3": "v4",
+"n46": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v0",
+"k2": "v3",
+"k3": "v4",
+"k4": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v1",
+"k1": "v2",
+"k2": "v0",
+"k3": "v3",
+"k4": "v1",
+"k5": "v3",
+"k6": "v2"
+},
+"src": {
+"k0": "v1",
+"k1": "v2",
+"k2": "v0",
+"k3": "v3",
+"k4": "v1",
+"k5": "v3",
+"k6": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k4"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v1",
+"k3": "v3",
+"k4": "v2x",
+"k5": "v3"
+},
+"src": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v1",
+"k3": "v3",
+"k4": "v2",
+"k5": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n6"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"n6": "new"
+},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k5"
+],
+[
+"lost",
+"k0"
+],
+[
+"lost",
+"k1"
+],
+[
+"lost",
+"k2"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k3": "v3",
+"k4": "v0",
+"k5": "v1x"
+},
+"src": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v0",
+"k3": "v3",
+"k4": "v0",
+"k5": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k0"
+],
+"modified": [
+"k2"
+]
+},
+"out": {
+"k1": "v4",
+"k2": "v1x",
+"k3": "v1"
+},
+"src": {
+"k0": "v1",
+"k1": "v4",
+"k2": "v1",
+"k3": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n47"
+]
+],
+"manifest": {
+"added": [
+"n25"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v4",
+"k2": "v0",
+"k3": "v1",
+"k4": "v2",
+"k5": "v4",
+"k6": "v2",
+"n25": "new",
+"n47": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v4",
+"k2": "v0",
+"k3": "v1",
+"k4": "v2",
+"k5": "v4",
+"k6": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k3"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k6"
+],
+"modified": [
+"k0",
+"k6"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v1",
+"k2": "v3",
+"k4": "v4",
+"k5": "v2",
+"k7": "v2"
+},
+"src": {
+"k0": "v3",
+"k1": "v1",
+"k2": "v3",
+"k3": "v2",
+"k4": "v4",
+"k5": "v2",
+"k6": "v1",
+"k7": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k2"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v1",
+"k2": "v0"
+},
+"src": {
+"k0": "v2",
+"k1": "v1",
+"k2": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v4",
+"k3": "v2",
+"k4": "v3",
+"k5": "v4",
+"k6": "v1"
+},
+"src": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v4",
+"k3": "v2",
+"k4": "v3",
+"k5": "v4",
+"k6": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v3",
+"k3": "v1",
+"k4": "v0",
+"k5": "v1",
+"k6": "v2"
+},
+"src": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v3",
+"k3": "v1",
+"k4": "v0",
+"k5": "v1",
+"k6": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k0"
+],
+"modified": []
+},
+"out": {},
+"src": {
+"k0": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n28"
+],
+[
+"unexpected",
+"n46"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"n28": "new",
+"n46": "new"
+},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k1"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v0x",
+"k2": "v4",
+"k3": "v1",
+"k4": "v0"
+},
+"src": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v4",
+"k3": "v1",
+"k4": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k2"
+],
+[
+"unexpected",
+"n24"
+]
+],
+"manifest": {
+"added": [
+"n28"
+],
+"deleted": [
+"k3"
+],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"k1": "v3",
+"k4": "v1",
+"k5": "v2",
+"k6": "v3",
+"n24": "new",
+"n28": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v3",
+"k2": "v1",
+"k3": "v1",
+"k4": "v1",
+"k5": "v2",
+"k6": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1"
+},
+"src": {
+"k0": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v1",
+"k3": "v1"
+},
+"src": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v1",
+"k3": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n24"
+],
+[
+"unexpected",
+"n3"
+]
+],
+"manifest": {
+"added": [
+"n42"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"n24": "new",
+"n3": "new",
+"n42": "new"
+},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v0",
+"k2": "v3",
+"k3": "v2"
+},
+"src": {
+"k0": "v1",
+"k1": "v0",
+"k2": "v3",
+"k3": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n8"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"n8": "new"
+},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v3"
+},
+"src": {
+"k0": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k0"
+],
+[
+"lost",
+"k1"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k2": "v1"
+},
+"src": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k4"
+]
+],
+"manifest": {
+"added": [
+"n22"
+],
+"deleted": [],
+"modified": [
+"k4"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v2",
+"k3": "v1",
+"k5": "v0",
+"n22": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v2",
+"k3": "v1",
+"k4": "v1",
+"k5": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v4",
+"k3": "v3",
+"k4": "v4",
+"k5": "v1",
+"k6": "v4",
+"k7": "v3"
+},
+"src": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v4",
+"k3": "v3",
+"k4": "v4",
+"k5": "v1",
+"k6": "v4",
+"k7": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v0",
+"k2": "v2",
+"k3": "v1"
+},
+"src": {
+"k0": "v4",
+"k1": "v0",
+"k2": "v2",
+"k3": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0",
+"k0",
+"k1"
+]
+},
+"out": {
+"k0": "v0x",
+"k1": "v1"
+},
+"src": {
+"k0": "v0",
+"k1": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k7"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v2",
+"k3": "v0",
+"k4": "v1",
+"k5": "v4",
+"k6": "v0",
+"k7": "v3x"
+},
+"src": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v2",
+"k3": "v0",
+"k4": "v1",
+"k5": "v4",
+"k6": "v0",
+"k7": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k1",
+"k3"
+],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k2": "v0",
+"k4": "v0"
+},
+"src": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v0",
+"k3": "v3",
+"k4": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2"
+},
+"src": {
+"k0": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k3"
+],
+[
+"unexpected",
+"n30"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k3",
+"k1"
+]
+},
+"out": {
+"k0": "v1",
+"k1": "v4x",
+"k2": "v4",
+"k4": "v2",
+"k5": "v2",
+"n30": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v4",
+"k2": "v4",
+"k3": "v1",
+"k4": "v2",
+"k5": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k5"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k6"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v4",
+"k2": "v4",
+"k3": "v4",
+"k4": "v0",
+"k5": "v2x",
+"k6": "v1x",
+"k7": "v1"
+},
+"src": {
+"k0": "v4",
+"k1": "v4",
+"k2": "v4",
+"k3": "v4",
+"k4": "v0",
+"k5": "v2",
+"k6": "v1",
+"k7": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k3",
+"k2",
+"k4"
+],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v4"
+},
+"src": {
+"k0": "v1",
+"k1": "v4",
+"k2": "v0",
+"k3": "v0",
+"k4": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v4",
+"k2": "v0",
+"k3": "v1",
+"k4": "v2",
+"k5": "v2",
+"k6": "v2",
+"k7": "v4"
+},
+"src": {
+"k0": "v0",
+"k1": "v4",
+"k2": "v0",
+"k3": "v1",
+"k4": "v2",
+"k5": "v2",
+"k6": "v2",
+"k7": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v3",
+"k2": "v3",
+"k3": "v2",
+"k4": "v3",
+"k5": "v0",
+"k6": "v4"
+},
+"src": {
+"k0": "v2",
+"k1": "v3",
+"k2": "v3",
+"k3": "v2",
+"k4": "v3",
+"k5": "v0",
+"k6": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k1"
+],
+[
+"unexpected",
+"n16"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v0",
+"n16": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n32"
+]
+],
+"manifest": {
+"added": [
+"n1"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v3",
+"k2": "v2",
+"k3": "v3",
+"k4": "v4",
+"n1": "new",
+"n32": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v3",
+"k2": "v2",
+"k3": "v3",
+"k4": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n7",
+"n49"
+],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v2x",
+"k1": "v1",
+"n49": "new",
+"n7": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v1",
+"k3": "v2",
+"k4": "v0",
+"k5": "v4",
+"k6": "v4",
+"k7": "v0"
+},
+"src": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v1",
+"k3": "v2",
+"k4": "v0",
+"k5": "v4",
+"k6": "v4",
+"k7": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v4",
+"k2": "v3"
+},
+"src": {
+"k0": "v1",
+"k1": "v4",
+"k2": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k3"
+],
+[
+"lost",
+"k2"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v2",
+"k3": "v1x",
+"k4": "v4"
+},
+"src": {
+"k0": "v3",
+"k1": "v2",
+"k2": "v1",
+"k3": "v1",
+"k4": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n31"
+],
+[
+"unexpected",
+"n32"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k6"
+]
+},
+"out": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v0",
+"k3": "v2",
+"k4": "v3",
+"k5": "v1",
+"k6": "v0x",
+"k7": "v4",
+"n31": "new",
+"n32": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v0",
+"k3": "v2",
+"k4": "v3",
+"k5": "v1",
+"k6": "v0",
+"k7": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v3",
+"k3": "v0",
+"k4": "v1",
+"k5": "v2"
+},
+"src": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v3",
+"k3": "v0",
+"k4": "v1",
+"k5": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k4"
+],
+[
+"changed",
+"k6"
+],
+[
+"unexpected",
+"n19"
+],
+[
+"unexpected",
+"n40"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v4",
+"k3": "v2",
+"k4": "v4x",
+"k5": "v4",
+"k6": "v4x",
+"k7": "v2",
+"n19": "new",
+"n40": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v4",
+"k3": "v2",
+"k4": "v4",
+"k5": "v4",
+"k6": "v4",
+"k7": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n35"
+],
+"deleted": [
+"k0"
+],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k1": "v3",
+"n35": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"k1": "v3",
+"k2": "v2",
+"k3": "v0",
+"k4": "v0"
+},
+"src": {
+"k0": "v3",
+"k1": "v3",
+"k2": "v2",
+"k3": "v0",
+"k4": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k1"
+],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"k2": "v3",
+"k3": "v3",
+"k4": "v0"
+},
+"src": {
+"k0": "v3",
+"k1": "v2",
+"k2": "v3",
+"k3": "v3",
+"k4": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k3"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k2"
+],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v1"
+},
+"src": {
+"k0": "v2",
+"k1": "v1",
+"k2": "v4",
+"k3": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v3",
+"k2": "v1",
+"k3": "v3",
+"k4": "v3",
+"k5": "v3"
+},
+"src": {
+"k0": "v2",
+"k1": "v3",
+"k2": "v1",
+"k3": "v3",
+"k4": "v3",
+"k5": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n14"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"n14": "new"
+},
+"src": {
+"k0": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v0",
+"k3": "v3"
+},
+"src": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v0",
+"k3": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n27"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k0"
+],
+"modified": [
+"k0"
+]
+},
+"out": {
+"n27": "new"
+},
+"src": {
+"k0": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"k1": "v0",
+"k2": "v2",
+"k3": "v2",
+"k4": "v1",
+"k5": "v3",
+"k6": "v0",
+"k7": "v1"
+},
+"src": {
+"k0": "v3",
+"k1": "v0",
+"k2": "v2",
+"k3": "v2",
+"k4": "v1",
+"k5": "v3",
+"k6": "v0",
+"k7": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v2",
+"k3": "v4",
+"k4": "v3",
+"k5": "v3"
+},
+"src": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v2",
+"k3": "v4",
+"k4": "v3",
+"k5": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k5"
+],
+[
+"unexpected",
+"n18"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v1",
+"k2": "v3",
+"k3": "v4",
+"k4": "v1",
+"k5": "v1x",
+"k6": "v4",
+"n18": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v1",
+"k2": "v3",
+"k3": "v4",
+"k4": "v1",
+"k5": "v1",
+"k6": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k2"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k4"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v1",
+"k3": "v2",
+"k4": "v3x",
+"k5": "v0",
+"k6": "v0"
+},
+"src": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v4",
+"k3": "v2",
+"k4": "v3",
+"k5": "v0",
+"k6": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k4"
+]
+],
+"manifest": {
+"added": [
+"n8"
+],
+"deleted": [
+"k1"
+],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k2": "v1",
+"k3": "v4",
+"k4": "v2x",
+"k5": "v2",
+"k6": "v1",
+"n8": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v1",
+"k3": "v4",
+"k4": "v2",
+"k5": "v2",
+"k6": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n32"
+]
+],
+"manifest": {
+"added": [
+"n26"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"n26": "new",
+"n32": "new"
+},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k2"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"k1": "v2",
+"k2": "v2x",
+"k3": "v3"
+},
+"src": {
+"k0": "v3",
+"k1": "v2",
+"k2": "v2",
+"k3": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n20"
+],
+[
+"unexpected",
+"n44"
+]
+],
+"manifest": {
+"added": [
+"n3",
+"n41"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v2",
+"k2": "v1",
+"k3": "v4",
+"k4": "v1",
+"k5": "v4",
+"k6": "v3",
+"n20": "new",
+"n3": "new",
+"n41": "new",
+"n44": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v2",
+"k2": "v1",
+"k3": "v4",
+"k4": "v1",
+"k5": "v4",
+"k6": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k1"
+]
+],
+"manifest": {
+"added": [
+"n8"
+],
+"deleted": [
+"k0"
+],
+"modified": []
+},
+"out": {
+"k2": "v3",
+"n8": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v4",
+"k2": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n12"
+],
+[
+"unexpected",
+"n36"
+]
+],
+"manifest": {
+"added": [
+"n43"
+],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v0x",
+"k1": "v4",
+"k2": "v0",
+"n12": "new",
+"n36": "new",
+"n43": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v4",
+"k2": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1",
+"k1"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v2x",
+"k2": "v0",
+"k3": "v0"
+},
+"src": {
+"k0": "v3",
+"k1": "v2",
+"k2": "v0",
+"k3": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n7"
+],
+"deleted": [
+"k2"
+],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v2x",
+"k1": "v2",
+"k3": "v4",
+"n7": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v4",
+"k3": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v4",
+"k2": "v0",
+"k3": "v2"
+},
+"src": {
+"k0": "v1",
+"k1": "v4",
+"k2": "v0",
+"k3": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k0"
+],
+"modified": []
+},
+"out": {},
+"src": {
+"k0": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k2"
+]
+},
+"out": {
+"k0": "v0",
+"k1": "v0",
+"k2": "v1x",
+"k3": "v3",
+"k4": "v2"
+},
+"src": {
+"k0": "v0",
+"k1": "v0",
+"k2": "v1",
+"k3": "v3",
+"k4": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n17"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v0",
+"k1": "v4",
+"k2": "v2",
+"k3": "v0",
+"n17": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v4",
+"k2": "v2",
+"k3": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k2"
+],
+[
+"unexpected",
+"n25"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k1"
+],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k3": "v4",
+"k4": "v3",
+"k5": "v4",
+"n25": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v4",
+"k2": "v4",
+"k3": "v4",
+"k4": "v3",
+"k5": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n16"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k0",
+"k4"
+],
+"modified": []
+},
+"out": {
+"k1": "v0",
+"k2": "v4",
+"k3": "v4",
+"k5": "v1",
+"k6": "v1",
+"k7": "v1",
+"n16": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v0",
+"k2": "v4",
+"k3": "v4",
+"k4": "v0",
+"k5": "v1",
+"k6": "v1",
+"k7": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n1"
+],
+[
+"unexpected",
+"n19"
+],
+[
+"unexpected",
+"n43"
+],
+[
+"unexpected",
+"n46"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v0",
+"k3": "v2",
+"k4": "v0",
+"k5": "v4",
+"k6": "v2",
+"n1": "new",
+"n19": "new",
+"n43": "new",
+"n46": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v0",
+"k3": "v2",
+"k4": "v0",
+"k5": "v4",
+"k6": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n9"
+],
+"deleted": [
+"k2"
+],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v1",
+"k3": "v4",
+"k4": "v1",
+"k5": "v1",
+"k6": "v3",
+"n9": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v1",
+"k2": "v0",
+"k3": "v4",
+"k4": "v1",
+"k5": "v1",
+"k6": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k5"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k5"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v3",
+"k2": "v0",
+"k3": "v4",
+"k4": "v1"
+},
+"src": {
+"k0": "v3",
+"k1": "v3",
+"k2": "v0",
+"k3": "v4",
+"k4": "v1",
+"k5": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n24"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"n24": "new"
+},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k0"
+],
+[
+"changed",
+"k7"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v0x",
+"k1": "v3x",
+"k2": "v0",
+"k3": "v3",
+"k4": "v4",
+"k5": "v3",
+"k6": "v2",
+"k7": "v2x"
+},
+"src": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v0",
+"k3": "v3",
+"k4": "v4",
+"k5": "v3",
+"k6": "v2",
+"k7": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n32"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"n32": "new"
+},
+"src": {
+"k0": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k4"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v4",
+"k3": "v2",
+"k4": "v3"
+},
+"src": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v4",
+"k3": "v2",
+"k4": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v0x",
+"k1": "v4",
+"k2": "v2"
+},
+"src": {
+"k0": "v0",
+"k1": "v4",
+"k2": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k3"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k2"
+],
+"modified": [
+"k2"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v2",
+"k3": "v0x",
+"k4": "v4"
+},
+"src": {
+"k0": "v3",
+"k1": "v2",
+"k2": "v2",
+"k3": "v0",
+"k4": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k2"
+],
+[
+"lost",
+"k5"
+]
+],
+"manifest": {
+"added": [
+"n34"
+],
+"deleted": [],
+"modified": [
+"k5"
+]
+},
+"out": {
+"k0": "v1",
+"k1": "v4",
+"k2": "v4x",
+"k3": "v1",
+"k4": "v0",
+"k6": "v0",
+"n34": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v4",
+"k2": "v4",
+"k3": "v1",
+"k4": "v0",
+"k5": "v2",
+"k6": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4"
+},
+"src": {
+"k0": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n43"
+],
+"deleted": [
+"k5"
+],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v1",
+"k3": "v3",
+"k4": "v1",
+"k6": "v1",
+"n43": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v1",
+"k3": "v3",
+"k4": "v1",
+"k5": "v0",
+"k6": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k2"
+]
+],
+"manifest": {
+"added": [
+"n0"
+],
+"deleted": [],
+"modified": [
+"k4",
+"k1"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v2",
+"k2": "v3x",
+"k3": "v1",
+"k4": "v3x",
+"k5": "v3",
+"k6": "v3",
+"n0": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v2",
+"k2": "v3",
+"k3": "v1",
+"k4": "v3",
+"k5": "v3",
+"k6": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k4"
+]
+],
+"manifest": {
+"added": [
+"n9"
+],
+"deleted": [],
+"modified": [
+"k2"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v0",
+"k2": "v0",
+"k3": "v0",
+"k5": "v3",
+"n9": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v0",
+"k2": "v0",
+"k3": "v0",
+"k4": "v1",
+"k5": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v0",
+"k3": "v3",
+"k4": "v3",
+"k5": "v1",
+"k6": "v4",
+"k7": "v3"
+},
+"src": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v0",
+"k3": "v3",
+"k4": "v3",
+"k5": "v1",
+"k6": "v4",
+"k7": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k0"
+],
+[
+"changed",
+"k3"
+],
+[
+"unexpected",
+"n13"
+]
+],
+"manifest": {
+"added": [
+"n11"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1x",
+"k1": "v3",
+"k2": "v1",
+"k3": "v1x",
+"k4": "v2",
+"k5": "v1",
+"k6": "v0",
+"k7": "v4",
+"n11": "new",
+"n13": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v1",
+"k3": "v1",
+"k4": "v2",
+"k5": "v1",
+"k6": "v0",
+"k7": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n41"
+]
+],
+"manifest": {
+"added": [
+"n44"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"n41": "new",
+"n44": "new"
+},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v1",
+"k2": "v3",
+"k3": "v3",
+"k4": "v0",
+"k5": "v4",
+"k6": "v0",
+"k7": "v3"
+},
+"src": {
+"k0": "v0",
+"k1": "v1",
+"k2": "v3",
+"k3": "v3",
+"k4": "v0",
+"k5": "v4",
+"k6": "v0",
+"k7": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n38",
+"n35"
+],
+"deleted": [
+"k6"
+],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v0",
+"k3": "v4",
+"k4": "v1",
+"k5": "v0",
+"k7": "v2",
+"n35": "new",
+"n38": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v0",
+"k3": "v4",
+"k4": "v1",
+"k5": "v0",
+"k6": "v0",
+"k7": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k3"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v3",
+"k2": "v4",
+"k4": "v4"
+},
+"src": {
+"k0": "v4",
+"k1": "v3",
+"k2": "v4",
+"k3": "v3",
+"k4": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k2"
+],
+[
+"unexpected",
+"n5"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k1"
+],
+"modified": [
+"k5"
+]
+},
+"out": {
+"k0": "v1",
+"k3": "v2",
+"k4": "v1",
+"k5": "v2",
+"n5": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v2",
+"k3": "v2",
+"k4": "v1",
+"k5": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k0"
+]
+],
+"manifest": {
+"added": [
+"n8"
+],
+"deleted": [
+"k4"
+],
+"modified": []
+},
+"out": {
+"k0": "v1x",
+"k1": "v2",
+"k2": "v2",
+"k3": "v2",
+"n8": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v2",
+"k2": "v2",
+"k3": "v2",
+"k4": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k1"
+],
+[
+"unexpected",
+"n12"
+],
+[
+"unexpected",
+"n27"
+],
+[
+"unexpected",
+"n8"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k2": "v0",
+"k3": "v4",
+"n12": "new",
+"n27": "new",
+"n8": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v1",
+"k2": "v0",
+"k3": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k6"
+],
+[
+"lost",
+"k2"
+],
+[
+"unexpected",
+"n38"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"k1": "v3",
+"k3": "v0",
+"k4": "v0",
+"k5": "v1",
+"k6": "v0x",
+"k7": "v0",
+"n38": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v3",
+"k2": "v1",
+"k3": "v0",
+"k4": "v0",
+"k5": "v1",
+"k6": "v0",
+"k7": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v4"
+},
+"src": {
+"k0": "v4",
+"k1": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k2"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"k1": "v1"
+},
+"src": {
+"k0": "v3",
+"k1": "v1",
+"k2": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n18"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k4",
+"k2"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v1",
+"k2": "v1",
+"k3": "v2",
+"k4": "v1x",
+"k5": "v2",
+"n18": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v1",
+"k2": "v1",
+"k3": "v2",
+"k4": "v1",
+"k5": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n23"
+],
+[
+"unexpected",
+"n6"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k2"
+],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v0",
+"n23": "new",
+"n6": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v0",
+"k2": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n25"
+]
+],
+"manifest": {
+"added": [
+"n47",
+"n32"
+],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v1",
+"k1": "v1x",
+"k2": "v0",
+"k3": "v0",
+"k4": "v3",
+"n25": "new",
+"n32": "new",
+"n47": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v1",
+"k2": "v0",
+"k3": "v0",
+"k4": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k4"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v4",
+"k3": "v2",
+"k4": "v0",
+"k5": "v0"
+},
+"src": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v4",
+"k3": "v2",
+"k4": "v0",
+"k5": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k5"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"k1": "v4",
+"k2": "v4",
+"k3": "v1",
+"k4": "v2"
+},
+"src": {
+"k0": "v3",
+"k1": "v4",
+"k2": "v4",
+"k3": "v1",
+"k4": "v2",
+"k5": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v3",
+"k3": "v2",
+"k4": "v3",
+"k5": "v3",
+"k6": "v2",
+"k7": "v3"
+},
+"src": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v3",
+"k3": "v2",
+"k4": "v3",
+"k5": "v3",
+"k6": "v2",
+"k7": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v4"
+},
+"src": {
+"k0": "v1",
+"k1": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v1",
+"k3": "v3",
+"k4": "v4",
+"k5": "v2",
+"k6": "v1"
+},
+"src": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v1",
+"k3": "v3",
+"k4": "v4",
+"k5": "v2",
+"k6": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n32"
+]
+],
+"manifest": {
+"added": [
+"n11"
+],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v0",
+"n11": "new",
+"n32": "new"
+},
+"src": {
+"k0": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n14"
+],
+"deleted": [
+"k2"
+],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v3",
+"n14": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v3",
+"k2": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2"
+},
+"src": {
+"k0": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n25"
+],
+[
+"unexpected",
+"n4"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k6",
+"k3"
+]
+},
+"out": {
+"k0": "v0",
+"k1": "v4",
+"k2": "v1",
+"k3": "v1x",
+"k4": "v2",
+"k5": "v3",
+"k6": "v0",
+"n25": "new",
+"n4": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v4",
+"k2": "v1",
+"k3": "v1",
+"k4": "v2",
+"k5": "v3",
+"k6": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k5"
+],
+"modified": [
+"k6",
+"k2"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v3",
+"k3": "v2",
+"k4": "v2",
+"k6": "v0x",
+"k7": "v4"
+},
+"src": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v3",
+"k3": "v2",
+"k4": "v2",
+"k5": "v3",
+"k6": "v0",
+"k7": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n7"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k5"
+],
+"modified": [
+"k0",
+"k5"
+]
+},
+"out": {
+"k0": "v2x",
+"k1": "v0",
+"k2": "v4",
+"k3": "v2",
+"k4": "v3",
+"k6": "v4",
+"k7": "v0",
+"n7": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v4",
+"k3": "v2",
+"k4": "v3",
+"k5": "v3",
+"k6": "v4",
+"k7": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n34"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k2"
+]
+},
+"out": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v4x",
+"k3": "v0",
+"k4": "v3",
+"k5": "v0",
+"k6": "v4",
+"k7": "v3",
+"n34": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v4",
+"k3": "v0",
+"k4": "v3",
+"k5": "v0",
+"k6": "v4",
+"k7": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k4",
+"k2"
+],
+"modified": [
+"k3"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v1",
+"k3": "v4x"
+},
+"src": {
+"k0": "v2",
+"k1": "v1",
+"k2": "v1",
+"k3": "v4",
+"k4": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k1"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k4"
+],
+"modified": [
+"k4",
+"k0"
+]
+},
+"out": {
+"k0": "v0x",
+"k2": "v1",
+"k3": "v2"
+},
+"src": {
+"k0": "v0",
+"k1": "v0",
+"k2": "v1",
+"k3": "v2",
+"k4": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k2"
+],
+[
+"lost",
+"k3"
+]
+],
+"manifest": {
+"added": [
+"n13"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"k1": "v0",
+"n13": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v0",
+"k2": "v1",
+"k3": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k1"
+],
+"modified": [
+"k2"
+]
+},
+"out": {
+"k0": "v4",
+"k2": "v4"
+},
+"src": {
+"k0": "v4",
+"k1": "v0",
+"k2": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0",
+"k1"
+]
+},
+"out": {
+"k0": "v0",
+"k1": "v3x"
+},
+"src": {
+"k0": "v0",
+"k1": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n14"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v4",
+"k2": "v0",
+"k3": "v4",
+"k4": "v4",
+"k5": "v3",
+"n14": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v4",
+"k2": "v0",
+"k3": "v4",
+"k4": "v4",
+"k5": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n32"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"n32": "new"
+},
+"src": {
+"k0": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n3"
+],
+"deleted": [
+"k0"
+],
+"modified": []
+},
+"out": {
+"n3": "new"
+},
+"src": {
+"k0": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v0",
+"k2": "v3"
+},
+"src": {
+"k0": "v0",
+"k1": "v0",
+"k2": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v4"
+},
+"src": {
+"k0": "v2",
+"k1": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v4x"
+},
+"src": {
+"k0": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k0"
+],
+[
+"unexpected",
+"n23"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k1"
+],
+"modified": []
+},
+"out": {
+"k2": "v1",
+"n23": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v2",
+"k2": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k2"
+],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v1xx"
+},
+"src": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n32"
+],
+[
+"unexpected",
+"n42"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k3",
+"k4"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v2",
+"k3": "v0",
+"k4": "v3",
+"k5": "v1",
+"n32": "new",
+"n42": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v2",
+"k3": "v0",
+"k4": "v3",
+"k5": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n16"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k4"
+],
+"modified": [
+"k6"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v4",
+"k2": "v3",
+"k3": "v4",
+"k5": "v1",
+"k6": "v2",
+"n16": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v4",
+"k2": "v3",
+"k3": "v4",
+"k4": "v3",
+"k5": "v1",
+"k6": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k1"
+],
+[
+"changed",
+"k2"
+]
+],
+"manifest": {
+"added": [
+"n32"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v0x",
+"k2": "v4x",
+"k3": "v0",
+"n32": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v4",
+"k3": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v1",
+"k2": "v3",
+"k3": "v3",
+"k4": "v0",
+"k5": "v0",
+"k6": "v2"
+},
+"src": {
+"k0": "v2",
+"k1": "v1",
+"k2": "v3",
+"k3": "v3",
+"k4": "v0",
+"k5": "v0",
+"k6": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v0",
+"k2": "v2",
+"k3": "v3"
+},
+"src": {
+"k0": "v4",
+"k1": "v0",
+"k2": "v2",
+"k3": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v4",
+"k3": "v0",
+"k4": "v1"
+},
+"src": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v4",
+"k3": "v0",
+"k4": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k4"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k1"
+],
+"modified": [
+"k4"
+]
+},
+"out": {
+"k0": "v0",
+"k2": "v1",
+"k3": "v2"
+},
+"src": {
+"k0": "v0",
+"k1": "v0",
+"k2": "v1",
+"k3": "v2",
+"k4": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n26",
+"n38"
+],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v3",
+"k3": "v3",
+"k4": "v4",
+"n26": "new",
+"n38": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v3",
+"k3": "v3",
+"k4": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n40",
+"n15"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"n15": "new",
+"n40": "new"
+},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k3"
+]
+],
+"manifest": {
+"added": [
+"n43"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v4",
+"k2": "v1",
+"k3": "v2x",
+"k4": "v2",
+"k5": "v0",
+"n43": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v4",
+"k2": "v1",
+"k3": "v2",
+"k4": "v2",
+"k5": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n21"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k0"
+],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k1": "v2",
+"n21": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k3"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v3"
+},
+"src": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v3",
+"k3": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v4"
+},
+"src": {
+"k0": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n10"
+]
+],
+"manifest": {
+"added": [
+"n18",
+"n0"
+],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v2x",
+"k1": "v1",
+"k2": "v0",
+"k3": "v0",
+"k4": "v4",
+"k5": "v4",
+"n0": "new",
+"n10": "new",
+"n18": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v1",
+"k2": "v0",
+"k3": "v0",
+"k4": "v4",
+"k5": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n35"
+]
+],
+"manifest": {
+"added": [
+"n30",
+"n17"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"n17": "new",
+"n30": "new",
+"n35": "new"
+},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k6"
+],
+"modified": [
+"k5",
+"k0"
+]
+},
+"out": {
+"k0": "v2x",
+"k1": "v1",
+"k2": "v1",
+"k3": "v1",
+"k4": "v3",
+"k5": "v0x",
+"k7": "v4"
+},
+"src": {
+"k0": "v2",
+"k1": "v1",
+"k2": "v1",
+"k3": "v1",
+"k4": "v3",
+"k5": "v0",
+"k6": "v1",
+"k7": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n14"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v0",
+"n14": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v0"
+},
+"src": {
+"k0": "v2",
+"k1": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v0",
+"k2": "v3",
+"k3": "v1",
+"k4": "v1"
+},
+"src": {
+"k0": "v1",
+"k1": "v0",
+"k2": "v3",
+"k3": "v1",
+"k4": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k1"
+]
+],
+"manifest": {
+"added": [
+"n14"
+],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v2x",
+"k2": "v4",
+"k3": "v0",
+"n14": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v4",
+"k3": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k2"
+],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v0"
+},
+"src": {
+"k0": "v0",
+"k1": "v0",
+"k2": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k2"
+],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v3",
+"k3": "v0"
+},
+"src": {
+"k0": "v4",
+"k1": "v3",
+"k2": "v1",
+"k3": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n41"
+]
+],
+"manifest": {
+"added": [
+"n31"
+],
+"deleted": [
+"k1"
+],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"k2": "v3",
+"k3": "v3",
+"k4": "v0",
+"n31": "new",
+"n41": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v4",
+"k2": "v3",
+"k3": "v3",
+"k4": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1"
+},
+"src": {
+"k0": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k4"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k2",
+"k3"
+],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v4",
+"k4": "v2x",
+"k5": "v3"
+},
+"src": {
+"k0": "v2",
+"k1": "v4",
+"k2": "v2",
+"k3": "v2",
+"k4": "v2",
+"k5": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n19",
+"n19"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"n19": "new"
+},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k0"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4x",
+"k1": "v1"
+},
+"src": {
+"k0": "v4",
+"k1": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n17"
+],
+"deleted": [
+"k0",
+"k1"
+],
+"modified": [
+"k1"
+]
+},
+"out": {
+"n17": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k0"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v0x",
+"k1": "v3",
+"k2": "v1",
+"k3": "v4"
+},
+"src": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v1",
+"k3": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v1",
+"k2": "v3",
+"k3": "v4",
+"k4": "v0"
+},
+"src": {
+"k0": "v0",
+"k1": "v1",
+"k2": "v3",
+"k3": "v4",
+"k4": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k2"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k2"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v2"
+},
+"src": {
+"k0": "v2",
+"k1": "v2",
+"k2": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n45"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v1",
+"k3": "v3",
+"k4": "v0",
+"n45": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v1",
+"k3": "v3",
+"k4": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n18"
+],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v4",
+"k2": "v3",
+"k3": "v1",
+"n18": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v4",
+"k2": "v3",
+"k3": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n32"
+]
+],
+"manifest": {
+"added": [
+"n14"
+],
+"deleted": [
+"k0"
+],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k1": "v2x",
+"n14": "new",
+"n32": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n22"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v4",
+"k2": "v4",
+"k3": "v3",
+"k4": "v3",
+"k5": "v4",
+"k6": "v4",
+"k7": "v3",
+"n22": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v4",
+"k2": "v4",
+"k3": "v3",
+"k4": "v3",
+"k5": "v4",
+"k6": "v4",
+"k7": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n48"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"k1": "v0",
+"k2": "v2",
+"n48": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v0",
+"k2": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v1"
+},
+"src": {
+"k0": "v1",
+"k1": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v2x"
+},
+"src": {
+"k0": "v3",
+"k1": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k0"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {
+"k0": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n21"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"n21": "new"
+},
+"src": {
+"k0": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k1"
+],
+"modified": []
+},
+"out": {
+"k0": "v4"
+},
+"src": {
+"k0": "v4",
+"k1": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v0",
+"k2": "v2",
+"k3": "v3",
+"k4": "v4",
+"k5": "v2",
+"k6": "v1",
+"k7": "v3"
+},
+"src": {
+"k0": "v0",
+"k1": "v0",
+"k2": "v2",
+"k3": "v3",
+"k4": "v4",
+"k5": "v2",
+"k6": "v1",
+"k7": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k1"
+],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k2": "v2",
+"k3": "v4",
+"k4": "v2",
+"k5": "v4",
+"k6": "v0",
+"k7": "v3"
+},
+"src": {
+"k0": "v2",
+"k1": "v4",
+"k2": "v2",
+"k3": "v4",
+"k4": "v2",
+"k5": "v4",
+"k6": "v0",
+"k7": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k2",
+"k2"
+]
+},
+"out": {
+"k0": "v0",
+"k1": "v1",
+"k2": "v2",
+"k3": "v1",
+"k4": "v2"
+},
+"src": {
+"k0": "v0",
+"k1": "v1",
+"k2": "v2",
+"k3": "v1",
+"k4": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k4"
+]
+],
+"manifest": {
+"added": [
+"n17"
+],
+"deleted": [
+"k6"
+],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"k1": "v0",
+"k2": "v2",
+"k3": "v1",
+"k4": "v2x",
+"k5": "v0",
+"n17": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v0",
+"k2": "v2",
+"k3": "v1",
+"k4": "v2",
+"k5": "v0",
+"k6": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k4"
+],
+"modified": [
+"k3"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v4",
+"k3": "v2x",
+"k5": "v2",
+"k6": "v1"
+},
+"src": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v4",
+"k3": "v2",
+"k4": "v1",
+"k5": "v2",
+"k6": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k0"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k2"
+]
+},
+"out": {
+"k1": "v3",
+"k2": "v1x"
+},
+"src": {
+"k0": "v3",
+"k1": "v3",
+"k2": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0"
+},
+"src": {
+"k0": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k0"
+],
+[
+"changed",
+"k7"
+]
+],
+"manifest": {
+"added": [
+"n37"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4x",
+"k1": "v3",
+"k2": "v4",
+"k3": "v3",
+"k4": "v2",
+"k5": "v4",
+"k6": "v1",
+"k7": "v4x",
+"n37": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v3",
+"k2": "v4",
+"k3": "v3",
+"k4": "v2",
+"k5": "v4",
+"k6": "v1",
+"k7": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k2"
+]
+],
+"manifest": {
+"added": [
+"n10",
+"n28"
+],
+"deleted": [
+"k0"
+],
+"modified": []
+},
+"out": {
+"k1": "v2",
+"k2": "v2x",
+"k3": "v3",
+"k4": "v1",
+"n10": "new",
+"n28": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v2",
+"k3": "v3",
+"k4": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n21"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"n21": "new"
+},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n3"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v4xx",
+"k1": "v3",
+"n3": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n11"
+],
+"deleted": [],
+"modified": [
+"k4"
+]
+},
+"out": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v3",
+"k3": "v0",
+"k4": "v2",
+"k5": "v2",
+"k6": "v1",
+"k7": "v1",
+"n11": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v3",
+"k3": "v0",
+"k4": "v2",
+"k5": "v2",
+"k6": "v1",
+"k7": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n35"
+],
+[
+"unexpected",
+"n39"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k0"
+],
+"modified": []
+},
+"out": {
+"k1": "v3",
+"k2": "v3",
+"n35": "new",
+"n39": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v3",
+"k2": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k2"
+],
+[
+"changed",
+"k7"
+],
+[
+"unexpected",
+"n28"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v4",
+"k2": "v1x",
+"k3": "v2",
+"k4": "v1",
+"k5": "v0",
+"k6": "v2",
+"k7": "v0x",
+"n28": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v4",
+"k2": "v1",
+"k3": "v2",
+"k4": "v1",
+"k5": "v0",
+"k6": "v2",
+"k7": "v0"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k1"
+],
+[
+"changed",
+"k3"
+],
+[
+"changed",
+"k4"
+]
+],
+"manifest": {
+"added": [
+"n30"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v0x",
+"k2": "v0",
+"k3": "v0x",
+"k4": "v0x",
+"n30": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v0",
+"k2": "v0",
+"k3": "v0",
+"k4": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n37"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"n37": "new"
+},
+"src": {}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v1",
+"k2": "v4",
+"k3": "v2"
+},
+"src": {
+"k0": "v2",
+"k1": "v1",
+"k2": "v4",
+"k3": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v0",
+"k2": "v4",
+"k3": "v1",
+"k4": "v3",
+"k5": "v2",
+"k6": "v3",
+"k7": "v2"
+},
+"src": {
+"k0": "v0",
+"k1": "v0",
+"k2": "v4",
+"k3": "v1",
+"k4": "v3",
+"k5": "v2",
+"k6": "v3",
+"k7": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k4"
+],
+[
+"unexpected",
+"n47"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1",
+"k3"
+]
+},
+"out": {
+"k0": "v0",
+"k1": "v3x",
+"k2": "v2",
+"k3": "v3",
+"k4": "v3x",
+"k5": "v2",
+"n47": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v2",
+"k3": "v3",
+"k4": "v3",
+"k5": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n13"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v2",
+"k3": "v1",
+"k4": "v2",
+"k5": "v1",
+"k6": "v4",
+"n13": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v2",
+"k3": "v1",
+"k4": "v2",
+"k5": "v1",
+"k6": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n20"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [
+"k3"
+],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v0",
+"k2": "v0",
+"k4": "v0",
+"k5": "v3",
+"k6": "v1",
+"n20": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v0",
+"k2": "v0",
+"k3": "v3",
+"k4": "v0",
+"k5": "v3",
+"k6": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k1"
+]
+],
+"manifest": {
+"added": [
+"n6"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v4x",
+"k2": "v3",
+"k3": "v2",
+"n6": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v4",
+"k2": "v3",
+"k3": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k4"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k3"
+]
+},
+"out": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v0",
+"k3": "v4",
+"k5": "v4",
+"k6": "v2"
+},
+"src": {
+"k0": "v1",
+"k1": "v3",
+"k2": "v0",
+"k3": "v4",
+"k4": "v0",
+"k5": "v4",
+"k6": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"changed",
+"k3"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k4"
+]
+},
+"out": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v4",
+"k3": "v4x",
+"k4": "v3"
+},
+"src": {
+"k0": "v4",
+"k1": "v2",
+"k2": "v4",
+"k3": "v4",
+"k4": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k2"
+]
+},
+"out": {
+"k0": "v1",
+"k1": "v1",
+"k2": "v4"
+},
+"src": {
+"k0": "v1",
+"k1": "v1",
+"k2": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v4"
+},
+"src": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n42"
+]
+],
+"manifest": {
+"added": [
+"n18",
+"n20"
+],
+"deleted": [],
+"modified": [
+"k3"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v0",
+"k2": "v2",
+"k3": "v2",
+"k4": "v2",
+"n18": "new",
+"n20": "new",
+"n42": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v0",
+"k2": "v2",
+"k3": "v2",
+"k4": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n4"
+],
+"deleted": [
+"k3"
+],
+"modified": [
+"k1",
+"k4"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v1",
+"k2": "v0",
+"k4": "v2",
+"k5": "v4",
+"n4": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v1",
+"k2": "v0",
+"k3": "v3",
+"k4": "v2",
+"k5": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v3"
+},
+"src": {
+"k0": "v2",
+"k1": "v0",
+"k2": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k2"
+]
+},
+"out": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v1",
+"k3": "v0",
+"k4": "v4"
+},
+"src": {
+"k0": "v0",
+"k1": "v3",
+"k2": "v1",
+"k3": "v0",
+"k4": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k1"
+],
+[
+"unexpected",
+"n40"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"n40": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n33"
+]
+],
+"manifest": {
+"added": [
+"n9",
+"n27"
+],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v1",
+"k1": "v1x",
+"k2": "v1",
+"n27": "new",
+"n33": "new",
+"n9": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v1",
+"k2": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n8"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v4x",
+"n8": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v4"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n31"
+]
+],
+"manifest": {
+"added": [
+"n34"
+],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v1x",
+"k1": "v1",
+"n31": "new",
+"n34": "new"
+},
+"src": {
+"k0": "v1",
+"k1": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v1",
+"k3": "v2",
+"k4": "v1",
+"k5": "v2",
+"k6": "v2"
+},
+"src": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v1",
+"k3": "v2",
+"k4": "v1",
+"k5": "v2",
+"k6": "v2"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k0"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k1": "v0",
+"k2": "v4",
+"k3": "v3",
+"k4": "v1",
+"k5": "v1"
+},
+"src": {
+"k0": "v3",
+"k1": "v0",
+"k2": "v4",
+"k3": "v3",
+"k4": "v1",
+"k5": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v4",
+"k3": "v1"
+},
+"src": {
+"k0": "v0",
+"k1": "v2",
+"k2": "v4",
+"k3": "v1"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [
+"k0"
+],
+"modified": []
+},
+"out": {},
+"src": {
+"k0": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v3",
+"k1": "v2x"
+},
+"src": {
+"k0": "v3",
+"k1": "v2"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [
+"n1"
+],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v1",
+"k3": "v0",
+"k4": "v1",
+"n1": "new"
+},
+"src": {
+"k0": "v4",
+"k1": "v1",
+"k2": "v1",
+"k3": "v0",
+"k4": "v1"
+}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n6"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0",
+"k2"
+]
+},
+"out": {
+"k0": "v3x",
+"k1": "v3",
+"k2": "v4",
+"n6": "new"
+},
+"src": {
+"k0": "v3",
+"k1": "v3",
+"k2": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {},
+"src": {}
+},
+{
+"expected_bad": [
+[
+"unexpected",
+"n47"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k4"
+]
+},
+"out": {
+"k0": "v2",
+"k1": "v3",
+"k2": "v1",
+"k3": "v1",
+"k4": "v2x",
+"k5": "v3",
+"n47": "new"
+},
+"src": {
+"k0": "v2",
+"k1": "v3",
+"k2": "v1",
+"k3": "v1",
+"k4": "v2",
+"k5": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k5"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v4",
+"k2": "v2",
+"k3": "v4",
+"k4": "v0",
+"k6": "v0"
+},
+"src": {
+"k0": "v1",
+"k1": "v4",
+"k2": "v2",
+"k3": "v4",
+"k4": "v0",
+"k5": "v2",
+"k6": "v0"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k0"
+]
+},
+"out": {
+"k0": "v3"
+},
+"src": {
+"k0": "v3"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v1",
+"k1": "v1",
+"k2": "v2",
+"k3": "v0",
+"k4": "v3"
+},
+"src": {
+"k0": "v1",
+"k1": "v1",
+"k2": "v2",
+"k3": "v0",
+"k4": "v3"
+}
+},
+{
+"expected_bad": [
+[
+"lost",
+"k3"
+],
+[
+"lost",
+"k4"
+],
+[
+"unexpected",
+"n43"
+]
+],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": [
+"k1"
+]
+},
+"out": {
+"k0": "v0",
+"k1": "v4x",
+"k2": "v3",
+"k5": "v4",
+"k6": "v4",
+"n43": "new"
+},
+"src": {
+"k0": "v0",
+"k1": "v4",
+"k2": "v3",
+"k3": "v0",
+"k4": "v3",
+"k5": "v4",
+"k6": "v4"
+}
+},
+{
+"expected_bad": [],
+"manifest": {
+"added": [],
+"deleted": [],
+"modified": []
+},
+"out": {
+"k0": "v3",
+"k1": "v1",
+"k2": "v4",
+"k3": "v3",
+"k4": "v3",
+"k5": "v2",
+"k6": "v3",
+"k7": "v0"
+},
+"src": {
+"k0": "v3",
+"k1": "v1",
+"k2": "v4",
+"k3": "v3",
+"k4": "v3",
+"k5": "v2",
+"k6": "v3",
+"k7": "v0"
+}
+}
+],
+"doc": "bad = sorted [kind,key] pairs; kinds changed/lost/unexpected; empty list = accepted"
+}
