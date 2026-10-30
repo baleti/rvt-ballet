@@ -4,6 +4,7 @@ import os, sys, re, hashlib
 from .errors import UnsupportedVersion, VerifyFailed
 
 DWG_WRITABLE = ('AC1015', 'AC1018', 'AC1024', 'AC1027', 'AC1032')
+RVT_MEMBER_MAX = 131088            # partition member ceiling measured on real 2024/2026 files; research may widen it per run (c5x-rvtwrite2)
 RVT_WRITABLE = ('2024', '2026')      # write-lab verified years; extend only with oracle evidence
 
 
@@ -255,7 +256,7 @@ class RvtAdapter:
                 st = rvtw.Stream(e.data)
                 if len(st.payload) < 40: continue
                 for k, m in enumerate(wlpart.Partition(st).mem):
-                    if len(m['raw']) > 131088:       # every real 2024/2026 file tops out at exactly 131088 (12 files); Revit rejects larger members (vcheck rule)
+                    if len(m['raw']) > RVT_MEMBER_MAX:       # every real 2024/2026 file tops out at exactly 131088 (12 files); Revit rejects larger members (vcheck rule)
                         raise VerifyFailed('%s member %d holds %d bytes, above the 131088 Revit limit' % (n, k, len(m['raw'])))
         except VerifyFailed: raise
         except Exception as ex: raise VerifyFailed('partition framing of the output could not be checked: %s %s' % (type(ex).__name__, ex))
