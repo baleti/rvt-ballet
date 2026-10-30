@@ -398,6 +398,14 @@ class OpenIsoTpl:
     def __init__(self,gen,year):
         import re as _re
         Y=year; tag='walls_open_geom3_base'; self.fit=_json.load(open(os.path.expanduser('~/rvt-research/write-lab/files/openfit_geom3iso_%d.json'%Y)))
+        for v_ in self.fit.values():      # a fitted 'double' that overlaps another fitted double is a spurious fit on neighbouring bytes (2026 win1_573 rec@227 vs @229 corrupted the record): keep the simpler one
+            for r_ in v_.values():
+                if not r_: continue
+                f_=r_['found']
+                for o_ in sorted(int(x) for x in f_):
+                    if str(o_) in f_ and str(o_+8-1) not in ():
+                        for p_ in [o2 for o2 in range(o_+1,o_+8) if str(o2) in f_]:
+                            drop=str(o_) if len(f_[str(o_)][0])>=len(f_[str(p_)][0]) else str(p_); f_.pop(drop,None)
         rows=[l.rstrip('\n').split('\t') for l in open(os.path.expanduser('~/rvt-research/gt_geom/%d_%s.tsv'%(Y,tag)),errors='replace')]
         walls=[int(r[1]) for r in rows if r[0]=='EL' and r[2]=='Wall']
         fin={r[1]:[float(v) for v in _re.search(r'transform=([^;]*)',' '.join(r)).group(1).split(',')] for r in rows if r[0]=='FINST'}
