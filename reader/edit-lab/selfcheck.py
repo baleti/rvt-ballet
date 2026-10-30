@@ -9,19 +9,23 @@ def _members(P):
     """all gzip members of a partition payload, found by scanning (rvtw.members stops at the first frame gap that is not 32 bytes, which hid ~75% of a partition from the gate)"""
     out=[]; pos=P.find(rvtw.GZ)
     while pos>=0:
-        do=zlib.decompressobj(-15)
-        try: raw=do.decompress(P[pos+10:]); ok=do.eof
+        try: raw,end,ok=_inflate(P,pos)
         except zlib.error: ok=False
         if not ok: pos=P.find(rvtw.GZ,pos+4); continue
-        end=len(P)-len(do.unused_data)+8; out.append((pos,end,len(raw))); pos=P.find(rvtw.GZ,end)
+        out.append((pos,end,len(raw))); pos=P.find(rvtw.GZ,end)
     return out
+def _inflate(P,pos,CH=1<<16):
+    """raw deflate member at pos+10: fed in 64 KB chunks from a memoryview (P[pos+10:] + unused_data copied the payload remainder per member: quadratic, 80 s on a 40 MB partition)"""
+    mv=memoryview(P); do=zlib.decompressobj(-15); p=pos+10; n=len(P); parts=[]
+    while p<n and not do.eof: parts.append(do.decompress(mv[p:p+CH])); p=min(p+CH,n)
+    return b''.join(parts),((p-len(do.unused_data))+8 if do.eof else None),do.eof
 def _scan(path,extra=()):
     c=cfb.CFB(open(path,'rb').read()); st=c.streams(); o,cls,ids=S.load(path); W=S.id_size(cls)
     sch=D.Schema(cls); etags=I.element_tags(cls); arr=np.array(sorted(set(ids)|set(extra)),dtype=np.uint32 if W==4 else np.uint64); found=set(); problems=[]
     for sn,e in st.items():
         if not sn.startswith('Partitions/'): continue
         try:
-            P=rvtw.Stream(e.data).payload; mem=_members(P); raw=b''.join(rvtw.read_member(P,pos)[0] for pos,end,_ in mem)
+            P=rvtw.Stream(e.data).payload; mem=_members(P); raw=b''.join(_inflate(P,pos)[0] for pos,end,_ in mem)
             for pos,end,_ in mem:      # inflate with the gzip wrapper: header, deflate data and CRC32/ISIZE trailer must all be valid
                 zlib.decompressobj(31).decompress(bytes(P[pos:end]))
         except Exception as ex: problems.append('%s: gzip chain unreadable (%r)'%(sn,ex)); continue
