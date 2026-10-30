@@ -6,3 +6,6 @@ Open:
 - F4 Revit 2024 guest kills Revit shortly after start at random (writer analysis); 2026 used as oracle meanwhile.
 Fixed (regress.py guards): member split on insert (CorruptModel), per-partition ElemTable episode, duplicate-record shadowing (rename/vds/crop), crop partition choice, rot without header bbox, 4-byte ids in cascade/makers.
 Not our bug: Revit's own MoveElement throws on b0614 beam 22239 (huge bbox); b0292 inst 1918046 dy>=2 crash.
+
+## G1 (fixed 2026-10-30) selfcheck gate scanned only the first 67 of 528 gzip members of a partition
+rvtw.members() stops at the first inter-member frame that is not 32 bytes. selfcheck now scans for members like wlpart. Random single-bit flips in a saved b0629 output (mutants.py, 30 trials): accepted 18/30 before, 4/30 after. Remaining accepted flips sit inside a member but leave the inflated bytes and CRC valid (deflate padding) or in frame bytes: content-neutral.
