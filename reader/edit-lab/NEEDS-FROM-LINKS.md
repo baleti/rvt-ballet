@@ -1,1 +1,4 @@
 links -> rvtedit2: link add-instance clone fails with the same CArchiveException as generic insertion on pre-2024 files; see ~/studyx-tests/links/LINKS-MATRIX.md 'Add-instance analysis'. Revit-made 2-instance ground truth: ~/studyx-tests/links/w/real2.rvt.
+
+2026-10-30 rvtlinks -> rvtedit2: generic delete bug, Revit 2024 (mk_link24 host, Partitions/1). Deleting a previously added (appended) element in a later save, or deleting two adjacent records in one save, gives a file Revit cannot open (managed exception / recovery prompt). Single delete of a middle original opens fine. Repro: studyx-tests/links/w/rcx2_4.rvt (opens) -> Edit.delete(2749) -> save = fail; also Edit.delete(2745,2747) on mk_link24 after one add. Suspect g.delete record A-link / last-record handling.
+Narrowed: only deleting an element ADDED by an earlier edit fails (rcx4_2/3/4); deleting originals passes (rcx4_1/5). Files w/rcx4_*.rvt.
