@@ -32,3 +32,4 @@ NB: the plan file ~/demo-state/PLAN-viewers-editors.md named by the orchestrator
 27. [ ] F2: 2022 cp not loaded as element: gt_copy on a 2022 file, apply the 4-byte-id insertion rules.
 28. [ ] Text/sheet for pre-2024: find template elements (text note, sheet) in older files so the ops are no longer UNSUPPORTED.
 29. [ ] F2: test 2022 cp hypotheses: DocumentIncrementTable/History episode entry for the new element; cp on single-partition 2020/2022 files (b0192).
+30. [ ] F2: byte-diff a single-partition 4-byte insertion that Revit loads (b0192 text) against a multi-partition one (b0251 cp): list every stream/structure that differs in kind (PartitionTable, DocumentIncrementTable, partition header counts), then test each.
