@@ -26,6 +26,7 @@ def _results(files, a, extract_many):
 
 
 def main(argv=None):
+    if argv is None and hasattr(__import__('signal'), 'SIGPIPE'): __import__('signal').signal(__import__('signal').SIGPIPE, __import__('signal').SIG_DFL)      # `rvt2text ... | head` ends quietly
     ap = argparse.ArgumentParser(prog='rvt2text', description='Revit text/metadata extraction for indexing. Exit: 0 ok, 2 unsupported, 3 partial, 4 corrupt; several files: maximum.')
     ap.add_argument('files', nargs='*')
     ap.add_argument('--json', action='store_true', help='pretty JSON per file')
