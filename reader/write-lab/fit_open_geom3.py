@@ -17,6 +17,10 @@ for tag,Hs in SRC:
         wi=min(wins,key=lambda a:(a[1][0]-wx0)**2+(a[1][1]-wy0)**2)
         L=((ex-sx)**2+(ey-sy)**2)**.5; H=(Hs[n//4] if Hs else float([r for r in rows if r[0]=='BB' and r[1]==str(w)][0][3].split(',')[2])); q=n%4
         f={'1':1.0,'sx':sx,'sy':sy,'ex':ex,'ey':ey,'L':L,'H':H,'wx':wi[1][0],'wy':wi[1][1],'hp':0.4*L,'LH':L*H,'hpH':0.4*L*H,'H2':H*H,'L2':L*L}
+        if os.environ.get('EXTRA'):
+            for k0,v0 in (('sx',sx),('sy',sy),('ex',ex),('ey',ey)):
+                f[k0+'L']=v0*L; f[k0+'H']=v0*H
+            f['sxsy']=sx*sy; f['exey']=ex*ey; f['sx2']=sx*sx; f['sy2']=sy*sy; f['ex2']=ex*ex; f['ey2']=ey*ey; f['sxey']=sx*ey; f['sysx']=sy*ex
         by[q].append((w,t,f,wi[0]))
     
 out={}
@@ -33,4 +37,4 @@ for q,lst in sorted(by.items()):
     for key in ('rec','item','hdr'):
         r=fitgen.fit_samples([t[key] for w,t,f,i in lst],[f for w,t,f,i in lst],maxterms=3); out[str(q)][key]=r
         print('  ',key,'fitted',len(r['found']) if r else None,'unexpl',len((r or {}).get('unexpl',[])))
-json.dump(out,open(os.path.expanduser('~/rvt-research/write-lab/files/openfit_geom3%s_%d.json'%(('iso' if os.environ.get('ISOLATED') else ''),Y)+''),'w'))
+json.dump(out,open(os.path.expanduser('~/rvt-research/write-lab/files/openfit_geom3%s%s_%d.json'%(('iso' if os.environ.get('ISOLATED') else ''),('x' if os.environ.get('EXTRA') else ''),Y)+''),'w'))
