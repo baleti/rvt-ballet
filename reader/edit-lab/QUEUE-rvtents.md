@@ -7,7 +7,7 @@ Additional items (tick with date + number):
 4. [x] (2026-10-30: mutants_ole.py 12/13 refused, the 13th changes a v3-ignored header field) Mutant corpus 2: container mutants (truncation x4, magic, dir start, DIFAT, dir sector zero, dir entry dup, FAT chain zero, gzip trailer zero, partition random bytes)
 5. [x] (2026-10-30: in-place save dst==src was unsafe, gate failure deleted the source; now sibling .part temp + gate + os.replace; tested success + forced-gate-fail source md5 unchanged, no leftovers; kill -9 mid-write tested: source md5 intact, orphan .part<pid> remains) Savegate overwrite semantics
 6. [x] (2026-10-30: read-only dir: exit 1, PermissionError, source md5 intact, no temp; ENOSPC covered by same path, not simulated) Disk-full / read-only target: gate leaves source untouched, clear error.
-7. [ ] Parameter storage types edit matrix (string/int/double/id/bool) on 3 files, Revit read-back.
+7. [~] (2026-10-30 offline double+int on b0629 gate ok + reader readback; Revit readback pending) Parameter storage types edit matrix (string/int/double/id/bool) on 3 files, Revit read-back.
 8. [ ] Rooms/MEP/annotation classes: pick one instance each, mv + asp, read-back.
 9. [ ] Worksets: element keeps workset after cp/mv on workshared file.
 10. [ ] Nested family instance edit (mv/del inside family doc files).
