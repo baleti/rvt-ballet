@@ -108,3 +108,10 @@ def test_delete_added_instance_cleans_registry(tmp_path):
     ed=rvtedit.Edit(str(tmp_path/'a.rvt')); links_edit.delete_link_instance(ed,nid); ed.save(str(tmp_path/'b.rvt'))
     ids=set(rvtedit.Edit(str(tmp_path/'b.rvt')).g.e.m.ids); assert nid not in ids and 2745 in ids and 2747 in ids
     assert latest(str(tmp_path/'b.rvt')).count(nid.to_bytes(8,'little'))==0 and latest(src)==latest(str(tmp_path/'b.rvt'))      # registry back to the host's own
+def test_save_atomic_refuses_empty_partition_member(tmp_path):
+    import rvtedit,links_edit,pytest
+    src=_mk(); ed=rvtedit.Edit(src); nid=links_edit.add_link_instance(ed,2745,10,0,name='3'); ed.save(str(tmp_path/'a.rvt'))
+    assert links_edit.empty_partition_members(src)==[] and links_edit.empty_partition_members(str(tmp_path/'a.rvt'))==[]
+    ed=rvtedit.Edit(str(tmp_path/'a.rvt')); links_edit.delete_link_instance(ed,nid)       # the only added instance: empties its members
+    with pytest.raises(ValueError): links_edit.save_atomic(ed,str(tmp_path/'b.rvt'))
+    assert not (tmp_path/'b.rvt').exists()

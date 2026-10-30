@@ -85,6 +85,8 @@ def save_atomic(ed,dst):
     d=os.path.dirname(os.path.abspath(dst)); fd,tmp=tempfile.mkstemp(prefix='.rvtedit-',suffix='.tmp',dir=d); os.close(fd)
     try:
         ed.save(tmp)
+        bad=empty_partition_members(tmp)
+        if bad: raise ValueError('refusing to write %s: partition member(s) %s are empty (Revit asks to recover such files; delete fewer added elements per save)'%(dst,bad))
         with open(tmp,'rb') as f: os.fsync(f.fileno())
         os.replace(tmp,dst)
     except BaseException:
@@ -148,3 +150,17 @@ def delete_link_instance(ed,eid):
             return _latest_remove_ids(raw,dl,known)
         e.global_edit('Global/Latest',comp)
     g._finish_delete=types.MethodType(fin,g)
+
+def empty_partition_members(path):
+    """[(stream, member index)] of gzip members with 0 uncompressed bytes inside Partitions/* streams (a delete that empties the members holding added records leaves these; Revit 2024/2026 then asks to recover the file)"""
+    sys.path.insert(0,os.path.expanduser('~/rvt-research/write-lab')); import cfb,rvtw
+    c=cfb.CFB(open(path,'rb').read()); out=[]
+    for nm,st in c.streams().items():
+        if not nm.startswith('Partitions/'): continue
+        P=rvtw.Stream(st.data).payload; o=P.find(rvtw.GZ); k=0
+        while 0<=o<len(P):
+            try: raw,end=rvtw.read_member(P,o)
+            except Exception: break
+            if len(raw)==0: out.append((nm,k))
+            k+=1; o=end if P[end:end+3]==rvtw.GZ[:3] else P.find(rvtw.GZ,end)
+    return out
