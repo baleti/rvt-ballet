@@ -393,6 +393,11 @@ double LEN = v == 1 ? 10 : 0;
 using (var t = new Transaction(d, "r")) { t.Start(); var rt = new FilteredElementCollector(d).OfClass(typeof(RailingType)).FirstElement().Id;
  var loop = new CurveLoop(); loop.Append(Line.CreateBound(new XYZ(60,50,0), new XYZ(80+LEN,50,0))); loop.Append(Line.CreateBound(new XYZ(80+LEN,50,0), new XYZ(80+LEN,58,0))); var r = Railing.Create(d, loop, rt, l1.Id); t.Commit(); out_ += "railing=" + r.Id; }
 ''')
+F['railing_len2']=("[SEED house_base] railing on Level 1 along (60,50)-(80+L,50)-(80+L,58) with L = 5 (base) or 25 (variant), first RailingType; variant: first segment 20 ft longer than base (4-point linearity check together with railing_len)",r'''
+double LEN = v == 1 ? 25 : 5;
+using (var t = new Transaction(d, "r")) { t.Start(); var rt = new FilteredElementCollector(d).OfClass(typeof(RailingType)).FirstElement().Id;
+ var loop = new CurveLoop(); loop.Append(Line.CreateBound(new XYZ(60,50,0), new XYZ(80+LEN,50,0))); loop.Append(Line.CreateBound(new XYZ(80+LEN,50,0), new XYZ(80+LEN,58,0))); var r = Railing.Create(d, loop, rt, l1.Id); t.Commit(); out_ += "railing=" + r.Id; }
+''')
 F['curtain_len']=("[SEED house_base] curtain wall (first Curtain WallType) (60,62)-(84+12*v,62) height 12 on Level 1, grid lines u at x=66,72,78 and v at z=4,8 (same in both), mullions on every grid segment; variant: wall 12 ft longer",r'''
 double LEN = v == 1 ? 12 : 0;
 using (var t = new Transaction(d, "cw")) { t.Start();
