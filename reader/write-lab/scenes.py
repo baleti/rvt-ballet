@@ -267,7 +267,7 @@ class Scene:
         r=bytearray(genlib2.rep_many(row,{self.VP.draw:sg[3]})); struct.pack_into('<3I',r,8,*self.tr); self.g.new.append((hd,rec,it,i)); self.g.rows.append(bytes(r))
         self.vp_pending=getattr(self,'vp_pending',[])+[(i,plan,vg,sheet,sg)]
         self.man.setdefault('viewports',[]).append([i,'nolist',sheet,plan,list(centre)]); self.counts['viewport']=self.counts.get('viewport',0)+1; return i
-    def shifted(self,feature,dx,dy):
+    def shifted(self,feature,dx,dy,length=0.0):
         """translated copy of the Revit-made object of rosetta <year>_<feature>_{base,var} (stair_shift, railing_shift, curtain_shift)"""
         self.GS=getattr(self,'GS',{})
         if feature not in self.GS:
@@ -275,7 +275,14 @@ class Scene:
             if self.GS[feature].unexpl and os.environ.get('RVT_WRITE_VERBOSE'): print('note',feature,'unexplained diffs',{k:v[:6] for k,v in self.GS[feature].unexpl.items()})
         GT=self.GS[feature]; self.GSD=getattr(self,'GSD',{}); reuse=self.GSD.get(feature,{})
         nids=[(reuse[i] if i in reuse else self.nid()) for i in GT.ids]
-        for hd,rec,it,nid,row in genlib2.make_group_shift(self.g,GT,nids,dx,dy,self.tr,reuse): self.g.new.append((hd,rec,it,nid)); self.g.rows.append(row)
+        lenadd=None
+        if length:
+            assert feature=='railing_shift', 'only railings have a free length (stairs and curtain walls change structure with length)'
+            fn=os.path.join(os.path.dirname(os.path.abspath(__file__)),'files','railinglen_fit_%d.json'%self.year)
+            if not os.path.exists(fn): raise SystemExit('railing length needs %s (fit_len.py on the railing_len rosettas of that year)'%fn)
+            lenadd={}
+            for i,k,o,c0,c1 in json.load(open(fn))['linear']: lenadd.setdefault((i,k),[]).append((o,c1))
+        for hd,rec,it,nid,row in genlib2.make_group_shift(self.g,GT,nids,dx,dy,self.tr,reuse,lenadd,length): self.g.new.append((hd,rec,it,nid)); self.g.rows.append(row)
         if not reuse: self.GSD[feature]={i:n for i,n in zip(GT.ids,nids) if i in GT.shared}
         newl=[n for i,n in zip(GT.ids,nids) if i not in reuse]; self.man.setdefault('shifted',[]).append([newl[0],feature,dx,dy,newl,[i for i in GT.ids if i not in reuse]]); self.man.setdefault('parts',[]).extend([[n,'nolist'] for i,n in zip(GT.ids,nids) if i not in reuse][1:]); self.counts[feature]=self.counts.get(feature,0)+1; return nids
     def roof(self,x0,y0,W,D,level=355):

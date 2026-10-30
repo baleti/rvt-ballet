@@ -536,7 +536,7 @@ class GroupShiftTpl:
                 self.X[(i,key)]=xs; self.Y[(i,key)]=ys
                 un=[o for o in range(len(A)) if A[o]!=B[o] and o not in cov and not (key=='rec' and o<12) and not (key=='item' and 8<=o<12)]
                 if un: self.unexpl[(i,key)]=un
-def make_group_shift(g,GT,nids,dx,dy,tr,reuse=None):
+def make_group_shift(g,GT,nids,dx,dy,tr,reuse=None,lenadd=None,length=0.0):
     """nids: one new id per GT.ids entry; reuse {template shared id: id already in g}: those elements (types) are not created again, references go to the earlier copy"""
     reuse=reuse or {}; idmap=dict(zip(GT.ids,nids)); idmap.update(reuse); out=[]
     for i,nid in zip(GT.ids,nids):
@@ -546,6 +546,7 @@ def make_group_shift(g,GT,nids,dx,dy,tr,reuse=None):
             b=bytearray(T[key])
             for o in GT.X[(i,key)]: struct.pack_into('<d',b,o,struct.unpack_from('<d',b,o)[0]+dx)
             for o in GT.Y[(i,key)]: struct.pack_into('<d',b,o,struct.unpack_from('<d',b,o)[0]+dy)
+            for o,c1 in ((lenadd or {}).get((i,key)) or []): struct.pack_into('<d',b,o,struct.unpack_from('<d',b,o)[0]+c1*length)   # free-length object: doubles linear in the extra length (fit_len.py)
             parts[key]=bytearray(rep_many(b,idmap))
         rec=parts['rec']; rec[4:12]=nid.to_bytes(8,'little'); setphase(parts['hdr']); setphase(rec); setphase(parts['item']); genlib.rekey_item(parts['item'],T,parts['hdr'])   # Phase 1 like the rest + spatial pick key of the moved outline
         rec=g.stamp(bytes(rec)); item=restamp(bytes(parts['item']),8)

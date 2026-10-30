@@ -170,7 +170,7 @@ def build(sp,out):
     for t in sp.get('text',[]): S.text(t['x'],t['y'],t['text'])
     for gd in sp.get('grids',[]): S.grid(gd['name'],tuple(gd['from']),tuple(gd['to']))
     for kind,feat in (('stairs','stair_shift'),('railings','railing_shift'),('curtain_walls','curtain_shift'),('roofs','roof_shift'),('beams','beam_shift'),('wall_foundations','wallfound_shift'),('mep','duct_shift'),('groups','group_shift')):
-        for o in sp.get(kind,[]): S.shifted(feat,o['offset'][0],o['offset'][1])
+        for o in sp.get(kind,[]): S.shifted(feat,o['offset'][0],o['offset'][1],o.get('length',0.0)) if kind=='railings' else S.shifted(feat,o['offset'][0],o['offset'][1])
     for o in sp.get('topography',[]): S.topo(o['offset'][0],o['offset'][1])
     for a in sp.get('detail_lines',[]): S.detail_line(vid[a['view']],tuple(a['from']),tuple(a['to']))
     for a in sp.get('view_text',[]): S.view_text(vid[a['view']],a['x'],a['y'],a['text'])
