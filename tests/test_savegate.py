@@ -772,3 +772,15 @@ def test_orphan_temp_of_a_killed_save_is_swept_by_the_next_save(tmp_path):
     p = mk(tmp_path, b'original'); orphan = tmp_path / '.a.bin.abc123.sgtmp'; orphan.write_bytes(b'x' * 100); other = tmp_path / '.b.bin.abc123.sgtmp'; other.write_bytes(b'y')
     with sg.open_doc(p, RawAdapter(), cfg()) as doc: sg.save(doc, b'new content', {'modified': ['file']})
     assert not orphan.exists() and other.exists()       # only this target's orphans
+
+
+def test_rvt_member_ceiling_is_per_year(monkeypatch):
+    """c5x-rvtwrite2: real 2017/2018 files hold partition members above the 2024/2026 ceiling; the output check uses the year's own ceiling and still refuses growth beyond it"""
+    import glob
+    outs = glob.glob(os.path.expanduser('~/rvtsave-work/outs/*_2018_move_*.rvt'))
+    if not outs: pytest.skip('2018 edited output absent (local only)')
+    buf = open(outs[0], 'rb').read(); ad = RvtAdapter()
+    assert ad.validate(buf)
+    from savegate import adapters
+    monkeypatch.setitem(adapters.RVT_MEMBER_MAX_BY_YEAR, '2018', 1000)
+    with pytest.raises(sg.VerifyFailed, match='1000'): ad.validate(buf)

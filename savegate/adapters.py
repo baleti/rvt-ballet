@@ -5,6 +5,7 @@ from .errors import UnsupportedVersion, VerifyFailed
 
 DWG_WRITABLE = ('AC1015', 'AC1018', 'AC1024', 'AC1027', 'AC1032')
 RVT_MEMBER_MAX = 131088            # partition member ceiling measured on real 2024/2026 files; research may widen it per run (c5x-rvtwrite2)
+RVT_MEMBER_MAX_BY_YEAR = {'2017': 235174, '2018': 257366}   # largest partition member seen in real files of that year (local corpus; c5x-rvtwrite2); other years use RVT_MEMBER_MAX
 RVT_WRITABLE = ('2024', '2026')      # write-lab verified years; extend only with oracle evidence
 
 
@@ -251,13 +252,15 @@ class RvtAdapter:
             raise VerifyFailed('container length is not sector aligned')
         try:
             import rvtw, wlpart
+            ym = re.search(r'(20[12]\d)', s['BasicFileInfo'].data.decode('utf-16le', 'ignore'))
+            lim = RVT_MEMBER_MAX_BY_YEAR.get(ym.group(1), RVT_MEMBER_MAX) if ym else RVT_MEMBER_MAX
             for n, e in s.items():
                 if not n.startswith('Partitions/'): continue
                 st = rvtw.Stream(e.data)
                 if len(st.payload) < 40: continue
                 for k, m in enumerate(wlpart.Partition(st).mem):
-                    if len(m['raw']) > RVT_MEMBER_MAX:       # every real 2024/2026 file tops out at exactly 131088 (12 files); Revit rejects larger members (vcheck rule)
-                        raise VerifyFailed('%s member %d holds %d bytes, above the 131088 Revit limit' % (n, k, len(m['raw'])))
+                    if len(m['raw']) > lim:       # every real 2024/2026 file tops out at exactly 131088 (12 files); Revit rejects larger members (vcheck rule)
+                        raise VerifyFailed('%s member %d holds %d bytes, above the %d Revit limit' % (n, k, len(m['raw']), lim))
         except VerifyFailed: raise
         except Exception as ex: raise VerifyFailed('partition framing of the output could not be checked: %s %s' % (type(ex).__name__, ex))
         return 'ok %d streams' % len(s)
