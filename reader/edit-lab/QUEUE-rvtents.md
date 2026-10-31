@@ -14,3 +14,13 @@ Additional items (tick with date + number):
 11. [~] (2026-10-30 classified: all-null pointer block, no body anchor; fix needs Revit ground truth, VM down) asp coverage on 45 classes of b0615
 12. [x] (2026-10-30: b0623 22 ok, b0629 22 ok, b0251 11 ok, b0003 13 ok; 0 gate failures) class_sweep on 4 more files
 13. [ ] Revit read-back of params_b0629 and the 16 ok class cells once the guest is healthy.
+14. [~] (2026-10-31 started) noop sweep with fast patches + unchanged-payload shortcut over all manifest files <20 MB: byte-identical rate (noop7.log).
+15. [ ] Edit + shortcut: for 10 files apply mv/asp and assert every non-owning stream is byte-identical to the source, aggregate.
+16. [ ] Save-as to a new path while the source is open read-only / on a path with spaces and unicode: output opens, source unchanged.
+17. [ ] Two sequential saves in place (A then B on the same path): second source is the first output; gate against the ORIGINAL on request (chain gate).
+18. [ ] Concurrent writers: two rvtedit runs to the same dst, no torn file (temp+replace atomicity).
+19. [ ] Large-file edit timing table (b0652..b0710): load/save/gate seconds and RSS with the patches, for the demo budget.
+20. [ ] Lock file / read-only source attribute: refuse with a clear message; never chmod.
+21. [ ] Version round-trip: 2019/2020/2022 files after an edit are read back by the reader with the same element count (+added -deleted) and unchanged geometry hash for untouched elements.
+22. [ ] Merge the verified fast patches once the writer has merged them: re-run regress and noop sweep on the merged tree.
+23. [ ] Revit read-back of all 16+22 class cells and params_b0629 when the guest is healthy.
