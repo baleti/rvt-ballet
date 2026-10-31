@@ -766,6 +766,8 @@ class Edit:
         self.g.commit(dst)
 if __name__=='__main__':
     src,dst=sys.argv[1:3]
+    if os.path.exists(dst) and not os.access(dst,os.W_OK) and not os.environ.get('RVTEDIT_FORCE_RO'):      # never overwrite a read-only target (rename would succeed silently); never chmod it either
+        sys.stderr.write('refusing to overwrite read-only target %s (clear the read-only attribute yourself, or save under another name)\n'%dst); sys.exit(3)
     _final=dst; dst=_final+'.part%d'%os.getpid()      # atomic save: all work (and the gate) happens on a sibling temp file; the target (possibly the source itself) is replaced only after 'gate ok'
     import atexit; atexit.register(lambda _t=dst: os.path.exists(_t) and os.remove(_t))
     if not os.environ.get('PART') and not os.environ.get('PARTSET') and not os.environ.get('RVTEDIT_NOSPLIT'):
