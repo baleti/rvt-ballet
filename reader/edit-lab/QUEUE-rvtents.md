@@ -21,6 +21,6 @@ Additional items (tick with date + number):
 18. [x] (2026-10-31) Concurrent writers: two rvtedit runs to the same dst, no torn file (temp+replace atomicity).
 19. [~] (2026-10-31 table for 7-49 MB done; 100+ MB needs offload) Large-file edit timing table (b0652..b0710): load/save/gate seconds and RSS with the patches, for the demo budget.
 20. [x] (2026-10-31 refuse exit 3) Lock file / read-only source attribute: refuse with a clear message; never chmod.
-21. [~] (2026-10-31 id-level round trip 5/5; geometry hash pending) Version round-trip: 2019/2020/2022 files after an edit are read back by the reader with the same element count (+added -deleted) and unchanged geometry hash for untouched elements.
+21. [x] (2026-10-31 id round trip 5/5 + byte-level: mv 20 B, rot 139 B changed of 425,908 in the owning partition)
 22. [ ] Merge the verified fast patches once the writer has merged them: re-run regress and noop sweep on the merged tree.
 23. [ ] Revit read-back of all 16+22 class cells and params_b0629 when the guest is healthy.
