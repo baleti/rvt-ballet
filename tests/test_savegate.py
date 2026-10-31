@@ -784,3 +784,13 @@ def test_rvt_member_ceiling_is_per_year(monkeypatch):
     from savegate import adapters
     monkeypatch.setitem(adapters.RVT_MEMBER_MAX_BY_YEAR, '2018', 1000)
     with pytest.raises(sg.VerifyFailed, match='1000'): ad.validate(buf)
+
+
+def test_pristine_backup_survives_pruning(tmp_path):
+    p = mk(tmp_path); first = open(p, 'rb').read()
+    with sg.open_doc(p, RawAdapter(), cfg(backup_keep=4)) as doc:
+        for i in range(30):
+            sg.save(doc, ('w%d' % i).encode() * 10, {'modified': ['file']})
+    bl = sg.list_backups(p)
+    assert len(bl) == 4 and open(bl[-1][1], 'rb').read() == first          # oldest = state before the first overwrite
+    assert open(bl[0][1], 'rb').read() == b'w28' * 10                      # newest = state before the last save

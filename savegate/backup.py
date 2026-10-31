@@ -75,6 +75,7 @@ def _prune(path, keep, max_bytes=0):
     """keep the newest `keep` backups; with max_bytes also drop the oldest until the total fits (the newest is always kept)."""
     bl = list_backups(path)
     drop = bl[keep:]
+    if keep >= 2 and len(bl) > keep: drop = bl[keep - 1:-1]       # the OLDEST backup is the user's state before the first overwrite: it stays, the newest keep-1 stay with it (c3x-dwgaudit)
     if max_bytes:
         tot = 0
         for i, (name, p, sz) in enumerate(bl[:keep]):
