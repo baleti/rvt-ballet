@@ -222,3 +222,4 @@ Bug fixed (offline regression on the 5 MB Construction template, work/small1.rvt
 - 2026-10-31 (rvtents) regress_p5.log: guest still not serving (batch gave up, 5th attempt since 10-30). b0645 has no usable free instance for mp_cp; b0659 mp_cp (fast patches) still running.
 - 2026-10-31 (rvtents) mp_cp b0659 (fast patches) died/timed out silently after 40 min under host load ~35: not done; b0645 has no usable instance.
 - 2026-10-31 (rvtents) NOOP BYTE-IDENTICAL: unchanged payload => keep original stream bytes (patches/run_fast.py monkeypatch of rvtw.Stream.build): noop sweep 8/8 files byte-identical (2019,2020? 2019/2022/2023/2024 incl. b0593), gate ok, 5-13 s each. Handed to writer to merge in rvtw.py.
+- 2026-10-31 (rvtents) UNTOUCHED check with the byte-identity shortcut (UNT_FAST=1 mx/untouched.py b0623): mv -> Partitions/3 only, vds -> Partitions/1 only, cp -> ElemTable+Latest+Partitions/4 (same as unpatched).
