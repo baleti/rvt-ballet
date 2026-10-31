@@ -24,6 +24,27 @@ def _u16(t):
     import struct as _s
     b=t.encode('utf-16le'); return _s.pack('<I',len(b)//2)+b
 
+def _verify_declared(dst,ops):
+    """read-back of declared edits from the OUTPUT file (the structural gate cannot see inside parameter sets): every asp:EID:NAME:VALUE must be present with exactly VALUE (UTF-16, bytes from the record, newest partition of the element). Returns problems."""
+    asp=[o.split(':',3) for o in ops if o.startswith('asp:')]
+    if not asp: return []
+    import struct; probs=[]; old=os.environ.pop('PART',None)
+    try:
+        e=Edit(dst)
+        for _k,eid,name,val in asp:
+            eid=int(eid); pid=({'Mark':-1001203,'Comments':-1010106}.get(name) or int(name))&((1<<64)-1); want='EID(%d)'%pid
+            pn=e.latest_partition(eid); os.environ['PART']=pn or ''
+            log=e.g.e.trace(eid)[3]; j=e.g.e.m.parts[pn or e.g.e.trace(eid)[0]]['joined']; got=None
+            for k,l in enumerate(log):
+                if l[1]=='ParamValueAString.m_paramId' and l[4]==want:
+                    m=next((x for x in log[k+1:k+4] if x[1]=='ParamValueAString.m_value'),None)
+                    if m: n=struct.unpack_from('<I',j,m[2])[0]; got=bytes(j[m[2]+4:m[2]+4+2*n]).decode('utf-16le','replace'); break
+            if got!=val: probs.append('declared edit asp:%d:%s not read back exactly (got %r)'%(eid,name,None if got is None else got[:40]))
+    finally:
+        os.environ.pop('PART',None)
+        if old is not None: os.environ['PART']=old
+    return probs
+
 class Edit:
     def __init__(self,src):
         self.src=src
@@ -894,6 +915,7 @@ if __name__=='__main__':
         import selfcheck
         _ad=len(getattr(ed.g,'new',[]) or []) if os.environ['RVTEDIT_GATE']=='strict' else None; _de=len(getattr(ed.g,'deleted',[]) or []) if _ad is not None else None
         _pr=selfcheck.check(src,dst,_ad,_de)
+        if not _pr: _pr=_verify_declared(dst,sys.argv[3:])
         if _pr:
             os.remove(dst); print('GATE FAIL (output removed):'); [print('  '+x) for x in _pr]; sys.exit(2)
         print('gate ok')
