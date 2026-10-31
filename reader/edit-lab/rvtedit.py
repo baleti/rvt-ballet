@@ -768,6 +768,17 @@ if __name__=='__main__':
     src,dst=sys.argv[1:3]
     if os.path.exists(dst) and not os.access(dst,os.W_OK) and not os.environ.get('RVTEDIT_FORCE_RO'):      # never overwrite a read-only target (rename would succeed silently); never chmod it either
         sys.stderr.write('refusing to overwrite read-only target %s (clear the read-only attribute yourself, or save under another name)\n'%dst); sys.exit(3)
+    import math      # argument sanity: NaN / inf are never written into a model (Revit loads them as corrupt geometry); absurd offsets (> 1e6 ft = 190 miles, Revit's own limit is ~20 miles) need RVTEDIT_ALLOW_FAR=1
+    _NUM={'mv':(2,3,4),'cp':(2,3,4),'mvd':(2,3),'mva':(2,3),'tn':(2,3),'at':(3,4),'vpo':(2,3),'crop':(2,3,4,5),'aw':(1,2,3,4,5,7),'rot':(2,),'dbl':(3,)}      # indices into op.split(':'): numeric arguments only (text arguments such as a note reading "nan" stay legal)
+    _FAR={'mv','cp','mvd','mva','tn','at','vpo','crop','aw'}
+    for _o in sys.argv[3:]:
+        _p=_o.split(':'); _k=_p[0]
+        for _i in _NUM.get(_k,()):
+            if _i>=len(_p): continue
+            try: _f=float(_p[_i])
+            except ValueError: sys.stderr.write('refusing op %s: argument %d (%r) is not a number\n'%(_k,_i,_p[_i])); sys.exit(4)
+            if not math.isfinite(_f): sys.stderr.write('refusing op %s: non-finite number %r in argument %d\n'%(_k,_p[_i],_i)); sys.exit(4)
+            if _k in _FAR and abs(_f)>1e6 and not os.environ.get('RVTEDIT_ALLOW_FAR'): sys.stderr.write('refusing op %s: %r is beyond 1e6 ft (RVTEDIT_ALLOW_FAR=1 to force)\n'%(_k,_p[_i])); sys.exit(4)
     _final=dst; dst=_final+'.part%d'%os.getpid()      # atomic save: all work (and the gate) happens on a sibling temp file; the target (possibly the source itself) is replaced only after 'gate ok'
     import atexit; atexit.register(lambda _t=dst: os.path.exists(_t) and os.remove(_t))
     if not os.environ.get('PART') and not os.environ.get('PARTSET') and not os.environ.get('RVTEDIT_NOSPLIT'):
