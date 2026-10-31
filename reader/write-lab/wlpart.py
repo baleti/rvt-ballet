@@ -7,7 +7,7 @@ import numpy as np, rvtw, cfb
 class Partition:
     """payload = hdr(44) + sum( member_k + gap_k ), gap_k = frame (32 bytes, [2:6]=own comp+8, [16:20]=next comp+8, [20:24]=X2 of next) [+ section end data]"""
     def __init__(self, stream_obj, hs=16):
-        self.hs=hs
+        self.hs=hs; self.legacy=False
         self.st=stream_obj; P=stream_obj.payload
         st0=P.find(rvtw.GZ); self.hdr=bytearray(P[:st0]); self.hdr_len=st0
         pos=st0; self.mem=[]; self.gaps=[]
@@ -20,7 +20,7 @@ class Partition:
             if not ok: pos=i+4; continue
             end=len(P)-len(do.unused_data)+8
             if self.mem: self.gaps.append(bytearray(P[self.mem[-1]['end']:i]))
-            self.mem.append(dict(gzhdr=bytes(P[i:i+10]),raw=bytearray(raw),pos=i,end=end,dirty=False,delta=0))
+            self.mem.append(dict(gzhdr=bytes(P[i:i+10]),raw=bytearray(raw),pos=i,end=end,dirty=False,delta=0,orig=bytes(raw)))
             pos=end
         self.tail=bytes(P[self.mem[-1]['end']:])
         big=max(len(m['raw']) for m in self.mem)
@@ -31,9 +31,11 @@ class Partition:
             if k>0 and len(self.gaps[k-1])<32: m['hs']=self.hs; continue
             x1=struct.unpack_from('<I',g,off)[0]; x2=struct.unpack_from('<I',g,off+8)[0]
             m['hs']=round((len(m['raw'])-x2)/x1) if x1 else self.hs
+            m['x1_0']=x1
         # regions: members before the first record-region member (hs == self.hs) are the ElementHeader region (hs = self.hs-4), everything after is the record region
         measured=[m['hs'] for m in self.mem]
-        if measured and self.hs not in measured: self.n=len(self.mem); return      # no 2024-style record member: keep the per-member sizes read from the file's own frames (2017: 8/12/12)
+        self.legacy = bool(measured) and self.hs not in measured
+        if self.legacy: self.n=len(self.mem); return      # no 2024-style record member: keep the per-member sizes read from the file's own frames (2017: 8/12/12)
         firstrec=next((k for k,m in enumerate(self.mem) if m['hs']==self.hs),0)
         for k,m in enumerate(self.mem): m['hs']=self.hs-4 if k<firstrec else self.hs
         self.n=len(self.mem)
@@ -80,6 +82,16 @@ class Partition:
         for k in range(h):
             m=self.mem[k]; m['raw']=bytearray(buf[cuts[k]:cuts[k+1]]); m['dirty']=True
             m['x1set']=sum(1 for s in starts if cuts[k]<=s+0 and s<cuts[k+1] and not (s+4==cuts[k]))
+    def _walk_ok(self,m):
+        """does the record-chain walk, run on the member's ORIGINAL bytes, give the X1 the file stores for it?"""
+        o=m.get('orig'); hs=m['hs']
+        if o is None: return False
+        p=-4; n=0
+        while p+hs<=len(o):
+            p+=hs+struct.unpack_from('<I',o,p+hs-4)[0]
+            if p<0 or p+4>len(o): break
+            if p+4<=len(o): n+=1
+        return n==m['x1_0']
     def cascade(self):
         """Re-split dirty members (insertions may overflow LIMIT): every member starts right after an A field; cut after the largest A that fits;
         overflow is prepended to the next member (same region: 32-byte gap, same hs). X1 of every touched member is recomputed from the record chain."""
@@ -103,9 +115,10 @@ class Partition:
                 cut=pos[bisect.bisect_right(pos,self.LIMIT-4)-1]+4
                 self.mem[j+1]['carry']=buf[cut:]+self.mem[j+1].get('carry',b''); self.mem[j+1]['dirty']=True
                 buf=buf[:cut]
+            cut_here=len(buf)>self.LIMIT and bool(pos)
             changed=bool(m['delta']) or carried or len(buf)!=len(m['raw']) or bool(m.get('new'))   # members created by insert_at/add_member_after always need their own X1
             m['raw']=bytearray(buf); m['dirty']=True
-            if changed: m['x1set']=sum(1 for q in pos if q+4<=len(buf))   # same-length edit: keep the file's own X1 (2017/2018 record chains are not the 2024 ones)
+            if changed and (carried or cut_here or m.get('new') or not self.legacy or not m.get('x1_0') or self._walk_ok(m)): m['x1set']=sum(1 for q in pos if q+4<=len(buf))   # chain walk only where it reproduces the file's own X1 on the unedited member (2017: it does not)   # same-length edit: keep the file's own X1 (2017/2018 record chains are not the 2024 ones)
             j+=1
     def insert_at(self,pos,data):
         """insert `data` (a complete chain: starts with a record id, ends with the A field of the record that follows) at joined offset `pos`,
