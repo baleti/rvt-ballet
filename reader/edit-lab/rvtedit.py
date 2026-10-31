@@ -19,6 +19,11 @@ def _modify_span(e,eid,edits,which=0):
     for off,o,n in sorted(edits,key=lambda x:-x[0]): pt.replace(off,o,bytes(n))
     pt.replace(i+4+W+4,4,struct.pack('<I',len(rec)-hs)); pt.replace(i+4+W,4,struct.pack('<I',zlib.adler32(bytes(rec[4+W+8:]))&0xffffffff))
     return dict(member=k0,part=pn,spanned=True)
+def _u16(t):
+    """length-prefixed UTF-16LE string as Revit stores it: the prefix counts UTF-16 code UNITS (a char above U+FFFF is a surrogate pair = 2 units), not Python code points"""
+    import struct as _s
+    b=t.encode('utf-16le'); return _s.pack('<I',len(b)//2)+b
+
 class Edit:
     def __init__(self,src):
         self.src=src
@@ -66,7 +71,7 @@ class Edit:
     def _str_edit(self,eid,fieldname,new,match=None):
         import struct
         log=self.g.e.trace(eid)[3]; ent=[l for l in log if l[1]==fieldname and (match is None or l[4]==match)][0]
-        nb=struct.pack('<I',len(new))+new.encode('utf-16le'); self._rec_edit(eid,[(ent[2],ent[3]-ent[2],nb)])
+        nb=_u16(new); self._rec_edit(eid,[(ent[2],ent[3]-ent[2],nb)])
     def set_string(self,eid,old,new): self._str_edit(eid,'ParamValueAString.m_value',new,old)
     def set_field(self,eid,field,value,fmt='<d',occ=0):
         """overwrite a fixed-size scalar field of an element record by its decoded field name (e.g. DBView.m_scale)"""
@@ -109,7 +114,7 @@ class Edit:
         assert p==st[3],'string set entries do not end at the set end (layout differs)'
         if any(x[0]==pid for x in ent): raise KeyError('param already present; use set_string')
         pos=next((x[1] for x in ent if x[0]>pid),p)
-        nb=struct.pack(PF+'I',pid,len(text))+text.encode('utf-16le')
+        nb=struct.pack(PF,pid)+_u16(text)
         self._rec_edit(eid,[(pos,0,nb),(st[2],4,struct.pack('<I',cnt+1))])
     def _new_string_set(self,eid,pid,text):
         """element without a string parameter set: its null pointer (4 bytes) becomes a new-object marker (ffffffff + class id taken from any element that owns a set) and the
@@ -128,7 +133,7 @@ class Edit:
         assert later,'cannot find the body area'; pos=min(later)
         self._newsets=getattr(self,'_newsets',{}); ent=self._newsets.setdefault(eid,{})
         if pid in ent: raise KeyError('param already added in this save')
-        ent[pid]=text; body=lambda: struct.pack('<I',len(ent))+b''.join(struct.pack('<iI' if g.W==4 else '<qI',p,len(t))+t.encode('utf-16le') for p,t in sorted(ent.items()))
+        ent[pid]=text; body=lambda: struct.pack('<I',len(ent))+b''.join(struct.pack('<i' if g.W==4 else '<q',p)+_u16(t) for p,t in sorted(ent.items()))
         if len(ent)==1: self._rec_edit(eid,[(ptr[2],4,self._setmark),(pos,0,body())]); self._newset_idx=getattr(self,'_newset_idx',{}); self._newset_idx[eid]=(len(self.pending[eid])-1,pos)
         else: k,pos=self._newset_idx[eid]; self.pending[eid][k]=(pos,0,body())
     def hide_in_view(self,view,*ids):
@@ -639,7 +644,7 @@ class Edit:
             L={n:(o,e) for n,o,e,_ in t['log']}
             todo=[(f,new) for f,new in names if f in L]
             for fld,new in sorted(todo,key=lambda kv:-L[kv[0]][0]):
-                o,e=L[fld]; rec[o:e]=struct.pack('<I',len(new))+new.encode('utf-16le')
+                o,e=L[fld]; rec[o:e]=_u16(new)
             if t['cls']=='DBDrawing':
                 o,e=L['DBDrawing.m_viewports']; rec[o:e]=struct.pack('<I',len(selfvp))+b''.join(self._pkid(m[v]) for v in selfvp)
             for pb in dropb: assert rec.find(pb)<0,'dropped id still in %s record'%t['cls']
@@ -698,7 +703,7 @@ class Edit:
         if x is not None:
             o=L['Viewport.m_offset'][0]; ox,oy,_=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x,y,0.0)
             o=L['Viewport.m_labelOrigin'][0]; lx,ly,lz=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,lx+x-ox,ly+y-oy,lz)
-        o,e,_=L['Viewport.m_detailNumber']; rec[o:e]=struct.pack('<I',len(detail))+detail.encode('utf-16le')
+        o,e,_=L['Viewport.m_detailNumber']; rec[o:e]=_u16(detail)
         rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),self.g.W)
         r=bytearray(self._newrow(T,nid))
         g.new.append((hdr,rec,item,nid)); g.rows.append(bytes(r)); self._register(tvp,nid)
