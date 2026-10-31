@@ -43,7 +43,13 @@ def _verify_declared(dst,ops,new_view=None,new_sheet=None,src=None):
             p=o.split(':'); d=mvs.setdefault(int(p[1]),[0.0,0.0,0.0])
             for q in range(3):
                 if len(p)>2+q: d[q]+=float(p[2+q])
-    if not (asp or ren or (mvs and src) or (avs and new_view and len(avs)==1) or (ass and new_sheet and len(ass)==1)): return []
+    rots={}
+    for o in ops:
+        if o.startswith('rot:'):
+            p=o.split(':')
+            try: rots[int(p[1])]=rots.get(int(p[1]),0.0)+float(p[2])
+            except (ValueError,IndexError): pass
+    if not (asp or ren or (rots and src) or (mvs and src) or (avs and new_view and len(avs)==1) or (ass and new_sheet and len(ass)==1)): return []
     import struct; probs=[]; old=os.environ.pop('PART',None)
     try:
         e=Edit(dst)
@@ -68,6 +74,19 @@ def _verify_declared(dst,ops,new_view=None,new_sheet=None,src=None):
                 o0=_org(es,eid); o1=_org(e,eid)
                 if o0 is None or o1 is None: continue
                 if any(abs((o1[q]-o0[q])-dv[q])>1e-9*max(1.0,abs(dv[q])) for q in range(3)): probs.append('declared edit mv:%d origin moved by %r, declared %r'%(eid,tuple(round(o1[q]-o0[q],9) for q in range(3)),tuple(dv)))
+        if rots and src:      # rotation read-back: FamilyInstance.m_RefDir of the output = the source's rotated about the vertical axis by the summed declared degrees
+            import struct as _st, math as _m
+            es2=Edit(src)
+            def _ref(ed,eid):
+                pn=ed.latest_partition(eid); os.environ['PART']=pn or ''; t=ed.g.e.trace(eid); j=ed.g.e.m.parts[pn or t[0]]['joined']
+                for l in t[3]:
+                    if l[1]=='FamilyInstance.m_RefDir': return _st.unpack_from('<3d',j,l[2])
+                return None
+            for eid,deg in rots.items():
+                r0=_ref(es2,eid); r1=_ref(e,eid)
+                if r0 is None or r1 is None: continue
+                c,sn=_m.cos(_m.radians(deg)),_m.sin(_m.radians(deg)); ex=(c*r0[0]-sn*r0[1],sn*r0[0]+c*r0[1],r0[2])
+                if any(abs(r1[q]-ex[q])>1e-9 for q in range(3)): probs.append('declared edit rot:%d RefDir %r, expected %r for %g deg'%(eid,tuple(round(x,9) for x in r1),tuple(round(x,9) for x in ex),deg))
         for k_,eid,old,new in ren:
             f='DatumPlane.m_text' if k_=='rl' else 'DBView.m_viewName'; got=_str_field(e,int(eid),f)
             if got!=new: probs.append('declared edit %s:%s rename not read back exactly (got %r)'%(k_,eid,got))
