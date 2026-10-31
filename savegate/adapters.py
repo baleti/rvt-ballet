@@ -138,6 +138,10 @@ class DwgAdapter:
             elif o.type == 49 and _plain(ms.blocks.get(h)) != _plain(mo.blocks.get(h)) and not _model_dropped_anon(ms, mo, h): bad.append(('block_renamed', 'obj:%x' % h))
         for h, n in ms.blocks.items():
             if h in mo.blocks and _plain(mo.blocks[h]) != _plain(n) and ('block_renamed', 'obj:%x' % h) not in bad: bad.append(('block_renamed', 'obj:%x' % h))
+        # a deletion declared by handle is an obligation, not only a permission: an object that is still in the output was not deleted (it is identical in both
+        # snapshots, so the generic diff cannot see that)
+        for k in manifest.get('deleted', ()):
+            if isinstance(k, int) and k in ms.objs and k in mo.objs: bad.append(('delete_not_applied', 'obj:%x' % k))
         # a block record that stops being listed turns every entity it owns into an orphan that no reader walks (entities silently vanish; c8-perf 2026-10-30):
         # allowed only for a declared deletion (a dimension's anonymous block) or when it was never a block of the source
         mod, add, dele = self.expand(manifest); ok = dele | self.side_effects(manifest)
