@@ -138,10 +138,10 @@ class DwgAdapter:
             elif o.type == 49 and _plain(ms.blocks.get(h)) != _plain(mo.blocks.get(h)) and not _model_dropped_anon(ms, mo, h): bad.append(('block_renamed', 'obj:%x' % h))
         for h, n in ms.blocks.items():
             if h in mo.blocks and _plain(mo.blocks[h]) != _plain(n) and ('block_renamed', 'obj:%x' % h) not in bad: bad.append(('block_renamed', 'obj:%x' % h))
-        # a deletion declared by handle is an obligation, not only a permission: an object that is still in the output was not deleted (it is identical in both
-        # snapshots, so the generic diff cannot see that)
-        for k in manifest.get('deleted', ()):
-            if isinstance(k, int) and k in ms.objs and k in mo.objs: bad.append(('delete_not_applied', 'obj:%x' % k))
+        # 'must_delete': handles the caller explicitly asked to erase (as opposed to 'deleted', which also lists side effects that are only tolerated, e.g. the hidden content of a
+        # dynamic-block instance whose last INSERT was erased): they must be gone from the output's object map (an object that was not erased is identical in both snapshots)
+        for k in manifest.get('must_delete', ()):
+            if isinstance(k, int) and k in mo.objs: bad.append(('delete_not_applied', 'obj:%x' % k))
         # a block record that stops being listed turns every entity it owns into an orphan that no reader walks (entities silently vanish; c8-perf 2026-10-30):
         # allowed only for a declared deletion (a dimension's anonymous block) or when it was never a block of the source
         mod, add, dele = self.expand(manifest); ok = dele | self.side_effects(manifest)
@@ -181,6 +181,26 @@ class DwgAdapter:
         return 'ok %s %d objects' % (m.version, len(m.objs))
 
 
+def _first_member_record_sizes(streams):
+    """record size (header bytes) measured on the FIRST gzip member of every Partitions/* stream, from the stored X1/X2 of the partition header: len(raw) = X2 + hs*X1.
+    {16} for 2024/2026, {12} (sometimes 8) for 2017-2023. Cheap: inflates one member per partition. Empty set = nothing measurable."""
+    import struct, zlib, rvtw
+    out = set()
+    for n, e in streams.items():
+        if not n.startswith('Partitions/'): continue
+        try:
+            P = rvtw.Stream(e.data).payload
+            if len(P) < 44: continue
+            i = P.find(rvtw.GZ)
+            if i < 36: continue
+            do = zlib.decompressobj(-15); raw = do.decompress(P[i + 10:])
+            if not do.eof: continue
+            x1 = struct.unpack_from('<I', P, 24)[0]; x2 = struct.unpack_from('<I', P, 32)[0]
+            if x1: out.add(round((len(raw) - x2) / x1))
+        except Exception: continue
+    return out
+
+
 class RvtAdapter:
     name = 'rvt'
     def __init__(self, lib=None, elements_fn=None):
@@ -200,6 +220,10 @@ class RvtAdapter:
         bm = re.search(r'(20[12]\d)[01]\d[0-3]\d_\d{4}', t)      # build stamp YYYYMMDD_HHMM: a Revit year Y writes builds of Y-2..Y; a bigger gap = the year field was damaged/relabelled, the layout may not be the one the writer expects
         if m and bm and v in RVT_WRITABLE and not 0 <= int(v) - int(bm.group(1)) <= 2:
             raise UnsupportedVersion('Revit file says %s but its build stamp is %s: the year field looks damaged or edited, so the page layout cannot be trusted. The file was not touched; open it in Revit and Save As to repair it.' % (v, bm.group(1)))
+        if v in RVT_WRITABLE:
+            hs = _first_member_record_sizes(s)
+            if hs and hs != {16}:       # 2024/2026 partitions hold 16-byte records; 2017-2023 files hold 12 (4-byte ids): a pre-2024 file with a relabelled year would be rewritten with the wrong layout
+                raise UnsupportedVersion('Revit file says %s but its partitions use a %s-byte record layout (a pre-2024 file): the year field looks edited or damaged, so the writer would use the wrong layout. The file was not touched; open it in Revit and Save As.' % (v, '/'.join(str(x) for x in sorted(hs))))
         if v not in RVT_WRITABLE:
             raise UnsupportedVersion('Revit %s file cannot be saved: writable years are %s. The file was not touched; open it in Revit and Save As a '
                                      'writable year, or save the edit as a new file with the writer.' % (v, ', '.join(RVT_WRITABLE)))

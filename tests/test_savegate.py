@@ -813,3 +813,19 @@ def test_rvt_relabelled_year_refused(tmp_path):
     assert 'build stamp' in str(ei.value) and 'not touched' in str(ei.value)
     e.data = re.sub(r'20\d{6}_\d{4}', '20230222_1515', txt).encode('utf-16le'); cfb.write(c, str(out))
     assert pick_adapter(out.read_bytes()) is not None          # a normal 2024 file (build 2023) still passes
+
+
+def test_rvt_relabelled_2023_as_2024_refused_by_layout(tmp_path):
+    """c5x-rvtwrite2: an Autodesk 2023 sample relabelled 2024 passed the year and build-stamp checks (gap 2) and an in-place edit was SAVED with the 2024 writer;
+    the partition record size (12 vs 16 bytes) now refuses it. Autodesk sample from the local corpus (skipped if absent)."""
+    import glob, re
+    cfb = pytest.importorskip('cfb', reason='write-lab module, local only')
+    fs = sorted(glob.glob(os.path.expanduser('~/rvt-research/corpus/2023/*.rvt')))
+    if not fs: pytest.skip('no 2023 sample')
+    from savegate.adapters import pick_adapter
+    c = cfb.CFB(open(fs[0], 'rb').read()); e = c.streams()['BasicFileInfo']
+    txt = e.data.decode('utf-16le', 'ignore'); assert '2023' in txt
+    e.data = txt.replace('2023', '2024', 1).encode('utf-16le'); out = tmp_path / 'r.rvt'; cfb.write(c, str(out))
+    with pytest.raises(sg.UnsupportedVersion) as ei:
+        pick_adapter(out.read_bytes())
+    assert 'record layout' in str(ei.value) and 'not touched' in str(ei.value)
