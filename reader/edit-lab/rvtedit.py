@@ -32,7 +32,7 @@ def _str_field(e,eid,field):
     for l in t[3]:
         if l[1]==field: n=struct.unpack_from('<I',j,l[2])[0]; return bytes(j[l[2]+4:l[2]+4+2*n]).decode('utf-16le','replace')
     return None
-def _verify_declared(dst,ops,new_view=None,new_sheet=None,src=None,new_texts=()):
+def _verify_declared(dst,ops,new_view=None,new_sheet=None,src=None,new_texts=(),new_copies=()):
     """read-back of declared edits from the OUTPUT file (the structural gate cannot see inside parameter sets): every asp:EID:NAME:VALUE must be present with exactly VALUE (UTF-16, bytes from the record, newest partition of the element). Returns problems."""
     asp=[o.split(':',3) for o in ops if o.startswith('asp:')]
     ren=[o.split(':',3) for o in ops if o.startswith(('rl:','rv:'))]
@@ -50,7 +50,7 @@ def _verify_declared(dst,ops,new_view=None,new_sheet=None,src=None,new_texts=())
             try: rots[int(p[1])]=rots.get(int(p[1]),0.0)+float(p[2])
             except (ValueError,IndexError): pass
     vds=[o.split(':') for o in ops if o.startswith('vds:')]
-    if not (asp or ren or vds or new_texts or (rots and src) or (mvs and src) or (avs and new_view and len(avs)==1) or (ass and new_sheet and len(ass)==1)): return []
+    if not (asp or ren or vds or new_texts or (new_copies and src) or (rots and src) or (mvs and src) or (avs and new_view and len(avs)==1) or (ass and new_sheet and len(ass)==1)): return []
     import struct; probs=[]; old=os.environ.pop('PART',None)
     try:
         e=Edit(dst)
@@ -88,6 +88,19 @@ def _verify_declared(dst,ops,new_view=None,new_sheet=None,src=None,new_texts=())
                 if r0 is None or r1 is None: continue
                 c,sn=_m.cos(_m.radians(deg)),_m.sin(_m.radians(deg)); ex=(c*r0[0]-sn*r0[1],sn*r0[0]+c*r0[1],r0[2])
                 if any(abs(r1[q]-ex[q])>1e-9 for q in range(3)): probs.append('declared edit rot:%d RefDir %r, expected %r for %g deg'%(eid,tuple(round(x,9) for x in r1),tuple(round(x,9) for x in ex),deg))
+        if new_copies and src:      # copy read-back: the new element's FamilyInstance.m_instOrigin = the original's (in the source) + the declared offset; the original is untouched
+            import struct as _st
+            es3=Edit(src)
+            def _org2(ed,eid):
+                pn=ed.latest_partition(eid); os.environ['PART']=pn or ''; t=ed.g.e.trace(eid); j=ed.g.e.m.parts[pn or t[0]]['joined']
+                for l in t[3]:
+                    if l[1]=='FamilyInstance.m_instOrigin': return _st.unpack_from('<3d',j,l[2])
+                return None
+            for se,nid,off in new_copies:
+                o0=_org2(es3,se); o1=_org2(e,nid)
+                if o0 is None: continue
+                if o1 is None: probs.append('declared edit cp:%d new element %d has no readable origin'%(se,nid)); continue
+                if any(abs((o1[q]-o0[q])-off[q])>1e-9*max(1.0,abs(off[q])) for q in range(3)): probs.append('declared edit cp:%d copy %d offset %r, declared %r'%(se,nid,tuple(round(o1[q]-o0[q],9) for q in range(3)),off))
         for p_ in vds:      # visual style: ViewDisplayModel.m_surfaces int
             want={'wire':1,'wireframe':1,'hlr':2,'shaded':3,'shadededges':4,'rendering':5}.get(p_[2].lower()) or int(p_[2]); eid=int(p_[1])
             pn=e.latest_partition(eid); os.environ['PART']=pn or ''; t=e.g.e.trace(eid); j=e.g.e.m.parts[pn or t[0]]['joined']; got=None
@@ -985,7 +998,7 @@ if __name__=='__main__':
         elif k=='ct': ed.set_field(int(a[0]),'FamilyInstance.m_masterSymbolId',int(a[1]),'<Q'); ed.set_field(int(a[0]),'InstInfoBase.m_symbolId',int(a[2]),'<Q')      # change type: new symbol + the instance-symbol element of the new type (the m_symbolId of any instance already using it)
         elif k=='mvg': print(ed.move_group(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
         elif k=='cpg': print('group copy',ed.add_group_copy(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
-        elif k=='cp': print('copy',ed.add_copy(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
+        elif k=='cp': _nc=ed.add_copy(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0); ed.new_copies=getattr(ed,'new_copies',[])+[(int(a[0]),_nc,(float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))]; print('copy',_nc)
         elif k=='av': ed.last_view=ed.add_view(int(a[0]),a[1]); print('new view',ed.last_view)
         elif k=='as': ed.last_sheet=ed.add_sheet(int(a[0]),a[1],a[2]); print('new sheet',ed.last_sheet)
         elif k=='pv': print('new viewport',ed.place_viewport(int(a[0]),ed.last_view if a[1]=='@' else int(a[1]),ed.last_sheet if a[2]=='@' else int(a[2]),*( [float(a[3]),float(a[4])] if len(a)>4 else [])))
@@ -1019,7 +1032,7 @@ if __name__=='__main__':
         import selfcheck
         _ad=len(getattr(ed.g,'new',[]) or []) if os.environ['RVTEDIT_GATE']=='strict' else None; _de=len(getattr(ed.g,'deleted',[]) or []) if _ad is not None else None
         _pr=selfcheck.check(src,dst,_ad,_de)
-        if not _pr: _pr=_verify_declared(dst,sys.argv[3:],getattr(ed,'last_view',None),getattr(ed,'last_sheet',None),src,getattr(ed,'new_texts',()))
+        if not _pr: _pr=_verify_declared(dst,sys.argv[3:],getattr(ed,'last_view',None),getattr(ed,'last_sheet',None),src,getattr(ed,'new_texts',()),getattr(ed,'new_copies',()))
         if _pr:
             os.remove(dst); print('GATE FAIL (output removed):'); [print('  '+x) for x in _pr]; sys.exit(2)
         print('gate ok')
