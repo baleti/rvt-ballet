@@ -11,7 +11,7 @@ Additional items (tick with date + number):
 8. [ ] Rooms/MEP/annotation classes: pick one instance each, mv + asp, read-back.
 9. [ ] Worksets: element keeps workset after cp/mv on workshared file.
 10. [ ] Nested family instance edit (mv/del inside family doc files).
-11. [~] (2026-10-30 classified: all-null pointer block, no body anchor; fix needs Revit ground truth, VM down) asp coverage on 45 classes of b0615
+11. [~] (2026-10-31 anchor rule derived from real data; needs one Revit-made GT of adding Comments to an all-null-pointer element) asp coverage on 45 classes
 12. [x] (2026-10-30: b0623 22 ok, b0629 22 ok, b0251 11 ok, b0003 13 ok; 0 gate failures) class_sweep on 4 more files
 13. [ ] Revit read-back of params_b0629 and the 16 ok class cells once the guest is healthy.
 14. [x] (2026-10-31: 100/100 byte-identical, gate 100/100) noop sweep fast+shortcut over all manifest files <20 MB
