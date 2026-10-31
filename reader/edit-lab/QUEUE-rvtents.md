@@ -24,3 +24,4 @@ Additional items (tick with date + number):
 21. [x] (2026-10-31 id round trip 5/5 + byte-level: mv 20 B, rot 139 B changed of 425,908 in the owning partition)
 22. [ ] Merge the verified fast patches once the writer has merged them: re-run regress and noop sweep on the merged tree.
 23. [ ] Revit read-back of all 16+22 class cells and params_b0629 when the guest is healthy.
+24. [ ] dele residue: classify the remaining id occurrences after a delete (own old copies in earlier partitions vs references in other elements), then compare with a Revit-made DeleteElements save (GT) when the guest is back; clear foreign references that Revit clears.
