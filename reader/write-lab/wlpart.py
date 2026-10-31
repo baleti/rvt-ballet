@@ -30,6 +30,8 @@ class Partition:
             x1=struct.unpack_from('<I',g,off)[0]; x2=struct.unpack_from('<I',g,off+8)[0]
             m['hs']=round((len(m['raw'])-x2)/x1) if x1 else self.hs
         # regions: members before the first record-region member (hs == self.hs) are the ElementHeader region (hs = self.hs-4), everything after is the record region
+        measured=[m['hs'] for m in self.mem]
+        if measured and self.hs not in measured: self.n=len(self.mem); return      # no 2024-style record member: keep the per-member sizes read from the file's own frames (2017: 8/12/12)
         firstrec=next((k for k,m in enumerate(self.mem) if m['hs']==self.hs),0)
         for k,m in enumerate(self.mem): m['hs']=self.hs-4 if k<firstrec else self.hs
         self.n=len(self.mem)
@@ -85,6 +87,7 @@ class Partition:
             m=self.mem[j]
             if not m['dirty'] and not m.get('carry'): j+=1; continue
             hs=m['hs']; buf=bytes(m['raw'])
+            carried=bool(m.get('carry'))
             if m.get('carry'): buf=m.pop('carry')+buf
             pos=[]; p=-4
             while p+hs<=len(buf)+0:
@@ -98,8 +101,9 @@ class Partition:
                 cut=pos[bisect.bisect_right(pos,self.LIMIT-4)-1]+4
                 self.mem[j+1]['carry']=buf[cut:]+self.mem[j+1].get('carry',b''); self.mem[j+1]['dirty']=True
                 buf=buf[:cut]
+            changed=bool(m['delta']) or carried or len(buf)!=len(m['raw'])
             m['raw']=bytearray(buf); m['dirty']=True
-            m['x1set']=sum(1 for q in pos if q+4<=len(buf))
+            if changed: m['x1set']=sum(1 for q in pos if q+4<=len(buf))   # same-length edit: keep the file's own X1 (2017/2018 record chains are not the 2024 ones)
             j+=1
     def insert_at(self,pos,data):
         """insert `data` (a complete chain: starts with a record id, ends with the A field of the record that follows) at joined offset `pos`,
