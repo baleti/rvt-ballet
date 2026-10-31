@@ -24,10 +24,20 @@ def _u16(t):
     import struct as _s
     b=t.encode('utf-16le'); return _s.pack('<I',len(b)//2)+b
 
-def _verify_declared(dst,ops):
+def _str_field(e,eid,field):
+    """text of a length-prefixed UTF-16 field (first occurrence in the element's newest-partition record), read from the record bytes; None if absent"""
+    import struct
+    pn=e.latest_partition(eid); os.environ['PART']=pn or ''
+    t=e.g.e.trace(eid); j=e.g.e.m.parts[pn or t[0]]['joined']
+    for l in t[3]:
+        if l[1]==field: n=struct.unpack_from('<I',j,l[2])[0]; return bytes(j[l[2]+4:l[2]+4+2*n]).decode('utf-16le','replace')
+    return None
+def _verify_declared(dst,ops,new_view=None,new_sheet=None):
     """read-back of declared edits from the OUTPUT file (the structural gate cannot see inside parameter sets): every asp:EID:NAME:VALUE must be present with exactly VALUE (UTF-16, bytes from the record, newest partition of the element). Returns problems."""
     asp=[o.split(':',3) for o in ops if o.startswith('asp:')]
-    if not asp: return []
+    ren=[o.split(':',3) for o in ops if o.startswith(('rl:','rv:'))]
+    avs=[o.split(':',2) for o in ops if o.startswith('av:')]; ass=[o.split(':',3) for o in ops if o.startswith('as:')]
+    if not (asp or ren or (avs and new_view and len(avs)==1) or (ass and new_sheet and len(ass)==1)): return []
     import struct; probs=[]; old=os.environ.pop('PART',None)
     try:
         e=Edit(dst)
@@ -40,6 +50,15 @@ def _verify_declared(dst,ops):
                     m=next((x for x in log[k+1:k+4] if x[1]=='ParamValueAString.m_value'),None)
                     if m: n=struct.unpack_from('<I',j,m[2])[0]; got=bytes(j[m[2]+4:m[2]+4+2*n]).decode('utf-16le','replace'); break
             if got!=val: probs.append('declared edit asp:%d:%s not read back exactly (got %r)'%(eid,name,None if got is None else got[:40]))
+        for k_,eid,old,new in ren:
+            f='DatumPlane.m_text' if k_=='rl' else 'DBView.m_viewName'; got=_str_field(e,int(eid),f)
+            if got!=new: probs.append('declared edit %s:%s rename not read back exactly (got %r)'%(k_,eid,got))
+        if len(avs)==1 and new_view:
+            got=_str_field(e,new_view,'DBView.m_viewName')
+            if got!=avs[0][2]: probs.append('declared edit av: new view %d name %r != %r'%(new_view,got,avs[0][2]))
+        if len(ass)==1 and new_sheet:
+            n_=_str_field(e,new_sheet,'DBViewDrafting.m_sheetNumber'); nm=_str_field(e,new_sheet,'DBView.m_viewName')
+            if (n_,nm)!=(ass[0][2],ass[0][3]): probs.append('declared edit as: new sheet %d number/name %r != %r'%(new_sheet,(n_,nm),tuple(ass[0][2:4])))
     finally:
         os.environ.pop('PART',None)
         if old is not None: os.environ['PART']=old
@@ -915,7 +934,7 @@ if __name__=='__main__':
         import selfcheck
         _ad=len(getattr(ed.g,'new',[]) or []) if os.environ['RVTEDIT_GATE']=='strict' else None; _de=len(getattr(ed.g,'deleted',[]) or []) if _ad is not None else None
         _pr=selfcheck.check(src,dst,_ad,_de)
-        if not _pr: _pr=_verify_declared(dst,sys.argv[3:])
+        if not _pr: _pr=_verify_declared(dst,sys.argv[3:],getattr(ed,'last_view',None),getattr(ed,'last_sheet',None))
         if _pr:
             os.remove(dst); print('GATE FAIL (output removed):'); [print('  '+x) for x in _pr]; sys.exit(2)
         print('gate ok')
