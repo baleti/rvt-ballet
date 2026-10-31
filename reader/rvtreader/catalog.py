@@ -4,7 +4,7 @@
 import argparse, hashlib, json, os, re, sqlite3, sys, time
 
 SCHEMA = '''create table if not exists files(path text primary key, size int, mtime real, sha1 text, version text, format text, build text, status text, code int,
-  entities text, categories text, n_elements int, seen real);
+  entities text, categories text, n_elements int, seen real, names blob);
 create index if not exists files_sha on files(sha1);'''
 
 
@@ -30,7 +30,44 @@ def parse_counts(lines):
 
 
 def connect(db):
-    c = sqlite3.connect(db); c.executescript(SCHEMA); return c
+    c = sqlite3.connect(db); c.executescript(SCHEMA)
+    if 'names' not in [r[1] for r in c.execute('pragma table_info(files)')]: c.execute('alter table files add column names blob')       # catalogs made before the name filter
+    return c
+
+
+def _tri_hashes(tri, nbits):
+    import zlib
+    b = tri.encode('utf-8', 'surrogatepass'); return (zlib.crc32(b) % nbits, zlib.crc32(b, 0x9E3779B1) % nbits)
+
+
+def name_strings(res):
+    """the `name` values of the non-element rows of this extract (same builder as the query rows); None when the extract has no entity rows, so no filter is stored"""
+    if not res.get('entity_rows') and not res.get('category_counts'): return None
+    from .rows import table_rows
+    return [r['name'] for r in table_rows(res) if isinstance(r.get('name'), str) and r['name']]
+
+
+def trigram_bloom(strings):
+    """bloom filter (2 hashes, ~16 bits per distinct lower-case trigram): a substring of 3+ characters that is not in it cannot occur in the names"""
+    tris = set()
+    for t in strings:
+        t = t.lower()
+        for i in range(len(t) - 2): tris.add(t[i:i + 3])
+    nbits = 1024
+    while nbits < 16 * len(tris): nbits *= 2
+    bits = bytearray(nbits // 8)
+    for g in tris:
+        for h in _tri_hashes(g, nbits): bits[h >> 3] |= 1 << (h & 7)
+    return bytes(bits)
+
+
+def bloom_may_contain(bloom, term):
+    term = term.lower(); nbits = len(bloom) * 8
+    if len(term) < 3 or not nbits: return True
+    for i in range(len(term) - 2):
+        for h in _tri_hashes(term[i:i + 3], nbits):
+            if not bloom[h >> 3] & (1 << (h & 7)): return False
+    return True
 
 
 def record(c, p, res, code):
@@ -38,9 +75,10 @@ def record(c, p, res, code):
     st = os.stat(p)
     ent, cats = parse_counts(res.get('lines') or [])
     cats = res.get('category_counts') or cats   # full table when the extractor provides it
-    c.execute('insert or replace into files values(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    ns = name_strings(res)
+    c.execute('insert or replace into files values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
               (p, st.st_size, st.st_mtime, sha1_of(p), str(res.get('version')), str(res.get('format')), str(res.get('build')), res.get('status'), code,
-               json.dumps(ent), json.dumps(cats), sum(cats.values()), time.time()))
+               json.dumps(ent), json.dumps(cats), sum(cats.values()), time.time(), None if ns is None else trigram_bloom(ns)))
 
 
 def add(db, paths, timeout=600, mem_mb=8192, force=False):

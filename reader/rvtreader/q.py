@@ -23,7 +23,7 @@ def main(argv=None):
     try:
         if a.catalog:
             from .prune import candidates
-            files, skipped = candidates(a.query, a.files, a.catalog)
+            files, skipped = candidates(a.query, a.files, a.catalog, elements=a.elements)
             print('rvtq: catalog skipped %d of %d files' % (skipped, len(a.files)), file=sys.stderr)
         if not files: return 0
         code, out, err = rows.run(a.query, files, jsonl=a.jsonl, limit=a.limit, elements=a.elements, cache_dir=a.cache, jobs=a.jobs)
