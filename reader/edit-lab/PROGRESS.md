@@ -228,3 +228,4 @@ Bug fixed (offline regression on the 5 MB Construction template, work/small1.rvt
 - 2026-10-31 (rvtents) found: writer's uncommitted wlpart.py change (cascade 'if changed: x1set') breaks all 2024 insertions (6 regress cases FAIL edit, struct.error); repro + fix hint in NEEDS-FROM-ORACLE.md. Verified by swapping only that line back (cp gate ok). NB: my 'git commit -a' swept their file into 3a99383: use explicit paths from now on.
 - 2026-10-31 (rvtents) writer fixed the wlpart cascade regression (m['new'] forces x1set): cp b0623 into P0/P1/P3/P4 gate ok again (offline).
 - 2026-10-31 (rvtents) class sweep b0629 rerun after the writer's wlpart changes: 22 ok / 98 clean refusals / 0 gate failures, identical to the 10-30 run (no regression).
+- 2026-10-31 (rvtents) regress_p7: offline edit phase ok for all 26 cases (0 'FAIL edit'); Revit guest still down (26/26 batch gave up).
