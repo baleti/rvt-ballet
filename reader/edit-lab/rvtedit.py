@@ -32,7 +32,7 @@ def _str_field(e,eid,field):
     for l in t[3]:
         if l[1]==field: n=struct.unpack_from('<I',j,l[2])[0]; return bytes(j[l[2]+4:l[2]+4+2*n]).decode('utf-16le','replace')
     return None
-def _verify_declared(dst,ops,new_view=None,new_sheet=None,src=None):
+def _verify_declared(dst,ops,new_view=None,new_sheet=None,src=None,new_texts=()):
     """read-back of declared edits from the OUTPUT file (the structural gate cannot see inside parameter sets): every asp:EID:NAME:VALUE must be present with exactly VALUE (UTF-16, bytes from the record, newest partition of the element). Returns problems."""
     asp=[o.split(':',3) for o in ops if o.startswith('asp:')]
     ren=[o.split(':',3) for o in ops if o.startswith(('rl:','rv:'))]
@@ -49,7 +49,8 @@ def _verify_declared(dst,ops,new_view=None,new_sheet=None,src=None):
             p=o.split(':')
             try: rots[int(p[1])]=rots.get(int(p[1]),0.0)+float(p[2])
             except (ValueError,IndexError): pass
-    if not (asp or ren or (rots and src) or (mvs and src) or (avs and new_view and len(avs)==1) or (ass and new_sheet and len(ass)==1)): return []
+    vds=[o.split(':') for o in ops if o.startswith('vds:')]
+    if not (asp or ren or vds or new_texts or (rots and src) or (mvs and src) or (avs and new_view and len(avs)==1) or (ass and new_sheet and len(ass)==1)): return []
     import struct; probs=[]; old=os.environ.pop('PART',None)
     try:
         e=Edit(dst)
@@ -87,6 +88,18 @@ def _verify_declared(dst,ops,new_view=None,new_sheet=None,src=None):
                 if r0 is None or r1 is None: continue
                 c,sn=_m.cos(_m.radians(deg)),_m.sin(_m.radians(deg)); ex=(c*r0[0]-sn*r0[1],sn*r0[0]+c*r0[1],r0[2])
                 if any(abs(r1[q]-ex[q])>1e-9 for q in range(3)): probs.append('declared edit rot:%d RefDir %r, expected %r for %g deg'%(eid,tuple(round(x,9) for x in r1),tuple(round(x,9) for x in ex),deg))
+        for p_ in vds:      # visual style: ViewDisplayModel.m_surfaces int
+            want={'wire':1,'wireframe':1,'hlr':2,'shaded':3,'shadededges':4,'rendering':5}.get(p_[2].lower()) or int(p_[2]); eid=int(p_[1])
+            pn=e.latest_partition(eid); os.environ['PART']=pn or ''; t=e.g.e.trace(eid); j=e.g.e.m.parts[pn or t[0]]['joined']; got=None
+            for l in t[3]:
+                if l[1]=='ViewDisplayModel.m_surfaces': got=struct.unpack_from('<i',j,l[2])[0]
+            if got!=want: probs.append('declared edit vds:%d style %r != %r'%(eid,got,want))
+        for nid,txt in new_texts:      # new text note: its RTF stream must contain the (escaped) text exactly as the writer escapes it
+            pn=e.latest_partition(nid); os.environ['PART']=pn or ''; t=e.g.e.trace(nid); j=e.g.e.m.parts[pn or t[0]]['joined']; rtf=None
+            for l in t[3]:
+                if l[1]=='RtfData.m_arrRtfStream': rtf=bytes(j[l[2]+4:l[3]])
+            esc=''.join('\\'+c if c in '\\{}' else (c if ord(c)<128 else "\\'%02x"%ord(c.encode('cp1252'))) for c in txt).encode('ascii')
+            if rtf is None or esc not in rtf: probs.append('declared edit tn: new text note %d does not contain %r'%(nid,txt[:40]))
         for k_,eid,old,new in ren:
             f='DatumPlane.m_text' if k_=='rl' else 'DBView.m_viewName'; got=_str_field(e,int(eid),f)
             if got!=new: probs.append('declared edit %s:%s rename not read back exactly (got %r)'%(k_,eid,got))
@@ -991,7 +1004,7 @@ if __name__=='__main__':
             ed.category_override(int(a[0]),int(a[1]),(int(a[2][0:2],16),int(a[2][2:4],16),int(a[2][4:6],16)) if a[2]!='-' else None,int(a[3]) if len(a)>3 and a[3] not in ('','-') else None,len(a)>4 and a[4]=='cut')
         elif k=='upl': ed.set_field(int(a[0]),'DBView.m_sheetViewportElemId',b'\xff'*8,'8s')       # un-place a view (after deleting its viewport)
         elif k=='at': print('new tag',ed.add_tag(int(a[0]),int(a[1]),*[float(x) for x in a[2:4]]))
-        elif k=='tn': print('new text',ed.add_text(int(a[0]),float(a[1]),float(a[2]),':'.join(a[3:])))
+        elif k=='tn': _nt=ed.add_text(int(a[0]),float(a[1]),float(a[2]),':'.join(a[3:])); ed.new_texts=getattr(ed,'new_texts',[])+[(_nt,':'.join(a[3:]))]; print('new text',_nt)
         elif k=='delv': print('deleted view',ed.delete_view(int(a[0])))
         elif k=='dels': print('deleted sheet',ed.delete_sheet(int(a[0])))
         elif k=='mvd': print(ed.move_dim_line(int(a[0]),float(a[1]),float(a[2])))
@@ -1006,7 +1019,7 @@ if __name__=='__main__':
         import selfcheck
         _ad=len(getattr(ed.g,'new',[]) or []) if os.environ['RVTEDIT_GATE']=='strict' else None; _de=len(getattr(ed.g,'deleted',[]) or []) if _ad is not None else None
         _pr=selfcheck.check(src,dst,_ad,_de)
-        if not _pr: _pr=_verify_declared(dst,sys.argv[3:],getattr(ed,'last_view',None),getattr(ed,'last_sheet',None),src)
+        if not _pr: _pr=_verify_declared(dst,sys.argv[3:],getattr(ed,'last_view',None),getattr(ed,'last_sheet',None),src,getattr(ed,'new_texts',()))
         if _pr:
             os.remove(dst); print('GATE FAIL (output removed):'); [print('  '+x) for x in _pr]; sys.exit(2)
         print('gate ok')
