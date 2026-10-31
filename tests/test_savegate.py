@@ -794,3 +794,22 @@ def test_pristine_backup_survives_pruning(tmp_path):
     bl = sg.list_backups(p)
     assert len(bl) == 4 and open(bl[-1][1], 'rb').read() == first          # oldest = state before the first overwrite
     assert open(bl[0][1], 'rb').read() == b'w28' * 10                      # newest = state before the last save
+
+
+def test_rvt_relabelled_year_refused(tmp_path):
+    import re
+    """c5x-rvtwrite2: a 2022 file whose year field was changed to 2024 (build stamp still 2021) was accepted for in-place save; the build-stamp cross-check refuses it"""
+    cfb = pytest.importorskip('cfb', reason='write-lab module, local only')
+    seed = os.environ.get('SG_RVT_SEED', '/tmp/sgcl3/2024_a.rte')
+    if not os.path.exists(seed): pytest.skip('no synthetic RVT seed (SG_RVT_SEED)')
+    from savegate.adapters import pick_adapter
+    c = cfb.CFB(open(seed, 'rb').read()); e = c.streams()['BasicFileInfo']
+    txt = e.data.decode('utf-16le', 'ignore')
+    if '2024' not in txt: pytest.skip('seed has no year')
+    stamp = '20210222_1515'
+    e.data = re.sub(r'20\d{6}_\d{4}', stamp, txt).encode('utf-16le'); out = tmp_path / 'r.rvt'; cfb.write(c, str(out))
+    with pytest.raises(sg.UnsupportedVersion) as ei:
+        pick_adapter(out.read_bytes())
+    assert 'build stamp' in str(ei.value) and 'not touched' in str(ei.value)
+    e.data = re.sub(r'20\d{6}_\d{4}', '20230222_1515', txt).encode('utf-16le'); cfb.write(c, str(out))
+    assert pick_adapter(out.read_bytes()) is not None          # a normal 2024 file (build 2023) still passes

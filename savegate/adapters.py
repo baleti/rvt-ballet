@@ -197,6 +197,9 @@ class RvtAdapter:
         t = s['BasicFileInfo'].data.decode('utf-16le', 'ignore')
         m = re.search(r'(20[12]\d)', t)
         v = m.group(1) if m else '?'
+        bm = re.search(r'(20[12]\d)[01]\d[0-3]\d_\d{4}', t)      # build stamp YYYYMMDD_HHMM: a Revit year Y writes builds of Y-2..Y; a bigger gap = the year field was damaged/relabelled, the layout may not be the one the writer expects
+        if m and bm and v in RVT_WRITABLE and not 0 <= int(v) - int(bm.group(1)) <= 2:
+            raise UnsupportedVersion('Revit file says %s but its build stamp is %s: the year field looks damaged or edited, so the page layout cannot be trusted. The file was not touched; open it in Revit and Save As to repair it.' % (v, bm.group(1)))
         if v not in RVT_WRITABLE:
             raise UnsupportedVersion('Revit %s file cannot be saved: writable years are %s. The file was not touched; open it in Revit and Save As a '
                                      'writable year, or save the edit as a new file with the writer.' % (v, ', '.join(RVT_WRITABLE)))
