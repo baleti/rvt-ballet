@@ -103,7 +103,7 @@ class Partition:
                 cut=pos[bisect.bisect_right(pos,self.LIMIT-4)-1]+4
                 self.mem[j+1]['carry']=buf[cut:]+self.mem[j+1].get('carry',b''); self.mem[j+1]['dirty']=True
                 buf=buf[:cut]
-            changed=bool(m['delta']) or carried or len(buf)!=len(m['raw'])
+            changed=bool(m['delta']) or carried or len(buf)!=len(m['raw']) or bool(m.get('new'))   # members created by insert_at/add_member_after always need their own X1
             m['raw']=bytearray(buf); m['dirty']=True
             if changed: m['x1set']=sum(1 for q in pos if q+4<=len(buf))   # same-length edit: keep the file's own X1 (2017/2018 record chains are not the 2024 ones)
             j+=1
@@ -129,7 +129,7 @@ class Partition:
         parts=([left] if left else [])+chunks+([right] if right else [])
         newm=[]
         for pr in parts:
-            nm=dict(gzhdr=m['gzhdr'],raw=bytearray(pr),pos=0,end=0,dirty=True,delta=0,hs=hs); newm.append(nm)
+            nm=dict(gzhdr=m['gzhdr'],raw=bytearray(pr),pos=0,end=0,dirty=True,delta=0,hs=hs,new=True); newm.append(nm)
         tailgap=self.gaps[k] if k<len(self.gaps) else (self.gaps[k-1] if k>0 and self.gaps else None)      # last member has no following frame: new inner boundaries copy the previous one (2020 files: IndexError in rebuild)
         # gaps: inner boundaries get a copy of the frame that followed member k
         frames=[bytearray(tailgap) for _ in range(len(parts)-1)] if tailgap is not None else []
@@ -139,7 +139,7 @@ class Partition:
     def add_member_after(self,j):
         """new empty member after member j (same hs); its frame is a copy of the frame that followed j"""
         mj=self.mem[j]
-        nm=dict(gzhdr=mj['gzhdr'],raw=bytearray(),pos=0,end=0,dirty=True,delta=0,hs=mj['hs'])
+        nm=dict(gzhdr=mj['gzhdr'],raw=bytearray(),pos=0,end=0,dirty=True,delta=0,hs=mj['hs'],new=True)
         self.mem.insert(j+1,nm); self.gaps.insert(j+1,bytearray(self.gaps[j])); self.n+=1
     def rebuild(self):
         self.cascade()
