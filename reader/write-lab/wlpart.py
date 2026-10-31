@@ -23,6 +23,8 @@ class Partition:
             self.mem.append(dict(gzhdr=bytes(P[i:i+10]),raw=bytearray(raw),pos=i,end=end,dirty=False,delta=0))
             pos=end
         self.tail=bytes(P[self.mem[-1]['end']:])
+        big=max(len(m['raw']) for m in self.mem)
+        if big>131088: self.LIMIT=big     # the file itself holds members above the 2024 limit (2017/2018: up to ~142 KB+): never re-cut them, Revit of that year rejects the re-split partition
         for k,m in enumerate(self.mem):
             g=self.gaps[k-1] if k else self.hdr
             off=12 if k else 24
