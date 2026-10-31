@@ -25,3 +25,5 @@ Additional items (tick with date + number):
 22. [ ] Merge the verified fast patches once the writer has merged them: re-run regress and noop sweep on the merged tree.
 23. [ ] Revit read-back of all 16+22 class cells and params_b0629 when the guest is healthy.
 24. [ ] dele residue: classify the remaining id occurrences after a delete (own old copies in earlier partitions vs references in other elements), then compare with a Revit-made DeleteElements save (GT) when the guest is back; clear foreign references that Revit clears.
+25. [ ] Revit check of dele on an element with records in several partitions (b0629 334397): element gone after open, count -1, no dialog; if the orphan older copy resurrects it or triggers repair, make dele also remove the older copies (all partitions) and re-test.
+26. [ ] Offline: classify the foreign references (b0629 Partitions/4 offsets 860, 35203) via the owning elements' field logs.
