@@ -32,12 +32,18 @@ def _str_field(e,eid,field):
     for l in t[3]:
         if l[1]==field: n=struct.unpack_from('<I',j,l[2])[0]; return bytes(j[l[2]+4:l[2]+4+2*n]).decode('utf-16le','replace')
     return None
-def _verify_declared(dst,ops,new_view=None,new_sheet=None):
+def _verify_declared(dst,ops,new_view=None,new_sheet=None,src=None):
     """read-back of declared edits from the OUTPUT file (the structural gate cannot see inside parameter sets): every asp:EID:NAME:VALUE must be present with exactly VALUE (UTF-16, bytes from the record, newest partition of the element). Returns problems."""
     asp=[o.split(':',3) for o in ops if o.startswith('asp:')]
     ren=[o.split(':',3) for o in ops if o.startswith(('rl:','rv:'))]
     avs=[o.split(':',2) for o in ops if o.startswith('av:')]; ass=[o.split(':',3) for o in ops if o.startswith('as:')]
-    if not (asp or ren or (avs and new_view and len(avs)==1) or (ass and new_sheet and len(ass)==1)): return []
+    mvs={}
+    for o in ops:
+        if o.startswith('mv:'):
+            p=o.split(':'); d=mvs.setdefault(int(p[1]),[0.0,0.0,0.0])
+            for q in range(3):
+                if len(p)>2+q: d[q]+=float(p[2+q])
+    if not (asp or ren or (mvs and src) or (avs and new_view and len(avs)==1) or (ass and new_sheet and len(ass)==1)): return []
     import struct; probs=[]; old=os.environ.pop('PART',None)
     try:
         e=Edit(dst)
@@ -50,6 +56,18 @@ def _verify_declared(dst,ops,new_view=None,new_sheet=None):
                     m=next((x for x in log[k+1:k+4] if x[1]=='ParamValueAString.m_value'),None)
                     if m: n=struct.unpack_from('<I',j,m[2])[0]; got=bytes(j[m[2]+4:m[2]+4+2*n]).decode('utf-16le','replace'); break
             if got!=val: probs.append('declared edit asp:%d:%s not read back exactly (got %r)'%(eid,name,None if got is None else got[:40]))
+        if mvs and src:      # move read-back: FamilyInstance.m_instOrigin of the output = the source's + the summed declared offsets (instances only; other classes have no such field)
+            import struct as _st
+            es=Edit(src)
+            def _org(ed,eid):
+                pn=ed.latest_partition(eid); os.environ['PART']=pn or ''; t=ed.g.e.trace(eid); j=ed.g.e.m.parts[pn or t[0]]['joined']
+                for l in t[3]:
+                    if l[1]=='FamilyInstance.m_instOrigin': return _st.unpack_from('<3d',j,l[2])
+                return None
+            for eid,dv in mvs.items():
+                o0=_org(es,eid); o1=_org(e,eid)
+                if o0 is None or o1 is None: continue
+                if any(abs((o1[q]-o0[q])-dv[q])>1e-9*max(1.0,abs(dv[q])) for q in range(3)): probs.append('declared edit mv:%d origin moved by %r, declared %r'%(eid,tuple(round(o1[q]-o0[q],9) for q in range(3)),tuple(dv)))
         for k_,eid,old,new in ren:
             f='DatumPlane.m_text' if k_=='rl' else 'DBView.m_viewName'; got=_str_field(e,int(eid),f)
             if got!=new: probs.append('declared edit %s:%s rename not read back exactly (got %r)'%(k_,eid,got))
@@ -825,6 +843,15 @@ if __name__=='__main__':
             except ValueError: sys.stderr.write('refusing op %s: argument %d (%r) is not a number\n'%(_k,_i,_p[_i])); sys.exit(4)
             if not math.isfinite(_f): sys.stderr.write('refusing op %s: non-finite number %r in argument %d\n'%(_k,_p[_i],_i)); sys.exit(4)
             if _k in _FAR and abs(_f)>1e6 and not os.environ.get('RVTEDIT_ALLOW_FAR'): sys.stderr.write('refusing op %s: %r is beyond 1e6 ft (RVTEDIT_ALLOW_FAR=1 to force)\n'%(_k,_p[_i])); sys.exit(4)
+    _mv={}; _ops2=[]      # several mv on one element in one save do not compose (each is computed from the original record and their byte spans overlap): sum them into one mv at the position of the first
+    for _o in sys.argv[3:]:
+        _p=_o.split(':')
+        if _p[0]=='mv' and len(_p)>=4:
+            _e=int(_p[1]); _d=[float(_p[2]),float(_p[3]),float(_p[4]) if len(_p)>4 else 0.0]
+            if _e in _mv: _t=_mv[_e]; _t[0]+=_d[0]; _t[1]+=_d[1]; _t[2]+=_d[2]; continue
+            _mv[_e]=_d; _ops2.append(('mv',_e))
+        else: _ops2.append(_o)
+    if _mv: sys.argv[3:]=[('mv:%d:%r:%r:%r'%(o[1],_mv[o[1]][0],_mv[o[1]][1],_mv[o[1]][2]) if isinstance(o,tuple) else o) for o in _ops2]
     _final=dst; dst=_final+'.part%d'%os.getpid()      # atomic save: all work (and the gate) happens on a sibling temp file; the target (possibly the source itself) is replaced only after 'gate ok'
     import atexit; atexit.register(lambda _t=dst: os.path.exists(_t) and os.remove(_t))
     if not os.environ.get('PART') and not os.environ.get('PARTSET') and not os.environ.get('RVTEDIT_NOSPLIT'):
@@ -934,7 +961,7 @@ if __name__=='__main__':
         import selfcheck
         _ad=len(getattr(ed.g,'new',[]) or []) if os.environ['RVTEDIT_GATE']=='strict' else None; _de=len(getattr(ed.g,'deleted',[]) or []) if _ad is not None else None
         _pr=selfcheck.check(src,dst,_ad,_de)
-        if not _pr: _pr=_verify_declared(dst,sys.argv[3:],getattr(ed,'last_view',None),getattr(ed,'last_sheet',None))
+        if not _pr: _pr=_verify_declared(dst,sys.argv[3:],getattr(ed,'last_view',None),getattr(ed,'last_sheet',None),src)
         if _pr:
             os.remove(dst); print('GATE FAIL (output removed):'); [print('  '+x) for x in _pr]; sys.exit(2)
         print('gate ok')
