@@ -229,3 +229,4 @@ Bug fixed (offline regression on the 5 MB Construction template, work/small1.rvt
 - 2026-10-31 (rvtents) writer fixed the wlpart cascade regression (m['new'] forces x1set): cp b0623 into P0/P1/P3/P4 gate ok again (offline).
 - 2026-10-31 (rvtents) class sweep b0629 rerun after the writer's wlpart changes: 22 ok / 98 clean refusals / 0 gate failures, identical to the 10-30 run (no regression).
 - 2026-10-31 (rvtents) regress_p7: offline edit phase ok for all 26 cases (0 'FAIL edit'); Revit guest still down (26/26 batch gave up).
+- 2026-10-31 (rvtents) NOOP sweep with fast patches + unchanged-payload shortcut, ALL 100 manifest files <20 MB (2005-2024): gate ok 100/100, byte-identical to the source 100/100, content identical 100/100 (noop7.log).
