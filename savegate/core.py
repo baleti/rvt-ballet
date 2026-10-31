@@ -76,6 +76,7 @@ def _verify(doc, new_bytes, manifest):
         else:
             if k not in add: bad.append(('unexpected', k))
     if hasattr(ad, 'extra_checks'): bad += ad.extra_checks(manifest) or []
+    bad += [('delete_not_applied', k) for k in manifest.get('must_delete', ()) if isinstance(k, str) and k in b]        # string keys (RVT elements): a requested deletion that is still in the output
     missing = [('not_modified', k) for k in allowed_mod if k in a and k in b and a[k] == b[k]]  # informational
     rep = dict(objects_src=len(a), objects_out=len(b), unexpected=bad[:50], n_unexpected=len(bad), declared_noop=missing[:50])
     if bad:
