@@ -22,3 +22,5 @@ cascade(): `if changed: m['x1set']=...` (changed = delta or carried or len(buf)!
 
 ## 2026-10-31 h2-rvtents: asp (add string parameter) has NEVER been read back from Revit
 Every 'asp' cell so far (sweeps, class sweeps, regress mvrotasp_b0615) proved only that the file opens and our own gate is happy. The reader (rvt_params.params) does not show the new Comments value either (new keys {} after asp:...:MARKER). New regress cases asp_b0629 / asp_unicode_b0629 (mx/regress.py) read BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS from Revit. When the guest is healthy run them FIRST; if Comments is null, the asp writer produces a set Revit ignores (then a Revit-made GT of adding Comments to a FamilyInstance and a diff is needed).
+
+2026-10-31 h2-rvtents: confirmed via the official queue (enqueue.sh job 113330_rvtents_prio, lock free, nothing else running): vmbatch cells all 'batch gave up' (scp wlc_get tmp not found). Guest add-in down since 10-30 ~10:00. Priority cases waiting: regress.py --only asp_,av_,params_ (asp never read back from Revit).
