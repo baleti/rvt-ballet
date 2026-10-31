@@ -50,7 +50,8 @@ def _verify_declared(dst,ops,new_view=None,new_sheet=None,src=None,new_texts=(),
             try: rots[int(p[1])]=rots.get(int(p[1]),0.0)+float(p[2])
             except (ValueError,IndexError): pass
     vds=[o.split(':') for o in ops if o.startswith('vds:')]
-    if not (asp or ren or vds or new_texts or (new_copies and src) or (rots and src) or (mvs and src) or (avs and new_view and len(avs)==1) or (ass and new_sheet and len(ass)==1)): return []
+    crops=[o.split(':') for o in ops if o.startswith('crop:')]
+    if not (asp or ren or vds or crops or new_texts or (new_copies and src) or (rots and src) or (mvs and src) or (avs and new_view and len(avs)==1) or (ass and new_sheet and len(ass)==1)): return []
     import struct; probs=[]; old=os.environ.pop('PART',None)
     try:
         e=Edit(dst)
@@ -101,6 +102,13 @@ def _verify_declared(dst,ops,new_view=None,new_sheet=None,src=None,new_texts=(),
                 if o0 is None: continue
                 if o1 is None: probs.append('declared edit cp:%d new element %d has no readable origin'%(se,nid)); continue
                 if any(abs((o1[q]-o0[q])-off[q])>1e-9*max(1.0,abs(off[q])) for q in range(3)): probs.append('declared edit cp:%d copy %d offset %r, declared %r'%(se,nid,tuple(round(o1[q]-o0[q],9) for q in range(3)),off))
+        for p_ in crops:      # crop region: Viewer BoundedSpace.m_boundOffset = (x1,x0,y1,y0,..) and Crop View active flags (bound flags 1,1,1,1)
+            import struct as _st
+            x0,y0,x1,y1=[float(q) for q in p_[2:6]]; act=not (len(p_)>6 and p_[6] in ('0','false','False'))
+            os.environ.pop('PART',None); v=e._grp(int(p_[1]))['Viewer']
+            pn=e.latest_partition(v); os.environ['PART']=pn or ''; z=e._ent(v,'BoundedSpace.m_boundOffset'); j=e.g.bj
+            got=_st.unpack_from('<4d',j,z[0]); fl=_st.unpack_from('<4B',j,e._ent(v,'BoundedSpace.m_boundActive')[0])
+            if any(abs(got[q]-(x1,x0,y1,y0)[q])>1e-9 for q in range(4)) or (act and fl!=(1,1,1,1)): probs.append('declared edit crop:%s offsets %r flags %r != %r active=%s'%(p_[1],tuple(round(x,9) for x in got),fl,(x1,x0,y1,y0),act))
         for p_ in vds:      # visual style: ViewDisplayModel.m_surfaces int
             want={'wire':1,'wireframe':1,'hlr':2,'shaded':3,'shadededges':4,'rendering':5}.get(p_[2].lower()) or int(p_[2]); eid=int(p_[1])
             pn=e.latest_partition(eid); os.environ['PART']=pn or ''; t=e.g.e.trace(eid); j=e.g.e.m.parts[pn or t[0]]['joined']; got=None
