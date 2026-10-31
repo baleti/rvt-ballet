@@ -778,6 +778,7 @@ if __name__=='__main__':
     _FAR={'mv','cp','mvd','mva','tn','at','vpo','crop','aw'}
     for _o in sys.argv[3:]:
         _p=_o.split(':'); _k=_p[0]
+        if len(_o)>4096 and not os.environ.get('RVTEDIT_ALLOW_LONG'): sys.stderr.write('refusing op %s: argument text is %d characters (limit 4096; read-back verified up to 3000; RVTEDIT_ALLOW_LONG=1 to force)\n'%(_k,len(_o))); sys.exit(4)
         for _i in _NUM.get(_k,()):
             if _i>=len(_p): continue
             try: _f=float(_p[_i])
