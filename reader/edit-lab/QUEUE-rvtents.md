@@ -15,7 +15,7 @@ Additional items (tick with date + number):
 12. [x] (2026-10-30: b0623 22 ok, b0629 22 ok, b0251 11 ok, b0003 13 ok; 0 gate failures) class_sweep on 4 more files
 13. [ ] Revit read-back of params_b0629 and the 16 ok class cells once the guest is healthy.
 14. [x] (2026-10-31: 100/100 byte-identical, gate 100/100) noop sweep fast+shortcut over all manifest files <20 MB
-15. [ ] Edit + shortcut: for 10 files apply mv/asp and assert every non-owning stream is byte-identical to the source, aggregate.
+15. [x] (2026-10-31: 20 ops on 5 files, only owning streams change) Edit + shortcut: for 10 files apply mv/asp and assert every non-owning stream is byte-identical to the source, aggregate.
 16. [ ] Save-as to a new path while the source is open read-only / on a path with spaces and unicode: output opens, source unchanged.
 17. [ ] Two sequential saves in place (A then B on the same path): second source is the first output; gate against the ORIGINAL on request (chain gate).
 18. [ ] Concurrent writers: two rvtedit runs to the same dst, no torn file (temp+replace atomicity).

@@ -230,3 +230,4 @@ Bug fixed (offline regression on the 5 MB Construction template, work/small1.rvt
 - 2026-10-31 (rvtents) class sweep b0629 rerun after the writer's wlpart changes: 22 ok / 98 clean refusals / 0 gate failures, identical to the 10-30 run (no regression).
 - 2026-10-31 (rvtents) regress_p7: offline edit phase ok for all 26 cases (0 'FAIL edit'); Revit guest still down (26/26 batch gave up).
 - 2026-10-31 (rvtents) NOOP sweep with fast patches + unchanged-payload shortcut, ALL 100 manifest files <20 MB (2005-2024): gate ok 100/100, byte-identical to the source 100/100, content identical 100/100 (noop7.log).
+- 2026-10-31 (rvtents) queue 15: byte-identity of untouched streams with the shortcut, edits on 5 files (2019, 2022, 3x2024): 6 asp ops here + earlier mv/rot/dele/asp/vds/cp on b0251/b0003/b0623: every op changed only the owning partition (+ElemTable/Latest for insert/delete); all other streams byte-identical. Total ops checked: 20.
