@@ -854,6 +854,32 @@ if __name__=='__main__':
     if _mv: sys.argv[3:]=[('mv:%d:%r:%r:%r'%(o[1],_mv[o[1]][0],_mv[o[1]][1],_mv[o[1]][2]) if isinstance(o,tuple) else o) for o in _ops2]
     _final=dst; dst=_final+'.part%d'%os.getpid()      # atomic save: all work (and the gate) happens on a sibling temp file; the target (possibly the source itself) is replaced only after 'gate ok'
     import atexit; atexit.register(lambda _t=dst: os.path.exists(_t) and os.remove(_t))
+    if not os.environ.get('RVTEDIT_NOLAYER'):      # several geometric ops (mv/rot) on ONE element: each op is computed from the original record, so they do not compose in one save (mv+rot, rot+mv, rot+rot differ from chained saves, mx/compose_check.py): run them as sequential passes, one geometric op per element and pass
+        _seen={}; _layers={}
+        for _o in sys.argv[3:]:
+            _p=_o.split(':')
+            if _p[0] in ('mv','rot') and len(_p)>1 and _p[1].lstrip('-').isdigit():
+                _l=_seen.get(_p[1],0); _seen[_p[1]]=_l+1
+            else: _l=0
+            _layers.setdefault(_l,[]).append(_o)
+        if len(_layers)>1:
+            import subprocess,tempfile
+            _cur=src; _lk=sorted(_layers); _tmp=[]
+            for _n,_l in enumerate(_lk):
+                _out=dst if _n==len(_lk)-1 else tempfile.mktemp(suffix='.rvt',dir=os.path.dirname(os.path.abspath(dst)) or '.')
+                _r=subprocess.run([sys.executable,os.path.abspath(__file__),_cur,_out]+_layers[_l],env=dict(os.environ,RVTEDIT_NOLAYER='1',RVTEDIT_GATE='0'),capture_output=True,text=True)
+                sys.stdout.write(_r.stdout)
+                if _cur!=src and os.path.exists(_cur): os.remove(_cur)
+                if _r.returncode!=0 or not os.path.exists(_out):
+                    sys.stderr.write(_r.stderr); [os.remove(t) for t in _tmp if os.path.exists(t)]; sys.exit(_r.returncode or 1)
+                _tmp.append(_out); _cur=_out
+            _gate=os.environ.get('RVTEDIT_GATE','0')
+            if _gate!='0':
+                import selfcheck
+                _pr=selfcheck.check(src,dst,None,None) or _verify_declared(dst,sys.argv[3:],None,None,src)
+                if _pr: os.remove(dst); print('GATE FAIL (output removed):'); [print('  '+x) for x in _pr]; sys.exit(2)
+                print('gate ok')
+            os.replace(dst,_final); print('saved (%d layered passes)'%len(_lk)); sys.exit(0)
     if not os.environ.get('PART') and not os.environ.get('PARTSET') and not os.environ.get('RVTEDIT_NOSPLIT'):
         # ops on elements that live in DIFFERENT partitions of a multi-partition file cannot share one save (one partition per Gen): run them as sequential passes,
         # each pass reading the previous output (same result as an edit chain); the gate (if on) runs on the last pass against the original source
