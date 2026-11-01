@@ -220,4 +220,6 @@ def _save(doc, new_bytes, manifest, force, verify):
 
 
 def restore(path, which=None):
-    return _restore(path, which)
+    path = os.path.realpath(path)      # same key as open_doc: backups, lock and journal of the real file
+    with Lock(path):                   # a restore is a replace: it must not interleave with a SAVE! of the same file
+        return _restore(path, which)
