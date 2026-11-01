@@ -1,5 +1,5 @@
 """Fingerprint (concurrent-modification guard) and advisory lock file."""
-import os, time, json, socket
+import os, sys, time, json, socket
 from collections import namedtuple
 from .atomic import sha256_file, long_path, full_fsync
 from .errors import Locked, Conflict, DiskError
@@ -25,9 +25,18 @@ def check_unchanged(path, fp, rehash=True):
             raise Conflict('%s changed on disk (content hash differs)' % path)
 
 
+def lock_name_key(n):
+    """the file name as every spelling of it on the SAME file would produce it: Windows and macOS file systems are case-insensitive and macOS also
+    folds Unicode normalisation, so 'Plan.dwg', 'PLAN.DWG' and an NFD spelling are one file and must share one lock (else two savers hold 'different' locks)"""
+    if sys.platform in ('win32', 'darwin'):
+        import unicodedata
+        return unicodedata.normalize('NFC', n).casefold()
+    return n
+
+
 def _lock_path(path):
     d, n = os.path.split(os.path.abspath(path))
-    return os.path.join(d, '.' + n + '.savegate-lock')
+    return os.path.join(d, '.' + lock_name_key(n) + '.savegate-lock')
 
 
 def _pid_alive(pid):

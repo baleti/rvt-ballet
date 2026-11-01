@@ -53,3 +53,15 @@ class T(unittest.TestCase):
         A.commit_temp(t, p); seen.append(open(p, 'rb').read())
         self.assertEqual(seen, [OLD, NEW])
 if __name__ == '__main__': unittest.main()
+
+
+class LockKey(unittest.TestCase):
+    def test_spellings_share_one_lock_on_case_insensitive_platforms(self):
+        from savegate import guard
+        names = ['Plan.dwg', 'PLAN.DWG', 'plan.dwg', 'Café.dwg', 'Café.dwg', 'CAFÉ.DWG']
+        for plat_ in ('win32', 'darwin'):
+            with mock.patch.object(guard.sys, 'platform', plat_):
+                ks = [guard._lock_path('/x/' + n) for n in names]
+            self.assertEqual(ks[:3], [ks[0]] * 3); self.assertEqual(ks[3:], [ks[3]] * 3)
+        with mock.patch.object(guard.sys, 'platform', 'linux'):
+            self.assertNotEqual(guard._lock_path('/x/Plan.dwg'), guard._lock_path('/x/plan.dwg'))      # case-sensitive FS: distinct files
