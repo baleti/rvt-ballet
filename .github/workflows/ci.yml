@@ -1,0 +1,21 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-14, macos-15-intel]
+        python: ['3.12']
+        include:
+          - {os: ubuntu-latest, python: '3.10'}
+          - {os: ubuntu-latest, python: '3.13'}
+          - {os: windows-latest, python: '3.10'}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '${{ matrix.python }}'}
+      - run: python -m pip install pytest
+      # synthetic data only: atomic write, lock, backup, restore, gate logic. tests/test_savegate.py needs the private DWG/RVT writer libraries and is run locally.
+      - run: python -m pytest -q tests --ignore=tests/test_savegate.py
