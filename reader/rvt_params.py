@@ -559,7 +559,7 @@ def params(path, geom=None):
     try:                                                              # view Family / Type strings (GT ids -1139999 Family, -1012109 plural, -1139997 Type, -1139998 'Family: Type', -1012106 'Plurals (Type)'): from the view type's m_systemFamilyIdx
         for eid_, o_ in out.items():
             c_ = o_['class']
-            if not (c_.startswith('DBView') or c_ in ('PanelScheduleView', 'View3d')) or c_ == 'DBViewAnonDrafting': continue          # viewports / anonymous drafting views already carry the stored strings
+            if not (c_.startswith('DBView') or c_ in ('PanelScheduleView', 'View3d') or (c_ == 'Viewport' and not os.environ.get('RVT_NOVPFAM'))) or c_ == 'DBViewAnonDrafting': continue          # viewports / anonymous drafting views already carry the stored strings
             v_ = eid_
             if c_ == 'Viewport':
                 v_ = recs[eid_]['fields'].get('m_dbViewId'); v_ = int(v_) if v_ not in _INVALID else None
@@ -575,6 +575,7 @@ def params(path, geom=None):
             if not isinstance(tn_, str): tn_ = _VIEW_TYPE_DEFAULT.get(recs[tid_]['fields'].get('m_systemFamilyIdx'))          # the type's own name is not in the record: the system default name (custom-named view types stay unresolved)
             if not fam_: continue
             pl_ = fam_ + 's'; pp_ = o_['params']
+            if 'Type|ElementId' not in pp_ and not os.environ.get('RVT_NOVPFAM') and (c_ != 'Viewport' or isinstance(pp_.get('Type Id'), int)): pp_['Type|ElementId'] = pp_['Type Id'] if (c_ == 'Viewport' and isinstance(pp_.get('Type Id'), int)) else tid_          # Revit: 'Type' ElementId of a view = its view type (the name string lives under the String-keyed Type)
             if any(isinstance(pp_.get(k_), str) and not k_.endswith(('-1139999', '-1012109', '-1139997', '-1139998', '-1012106')) for k_ in ('Family and Type', 'Family and Type|String')): continue          # a stored string (viewports, drafting views) is already right
             pp_['Family|String|-1139999'] = fam_; pp_['Family|String|-1012109'] = pl_
             if isinstance(tn_, str):
