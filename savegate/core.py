@@ -36,7 +36,9 @@ def gate_open(fmt, version, cfg):
         with open(p, encoding='utf-8-sig') as f: g = json.load(f)      # Notepad on Windows writes a BOM
     except (OSError, ValueError):
         return False
-    return g.get(fmt, {}).get(version) == 'open' or g.get(fmt, {}).get('*') == 'open'
+    f = g.get(fmt) if isinstance(g, dict) else None
+    if not isinstance(f, dict): return False                       # any other shape is a closed gate, never an exception
+    return f.get(version) == 'open' or f.get('*') == 'open'
 
 
 class Doc:
