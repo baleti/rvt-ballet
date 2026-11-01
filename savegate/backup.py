@@ -1,5 +1,5 @@
 """Versioned backups next to the file (<dir>/.savegate/), falling back to the user cache dir."""
-import os, re, shutil, time, hashlib
+import os, re, sys, shutil, time, hashlib
 from .ioretry import open_retry, sha256_retry
 from .atomic import long_path, sha256_file, fsync_dir, full_fsync, write_temp, commit_temp
 from .errors import DiskError, SaveError, Conflict
@@ -29,6 +29,17 @@ def _read_dirs(path):
     for x in _beside_and_cache(path):
         if x not in out: out.append(x)
     return out
+
+
+def _mkdir(bd, platform=None):
+    """create the backup folder; on Windows mark a '.savegate' folder hidden (Explorer and sync clients do not list it). Never fails the save."""
+    os.makedirs(long_path(bd), exist_ok=True)
+    if (platform or sys.platform) == 'win32' and os.path.basename(bd) == '.savegate':
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32; a = k.GetFileAttributesW(bd)
+            if a != 0xFFFFFFFF and not a & 2: k.SetFileAttributesW(bd, a | 2)
+        except Exception: pass
 
 
 _STAMP = re.compile(r'^\d{8}-\d{6}-\d{3}-[0-9a-f]{8}(\.part)?$')
@@ -63,7 +74,7 @@ def make_backup(path, keep=20, max_bytes=0, expect_sha=None):
     last = None
     for bd in backup_dirs(path):
         try:
-            os.makedirs(long_path(bd), exist_ok=True)
+            _mkdir(bd)
             dst = os.path.join(bd, name); part = dst + '.part'
             with open_retry(path) as a, open(long_path(part), 'wb') as b:
                 shutil.copyfileobj(a, b, 1 << 22); b.flush(); full_fsync(b.fileno())
@@ -87,7 +98,7 @@ def backup_bytes(path, data):
     last = None
     for bd in backup_dirs(path):
         try:
-            os.makedirs(long_path(bd), exist_ok=True); dst = os.path.join(bd, '%s.%s-%s' % (os.path.basename(path), stamp, h[:8])); part = dst + '.part'
+            _mkdir(bd); dst = os.path.join(bd, '%s.%s-%s' % (os.path.basename(path), stamp, h[:8])); part = dst + '.part'
             with open(long_path(part), 'wb') as b: b.write(data); b.flush(); full_fsync(b.fileno())
             os.replace(long_path(part), long_path(dst)); fsync_dir(bd); return dst
         except OSError as e: last = e
