@@ -841,12 +841,18 @@ def _analytical_column_rotation(out, recs):
         except Exception: continue
 
 def _tag_angle(out, recs):
-    """IndependentTag Angle = m_oTagOrientationCell.m_rotationAngle (Snowdon Structural 2024: 867564 1.5708, 843933 0)"""
+    """IndependentTag Angle from m_oTagOrientationCell: m_orientation 0 (horizontal) -> 0, 1 (vertical) -> pi/2, 2 (model / free) -> m_rotationAngle
+    (Snowdon Structural 2024 vs Revit export: 794 tags, the stored angle alone was wrong for 38 = orientation 0 with 90/45/135 degrees stored, orientation 1 with 0 stored; with this rule 794/794)"""
     for e_, o_ in out.items():
-        if o_['class'] != 'IndependentTag' or any(k.split('|')[0] == 'Angle' for k in o_['params']): continue
+        if o_['class'] != 'IndependentTag': continue
         try:
-            a_ = F.S_(recs[e_]['fields'], 'm_oTagOrientationCell', 'm_rotationAngle')
-            if isinstance(a_, float): _setp(o_['params'], 'Angle', 'Double', a_)
+            cell_ = (F.S_(recs[e_]['fields'], 'm_oTagOrientationCell') or {}); cell_ = cell_.get('obj', cell_) if isinstance(cell_, dict) else {}
+            a_ = cell_.get('m_rotationAngle'); ori_ = cell_.get('m_orientation')
+            if os.environ.get('RVT_OLDTAGANGLE'):
+                if not any(k.split('|')[0] == 'Angle' for k in o_['params']) and isinstance(a_, float): _setp(o_['params'], 'Angle', 'Double', a_)
+                continue
+            v_ = 0.0 if ori_ == 0 else (math.pi / 2 if ori_ == 1 else (a_ if ori_ == 2 and isinstance(a_, float) else None))
+            if v_ is not None: _setp(o_['params'], 'Angle', 'Double', v_)
         except Exception: continue
 
 def _survey_elev_params(out, recs):
