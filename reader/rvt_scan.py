@@ -13,8 +13,16 @@ def id_size(cls):
             return 8 if any((f['T'] & 0xff) == 0x0b for f in c['fields']) else 4
     return 4
 
+def check_not_truncated(o, path):
+    """olefile zero-pads a CFB cut off in its tail instead of failing: the sectors the directory says exist must fit in the file"""
+    ss = o.sectorsize; need = 1 + -(-o.root.size // ss) + getattr(o, 'num_fat_sectors', 0) + -(-len(o.direntries) * 128 // ss)    # header + ministream + FAT + directory sectors
+    for e in o.direntries:
+        if e is not None and e.entry_type == 2 and e.size >= o.minisectorcutoff: need += -(-e.size // ss)
+    if os.path.getsize(path) < need * ss: raise ValueError('file truncated: directory needs %d bytes, file has %d' % (need * ss, os.path.getsize(path)))
+
 def load(path):
     o = olefile.OleFileIO(path)
+    check_not_truncated(o, path)
     cls, _ = fp.parse(inflate_stream(o.openstream('Formats/Latest').read())[1])
     et = inflate_stream(o.openstream('Global/ElemTable').read())[1]
     idsize = id_size(cls)
