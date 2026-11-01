@@ -9,3 +9,13 @@ def test_end_cut_refused_and_clean_ok():
     b = open(F, 'rb').read(); a = adapters.RvtAdapter()
     assert a.validate(b).startswith('ok')
     with pytest.raises(adapters.VerifyFailed): a.validate(b[:-4096])
+
+
+@pytest.mark.skipif(not os.path.exists(F), reason='no corpus sample')
+def test_unused_difat_entry_flip_refused():
+    """Revit 2024 (offline VM, 2026-11-01) refuses a file whose UNUSED header DIFAT entry has a flipped bit: 'docfile has been corrupted'"""
+    import struct
+    b = bytearray(open(F, 'rb').read()); nfat = struct.unpack('<I', b[44:48])[0]
+    assert nfat < 109
+    b[76 + 4 * nfat + 2] ^= 0x10
+    with pytest.raises(adapters.VerifyFailed): adapters.RvtAdapter().validate(bytes(b))

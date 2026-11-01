@@ -288,6 +288,10 @@ class RvtAdapter:
             if need not in s: raise VerifyFailed('stream %s missing in output' % need)
         if len(buf) != (c.nsectors + 1) * c.ss + (512 - c.ss if c.major == 3 else 0) and len(buf) % c.ss:
             raise VerifyFailed('container length is not sector aligned')
+        import struct
+        nfat = struct.unpack('<I', c.header[44:48])[0]       # c4x-rvtwrite2: Revit 2024 VM rejects ('docfile has been corrupted') a flipped byte in an UNUSED header DIFAT entry
+        for i in range(min(nfat, 109), 109):
+            if struct.unpack('<I', c.header[76 + 4 * i:80 + 4 * i])[0] != 0xFFFFFFFF: raise VerifyFailed('header DIFAT entry %d is not free although only %d FAT sectors are used' % (i, nfat))
         for n, e in s.items():                 # c4x-rvtwrite2: a file cut at a sector boundary parses; its streams are then shorter than declared
             if len(e.data) != e.size: raise VerifyFailed('stream %s holds %d bytes but declares %d (file truncated?)' % (n, len(e.data), e.size))
         try:
