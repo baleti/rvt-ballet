@@ -33,7 +33,7 @@ from .gatepath import gate_path
 def gate_open(fmt, version, cfg):
     p = cfg.gate_file or gate_path()
     try:
-        with open(p) as f: g = json.load(f)
+        with open(p, encoding='utf-8-sig') as f: g = json.load(f)      # Notepad on Windows writes a BOM
     except (OSError, ValueError):
         return False
     return g.get(fmt, {}).get(version) == 'open' or g.get(fmt, {}).get('*') == 'open'
