@@ -12,9 +12,23 @@ def _cache_dir():
     return base
 
 
-def backup_dirs(path):
+def _beside_and_cache(path):
     d, n = os.path.split(os.path.abspath(path))
     return [os.path.join(d, '.savegate'), os.path.join(_cache_dir(), hashlib.sha1(d.encode('utf-8', 'surrogatepass')).hexdigest()[:12])]
+
+
+def backup_dirs(path):
+    """where NEW backups go, in order of preference. SAVEGATE_BACKUPS=cache keeps them only in the user cache (never a '.savegate' folder beside the file: synced project folders, Revit central-model folders)"""
+    both = _beside_and_cache(path)
+    return both[1:] if os.environ.get('SAVEGATE_BACKUPS', '').lower() == 'cache' else both
+
+
+def _read_dirs(path):
+    """every place a backup of `path` may be: the write dirs plus the other one (switching the mode must not hide older backups)"""
+    out = list(backup_dirs(path))
+    for x in _beside_and_cache(path):
+        if x not in out: out.append(x)
+    return out
 
 
 _STAMP = re.compile(r'^\d{8}-\d{6}-\d{3}-[0-9a-f]{8}(\.part)?$')
@@ -28,7 +42,7 @@ def _is_backup_of(x, name):
 def list_backups(path):
     """newest first: [(name, full_path, size)]"""
     n = os.path.basename(path); out = []
-    for bd in backup_dirs(path):
+    for bd in _read_dirs(path):
         try: names = os.listdir(bd)
         except OSError: continue
         for x in names:
@@ -83,7 +97,7 @@ def backup_bytes(path, data):
 def sweep_parts(path, older_than=3600):
     """remove leftover '<name>.<stamp>.part' files of THIS document (a crash during a backup write) older than `older_than` s; never touches finished backups."""
     n = os.path.basename(path); now = time.time()
-    for bd in backup_dirs(path):
+    for bd in _read_dirs(path):
         try: names = os.listdir(bd)
         except OSError: continue
         for x in names:
