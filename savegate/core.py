@@ -141,6 +141,8 @@ def _same_target(dest, doc_path):
 
 def _save_as(doc, new_bytes, dest, manifest, overwrite, verify):
     t0 = time.time(); verify = doc.cfg.verify if verify is None else verify
+    from .names import check_name
+    check_name(dest)
     dest = os.path.abspath(dest)
     if overwrite and not _same_target(dest, doc.path): _check_writable_target(dest, doc.cfg)
     if not overwrite and os.path.exists(long_path(dest)): raise Exists('%s exists' % dest)

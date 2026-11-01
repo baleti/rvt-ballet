@@ -1,0 +1,18 @@
+"""Destination file-name checks, before any lock or temp file exists (library level; the apps have their own copy)."""
+import os, sys
+from .errors import SaveError
+
+WIN_RESERVED = {'CON', 'PRN', 'AUX', 'NUL'} | {'COM%d' % i for i in range(1, 10)} | {'LPT%d' % i for i in range(1, 10)}
+
+
+def check_name(dst, platform=None):
+    platform = platform or sys.platform
+    b = os.path.basename(dst)
+    if not b or any(ord(c) < 32 for c in b): raise SaveError('invalid file name: ' + repr(b))
+    n = len(b.encode('utf-8', 'surrogateescape'))
+    if n > 220: raise SaveError('file name too long (%d bytes; at most 220 so that the lock name fits the 255 byte limit of most file systems)' % n)
+    if platform == 'win32':
+        if any(c in b for c in '<>:"|?*'): raise SaveError('the file name contains a character Windows does not allow (< > : " | ? *): ' + b)
+        if b != b.rstrip('. '): raise SaveError('Windows would silently drop the trailing dot or space of the file name: ' + b)
+        if b.split('.')[0].rstrip().upper() in WIN_RESERVED: raise SaveError('reserved Windows device name: ' + b)
+        if len(b) > 255: raise SaveError('file name longer than 255 characters')
