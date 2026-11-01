@@ -194,6 +194,10 @@ def _save(doc, new_bytes, manifest, force, verify):
             if os.name != 'nt' and not force:
                 try: old = open(long_path(doc.path), 'rb')          # keeps the replaced version readable after the rename (POSIX)
                 except OSError: old = None
+            try: nlink = os.stat(long_path(doc.path)).st_nlink
+            except OSError: nlink = 1
+            if nlink > 1:         # rename gives this name a new file; the other hard links keep the old content (snapshots stay intact, but they no longer follow the edit)
+                rep.setdefault('warnings', []).append('%s had %d hard links; the saved file is a new file, the other names still show the previous content' % (doc.path, nlink))
             tb = time.time(); atomic.commit_temp(tmp, doc.path, copy_mode_from=doc.path, keep_readonly=cfg.allow_readonly); rep['timing']['commit'] = time.time() - tb
             if old is not None:
                 with old:
