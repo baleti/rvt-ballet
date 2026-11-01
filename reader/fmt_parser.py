@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Strict recursive-descent parser for decompressed Formats/Latest. Experimental grammar, see NOTES.md."""
+import _sogate_rvt  # disables rvt_core if its .so is truncated (SIGBUS guard)
 import struct, sys, re
 IDENT = re.compile(rb'[A-Za-z_][A-Za-z0-9_:<>, *&]*')
 class Bad(Exception): pass

@@ -7,6 +7,7 @@ Model (4-byte ElementId era):
   ref<vector>/<set>  -> [u32 count] + count embedded structs
   ref* ** ***        -> slot: u32 0 = null | u32 0xffffffff + u16 class tag = object whose body comes AFTER the fixed part (deferred, slot order)
 """
+import _sogate_rvt  # disables rvt_core if its .so is truncated (SIGBUS guard)
 import struct, sys, os, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
