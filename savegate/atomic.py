@@ -66,10 +66,15 @@ def fsync_dir(path):
         pass
 
 
+def _temp_prefix(dest):
+    n = os.path.basename(dest)
+    return '.%s.%s.' % (n[:40], hashlib.sha1(n.encode('utf-8', 'surrogatepass')).hexdigest()[:6])
+
+
 def write_temp(dest, data):
     """write data to a fresh temp file next to dest, fsynced; returns the temp path"""
     d = os.path.dirname(os.path.abspath(dest))
-    fd, tmp = tempfile.mkstemp(prefix='.' + os.path.basename(dest)[:40] + '.', suffix='.sgtmp', dir=long_path(d))
+    fd, tmp = tempfile.mkstemp(prefix=_temp_prefix(dest), suffix='.sgtmp', dir=long_path(d))
     try:
         with os.fdopen(fd, 'wb') as f:
             mv = memoryview(data)
@@ -138,10 +143,10 @@ def sha256_file(path, bufsize=1 << 22):
 
 def sweep_own_temps(dest):
     """remove leftover temp files of THIS target (a killed save); call only while holding the target's lock, so no live save can own them"""
-    d, n = os.path.split(os.path.abspath(dest)); pre = '.' + n[:40] + '.'; k = 0
+    d, n = os.path.split(os.path.abspath(dest)); pre = _temp_prefix(dest); k = 0
     try:
         for x in os.listdir(long_path(d)):
-            if x.startswith(pre) and x.endswith('.sgtmp'):
+            if x.startswith(pre) and x.endswith('.sgtmp') and '.' not in x[len(pre):-6]:   # exactly <prefix><random>.sgtmp: another document's temp never matches
                 try: os.remove(os.path.join(d, x)); k += 1
                 except OSError: pass
     except OSError: pass
