@@ -121,9 +121,14 @@ def link_new(tmp, dest):
     except FileExistsError:
         raise
     except OSError:
-        if os.path.exists(long_path(dest)):
-            raise FileExistsError(dest)
-        replace_retry(tmp, dest); fsync_dir(os.path.dirname(os.path.abspath(dest)))
+        try: os.close(os.open(long_path(dest), os.O_CREAT | os.O_EXCL | os.O_WRONLY))     # claim the name atomically (no hard links here): another creator now sees it exist and refuses
+        except FileExistsError: raise
+        try: replace_retry(tmp, dest)
+        except BaseException:
+            try: os.remove(long_path(dest))          # our own empty placeholder, never somebody's data
+            except OSError: pass
+            raise
+        fsync_dir(os.path.dirname(os.path.abspath(dest)))
         _step('after_replace'); return
     try: os.remove(tmp)
     except OSError: pass
