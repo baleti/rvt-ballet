@@ -9,6 +9,7 @@ def check_name(dst, platform=None):
     platform = platform or sys.platform
     b = os.path.basename(dst)
     if not b or any(ord(c) < 32 for c in b): raise SaveError('invalid file name: ' + repr(b))
+    if os.path.basename(os.path.dirname(os.path.abspath(dst))) == '.savegate': raise SaveError('the .savegate folder holds the backups; choose another folder for the copy')
     n = len(b.encode('utf-8', 'surrogateescape'))
     if n > 220: raise SaveError('file name too long (%d bytes; at most 220 so that the lock name fits the 255 byte limit of most file systems)' % n)
     if platform == 'win32':

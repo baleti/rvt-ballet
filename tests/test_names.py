@@ -24,3 +24,11 @@ def test_save_as_refuses_before_writing(tmp_path, monkeypatch):
     with sg.open_doc(str(f), RawAdapter(), sg.Config(require_gate=False)) as d:
         with pytest.raises(SaveError): sg.save_as(d, b'n', str(tmp_path / ('x' * 230)), {'modified': ['file']})
     assert sorted(x for x in os.listdir(tmp_path) if x not in ('j', 'c')) == ['a.bin']
+
+
+def test_backup_store_is_not_a_destination(tmp_path, monkeypatch):
+    monkeypatch.setenv('SAVEGATE_CACHE', str(tmp_path / 'c')); monkeypatch.setenv('SAVEGATE_JOURNAL', str(tmp_path / 'j'))
+    f = tmp_path / 'a.bin'; f.write_bytes(b'orig'); (tmp_path / '.savegate').mkdir()
+    with sg.open_doc(str(f), RawAdapter(), sg.Config(require_gate=False)) as d:
+        with pytest.raises(SaveError): sg.save_as(d, b'n', str(tmp_path / '.savegate' / 'a.bin.20260101-000000-000-deadbeef'), {'modified': ['file']})
+    assert os.listdir(tmp_path / '.savegate') == []
