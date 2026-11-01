@@ -69,8 +69,12 @@ def extract(path, extra=(), only_ids=None, want_all=False, slim=None):
         return list(lrecs.items()), list(leh.items())
     global CHUNK, CAND, _WORK
     _WORK = work
+    damaged = {}
     for pn in sorted(x for x in ['/'.join(e) for e in o.listdir(streams=True)] if x.startswith('Partitions/')):
-        CHUNK = T.joined(o.openstream(pn).read()); CAND = S.header_candidates(CHUNK, idarr, W) if os.environ.get('RVT_OLDCAND') else S.header_candidates_tagged(CHUNK, idarr, W, wanted | {EH})
+        _raw = o.openstream(pn).read(); _nb = T.damaged_members(_raw)
+        if _nb: damaged[pn] = _nb
+        if _nb and os.environ.get('RVT_STRICT'): raise ValueError('damaged gzip member(s) in %s: %d' % (pn, _nb))
+        CHUNK = T.joined(_raw); CAND = S.header_candidates(CHUNK, idarr, W) if os.environ.get('RVT_OLDCAND') else S.header_candidates_tagged(CHUNK, idarr, W, wanted | {EH})
         if NW > 1 and len(CAND) > 4000:
             step = max(2000, (len(CAND) + NW * 64 - 1) // (NW * 64)); rngs = [(k, min(k + step, len(CAND))) for k in range(0, len(CAND), step)]
             with mp.get_context('fork').Pool(NW, maxtasksperchild=64) as pool:
@@ -81,7 +85,7 @@ def extract(path, extra=(), only_ids=None, want_all=False, slim=None):
             for lr, le in [work(0, len(CAND))]:
                 for k, r in lr: recs.setdefault(k, r)
                 for k, v in le: eh.setdefault(k, v)
-    return dict(eh=eh, recs=recs, W=W, sch=sch)
+    return dict(eh=eh, recs=recs, W=W, sch=sch, damaged=damaged)
 
 def S_(r, *path, default=None):
     v = r
