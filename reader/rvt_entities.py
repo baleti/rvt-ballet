@@ -26,7 +26,10 @@ def _run_work(rng): return _WORK(*rng)
 
 def extract(path, extra=(), only_ids=None, want_all=False, slim=None):
     """slim: optional predicate class_name -> bool; records of classes for which it is False are kept as {'id','class','fields':{}} (class census only; large files then stay within ~1 GB)"""
-    if _F and _F.on(): return _F.extract(path, extra=extra, only_ids=only_ids, want_all=want_all, slim=slim)
+    if _F and _F.on():
+        _r = _F.extract(path, extra=extra, only_ids=only_ids, want_all=want_all, slim=slim)
+        _r.setdefault('suspect', sorted(k for k in _r['recs'] if k[0] == 0))
+        return _r
     o, cls, ids = S.load(path); W = S.id_size(cls); F = '<I' if W == 4 else '<Q'; sch = D.Schema(cls); dec = D.make_dec(sch, idsize=W); idarr = np.array(sorted(ids), dtype=np.uint32 if W == 4 else np.uint64)
     EH = sch.by.get('ElementHeader', -999) + 12; names = {i + 12: c['name'] for i, c in enumerate(cls)}; et = I.element_tags(cls)
     wanted = {t for t, n in names.items() if t in et and (n in WANT or n.startswith(WANT_PREFIX)) and n != 'DBView'}
@@ -85,7 +88,8 @@ def extract(path, extra=(), only_ids=None, want_all=False, slim=None):
             for lr, le in [work(0, len(CAND))]:
                 for k, r in lr: recs.setdefault(k, r)
                 for k, v in le: eh.setdefault(k, v)
-    return dict(eh=eh, recs=recs, W=W, sch=sch, damaged=damaged)
+    suspect = sorted(k for k in recs if k[0] == 0)   # element id 0 is never a real element: such records are decoded from false header candidates (garbage/NaN fields); callers must exclude them from comparisons
+    return dict(eh=eh, recs=recs, W=W, sch=sch, damaged=damaged, suspect=suspect)
 
 def S_(r, *path, default=None):
     v = r
