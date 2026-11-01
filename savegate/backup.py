@@ -1,5 +1,5 @@
 """Versioned backups next to the file (<dir>/.savegate/), falling back to the user cache dir."""
-import os, shutil, time, hashlib
+import os, re, shutil, time, hashlib
 from .ioretry import open_retry, sha256_retry
 from .atomic import long_path, sha256_file, fsync_dir, full_fsync, write_temp, commit_temp
 from .errors import DiskError, SaveError, Conflict
@@ -17,6 +17,14 @@ def backup_dirs(path):
     return [os.path.join(d, '.savegate'), os.path.join(_cache_dir(), hashlib.sha1(d.encode('utf-8', 'surrogatepass')).hexdigest()[:12])]
 
 
+_STAMP = re.compile(r'^\d{8}-\d{6}-\d{3}-[0-9a-f]{8}(\.part)?$')
+
+
+def _is_backup_of(x, name):
+    """'<name>.<YYYYmmdd-HHMMSS-mmm>-<sha8>[.part]' exactly: 'a.rvt.old' backups never count as backups of 'a.rvt'"""
+    return x.startswith(name + '.') and bool(_STAMP.match(x[len(name) + 1:]))
+
+
 def list_backups(path):
     """newest first: [(name, full_path, size)]"""
     n = os.path.basename(path); out = []
@@ -24,7 +32,7 @@ def list_backups(path):
         try: names = os.listdir(bd)
         except OSError: continue
         for x in names:
-            if x.startswith(n + '.') and not x.endswith('.part'):
+            if _is_backup_of(x, n) and not x.endswith('.part'):
                 p = os.path.join(bd, x)
                 try: out.append((x, p, os.stat(p).st_size))
                 except OSError: pass
@@ -79,7 +87,7 @@ def sweep_parts(path, older_than=3600):
         try: names = os.listdir(bd)
         except OSError: continue
         for x in names:
-            if x.startswith(n + '.') and x.endswith('.part'):
+            if _is_backup_of(x, n) and x.endswith('.part'):
                 p = os.path.join(bd, x)
                 try:
                     if now - os.stat(p).st_mtime > older_than: os.remove(p)
