@@ -24,4 +24,4 @@ for eid,fld in cand:
     chg=[k for k in S if S[k]!=D.get(k)]; miss=set(S)^set(D)
     m=wlrec.Model(out); ed2=wledit.Editor(out); log=ed2.trace(eid)[3]
     back=[l for l in log if l[1]==fld]
-    print(eid,fld,L,'changed streams',chg,'miss',miss,'delta',r['delta'],'size',os.path.getsize(f),'->',os.path.getsize(out),'reload ok',bool(back))
+    print(eid,fld,L,'changed streams',chg,'miss',miss,'delta',r['delta'],'size',os.path.getsize(f),'->',os.path.getsize(out),'reload ok',bool(back),'EXACT',(lambda b:(b[3]-b[2]-4)==2*L and txt.startswith(b[4]))(back[0]))
