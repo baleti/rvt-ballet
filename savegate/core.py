@@ -27,8 +27,11 @@ class SaveResult:
     ok: bool; dest: str; backup: str; size: int; sha256: str; report: dict; elapsed: float; version: str = ''
 
 
+from .gatepath import gate_path
+
+
 def gate_open(fmt, version, cfg):
-    p = cfg.gate_file or os.environ.get('SAVEGATE_GATE') or os.path.join(os.path.expanduser('~'), '.config', 'savegate', 'gate.json')
+    p = cfg.gate_file or gate_path()
     try:
         with open(p) as f: g = json.load(f)
     except (OSError, ValueError):

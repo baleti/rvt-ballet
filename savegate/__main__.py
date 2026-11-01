@@ -21,7 +21,8 @@ def main(a):
         for p, ents in sg.recover(): print(p, len(ents), 'entries; source', ents[0].get('source'))
         return 0
     if c == 'gate':
-        p = os.environ.get('SAVEGATE_GATE') or os.path.expanduser('~/.config/savegate/gate.json')
+        from .gatepath import gate_path
+        p = gate_path()
         try: g = json.load(open(p))
         except (OSError, ValueError): g = {}
         if a[1] == 'open':
