@@ -12,6 +12,7 @@ PNAMES = json.load(open(os.path.join(HERE, 'param_names.json')))
 _ENUM_FN = os.environ.get('RVT_ENUM_FILE') or os.path.join(HERE, 'enum_rules.json')
 ENUM = json.load(open(_ENUM_FN)) if os.path.exists(_ENUM_FN) and not os.environ.get('RVT_NOENUM') else {}     # learn_enum.py: value = table[stored enum field] / per-class constants
 
+_VIEWCAT = {'DBViewSchedule': -2000573, 'DBViewProject': -1, 'RbsDbViewSystemNavigator': -1, 'DBViewPlan': -2000279, 'DBViewAnonDrafting': -2000279, 'DBViewRendering': -2000279, 'DBViewDrafting': -2003100}
 _CATFIX = {'PropertySetElement': -1, 'Viewer3d': -2000279}
 
 def _cast(stg, v):
@@ -295,6 +296,11 @@ def params(path, geom=None):
         if c in _CATFIX and not os.environ.get('RVT_NOCATFIX'):          # classes whose header category is a sub-category / garbage: Revit export Category is constant (gt4new 2021 rst_basic + 2024 Structural: PropertySetElement -1 117/117, Viewer3d -2000279 25/25)
             for k_ in [k_ for k_ in d if k_ == 'Category' or k_.startswith('Category|ElementId')]: d[k_] = _CATFIX[c]
             d['Category|ElementId'] = _CATFIX[c]
+        if c == 'Viewer' and not os.environ.get('RVT_NOCATFIX'):         # a Viewer's Category follows the class of the DBView it points to (rst_basic 2021 vs Revit export: 34/34)
+            _vc = (recs.get(_sg(f.get('m_dbViewId'))) or {}).get('class') if f.get('m_dbViewId') is not None else None
+            if _vc in _VIEWCAT:
+                for k_ in [k_ for k_ in d if k_ == 'Category' or k_.startswith('Category|ElementId')]: d[k_] = _VIEWCAT[_vc]
+                d['Category|ElementId'] = _VIEWCAT[_vc]
         if c == 'ConceptualConstructionType':                            # energy-analysis construction types: the type name is the symbol name
             sc_ = f.get('m_massSurfaceSubCategoryId')
             nm_ = _conceptual_name(path, f.get('m_conceptualConstructionTypeEnumAsInt'), _sid(sc_)) if sc_ is not None else None
