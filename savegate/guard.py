@@ -114,16 +114,25 @@ class Lock:
         """True = stale, False = live, None = the lock file disappeared while we looked"""
         try: raw = self._read_raw()
         except FileNotFoundError: return None
+        except UnicodeDecodeError: raw = None                          # binary garbage: judged like an unparsable lock below
         except OSError: return False                                  # cannot read it right now (Windows sharing): treat as live
-        try: d = json.loads(raw)
-        except ValueError:
-            # empty / partial: a holder between O_EXCL create and its owner write; only old ones are stale
+        d = None
+        if raw is not None:
+            try: d = json.loads(raw)
+            except ValueError: d = None
+        if not isinstance(d, dict):
+            # empty / partial / garbage: a holder between O_EXCL create and its owner write; only old ones are stale
             try: return time.time() - os.stat(long_path(self.lp)).st_mtime > 10
             except FileNotFoundError: return None
             except OSError: return False
         self._judged = raw
-        if time.time() - d.get('time', 0) > self.stale_after: return True
-        return d.get('host') == socket.gethostname() and not _pid_alive(int(d.get('pid', 0)))
+        try:
+            if time.time() - float(d.get('time', 0)) > self.stale_after: return True
+            return d.get('host') == socket.gethostname() and not _pid_alive(int(d.get('pid', 0)))
+        except (TypeError, ValueError, OverflowError):               # fields of the wrong type: a damaged lock, stale once it is old
+            try: return time.time() - os.stat(long_path(self.lp)).st_mtime > 10
+            except FileNotFoundError: return None
+            except OSError: return False
 
     def _take_over_stale(self):
         """move the stale lock aside atomically (only one racer wins the rename); if what we moved is not what we judged, a new holder
@@ -133,7 +142,7 @@ class Lock:
         except OSError: return
         try:
             with open(long_path(tmp)) as f: moved = f.read()
-        except OSError: moved = None
+        except (OSError, ValueError): moved = None
         if moved is not None and getattr(self, '_judged', None) is not None and moved != self._judged:
             try: os.link(long_path(tmp), long_path(self.lp))      # fails if somebody created a new lock meanwhile (then theirs wins)
             except OSError: pass
