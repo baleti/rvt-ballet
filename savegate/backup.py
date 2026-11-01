@@ -50,6 +50,20 @@ def _is_backup_of(x, name):
     return x.startswith(name + '.') and bool(_STAMP.match(x[len(name) + 1:]))
 
 
+def _stamp_of(name, x):
+    return x[len(name) + 1:len(name) + 1 + 19]
+
+
+def next_stamp(path):
+    """'YYYYmmdd-HHMMSS-mmm' of now (local time), but strictly greater than every existing backup stamp of this file: a clock set back or the repeated hour at the end of daylight saving time can never make a new backup look older than an earlier one"""
+    n = os.path.basename(path); now = time.strftime('%Y%m%d-%H%M%S') + '-%03d' % (time.time() * 1000 % 1000)
+    top = max((_stamp_of(n, x) for _, p, _ in list_backups(path) for x in [os.path.basename(p)]), default='')
+    if now > top: return now
+    import datetime
+    t = datetime.datetime.strptime(top[:15], '%Y%m%d-%H%M%S') + datetime.timedelta(milliseconds=int(top[16:19]) + 1)
+    return t.strftime('%Y%m%d-%H%M%S') + '-%03d' % (t.microsecond // 1000)
+
+
 def list_backups(path):
     """newest first: [(name, full_path, size)]"""
     n = os.path.basename(path); out = []
@@ -61,15 +75,14 @@ def list_backups(path):
                 p = os.path.join(bd, x)
                 try: out.append((x, p, os.stat(p).st_size))
                 except OSError: pass
-    out.sort(key=lambda t: t[0].split('.')[-2] if t[0].count('.') >= 2 else '', reverse=True)
-    out.sort(key=lambda t: os.stat(t[1]).st_mtime_ns, reverse=True)
+    out.sort(key=lambda t: (_stamp_of(n, t[0]), t[0]), reverse=True)       # by the stamp in the name (monotonic per file, see next_stamp); file mtimes can be rewritten by sync clients, scanners, cp -p
     return out
 
 
 def make_backup(path, keep=20, max_bytes=0, expect_sha=None):
     """copy `path` into the backup store, verify by hash, return backup path. Raises DiskError when no store works."""
     src_hash = sha256_retry(path)
-    stamp = time.strftime('%Y%m%d-%H%M%S') + '-%03d' % (time.time() * 1000 % 1000)
+    stamp = next_stamp(path)
     name = '%s.%s-%s' % (os.path.basename(path), stamp, src_hash[:8])
     last = None
     for bd in backup_dirs(path):
@@ -94,7 +107,7 @@ def make_backup(path, keep=20, max_bytes=0, expect_sha=None):
 
 def backup_bytes(path, data):
     """store `data` as a backup of `path` (same naming and hash tag as make_backup, so list/restore/verify work); used to rescue a version that was just replaced"""
-    h = hashlib.sha256(data).hexdigest(); stamp = time.strftime('%Y%m%d-%H%M%S') + '-%03d' % (time.time() * 1000 % 1000)
+    h = hashlib.sha256(data).hexdigest(); stamp = next_stamp(path)
     last = None
     for bd in backup_dirs(path):
         try:
