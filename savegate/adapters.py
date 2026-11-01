@@ -288,6 +288,8 @@ class RvtAdapter:
             if need not in s: raise VerifyFailed('stream %s missing in output' % need)
         if len(buf) != (c.nsectors + 1) * c.ss + (512 - c.ss if c.major == 3 else 0) and len(buf) % c.ss:
             raise VerifyFailed('container length is not sector aligned')
+        for n, e in s.items():                 # c4x-rvtwrite2: a file cut at a sector boundary parses; its streams are then shorter than declared
+            if len(e.data) != e.size: raise VerifyFailed('stream %s holds %d bytes but declares %d (file truncated?)' % (n, len(e.data), e.size))
         try:
             import rvtw, wlpart
             ym = re.search(r'(20[12]\d)', s['BasicFileInfo'].data.decode('utf-16le', 'ignore'))
