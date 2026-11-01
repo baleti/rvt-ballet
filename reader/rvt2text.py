@@ -248,7 +248,23 @@ def _cache_key(path):
 
 if __name__ == '__main__':
     ap = sys.argv[1:]
+    def _opt(name):                      # --name=V or --name V (removed from ap)
+        global ap
+        v = None; o = []; i = 0
+        while i < len(ap):
+            if ap[i].startswith(name + '='): v = float(ap[i].split('=', 1)[1])
+            elif ap[i] == name and i + 1 < len(ap): v = float(ap[i + 1]); i += 1
+            else: o.append(ap[i])
+            i += 1
+        ap = o; return v
+    _timeout, _maxmem = _opt('--timeout'), _opt('--max-mem')      # seconds / MB; exceeded -> message on stderr, nothing on stdout, exit 4
     if not ap: print(__doc__); sys.exit(2)
+    if _maxmem:
+        import resource; resource.setrlimit(resource.RLIMIT_AS, (int(_maxmem * 2 ** 20), resource.getrlimit(resource.RLIMIT_AS)[1]))
+    if _timeout:
+        import signal
+        def _alarm(*_): print('rvt2text: timeout after %gs' % _timeout, file=sys.stderr); os._exit(4)
+        signal.signal(signal.SIGALRM, _alarm); signal.setitimer(signal.ITIMER_REAL, _timeout)
     ms = int(ap[ap.index('--max-strings') + 1]) if '--max-strings' in ap else 30000
     cf = None
     if not os.environ.get('RVT_NOCACHE') and '--strings' not in ap:
@@ -259,6 +275,8 @@ if __name__ == '__main__':
         except Exception: cf = None
     try:
         lines, res = run(ap[0], ms)
+    except MemoryError:
+        print(f'rvt2text: memory cap exceeded reading {ap[0]}', file=sys.stderr); sys.exit(4)
     except Exception as e:
         print(f'rvt2text: cannot read {ap[0]}: {e}', file=sys.stderr); sys.exit(1)
     txt = '\n'.join(lines) + '\n'
@@ -266,4 +284,5 @@ if __name__ == '__main__':
         try:
             tmp = cf + '.%d.tmp' % os.getpid(); open(tmp, 'w', encoding='utf-8').write(txt); os.replace(tmp, cf)
         except Exception: pass
-    sys.stdout.write(txt)
+    sys.stdout.write(txt); sys.stdout.flush()
+    if (_timeout or _maxmem) and any(l.startswith('[') and ' failed' in l for l in lines): sys.exit(3)   # partial output (e.g. stages died under the memory cap): documented exit 3, only with the new limit flags
