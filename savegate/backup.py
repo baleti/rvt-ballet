@@ -1,5 +1,6 @@
 """Versioned backups next to the file (<dir>/.savegate/), falling back to the user cache dir."""
 import os, shutil, time, hashlib
+from .ioretry import open_retry, sha256_retry
 from .atomic import long_path, sha256_file, fsync_dir, full_fsync, write_temp, commit_temp
 from .errors import DiskError, SaveError, Conflict
 
@@ -34,7 +35,7 @@ def list_backups(path):
 
 def make_backup(path, keep=20, max_bytes=0, expect_sha=None):
     """copy `path` into the backup store, verify by hash, return backup path. Raises DiskError when no store works."""
-    src_hash = sha256_file(path)
+    src_hash = sha256_retry(path)
     stamp = time.strftime('%Y%m%d-%H%M%S') + '-%03d' % (time.time() * 1000 % 1000)
     name = '%s.%s-%s' % (os.path.basename(path), stamp, src_hash[:8])
     last = None
@@ -42,7 +43,7 @@ def make_backup(path, keep=20, max_bytes=0, expect_sha=None):
         try:
             os.makedirs(long_path(bd), exist_ok=True)
             dst = os.path.join(bd, name); part = dst + '.part'
-            with open(long_path(path), 'rb') as a, open(long_path(part), 'wb') as b:
+            with open_retry(path) as a, open(long_path(part), 'wb') as b:
                 shutil.copyfileobj(a, b, 1 << 22); b.flush(); full_fsync(b.fileno())
             if sha256_file(part) != src_hash:
                 os.remove(long_path(part)); raise OSError('backup hash mismatch')

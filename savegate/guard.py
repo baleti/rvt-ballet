@@ -1,7 +1,8 @@
 """Fingerprint (concurrent-modification guard) and advisory lock file."""
 import os, sys, time, json, socket
 from collections import namedtuple
-from .atomic import sha256_file, long_path, full_fsync
+from .atomic import long_path, full_fsync
+from .ioretry import sha256_retry as sha256_file
 from .errors import Locked, Conflict, DiskError
 
 Fingerprint = namedtuple('Fingerprint', 'size mtime_ns sha256')

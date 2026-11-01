@@ -50,7 +50,8 @@ class Doc:
 
 def open_doc(path, adapter=None, cfg=None, journal=True):
     cfg = cfg or Config()
-    with open(long_path(path), 'rb') as f: buf = f.read()
+    from .ioretry import read_bytes
+    buf = read_bytes(path)
     st = os.stat(long_path(path))
     from .guard import Fingerprint
     fp = Fingerprint(len(buf), st.st_mtime_ns, hashlib.sha256(buf).hexdigest())
