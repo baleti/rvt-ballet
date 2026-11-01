@@ -874,7 +874,8 @@ _STEEL_DENSITY = 222.2602561112078          # 490 lbm/ft3 in Revit's internal ma
 
 def _steel_weight_params(out):
     """Revit 2026 steel columns / framing: Exact Weight = solid Volume x steel density, Weight = type Section Area x length x density, Paint Area = type Perimeter x length
-    (Snowdon Structural 2026: 948 instances, exact to 1e-9; the length is the instance System Length)"""
+    (Snowdon Structural 2026: 948 instances, exact to 1e-9; the length is the instance System Length)
+    CAVEAT (measured 2026-11-01 vs Revit export, 907 members): Revit's Weight = section weight/length x CUT length (join-trimmed), not System Length; Weight/Cut Length is the constant 25.0043 per section. System Length equals Cut Length for 485 members (exact) and exceeds it for 422 (Weight too high by the trim, e.g. 410.49 vs 23.68*17.33). So Weight here is an UPPER BOUND, exact only for untrimmed members."""
     def g(o, nm):
         pp = o['params']
         for k in (nm + '|Double', nm):
