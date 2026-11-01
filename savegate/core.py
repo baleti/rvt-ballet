@@ -53,6 +53,7 @@ class Doc:
 
 def open_doc(path, adapter=None, cfg=None, journal=True):
     cfg = cfg or Config()
+    path = os.path.realpath(path)      # a symlink/junction to the drawing: edit the real file, keep the link (rename would replace the link itself)
     from .ioretry import read_bytes
     buf = read_bytes(path)
     st = os.stat(long_path(path))
