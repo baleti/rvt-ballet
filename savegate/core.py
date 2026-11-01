@@ -131,12 +131,20 @@ def _check_writable_target(path, cfg):
         raise ReadOnlyTarget('%s is read-only: clear the flag, choose Save As, or set allow_readonly' % path)
 
 
+def _same_target(dest, doc_path):
+    """dest is the loaded file under another spelling (symlink, junction, other case or 8.3 name on Windows/macOS): that is a SAVE!, with gate, lock, conflict check and backup.
+    Hard links are different names of the same data but a different path: not treated as the same target."""
+    if os.path.abspath(dest) == doc_path: return True
+    try: return os.path.normcase(os.path.realpath(dest)) == os.path.normcase(doc_path)
+    except OSError: return False
+
+
 def _save_as(doc, new_bytes, dest, manifest, overwrite, verify):
     t0 = time.time(); verify = doc.cfg.verify if verify is None else verify
     dest = os.path.abspath(dest)
-    if overwrite and os.path.abspath(dest) != doc.path: _check_writable_target(dest, doc.cfg)
+    if overwrite and not _same_target(dest, doc.path): _check_writable_target(dest, doc.cfg)
     if not overwrite and os.path.exists(long_path(dest)): raise Exists('%s exists' % dest)
-    if overwrite and os.path.abspath(dest) == doc.path:
+    if overwrite and _same_target(dest, doc.path):
         return _save(doc, new_bytes, manifest, False, verify)
     if doc.journal: doc.journal.log('save_as_begin', dest=dest, size=len(new_bytes))
     tmp, rep = _produce(doc, new_bytes, manifest, dest, verify)
