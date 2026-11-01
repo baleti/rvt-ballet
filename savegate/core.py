@@ -185,6 +185,8 @@ def _save(doc, new_bytes, manifest, force, verify):
         atomic.sweep_own_temps(doc.path)       # orphans of a killed earlier save of this file
         if not force: check_unchanged(doc.path, doc.fingerprint)
         if doc.journal: doc.journal.log('save_begin', size=len(new_bytes))
+        from . import space, backup as _bk
+        space.preflight(doc.path, len(new_bytes), len(doc.buf), _bk.backup_dirs(doc.path))
         tmp, rep = _produce(doc, new_bytes, manifest, doc.path, verify)
         try:
             if not force: check_unchanged(doc.path, doc.fingerprint, rehash=True)   # last check right before rename
