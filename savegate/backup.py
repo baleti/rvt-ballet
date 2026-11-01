@@ -72,8 +72,23 @@ def backup_bytes(path, data):
     raise DiskError('cannot write a backup of %s: %s' % (path, last))
 
 
+def sweep_parts(path, older_than=3600):
+    """remove leftover '<name>.<stamp>.part' files of THIS document (a crash during a backup write) older than `older_than` s; never touches finished backups."""
+    n = os.path.basename(path); now = time.time()
+    for bd in backup_dirs(path):
+        try: names = os.listdir(bd)
+        except OSError: continue
+        for x in names:
+            if x.startswith(n + '.') and x.endswith('.part'):
+                p = os.path.join(bd, x)
+                try:
+                    if now - os.stat(p).st_mtime > older_than: os.remove(p)
+                except OSError: pass
+
+
 def _prune(path, keep, max_bytes=0):
     """keep the newest `keep` backups; with max_bytes also drop the oldest until the total fits (the newest is always kept)."""
+    sweep_parts(path)
     bl = list_backups(path)
     drop = bl[keep:]
     if keep >= 2 and len(bl) > keep: drop = bl[keep - 1:-1]       # the OLDEST backup is the user's state before the first overwrite: it stays, the newest keep-1 stay with it (c3x-dwgaudit)
