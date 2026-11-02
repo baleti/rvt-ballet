@@ -292,6 +292,10 @@ class RvtAdapter:
         nfat = struct.unpack('<I', c.header[44:48])[0]       # c4x-rvtwrite2: Revit 2024 VM rejects ('docfile has been corrupted') a flipped byte in an UNUSED header DIFAT entry
         for i in range(min(nfat, 109), 109):
             if struct.unpack('<I', c.header[76 + 4 * i:80 + 4 * i])[0] != 0xFFFFFFFF: raise VerifyFailed('header DIFAT entry %d is not free although only %d FAT sectors are used' % (i, nfat))
+        if c.major == 4:                       # c1x-rvtsave: Revit 2024 VM rejects ('docfile has been corrupted') a v4 header whose directory sector count (0x28) is not the directory chain length; the 6 other dead header fields (CLSID, minor version, reserved, tx signature, empty DIFAT start) open fine
+            ds, n_dir, seen = struct.unpack('<I', c.header[48:52])[0], 0, set()
+            while ds < 0xFFFFFFFA and ds not in seen and ds < len(c.fat): seen.add(ds); n_dir += 1; ds = c.fat[ds]
+            if struct.unpack('<I', c.header[40:44])[0] != n_dir: raise VerifyFailed('header directory sector count %d but the directory chain has %d sectors' % (struct.unpack('<I', c.header[40:44])[0], n_dir))
         for n, e in s.items():                 # c4x-rvtwrite2: a file cut at a sector boundary parses; its streams are then shorter than declared
             if len(e.data) != e.size: raise VerifyFailed('stream %s holds %d bytes but declares %d (file truncated?)' % (n, len(e.data), e.size))
         try:

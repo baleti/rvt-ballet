@@ -19,3 +19,16 @@ def test_unused_difat_entry_flip_refused():
     assert nfat < 109
     b[76 + 4 * nfat + 2] ^= 0x10
     with pytest.raises(adapters.VerifyFailed): adapters.RvtAdapter().validate(bytes(b))
+
+
+@pytest.mark.skipif(not os.path.exists(F), reason='no corpus sample')
+def test_header_dir_sector_count_zero_refused():
+    """Revit 2024 (offline VM, 2026-11-02, 22 MB Autodesk HVAC sample): header directory sector count 1 -> 0 is refused ('docfile has been corrupted'); CLSID, minor version, reserved, tx signature and DIFAT-start flips open fine"""
+    import struct
+    b = bytearray(open(F, 'rb').read())
+    if b[0x1A] != 4: pytest.skip('v3 container')
+    assert struct.unpack('<I', b[40:44])[0] >= 1
+    b[40:44] = struct.pack('<I', 0)
+    with pytest.raises(adapters.VerifyFailed): adapters.RvtAdapter().validate(bytes(b))
+    for pos in (0x10, 0x18, 0x24, 0x34):                       # VM-proven harmless: must stay accepted
+        g = bytearray(open(F, 'rb').read()); g[pos] ^= 1; assert adapters.RvtAdapter().validate(bytes(g)).startswith('ok')
