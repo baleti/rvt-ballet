@@ -40,6 +40,7 @@ _SUBENT = {2, 6, 10, 11, 12, 13, 14, 15}   # ATTRIB, SEQEND, VERTEX kinds
 
 class DwgAdapter:
     name = 'dwg'
+    _dmg_memo = {}
     def __init__(self, lib=None):
         lib = lib or os.environ.get('SAVEGATE_DWG_LIB') or os.path.expanduser('~/dwg-write')
         self.owners = {}; self.bheaders = {}; self.dimobjs = {}; self.blockhs = set()
@@ -169,6 +170,9 @@ class DwgAdapter:
         stored after every object, also inside the R2004+ decompressed stream). [] = nothing found. A file the reader cannot even load raises
         (the gate then refuses the open). c4x-perf item 72: 0 false positives on 54 clean local files; flagged 90%+ of random byte flips/zero runs."""
         import dwgload, dwgfmt
+        key = (len(buf), hashlib.blake2b(buf, digest_size=16).digest())      # same bytes are checked once per process (45 MB file: ~16 s)
+        hit = DwgAdapter._dmg_memo.get(key)
+        if hit is not None: return list(hit)
         d = dwgload.load(bytes(buf)); errs = []
         if not d.get('omap_ok', True): errs.append('object map checksum mismatch')
         bad = 0; first = None
@@ -177,6 +181,7 @@ class DwgAdapter:
             if len(r) < 4 or dwgfmt.crc16(r[:-2], 0xC0C1) != (r[-2] | (r[-1] << 8)):
                 bad += 1; first = h if first is None else first
         if bad: errs.append('%d object(s) fail their CRC16 (first handle %x)' % (bad, first))
+        DwgAdapter._dmg_memo = {key: tuple(errs)}
         return errs
 
     def validate(self, buf):
