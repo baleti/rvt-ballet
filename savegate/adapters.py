@@ -89,7 +89,7 @@ class DwgAdapter:
         """Fast path for verify: objects whose raw bytes are identical in source and output cannot differ when decoded
         (any cross-object change shows in the raw bytes of the object that changed), so only the others are decoded."""
         import dwgmodel as M
-        ms, mo = M.Model(src), M.Model(out); self._pair = (ms, mo)
+        ms, mo = M.Model(src), M.Model(out); self._pair = (ms, mo); self._srcbuf = bytes(src)
         same = {h for h, o in ms.objs.items() if h in mo.objs and mo.objs[h].raw == o.raw and mo.objs[h].type == o.type}
         saved = (dict(M.ENT_DECODERS), dict(M.CLASS_DECODERS), M._proxy_entity)
         def guard(f):
@@ -208,6 +208,22 @@ class DwgAdapter:
         DwgAdapter._dmg_memo = {key: tuple(errs)}
         return errs
 
+    @staticmethod
+    def _header_section(buf, objs, ver):
+        """(section bytes, HANDSEED byte range, crc byte range) of the header-variables section"""
+        import struct, dwgload, dwgfmt, dwgedit
+        if ver == 'AC1015':
+            _, s0, z0 = dwgfmt.read_r13_r2000(buf)['locators'][0]; sec = bytearray(buf[s0:s0 + z0]); start = 160; exs = (0,)
+        else:
+            sec = bytearray(dwgload.section(buf, dwgfmt.r2004_open(buf), 'AcDb:Header')); start = 0; exs = (0, 4)
+        r = dwgedit.find_seed(sec, max(objs), objs, follow=ver in ('AC1015', 'AC1018'), start=start, ver=None if ver == 'AC1015' else ver)
+        if r is None: return None
+        sz = struct.unpack_from('<I', sec, 16)[0]; crc = None
+        for ex in exs:
+            q = 20 + ex + sz
+            if q + 2 <= len(sec) and dwgfmt.crc16(bytes(sec[16:q]), 0xC0C1) == struct.unpack_from('<H', sec, q)[0]: crc = (q, q + 2); break
+        return sec, (r[0] // 8, r[1] // 8 + 2), crc
+
     def validate(self, buf):
         import dwgmodel
         m = dwgmodel.Model(buf)
@@ -222,6 +238,19 @@ class DwgAdapter:
                 o = ents.get(e.get('owner'))
                 if o is not None and o.get('color') != e.get('color'):
                     raise VerifyFailed('vertex %x colour %r differs from its polyline %x colour %r (AutoCAD AUDIT would repair)' % (h, e.get('color'), e['owner'], o.get('color')))
+        # header variables: every byte of the section except the HANDSEED field (and the CRC that follows from it) must equal the source (c4x-perf item 88:
+        # random bit flips in undecoded header bytes, CRC refreshed, used to be accepted: 15 of 60)
+        src = getattr(self, '_srcbuf', None)
+        if src is not None and src[:6] == bytes(buf[:6]):
+            try:
+                import dwgmodel as _M
+                a = self._header_section(src, self._pair[0].objs, m.version); b = self._header_section(bytes(buf), m.objs, m.version)
+            except Exception: a = b = None
+            if a and b and a[2] and b[2] and len(a[0]) == len(b[0]):
+                lo, hi = b[1]; c0, c1 = b[2]
+                bad = [i for i in range(len(a[0])) if a[0][i] != b[0][i] and not (lo <= i < hi) and not (c0 <= i < c1)]
+                if bad: raise VerifyFailed('output header-variables section differs from the source outside HANDSEED at byte(s) %s' % bad[:6])
+            elif a and b and a[2] and b[2]: raise VerifyFailed('output header-variables section changed size')
         # the OUTPUT's own checksums: object map, header/classes sections, and the CRC16 of every object that differs from the source (c4x-perf item 80)
         import dwgload, dwgfmt
         d = dwgload.load(bytes(buf))

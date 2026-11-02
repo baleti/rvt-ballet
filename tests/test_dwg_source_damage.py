@@ -57,3 +57,21 @@ def test_validate_rejects_output_with_bad_object_crc(year):
         except VerifyFailed: hit += 1
         except Exception: pass
     assert hit >= 5, hit
+
+
+def test_validate_rejects_header_variable_change_outside_handseed():
+    import sys, struct, random; sys.path.insert(0, DWGLIB)
+    import dwgdoc, dwgfmt
+    from savegate.errors import VerifyFailed
+    buf = open(DWGLIB + '/templates/blank_2000.dwg', 'rb').read()
+    d = dwgdoc.Doc(buf); d.add_line((0, 0), (5, 5)); out = d.save()
+    a = _adapter(); a.snapshot_pair(buf, out); a.validate(out)           # unmutated edited output passes (HANDSEED moved)
+    _, seek, size = dwgfmt.read_r13_r2000(out)['locators'][0]; sz = struct.unpack_from('<I', out, seek + 16)[0]
+    random.seed(1); hit = 0
+    for _ in range(40):
+        m = bytearray(out); p = seek + 20 + random.randrange(sz); m[p] ^= 1 << random.randrange(8)
+        struct.pack_into('<H', m, seek + 20 + sz, dwgfmt.crc16(bytes(m[seek + 16:seek + 20 + sz]), 0xC0C1))      # CRC refreshed: only the content check can catch it
+        a = _adapter(); a.snapshot_pair(buf, bytes(m))
+        try: a.validate(bytes(m))
+        except VerifyFailed: hit += 1
+    assert hit >= 35, hit
