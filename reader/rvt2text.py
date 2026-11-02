@@ -244,7 +244,7 @@ def run(path, max_strings=30000):
 def _cache_key(path):
     import hashlib
     st = os.stat(path); here = os.path.dirname(os.path.abspath(__file__))
-    ver = ''.join(str(int(os.path.getmtime(os.path.join(here, m)))) for m in ('rvt_decode.py', 'rvt_entities.py', 'rvt2text.py', 'rvt_es.py', 'rvt_uid.py', 'rvt_geom.py'))
+    import glob; ver = ''.join(str(int(os.path.getmtime(m))) for m in sorted(glob.glob(os.path.join(here, '*.py')) + glob.glob(os.path.join(here, '*.so')) + glob.glob(os.path.join(here, 'rvt_core*'))))
     return hashlib.sha1(('%s|%d|%d|%s' % (os.path.abspath(path), st.st_size, int(st.st_mtime), ver)).encode()).hexdigest()
 
 if __name__ == '__main__':
