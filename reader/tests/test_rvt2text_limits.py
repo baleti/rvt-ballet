@@ -20,3 +20,12 @@ def test_corrupt_exit4_missing_exit1(tmp_path):
     bad = tmp_path / 'bad.rvt'; bad.write_bytes(b'junk')
     r = run(str(bad)); assert r.returncode == 4 and r.stdout == ''
     assert run(str(tmp_path / 'nope.rvt')).returncode == 1
+
+def test_jsonl_batch_continues_after_bad_file(tmp_path):
+    import json
+    bad = tmp_path / 'bad.rvt'; bad.write_bytes(b'junk')
+    r = run('--jsonl', str(bad), SAMPLE)
+    rows = [json.loads(l) for l in r.stdout.splitlines()]
+    assert len(rows) == 2 and rows[0]['status'] == 'error' and rows[0]['exit'] == 4 and rows[0]['text'] == ''
+    assert rows[1]['status'] in ('ok', 'partial') and rows[1]['schema_version'] == 1 and rows[1]['text']
+    assert r.returncode == 4

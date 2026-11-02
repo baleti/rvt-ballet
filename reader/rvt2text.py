@@ -9,6 +9,7 @@ Bounded memory: partitions are decoded one gzip segment at a time. Every stage i
 loses the others; the exit status is 0 whenever any text was produced.
 
 Usage:  rvt2text.py FILE [--max-strings N] [--json]
+        rvt2text.py --jsonl FILE [FILE ...] [--timeout=SEC] [--max-mem=MB]   one JSON line per file (schema_version 1: file,status,errors,exit,size,seconds,text); exit = worst code
 """
 import sys, os, re, io, zlib, struct, zipfile, collections, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -247,6 +248,7 @@ def _cache_key(path):
     return hashlib.sha1(('%s|%d|%d|%s' % (os.path.abspath(path), st.st_size, int(st.st_mtime), ver)).encode()).hexdigest()
 
 if __name__ == '__main__':
+    import collections
     ap = sys.argv[1:]
     def _opt(name):                      # --name=V or --name V (removed from ap)
         global ap
@@ -259,6 +261,24 @@ if __name__ == '__main__':
         ap = o; return v
     _timeout, _maxmem = _opt('--timeout'), _opt('--max-mem')      # seconds / MB; exceeded -> message on stderr, nothing on stdout, exit 4
     if not ap: print(__doc__); sys.exit(2)
+    if '--jsonl' in ap:              # batch: one JSON line per file (schema_version 1), each file in its own child so limits/crashes stay per file
+        import json, subprocess, time
+        rest = [a for a in ap if a != '--jsonl']
+        flags = [a for a in rest if a.startswith('--')]; files = [a for a in rest if not a.startswith('--')]
+        worst = 0
+        for f in files:
+            t0 = time.time()
+            try:
+                r = subprocess.run([sys.executable, os.path.abspath(__file__), f] + flags + ([] if _timeout is None else ['--timeout=%g' % _timeout]) + ([] if _maxmem is None else ['--max-mem=%g' % _maxmem]),
+                                   capture_output=True, text=True, errors='replace')
+                rc, out, err = r.returncode, r.stdout, r.stderr.strip()
+            except Exception as ex:
+                rc, out, err = 4, '', repr(ex)
+            st = {0: 'ok', 3: 'partial', 2: 'unsupported'}.get(rc, 'error')
+            print(json.dumps(collections.OrderedDict(file=f, schema_version=1, status=st, errors=[err] if err else [], exit=rc,
+                  size=os.path.getsize(f) if os.path.exists(f) else None, seconds=round(time.time() - t0, 3), text=out), ensure_ascii=False, separators=(',', ':')), flush=True)
+            worst = max(worst, rc if rc != 0 else 0)
+        sys.exit(worst)
     if _maxmem:
         import resource; resource.setrlimit(resource.RLIMIT_AS, (int(_maxmem * 2 ** 20), resource.getrlimit(resource.RLIMIT_AS)[1]))
     if _timeout:
