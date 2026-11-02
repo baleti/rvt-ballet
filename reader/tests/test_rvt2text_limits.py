@@ -6,7 +6,7 @@ SAMPLE = os.path.expanduser('~/rvt-samples/2012_1_Apply_Geometry_(Finish).rvt')
 pytestmark = pytest.mark.skipif(not os.path.exists(SAMPLE), reason='no sample')
 
 def run(*a):
-    return subprocess.run([sys.executable, os.path.join(HERE, 'rvt2text.py'), *a], capture_output=True, text=True, timeout=300)
+    return subprocess.run([sys.executable, os.path.join(HERE, 'rvt2text.py'), *a], capture_output=True, text=True, timeout=300, env=dict(os.environ, RVT_NOCACHE='1'))
 
 def test_timeout_exit4_empty_stdout():
     r = run('--timeout=0.05', SAMPLE)
