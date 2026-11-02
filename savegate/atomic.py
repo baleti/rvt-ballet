@@ -95,12 +95,25 @@ def is_readonly(path):
     return stat.S_IMODE(st.st_mode) & 0o222 == 0
 
 
+def _copy_owner_xattrs(src, tmp):
+    """a rename-replace makes a new inode: keep the group (shared project folders) and the extended attributes (labels, tags, security context) of the file it replaces. Best effort, POSIX only; the owner cannot be kept without root"""
+    if _WIN:
+        from .winmeta import copy_win_meta; copy_win_meta(src, tmp); return       # attributes (hidden/system/...) and alternate data streams (Zone.Identifier)
+    try:
+        gid = os.stat(src).st_gid
+        if gid != os.stat(tmp).st_gid: os.chown(tmp, -1, gid)
+    except (OSError, AttributeError): pass
+    from .xattrs import copy_xattrs      # os.*xattr exists on Linux only; macOS (Finder tags, quarantine) goes through libc
+    copy_xattrs(src, tmp)
+
+
 def commit_temp(tmp, dest, copy_mode_from=None, keep_readonly=False):
     """rename tmp over dest (atomic), then fsync the directory"""
     if copy_mode_from and os.path.exists(long_path(copy_mode_from)):
         mode = stat.S_IMODE(os.stat(long_path(copy_mode_from)).st_mode)
         try: os.chmod(tmp, mode if keep_readonly else mode | stat.S_IWRITE)
         except OSError: pass
+        _copy_owner_xattrs(long_path(copy_mode_from), tmp)
     ro = keep_readonly and os.path.exists(long_path(dest)) and is_readonly(dest)
     if ro and _WIN:
         os.chmod(long_path(dest), stat.S_IWRITE)      # Windows cannot replace a READONLY file
