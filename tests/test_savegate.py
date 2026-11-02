@@ -725,7 +725,7 @@ def test_rvt_damaged_source_not_overwritten(tmp_path):
 VGS = os.path.expanduser('~/rvt-research/vg-scenes')
 
 
-@pytest.mark.skipif(not os.path.isdir(VGS), reason='vg scenes absent (local only)')
+@pytest.mark.skipif(not os.path.exists(os.path.join(VGS, '2024_vg_worksets.rvt')), reason='vg scenes absent (local only)')
 @pytest.mark.parametrize('name', ['2024_vg_worksets.rvt', '2026_vg_worksets.rvt', '2024_vg_link_target.rvt'])
 def test_rvt_writer_noedit_is_stream_and_directory_identical(name, tmp_path):
     """c3x-rvtgap: load + save with NO edit through the write-lab editor: every stream byte-identical and every directory entry (name, type, colour, tree links, CLSID, state, times) equal; only the container layout (sector order, free tail, FAT, header pointers) may differ"""
@@ -739,7 +739,7 @@ def test_rvt_writer_noedit_is_stream_and_directory_identical(name, tmp_path):
     assert meta(A) == meta(B)
 
 
-@pytest.mark.skipif(not os.path.isdir(VGS), reason='vg scenes absent (local only)')
+@pytest.mark.skipif(not os.path.exists(os.path.join(VGS, '2024_vg_worksets.rvt')), reason='vg scenes absent (local only)')
 @pytest.mark.parametrize('name', ['2024_vg_worksets.rvt', '2026_vg_worksets.rvt'])
 @pytest.mark.parametrize('grow', [1, 30])
 def test_rvt_string_edit_touches_only_the_holding_partition(name, grow, tmp_path):
@@ -755,7 +755,7 @@ def test_rvt_string_edit_touches_only_the_holding_partition(name, grow, tmp_path
     assert len(ch) == 1 and ch[0].startswith('Partitions/') and len(A[ch[0]].data) == len(B[ch[0]].data)
 
 
-@pytest.mark.skipif(not os.path.isdir(VGS), reason='vg scenes absent (local only)')
+@pytest.mark.skipif(not os.path.exists(os.path.join(VGS, '2024_vg_worksets.rvt')), reason='vg scenes absent (local only)')
 def test_rvt_oversized_partition_member_refused(tmp_path):
     """c3x-rvtgap: the writer accepts a 200k-character string and emits a 395 KB partition member; Revit's limit is 131088 and validate() said ok"""
     sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab'))
