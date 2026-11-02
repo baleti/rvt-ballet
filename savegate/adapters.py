@@ -165,6 +165,29 @@ class DwgAdapter:
                 if self.owners.get(k) is not None: se.add('obj:%x' % self.owners[k])
         return se
 
+    @staticmethod
+    def _section_crc_errors(buf, d):
+        """header-variables and classes sections carry their own CRC16 (sentinel, size, [4 bytes in 2010+], data, crc); a damaged class table changes which
+        entities exist while every object CRC still passes (c4x-perf item 74: duplicated 8 bytes in AcDb:Classes of an AC1027 file dropped an entity)"""
+        import struct, dwgload, dwgfmt
+        out = []
+        if d['version'] == 'AC1015':
+            h = dwgfmt.read_r13_r2000(buf)
+            for loc in h['locators'][:2]:
+                _, c_ok, s_ok = dwgfmt.section_r13_r2000(buf, loc)
+                if not (c_ok and s_ok): out.append('R2000 section %d checksum/sentinel mismatch' % loc[0])
+            return out
+        for n in ('AcDb:Header', 'AcDb:Classes'):
+            sec = dwgload.section(buf, d['info'], n)
+            if len(sec) < 40: out.append('%s section truncated' % n); continue
+            sz = struct.unpack_from('<I', sec, 16)[0]
+            ok = False
+            for ex in (0, 4):
+                p = 20 + ex + sz
+                if p + 2 <= len(sec) and dwgfmt.crc16(sec[16:p], 0xC0C1) == struct.unpack_from('<H', sec, p)[0]: ok = True; break
+            if not ok: out.append('%s section CRC mismatch' % n)
+        return out
+
     def source_damage(self, buf):
         """problems in the SOURCE bytes the reader tolerates but the writer would carry over: object-map checksum, per-object CRC16 (seed 0xC0C1,
         stored after every object, also inside the R2004+ decompressed stream). [] = nothing found. A file the reader cannot even load raises
@@ -175,6 +198,7 @@ class DwgAdapter:
         if hit is not None: return list(hit)
         d = dwgload.load(bytes(buf)); errs = []
         if not d.get('omap_ok', True): errs.append('object map checksum mismatch')
+        errs += self._section_crc_errors(buf, d)
         bad = 0; first = None
         for h, o in d['objects'].items():
             r = o.raw
