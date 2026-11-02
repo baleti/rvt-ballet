@@ -15,3 +15,8 @@ def test_timeout_exit4_empty_stdout():
 def test_generous_timeout_ok():
     r = run('--timeout=250', SAMPLE)
     assert r.returncode in (0, 3) and r.stdout
+
+def test_corrupt_exit4_missing_exit1(tmp_path):
+    bad = tmp_path / 'bad.rvt'; bad.write_bytes(b'junk')
+    r = run(str(bad)); assert r.returncode == 4 and r.stdout == ''
+    assert run(str(tmp_path / 'nope.rvt')).returncode == 1

@@ -278,7 +278,7 @@ if __name__ == '__main__':
     except MemoryError:
         print(f'rvt2text: memory cap exceeded reading {ap[0]}', file=sys.stderr); sys.exit(4)
     except Exception as e:
-        print(f'rvt2text: cannot read {ap[0]}: {e}', file=sys.stderr); sys.exit(1)
+        print(f'rvt2text: cannot read {ap[0]}: {e}', file=sys.stderr); sys.exit(1 if isinstance(e, OSError) else 4)   # I/O error 1, corrupt/not RVT 4
     txt = '\n'.join(lines) + '\n'
     if cf:
         try:
