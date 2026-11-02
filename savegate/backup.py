@@ -5,11 +5,17 @@ from .atomic import long_path, sha256_file, fsync_dir, full_fsync, write_temp, c
 from .errors import DiskError, SaveError, Conflict
 
 
+def _legacy_cache_dir():
+    """where versions before 2026-11-02 kept cache-mode backups (a cache location: cleaners and the OS may purge it)"""
+    return os.path.join(os.environ.get('XDG_CACHE_HOME', os.path.expanduser('~/.cache')), 'savegate')
+
+
 def _cache_dir():
-    base = os.environ.get('SAVEGATE_CACHE') or (
-        os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'savegate') if os.name == 'nt'
-        else os.path.join(os.environ.get('XDG_CACHE_HOME', os.path.expanduser('~/.cache')), 'savegate'))
-    return base
+    """where cache-mode backups go: a DATA location (backups are the user's only copy of the original, never cache that a cleaner may purge). SAVEGATE_CACHE overrides."""
+    if os.environ.get('SAVEGATE_CACHE'): return os.environ['SAVEGATE_CACHE']
+    if os.name == 'nt': return os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'savegate')
+    if sys.platform == 'darwin': return os.path.expanduser('~/Library/Application Support/savegate')
+    return os.path.join(os.environ.get('XDG_DATA_HOME', os.path.expanduser('~/.local/share')), 'savegate')
 
 
 def _beside_and_cache(path):
@@ -26,7 +32,7 @@ def backup_dirs(path):
 def _read_dirs(path):
     """every place a backup of `path` may be: the write dirs plus the other one (switching the mode must not hide older backups)"""
     out = list(backup_dirs(path))
-    for x in _beside_and_cache(path):
+    for x in _beside_and_cache(path) + ([os.path.join(_legacy_cache_dir(), hashlib.sha1(os.path.split(os.path.abspath(path))[0].encode('utf-8', 'surrogatepass')).hexdigest()[:12])] if not os.environ.get('SAVEGATE_CACHE') else []):
         if x not in out: out.append(x)
     return out
 
