@@ -45,6 +45,13 @@ def _mkdir(bd, platform=None):
 _STAMP = re.compile(r'^\d{8}-\d{6}-\d{3}-[0-9a-f]{8}(\.part)?$')
 
 
+def _bn(path):
+    """the name backups are filed under: the file name, or for a name over 200 bytes a shortened one with a hash (name + '.<stamp>-<sha8>' must fit the 255-byte limit)"""
+    n = os.path.basename(path)
+    if len(n.encode('utf-8', 'surrogateescape')) <= 200: return n
+    return n.encode('utf-8', 'surrogateescape')[:60].decode('utf-8', 'ignore') + '~' + hashlib.sha1(n.encode('utf-8', 'surrogatepass')).hexdigest()
+
+
 def _is_backup_of(x, name):
     """'<name>.<YYYYmmdd-HHMMSS-mmm>-<sha8>[.part]' exactly: 'a.rvt.old' backups never count as backups of 'a.rvt'"""
     return x.startswith(name + '.') and bool(_STAMP.match(x[len(name) + 1:]))
@@ -56,7 +63,7 @@ def _stamp_of(name, x):
 
 def next_stamp(path):
     """'YYYYmmdd-HHMMSS-mmm' of now (local time), but strictly greater than every existing backup stamp of this file: a clock set back or the repeated hour at the end of daylight saving time can never make a new backup look older than an earlier one"""
-    n = os.path.basename(path); now = time.strftime('%Y%m%d-%H%M%S') + '-%03d' % (time.time() * 1000 % 1000)
+    n = _bn(path); now = time.strftime('%Y%m%d-%H%M%S') + '-%03d' % (time.time() * 1000 % 1000)
     top = max((_stamp_of(n, x) for _, p, _ in list_backups(path) for x in [os.path.basename(p)]), default='')
     if now > top: return now
     import datetime
@@ -66,7 +73,7 @@ def next_stamp(path):
 
 def list_backups(path):
     """newest first: [(name, full_path, size)]"""
-    n = os.path.basename(path); out = []
+    n = _bn(path); out = []
     for bd in _read_dirs(path):
         try: names = os.listdir(bd)
         except OSError: continue
@@ -83,7 +90,7 @@ def make_backup(path, keep=20, max_bytes=0, expect_sha=None):
     """copy `path` into the backup store, verify by hash, return backup path. Raises DiskError when no store works."""
     src_hash = sha256_retry(path)
     stamp = next_stamp(path)
-    name = '%s.%s-%s' % (os.path.basename(path), stamp, src_hash[:8])
+    name = '%s.%s-%s' % (_bn(path), stamp, src_hash[:8])
     last = None
     for bd in backup_dirs(path):
         try:
@@ -111,7 +118,7 @@ def backup_bytes(path, data):
     last = None
     for bd in backup_dirs(path):
         try:
-            _mkdir(bd); dst = os.path.join(bd, '%s.%s-%s' % (os.path.basename(path), stamp, h[:8])); part = dst + '.part'
+            _mkdir(bd); dst = os.path.join(bd, '%s.%s-%s' % (_bn(path), stamp, h[:8])); part = dst + '.part'
             with open(long_path(part), 'wb') as b: b.write(data); b.flush(); full_fsync(b.fileno())
             os.replace(long_path(part), long_path(dst)); fsync_dir(bd); return dst
         except OSError as e: last = e
@@ -120,7 +127,7 @@ def backup_bytes(path, data):
 
 def sweep_parts(path, older_than=3600):
     """remove leftover '<name>.<stamp>.part' files of THIS document (a crash during a backup write) older than `older_than` s; never touches finished backups."""
-    n = os.path.basename(path); now = time.time()
+    n = _bn(path); now = time.time()
     for bd in _read_dirs(path):
         try: names = os.listdir(bd)
         except OSError: continue

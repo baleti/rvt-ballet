@@ -37,7 +37,11 @@ def lock_name_key(n):
 
 def _lock_path(path):
     d, n = os.path.split(os.path.abspath(path))
-    return os.path.join(d, '.' + lock_name_key(n) + '.savegate-lock')
+    k = lock_name_key(n)
+    if len(k.encode('utf-8', 'surrogateescape')) > 200:      # '.'+name+'.savegate-lock' must stay within the 255-byte file name limit; short names keep their old lock name
+        import hashlib
+        k = k.encode('utf-8', 'surrogateescape')[:60].decode('utf-8', 'ignore') + '~' + hashlib.sha1(k.encode('utf-8', 'surrogatepass')).hexdigest()
+    return os.path.join(d, '.' + k + '.savegate-lock')
 
 
 def _pid_alive(pid):
