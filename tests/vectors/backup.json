@@ -70,7 +70,7 @@
 ],
 "keep": 7,
 "max_bytes": 8000,
-"kept": 2
+"kept": 3
 },
 {
 "sizes_newest_first": [
@@ -88,7 +88,7 @@
 ],
 "keep": 6,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -100,7 +100,7 @@
 ],
 "keep": 3,
 "max_bytes": 8000,
-"kept": 2
+"kept": 3
 },
 {
 "sizes_newest_first": [
@@ -213,7 +213,7 @@
 ],
 "keep": 6,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -308,7 +308,7 @@
 ],
 "keep": 5,
 "max_bytes": 8000,
-"kept": 4
+"kept": 5
 },
 {
 "sizes_newest_first": [
@@ -325,7 +325,7 @@
 ],
 "keep": 2,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -374,7 +374,7 @@
 ],
 "keep": 5,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -386,7 +386,7 @@
 ],
 "keep": 3,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -402,7 +402,7 @@
 ],
 "keep": 6,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -458,7 +458,7 @@
 ],
 "keep": 8,
 "max_bytes": 15000,
-"kept": 5
+"kept": 6
 },
 {
 "sizes_newest_first": [
@@ -699,7 +699,7 @@
 ],
 "keep": 4,
 "max_bytes": 8000,
-"kept": 2
+"kept": 3
 },
 {
 "sizes_newest_first": [
@@ -881,7 +881,7 @@
 ],
 "keep": 5,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -1006,7 +1006,7 @@
 ],
 "keep": 7,
 "max_bytes": 8000,
-"kept": 3
+"kept": 4
 },
 {
 "sizes_newest_first": [
@@ -1021,7 +1021,7 @@
 ],
 "keep": 4,
 "max_bytes": 8000,
-"kept": 3
+"kept": 4
 },
 {
 "sizes_newest_first": [
@@ -1072,7 +1072,7 @@
 ],
 "keep": 2,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -1114,7 +1114,7 @@
 ],
 "keep": 7,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -1173,7 +1173,7 @@
 ],
 "keep": 2,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -1348,7 +1348,7 @@
 ],
 "keep": 4,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -1361,7 +1361,7 @@
 ],
 "keep": 4,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -1390,7 +1390,7 @@
 ],
 "keep": 6,
 "max_bytes": 8000,
-"kept": 3
+"kept": 4
 },
 {
 "sizes_newest_first": [
@@ -1420,7 +1420,7 @@
 ],
 "keep": 8,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -1449,7 +1449,7 @@
 ],
 "keep": 5,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -1473,7 +1473,7 @@
 ],
 "keep": 5,
 "max_bytes": 8000,
-"kept": 2
+"kept": 3
 },
 {
 "sizes_newest_first": [
@@ -1485,7 +1485,7 @@
 ],
 "keep": 3,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -1499,7 +1499,7 @@
 ],
 "keep": 4,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -1537,7 +1537,7 @@
 ],
 "keep": 7,
 "max_bytes": 3000,
-"kept": 2
+"kept": 3
 },
 {
 "sizes_newest_first": [
@@ -1555,7 +1555,7 @@
 ],
 "keep": 4,
 "max_bytes": 3000,
-"kept": 3
+"kept": 4
 },
 {
 "sizes_newest_first": [
@@ -1569,7 +1569,7 @@
 ],
 "keep": 2,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -1672,7 +1672,7 @@
 ],
 "keep": 5,
 "max_bytes": 8000,
-"kept": 3
+"kept": 4
 },
 {
 "sizes_newest_first": [
@@ -1719,7 +1719,7 @@
 ],
 "keep": 8,
 "max_bytes": 8000,
-"kept": 3
+"kept": 4
 },
 {
 "sizes_newest_first": [
@@ -1795,7 +1795,7 @@
 ],
 "keep": 4,
 "max_bytes": 8000,
-"kept": 2
+"kept": 3
 },
 {
 "sizes_newest_first": [
@@ -1889,7 +1889,7 @@
 ],
 "keep": 6,
 "max_bytes": 15000,
-"kept": 5
+"kept": 6
 },
 {
 "sizes_newest_first": [
@@ -1917,7 +1917,7 @@
 ],
 "keep": 6,
 "max_bytes": 15000,
-"kept": 4
+"kept": 5
 },
 {
 "sizes_newest_first": [
@@ -2004,7 +2004,7 @@
 ],
 "keep": 4,
 "max_bytes": 15000,
-"kept": 3
+"kept": 4
 },
 {
 "sizes_newest_first": [
@@ -2104,7 +2104,7 @@
 ],
 "keep": 7,
 "max_bytes": 3000,
-"kept": 2
+"kept": 3
 },
 {
 "sizes_newest_first": [
@@ -2125,7 +2125,7 @@
 ],
 "keep": 3,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -2221,7 +2221,7 @@
 ],
 "keep": 7,
 "max_bytes": 8000,
-"kept": 4
+"kept": 5
 },
 {
 "sizes_newest_first": [
@@ -2395,7 +2395,7 @@
 ],
 "keep": 6,
 "max_bytes": 15000,
-"kept": 5
+"kept": 6
 },
 {
 "sizes_newest_first": [
@@ -2484,7 +2484,7 @@
 ],
 "keep": 4,
 "max_bytes": 3000,
-"kept": 2
+"kept": 3
 },
 {
 "sizes_newest_first": [
@@ -2527,7 +2527,7 @@
 ],
 "keep": 8,
 "max_bytes": 3000,
-"kept": 1
+"kept": 2
 },
 {
 "sizes_newest_first": [
@@ -2663,7 +2663,7 @@
 ],
 "keep": 6,
 "max_bytes": 3000,
-"kept": 3
+"kept": 4
 },
 {
 "sizes_newest_first": [

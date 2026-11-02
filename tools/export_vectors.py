@@ -44,11 +44,15 @@ bk = []
 for i in range(200):
     n = rng.randint(1, 12); sizes = [rng.randint(1, 5000) for _ in range(n)]       # newest first
     keep = rng.randint(1, 8); cap = rng.choice([0, 0, 3000, 8000, 15000])
-    drop = list(sizes[keep:]); kept = sizes[:keep]; tot = 0
+    # model of backup._prune: with keep>=2 the OLDEST backup stays (state before the first overwrite) and the newest keep-1 stay with it
+    n_ = len(sizes); drop = set(range(keep, n_))
+    if keep >= 2 and n_ > keep: drop = set(range(keep - 1, n_ - 1))
     if cap:
-        for j, sz in enumerate(kept):
-            tot += sz
-            if tot > cap and j > 0: drop += kept[j:]; kept = kept[:j]; break
+        tot = 0
+        for j in range(min(keep, n_)):
+            tot += sizes[j]
+            if tot > cap and j > 0: drop |= set(range(j, min(keep, n_))); break
+    kept = [x for i, x in enumerate(sizes) if i not in drop]
     bk.append({'sizes_newest_first': sizes, 'keep': keep, 'max_bytes': cap, 'kept': len(kept)})
 # cross-check the vector generator against the real _prune on files
 import tempfile, shutil, time
