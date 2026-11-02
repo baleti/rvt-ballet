@@ -557,6 +557,11 @@ def params(path, geom=None):
                 _setp(pp_, 'Sheet Collection', 'ElementId', -1)
                 if any(k_.split('|')[0] == 'Referencing Sheet' for k_ in pp_): _setp(pp_, 'Referencing Sheet Collection', 'ElementId', -1)
                 if _yr_ >= 2026: _setp(pp_, 'Saved Position', 'ElementId', -1); _setp(pp_, 'View Anchor', 'Integer', 0)
+    _vf_first = {}
+    for k_, r_ in recs.items():          # Revit 'Family' ElementId of a view = lowest-id DBViewType of its system family (2024 Structural: 3D 33788, Schedule 33789, Sheet 33790, Drafting 33785 match the Revit export)
+        if r_['class'] == 'DBViewType' and isinstance(k_, int):
+            fi_ = r_['fields'].get('m_systemFamilyIdx')
+            if fi_ not in _vf_first or k_ < _vf_first[fi_]: _vf_first[fi_] = k_
     try:                                                              # view Family / Type strings (GT ids -1139999 Family, -1012109 plural, -1139997 Type, -1139998 'Family: Type', -1012106 'Plurals (Type)'): from the view type's m_systemFamilyIdx
         for eid_, o_ in out.items():
             c_ = o_['class']
@@ -576,6 +581,7 @@ def params(path, geom=None):
             if not isinstance(tn_, str): tn_ = _VIEW_TYPE_DEFAULT.get(recs[tid_]['fields'].get('m_systemFamilyIdx'))          # the type's own name is not in the record: the system default name (custom-named view types stay unresolved)
             if not fam_: continue
             pl_ = fam_ + 's'; pp_ = o_['params']
+            if 'Family|ElementId' not in pp_ and recs[tid_]['fields'].get('m_systemFamilyIdx') in _vf_first and not os.environ.get('RVT_NOVPFAM'): pp_['Family|ElementId'] = _vf_first[recs[tid_]['fields'].get('m_systemFamilyIdx')]
             if 'Type|ElementId' not in pp_ and not os.environ.get('RVT_NOVPFAM') and (c_ != 'Viewport' or isinstance(pp_.get('Type Id'), int)): pp_['Type|ElementId'] = pp_['Type Id'] if (c_ == 'Viewport' and isinstance(pp_.get('Type Id'), int)) else tid_          # Revit: 'Type' ElementId of a view = its view type (the name string lives under the String-keyed Type)
             if any(isinstance(pp_.get(k_), str) and not k_.endswith(('-1139999', '-1012109', '-1139997', '-1139998', '-1012106')) for k_ in ('Family and Type', 'Family and Type|String')): continue          # a stored string (viewports, drafting views) is already right
             pp_['Family|String|-1139999'] = fam_; pp_['Family|String|-1012109'] = pl_
