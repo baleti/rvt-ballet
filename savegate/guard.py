@@ -131,8 +131,11 @@ class Lock:
             except OSError: return False
         self._judged = raw
         try:
-            if time.time() - float(d.get('time', 0)) > self.stale_after: return True
-            return d.get('host') == socket.gethostname() and not _pid_alive(int(d.get('pid', 0)))
+            age = time.time() - float(d.get('time', 0))
+            if d.get('host') == socket.gethostname():
+                if not _pid_alive(int(d.get('pid', 0))): return True
+                return age > max(self.stale_after, 7 * 24 * 3600)       # a LIVE local pid keeps its lock (slow save, suspended laptop); only a week-old one is judged a reused pid
+            return age > self.stale_after                               # another host: the pid cannot be probed, age decides
         except (TypeError, ValueError, OverflowError):               # fields of the wrong type: a damaged lock, stale once it is old
             try: return time.time() - os.stat(long_path(self.lp)).st_mtime > 10
             except FileNotFoundError: return None
