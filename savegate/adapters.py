@@ -222,6 +222,17 @@ class DwgAdapter:
                 o = ents.get(e.get('owner'))
                 if o is not None and o.get('color') != e.get('color'):
                     raise VerifyFailed('vertex %x colour %r differs from its polyline %x colour %r (AutoCAD AUDIT would repair)' % (h, e.get('color'), e['owner'], o.get('color')))
+        # the OUTPUT's own checksums: object map, header/classes sections, and the CRC16 of every object that differs from the source (c4x-perf item 80)
+        import dwgload, dwgfmt
+        d = dwgload.load(bytes(buf))
+        if not d.get('omap_ok', True): raise VerifyFailed('output object map checksum mismatch')
+        bad = self._section_crc_errors(buf, d)
+        if bad: raise VerifyFailed('output %s' % bad[0])
+        ms = self._pair[0] if getattr(self, '_pair', None) else None
+        for h, o in d['objects'].items():
+            if ms is not None and h in ms.objs and ms.objs[h].raw == o.raw: continue
+            r = o.raw
+            if len(r) < 4 or dwgfmt.crc16(r[:-2], 0xC0C1) != (r[-2] | (r[-1] << 8)): raise VerifyFailed('output object %x fails its CRC16' % h)
         return 'ok %s %d objects' % (m.version, len(m.objs))
 
 

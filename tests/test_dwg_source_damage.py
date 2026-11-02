@@ -40,3 +40,20 @@ def test_overwrite_of_damaged_source_refused_original_untouched(tmp_path):
         d = dwgdoc.Doc(bad); d.add_line((0, 0), (1, 1)); out = d.save()
         with pytest.raises(sg.VerifyFailed, match='damaged'): sg.save(doc, out, {})
     assert p.read_bytes() == bad
+
+
+@pytest.mark.parametrize('year', ['2000', '2010', '2018'])
+def test_validate_rejects_output_with_bad_object_crc(year):
+    import sys; sys.path.insert(0, DWGLIB)
+    import dwgdoc, dwgload
+    buf = open('%s/templates/blank_%s.dwg' % (DWGLIB, year), 'rb').read()
+    d = dwgdoc.Doc(buf); d.add_line((0, 0), (5, 5)); out = d.save()
+    a = _adapter(); a.validate(out)                   # good output passes
+    from savegate.errors import VerifyFailed
+    hit = 0
+    for pos in range(len(out) // 3, len(out), max(1, len(out) // 120)):
+        b = bytearray(out); b[pos] ^= 0x40
+        try: a.validate(bytes(b))
+        except VerifyFailed: hit += 1
+        except Exception: pass
+    assert hit >= 5, hit
