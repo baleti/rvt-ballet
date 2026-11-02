@@ -251,6 +251,17 @@ class DwgAdapter:
                 bad = [i for i in range(len(a[0])) if a[0][i] != b[0][i] and not (lo <= i < hi) and not (c0 <= i < c1)]
                 if bad: raise VerifyFailed('output header-variables section differs from the source outside HANDSEED at byte(s) %s' % bad[:6])
             elif a and b and a[2] and b[2]: raise VerifyFailed('output header-variables section changed size')
+        # every other section (AppInfo, Preview, SummaryInfo, FileDepList, RevHistory, Template, ...) is carried over verbatim by the writer: must equal the source.
+        # AcDb:Classes may only grow (class additions, R2010+). Measured on AC1018/24/27/32: a real save changes only AcDbObjects, Handles and Header.
+        if src is not None and src[:6] == bytes(buf[:6]) and m.version != 'AC1015':
+            import dwgload, dwgfmt
+            try:
+                ia = dwgfmt.r2004_open(src); ib = dwgfmt.r2004_open(bytes(buf)); names = set(ia['sections']) | set(ib['sections'])
+            except Exception: names = set()
+            for n in sorted(names - {'AcDb:AcDbObjects', 'AcDb:Handles', 'AcDb:Header', ''}):
+                if n not in ia['sections'] or n not in ib['sections']: raise VerifyFailed('output section %s added or dropped' % n)
+                x = bytes(dwgload.section(src, ia, n)); y = bytes(dwgload.section(bytes(buf), ib, n))
+                if x != y and not (n == 'AcDb:Classes' and len(y) > len(x)): raise VerifyFailed('output section %s differs from the source' % n)
         # the OUTPUT's own checksums: object map, header/classes sections, and the CRC16 of every object that differs from the source (c4x-perf item 80)
         import dwgload, dwgfmt
         d = dwgload.load(bytes(buf))

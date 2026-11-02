@@ -75,3 +75,24 @@ def test_validate_rejects_header_variable_change_outside_handseed():
         try: a.validate(bytes(m))
         except VerifyFailed: hit += 1
     assert hit >= 35, hit
+
+
+@pytest.mark.parametrize('year', ['2010', '2018'])
+def test_validate_rejects_changed_carried_over_section(year, monkeypatch):
+    import sys; sys.path.insert(0, DWGLIB)
+    import dwgdoc, dwgload
+    from savegate.errors import VerifyFailed
+    buf = open('%s/templates/blank_%s.dwg' % (DWGLIB, year), 'rb').read()
+    d = dwgdoc.Doc(buf); d.add_line((0, 0), (5, 5)); out = d.save()
+    a = _adapter(); a.snapshot_pair(buf, out); a.validate(out)          # untouched sections equal: passes
+    names = [n for n in dwgload.F.r2004_open(buf)['sections'] if n not in ('', 'AcDb:AcDbObjects', 'AcDb:Handles', 'AcDb:Header', 'AcDb:Classes')]
+    assert names
+    real = dwgload.section
+    for n in names[:3]:
+        def fake(b, info, name, _n=n, _real=real):
+            r = bytes(_real(b, info, name))
+            return (r[:-1] + bytes([r[-1] ^ 1]) if r else b'x') if name == _n and bytes(b) == out else r
+        monkeypatch.setattr(dwgload, 'section', fake)
+        a = _adapter(); a.snapshot_pair(buf, out)
+        with pytest.raises(VerifyFailed, match='section'): a.validate(out)
+        monkeypatch.setattr(dwgload, 'section', real)
