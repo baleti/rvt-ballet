@@ -149,7 +149,9 @@ def _prune(path, keep, max_bytes=0):
         tot = 0
         for i, (name, p, sz) in enumerate(bl[:keep]):
             tot += sz
-            if tot > max_bytes and i > 0: drop += bl[i:keep]; break
+            if tot > max_bytes and i > 0:
+                drop += [b for b in bl[i:keep] if not (keep >= 2 and b is bl[-1])]      # the cap never removes the OLDEST backup (state before the first overwrite)
+                break
     for name, p, _ in drop:
         try: os.remove(p)
         except OSError: pass

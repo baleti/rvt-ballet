@@ -51,7 +51,7 @@ for i in range(200):
         tot = 0
         for j in range(min(keep, n_)):
             tot += sizes[j]
-            if tot > cap and j > 0: drop |= set(range(j, min(keep, n_))); break
+            if tot > cap and j > 0: drop |= {x for x in range(j, min(keep, n_)) if not (keep >= 2 and x == n_ - 1)}; break
     kept = [x for i, x in enumerate(sizes) if i not in drop]
     bk.append({'sizes_newest_first': sizes, 'keep': keep, 'max_bytes': cap, 'kept': len(kept)})
 # cross-check the vector generator against the real _prune on files
