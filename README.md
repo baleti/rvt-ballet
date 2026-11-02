@@ -4,6 +4,7 @@ Stdlib-only library that makes Save / Save As / overwrite of .dwg and .rvt files
 
 - atomic write: temp file in the target directory, fsync file and directory, `os.replace` (Windows retry/backoff, long paths)
 - versioned backup of the original before any overwrite (`.savegate/`), `restore`
+  Default: a `.savegate/` folder beside the file. With `SAVEGATE_BACKUPS=cache` the backups go to a per-user DATA folder instead (Linux `$XDG_DATA_HOME/savegate` = `~/.local/share/savegate`, macOS `~/Library/Application Support/savegate`, Windows `%LOCALAPPDATA%\savegate`; override `SAVEGATE_CACHE`). Older versions used `~/.cache/savegate`; backups there are still listed, pruned and restored. The oldest backup (state before the first overwrite) is never pruned, not by count and not by the byte cap.
 - concurrent-modification guard (size + mtime + hash at load) and a lock file
 - crash-recovery edit journal
 - verify hook: the output is re-parsed and diffed against the source; any difference outside the declared edit aborts the save and leaves the original untouched (DWG AC1015-AC1032, RVT streams / elements)
