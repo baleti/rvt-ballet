@@ -1093,6 +1093,7 @@ def _view_dependency(out, recs):
         if o_['class'] not in _DEP_CLASSES and not o_['class'].startswith('DBView'): continue
         v_ = view_of(e_, o_); d_ = dep.get(v_, 'Independent' if v_ is None or v_ in _INVALID else None)
         if d_ is not None and not any(k_.split('|')[0] == 'Dependency' for k_ in o_['params']): _setp(o_['params'], 'Dependency', 'String', d_)
+        if out.get(v_, {}).get('class') == 'DBViewAnonDrafting' and not os.environ.get('RVT_NOVSTYLE') and not any(k_.split('|')[0] == 'Visual Style' for k_ in o_['params']): _setp(o_['params'], 'Visual Style', 'Integer', 2)          # drafting views, their viewers and viewports: 322/322 = 2 in the Revit exports (gt4, 66 files)
 
 _DEP_CLASSES = ('Viewer', 'Viewer3d', 'Viewport', 'Section', 'InteriorElevArrow', 'Callout', 'Elevation', 'GCSViewport')
 
