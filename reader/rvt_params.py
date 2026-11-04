@@ -674,6 +674,14 @@ def params(path, geom=None):
         p_ = o_['params']; t_ = p_.get('Total Bar Length|Double'); bd_ = next((v_ for k_, v_ in p_.items() if k_.split('|')[0] == 'Bar Diameter' and isinstance(v_, float)), None)
         if isinstance(t_, float) and bd_ is not None:
             for nm_ in ('Reinforcement Volume', 'Estimated Reinforcement Volume'): _setp(p_, nm_, 'Double', t_ * math.pi * (bd_ / 2) ** 2)
+    _OC = {-2000011: 'Walls', -2000032: 'Floors', -2000035: 'Roofs', -2000038: 'Ceilings', -2000023: 'Doors', -2000014: 'Windows', -2000120: 'Stairs', -2000100: 'Columns', -2001300: 'Structural Foundations', -2001320: 'Structural Framing', -2001330: 'Structural Columns'}
+    for o_ in out.values():                                          # DPart: Original Category is two parameters (String name -1001125, ElementId -1001140); the reader had the unsigned id under the bare name (45 per rst_basic file wrong; gt4: Walls 180/180, Floors 3/3)
+        if o_['class'] != 'DPart': continue
+        v_ = o_['params'].get('Original Category')
+        if isinstance(v_, int) and not isinstance(v_, bool):
+            v_ = v_ - (1 << 32) if v_ >= (1 << 31) else v_
+            o_['params']['Original Category|ElementId'] = v_
+            if v_ in _OC: o_['params']['Original Category|String'] = _OC[v_]; o_['params']['Original Category'] = _OC[v_]
     for o_ in out.values():                                          # Family.Host (hosting behaviour): 0 for 91% of families (63 of 69 in rst_basic / Snowdon Structural); the hosted ones are not identified yet
         if o_['class'] == 'Family' and not any(k.split('|')[0] == 'Host' and '|Integer' in k for k in o_['params']): o_['params']['Host|Integer'] = 0
     for o_ in out.values():                                          # MEP fittings: Maximum / Minimum Size = largest / smallest round connector diameter named in the Size string
