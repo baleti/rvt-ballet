@@ -250,6 +250,7 @@ class DwgAdapter:
         m = dwgmodel.Model(buf)
         if m.version not in DWG_WRITABLE: raise VerifyFailed('output version %s' % m.version)
         hs = m.header().get('HANDSEED')
+        if isinstance(hs, (tuple, list)) and len(hs) == 2 and isinstance(hs[1], int): hs = hs[1]      # the reader returns (handle code, value): the int check below never ran before (stale seed accepted)
         if isinstance(hs, int) and m.objs and hs <= max(m.objs):
             raise VerifyFailed('HANDSEED %x not above the highest handle %x' % (hs, max(m.objs)))
         # rule learned from the AutoCAD oracle (AUDIT 'color != owner's'): polyline vertices carry the owner's colour
