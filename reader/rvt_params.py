@@ -242,6 +242,17 @@ def params(path, geom=None):
             te_ = ((f.get('m_taggedEntitiesCell') or {}).get('m_taggedEntities')) if isinstance(f.get('m_taggedEntitiesCell'), dict) else None
             if isinstance(te_, list) and len(te_) > 1: _setp(d, 'Host Count', 'Integer', len(te_))
         if c == 'SpanDirectionSymbol' and not os.environ.get('RVT_NOSPANLT') and not any(k_.split('|')[0] == 'Leader Type' for k_ in d): _setp(d, 'Leader Type', 'Integer', 0)          # 0 in all 41 span direction symbols of the 66 exports (2020-2026)
+        if c == 'FamilySymbol' and not os.environ.get('RVT_NOCOUPLER'):          # rebar coupler symbols: Bar Size / End Treatment 1,2 are stored as element ids of built-in params -1154639/-1154640/-1154652/-1154653 (38 symbols, Snowdon 2024 Structural); Mass is then 0
+            pl_ = ((f.get('m_pParams') or {}).get('obj') or {}).get('m_params') if isinstance(f.get('m_pParams'), dict) else None
+            hit_ = False
+            for q_ in (pl_ or []):
+                try: pid_ = int(q_['m_paramId']) - (1 << 64); ei_ = int(q_['m_elemId'])
+                except Exception: continue
+                nm2_ = {-1154639: 'Bar Size 1', -1154640: 'Bar Size 2', -1154652: 'End Treatment 1', -1154653: 'End Treatment 2'}.get(pid_)
+                if nm2_ and ei_ < 1 << 62:
+                    hit_ = True
+                    if not any(k_.split('|')[0] == nm2_ for k_ in d): _setp(d, nm2_, 'ElementId', ei_)
+            if hit_ and not any(k_.split('|')[0] == 'Mass' for k_ in d): _setp(d, 'Mass', 'Double', 0.0)
         if c == 'RoomElem':                                              # Room Name / Room Number repeat the built-in Name / Number (stored by id -1006900 / -1006901 in the string parameter set; rme_basic 2020: 87 of 87 missing)
             for nm_, src_ in (('Room Name', 'Name'), ('Room Number', 'Number')):
                 if not any(k_.split('|')[0] == nm_ for k_ in d) and isinstance(d.get(src_), str): _setp(d, nm_, 'String', d[src_])
