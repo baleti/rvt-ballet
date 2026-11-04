@@ -161,6 +161,8 @@ def params(path, geom=None):
             oi_ = f.get('m_oInstance'); oi_ = oi_.get('obj', oi_) if isinstance(oi_, dict) else None
             if oi_ and isinstance(oi_.get('m_barLength'), float) and isinstance(oi_.get('m_numberOfBarPositions'), int):
                 np_ = oi_['m_numberOfBarPositions']; q_ = np_ - (0 if oi_.get('m_includeFirstBar', 1) else 1) - (0 if oi_.get('m_includeLastBar', 1) else 1)
+                ib_ = oi_.get('m_includedBars')                          # 2022+: one flag per bar position; Quantity = the included ones (rst_basic 2022/2023 layout rule 3: 22 positions, 20 included)
+                if isinstance(ib_, (bytes, bytearray)) and len(ib_) == np_ and not os.environ.get('RVT_NOINCLBARS'): q_ = sum(1 for b_ in ib_ if b_)
                 _setp(d, 'Bar Length', 'Double', oi_['m_barLength']); _setp(d, 'Quantity', 'Integer', q_)
                 if isinstance(oi_.get('m_layoutRule'), int): _setp(d, 'Layout Rule', 'Integer', oi_['m_layoutRule'])
                 try:                                           # Model Bar Diameter (2022+) = the bar type's diameter
