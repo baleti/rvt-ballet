@@ -10,6 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MAPPING = json.load(open(os.path.join(HERE, 'map3_train.json')))['mapping']
 PNAMES = json.load(open(os.path.join(HERE, 'param_names.json')))
 _ENUM_FN = os.environ.get('RVT_ENUM_FILE') or os.path.join(HERE, 'enum_rules.json')
+_ENUM_DENY = {('FamilySymbol', '-1154652')}      # End Treatment 1 = const ElementId 358356 (128/128 in training): per-file id; a blanket skip of all 26 positive ElementId constants lost 346 right values in 2021 rst_basic (Rebar Shape 1372482, DPart covers 99880 transfer there)
 ENUM = json.load(open(_ENUM_FN)) if os.path.exists(_ENUM_FN) and not os.environ.get('RVT_NOENUM') else {}     # learn_enum.py: value = table[stored enum field] / per-class constants
 
 _VIEWCAT = {'DBViewSchedule': -2000573, 'DBViewProject': -1, 'RbsDbViewSystemNavigator': -1, 'DBViewPlan': -2000279, 'DBViewAnonDrafting': -2000279, 'DBViewRendering': -2000279, 'DBViewDrafting': -2003100}
@@ -304,6 +305,7 @@ def params(path, geom=None):
             nm = PNAMES.get(bip)
             ovr = nm == 'Category' and not os.environ.get('RVT_NOCATOVR')      # learned per-class Category beats the header category (centre lines, views, styles: header holds a sub-category)
             if nm is None: continue
+            if (c, str(bip)) in _ENUM_DENY and not os.environ.get('RVT_ENUM_POSID'): continue     # learned constant ElementId of a user element of the training file: wrong in 2024 and 2026 Structural (38 values each), never right
             rs_ = ru['const'][0] if 'const' in ru else (ru.get('identity') or next(iter(ru['table'].values()))[0])
             if not ovr and ((nm + '|' + rs_) in pre or (nm in pre and isinstance(pre[nm], _ok.get(rs_, object)) and not (rs_ == 'Double' and isinstance(pre[nm], bool)))): continue
             if 'const' in ru: v = _cast(*ru['const']); stg_ = ru['const'][0]
