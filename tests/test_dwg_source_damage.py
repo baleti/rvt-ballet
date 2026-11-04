@@ -96,3 +96,22 @@ def test_validate_rejects_changed_carried_over_section(year, monkeypatch):
         a = _adapter(); a.snapshot_pair(buf, out)
         with pytest.raises(VerifyFailed, match='section'): a.validate(out)
         monkeypatch.setattr(dwgload, 'section', real)
+
+
+@pytest.mark.parametrize('year', ['2000', '2004', '2010', '2018'])
+def test_tail_truncation_never_loses_objects_silently(year):
+    """Truncating the tail 1..399 bytes: the file is unloadable (open refused), flagged by source_damage, or loads with byte-identical objects (padding only). Never loaded with changed objects and unflagged."""
+    import sys; sys.path.insert(0, DWGLIB)
+    import dwgdoc
+    buf = open('%s/templates/blank_%s.dwg' % (DWGLIB, year), 'rb').read()
+    snap = lambda b: {h: bytes(o.raw) for h, o in dwgdoc.Doc(b).objs.items()}
+    base = snap(buf); a = _adapter(); same = 0
+    for k in range(1, 400, 3):
+        b = buf[:-k]
+        try: s = snap(b)
+        except Exception: continue
+        if s == base: same += 1; continue
+        try: flagged = bool(a.source_damage(b))
+        except Exception: flagged = True
+        assert flagged, (year, k)
+    assert same > 0
