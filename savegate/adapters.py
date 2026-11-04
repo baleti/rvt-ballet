@@ -243,7 +243,7 @@ class DwgAdapter:
         for ex in exs:
             q = 20 + ex + sz
             if q + 2 <= len(sec) and _crc16(bytes(sec[16:q]), 0xC0C1) == struct.unpack_from('<H', sec, q)[0]: crc = (q, q + 2); break
-        return sec, (r[0] // 8, r[1] // 8 + 2), crc
+        return sec, (r[0] // 8, r[1] // 8 + 2), crc, (r[0], r[1])
 
     def validate(self, buf):
         import dwgmodel
@@ -271,7 +271,22 @@ class DwgAdapter:
                 lo, hi = b[1]; c0, c1 = b[2]
                 bad = [i for i in range(len(a[0])) if a[0][i] != b[0][i] and not (lo <= i < hi) and not (c0 <= i < c1)]
                 if bad: raise VerifyFailed('output header-variables section differs from the source outside HANDSEED at byte(s) %s' % bad[:6])
-            elif a and b and a[2] and b[2]: raise VerifyFailed('output header-variables section changed size')
+            elif a and b and a[2] and b[2]:
+                # the seed gained or lost a byte of width (HANDSEED crossing 0xFF/0xFFFF/...): the bit-packed variables behind it shift. Compare as bit strings:
+                # everything before the seed identical, everything after it identical up to the shorter data length (c4x-perf item 96)
+                try:
+                    (xa, ra, ca, pa), (xb, rb, cb, pb) = a, b
+                    def zs(x, e):      # the stored data size (and, in the 2010+ layout, the 8 bytes after it: high dword and the bit-size field) legitimately differs
+                        import struct as _st
+                        ex = e - 20 - _st.unpack_from('<I', x, 16)[0]
+                        return bytes(x[:16]) + b'\0\0\0\0' + (b'\0' * 8 + bytes(x[28:e]) if ex == 4 else bytes(x[20:e]))
+                    A = int.from_bytes(zs(xa, ca[0]), 'big'); B = int.from_bytes(zs(xb, cb[0]), 'big'); LA, LB = ca[0] * 8, cb[0] * 8
+                    bit = lambda V, L, lo, hi: (V >> (L - hi)) & ((1 << (hi - lo)) - 1)
+                    pre_ok = bit(A, LA, 0, pa[0]) == bit(B, LB, 0, pb[0])
+                    n = min(LA - pa[1], LB - pb[1])
+                    suf_ok = bit(A, LA, pa[1], pa[1] + n) == bit(B, LB, pb[1], pb[1] + n)
+                except Exception: pre_ok = suf_ok = False
+                if not (pre_ok and suf_ok): raise VerifyFailed('output header-variables section changed size and its other variables differ from the source')
         # every other section (AppInfo, Preview, SummaryInfo, FileDepList, RevHistory, Template, ...) is carried over verbatim by the writer: must equal the source.
         # AcDb:Classes may only grow (class additions, R2010+). Measured on AC1018/24/27/32: a real save changes only AcDbObjects, Handles and Header.
         if src is not None and src[:6] == bytes(buf[:6]) and m.version != 'AC1015':
