@@ -685,6 +685,10 @@ def params(path, geom=None):
             lc_ = recs[e_]['fields'].get('m_loadCaseId'); nat_ = recs[_sid(lc_)]['fields'].get('m_natureId') if lc_ is not None else None
             if nat_ is not None and _sid(nat_) in recs and recs[_sid(nat_)]['class'] == 'LoadNatureElem': o_['params']['Nature'] = o_['params']['Nature|ElementId'] = _sid(nat_)
         except Exception: pass
+    for o_ in out.values():                                          # Viewport: Family (-1002051) is the viewport's own stored type id (324 / 1441530 ...); the view-kind id written for Viewer / DBView views must not replace it (19 wrong per rst_basic file)
+        if o_['class'] != 'Viewport': continue
+        v_ = o_['params'].get('Family')
+        if isinstance(v_, int) and not isinstance(v_, bool) and o_['params'].get('Family|ElementId') != v_: o_['params']['Family|ElementId'] = v_
     for o_ in out.values():                                          # DPart: Original Category is two parameters (String name -1001125, ElementId -1001140); the reader had the unsigned id under the bare name (45 per rst_basic file wrong; gt4: Walls 180/180, Floors 3/3)
         if o_['class'] != 'DPart': continue
         v_ = o_['params'].get('Original Category')
