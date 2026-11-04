@@ -18,6 +18,14 @@ def check_not_truncated(o, path):
     ss = o.sectorsize; need = 1 + -(-o.root.size // ss) + getattr(o, 'num_fat_sectors', 0) + -(-len(o.direntries) * 128 // ss)    # header + ministream + FAT + directory sectors
     for e in o.direntries:
         if e is not None and e.entry_type == 2 and e.size >= o.minisectorcutoff: need += -(-e.size // ss)
+    # a damaged FAT/directory entry makes olefile return a shorter stream than the directory declares, without any error (measured: 14.8 MB Partitions stream read as 1.2 MB, 14/40 directory/FAT bit flips changed the output silently)
+    fat = o.fat
+    for e in o.direntries:
+        if e is not None and e.entry_type == 2 and e.size >= o.minisectorcutoff:
+            s, n, seen = e.isectStart, 0, 0
+            while 0 <= s < len(fat) and seen <= len(fat) and n * ss < e.size:
+                s = fat[s]; n += 1; seen += 1
+            if n * ss < e.size: raise ValueError('corrupt CFB: stream %r declares %d bytes but its sector chain holds %d' % (e.name, e.size, n * ss))
     if os.path.getsize(path) < need * ss: raise ValueError('file truncated: directory needs %d bytes, file has %d' % (need * ss, os.path.getsize(path)))
 
 def load(path):
