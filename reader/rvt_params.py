@@ -838,7 +838,7 @@ except Exception: _ASSEMBLY_DESC = {}
 _CONST_FORCE = set()
 _CONST_PARAMS = {('RbsWireCurve', 'Export to IFC', 'Integer'): 0, ('SpotElevation', 'Display Elevations', 'Integer'): 1,
                  ('DuctFittingCenterLine', 'Lining Thickness', 'Double'): 0.0, ('DuctFittingCenterLine', 'Insulation Thickness', 'Double'): 0.0, ('SegmentCenterLine', 'Lining Thickness', 'Double'): 0.0,
-                 ('Viewer3d', 'Parts Visibility', 'Integer'): 1, ('InteriorElevArrow', 'Parts Visibility', 'Integer'): 1,
+                 ('Floor', 'Export to IFC', 'Integer'): 0, ('Viewer3d', 'Parts Visibility', 'Integer'): 1, ('InteriorElevArrow', 'Parts Visibility', 'Integer'): 1,
                  ('SegmentCenterLine', 'Flow', 'Double'): 0.0, ('SegmentCenterLine', 'Velocity', 'Double'): 0.0, ('SegmentCenterLine', 'Friction', 'Double'): 0.0, ('SegmentCenterLine', 'Velocity Pressure', 'Double'): 0.0, ('AngularDim', 'Label', 'ElementId'): -1}
 
 _VIEW_TYPE_DEFAULT = {110: 'Gross Building', 102: '3D View', 104: 'Rendering', 105: 'Schedule', 107: 'Sheet', 108: 'Drafting View', 109: 'Floor Plan', 111: 'Ceiling Plan', 113: 'Detail', 114: 'Building Elevation', 117: 'Legend', 119: 'Graphical Column Schedule', 120: 'Structural Plan'}
