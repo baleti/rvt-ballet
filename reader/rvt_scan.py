@@ -46,6 +46,8 @@ def load(path):
     check_required_streams(o)
     for e_ in o.listdir(streams=True):                       # directory size cut below the real chain: the gzip tail vanishes without any error
         n_ = '/'.join(e_)
+        if n_.startswith('Partitions/') and T.partition_cut(o.openstream(e_).read()):
+            raise ValueError('corrupt CFB: partition %r ends inside a gzip member (stream cut short)' % n_)
         if (n_.startswith('Global/') or n_ == 'Formats/Latest') and not T.single_member_intact(o.openstream(e_).read()):
             raise ValueError('corrupt CFB: stream %r is cut short (gzip CRC/size trailer missing or wrong)' % n_)
     cls, _ = fp.parse(inflate_stream(o.openstream('Formats/Latest').read())[1])

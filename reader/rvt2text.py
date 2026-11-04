@@ -61,6 +61,21 @@ def single_member_intact(stored):
     t = d.unused_data
     return len(t) >= 8 and struct.unpack('<II', t[:8]) == (zlib.crc32(out) & 0xffffffff, len(out) & 0xffffffff)
 
+def partition_cut(stored):
+    """True when a partition stream ends inside a gzip member: walk the members by the compressed size in their 24-byte segment header and see one run past the end of the stream (directory size cut: Partitions/868 of the 2014 Levels sample cut by 1.7 MB decoded 15.9 of 25.4 MB with no error). Only judged when the first members chain regularly (gap <= 64 bytes, as in every 2014+ file); the 2011 layout does not and is left alone. 0 cuts in 202 clean partitions of the corpus."""
+    data = strip_pages(stored); pos = 0; prev = None; n = 0
+    while True:
+        i = data.find(GZ, pos)
+        if i < 0: return False
+        if i >= 24:
+            sz = struct.unpack_from('<I', data, i - 16)[0]
+            if 18 <= sz < (1 << 30):
+                if n < 3 and prev is not None and not 0 <= i - prev <= 64: return False
+                n += 1; prev = i + sz - 8
+                if prev > len(data): return True
+                pos = max(prev, i + 4); continue
+        pos = i + 4
+
 def _member_spans(data):
     """(start, end) of each gzip member using the compressed size in the 24-byte segment header in front of it (no inflating needed)"""
     spans = []; pos = 0
