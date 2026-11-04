@@ -238,6 +238,9 @@ def params(path, geom=None):
                     if isinstance(off_, list) and any(isinstance(v_, float) and abs(v_) > 1e-9 for v_ in off_): nz_ = 1
                 _setp(d, 'Leader', 'Integer', nz_)
         if c == 'AngularDim' and not os.environ.get('RVT_NOANGLEAD') and not any(k_.split('|')[0] == 'Leader' for k_ in d): _setp(d, 'Leader', 'Integer', 1)          # Revit AngularDimension Leader = 1 in 132 of 132 (66 exports)
+        if c == 'IndependentTag' and not os.environ.get('RVT_NOHOSTCOUNT') and not any(k_.split('|')[0] == 'Host Count' for k_ in d):          # Host Count is listed only for multi-host tags = number of tagged entities (Snowdon 2024 Structural: 31 of 31, single-host tags 763 of 763 unlisted)
+            te_ = ((f.get('m_taggedEntitiesCell') or {}).get('m_taggedEntities')) if isinstance(f.get('m_taggedEntitiesCell'), dict) else None
+            if isinstance(te_, list) and len(te_) > 1: _setp(d, 'Host Count', 'Integer', len(te_))
         if c == 'RoomElem':                                              # Room Name / Room Number repeat the built-in Name / Number (stored by id -1006900 / -1006901 in the string parameter set; rme_basic 2020: 87 of 87 missing)
             for nm_, src_ in (('Room Name', 'Name'), ('Room Number', 'Number')):
                 if not any(k_.split('|')[0] == nm_ for k_ in d) and isinstance(d.get(src_), str): _setp(d, nm_, 'String', d[src_])
