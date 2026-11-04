@@ -23,7 +23,7 @@ for eid, e in E.items():
                     except ValueError: pass
             else: st = 'missing'
         cnt[(cls, e['cls'], b, nm, stg, st)] += 1
-        if st != 'ok': ex.setdefault((cls, b, nm, stg, st), (eid, v[:60], str(r['params'].get(nm))[:60] if r else None))
+        if st != 'ok': ex.setdefault((cls, b, nm, stg, st), (eid, v[:60], str(r['params'].get(key))[:60] if r else None))
 POUT = os.environ.get('POUT_DIR', 'pout'); os.makedirs(POUT, exist_ok=True)
 out = [[list(k), n] for k, n in cnt.items()]
 json.dump({'file': os.path.basename(rvt), 'rows': out, 'ex': [[list(k), v] for k, v in ex.items()]}, open(POUT + '/%s.json' % os.path.basename(rvt), 'w'))
