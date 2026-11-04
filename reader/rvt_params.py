@@ -648,6 +648,7 @@ def params(path, geom=None):
             if os.environ.get('RVT_DEBUG'): print('cropvis error', repr(ex_))
     _thermal_params(out, recs); _material_type(out, recs)
     if _yr_ >= 2026 and not os.environ.get('RVT_NOSTEELWT'): _steel_weight_params(out)
+    if not os.environ.get('RVT_NOFLOORELEV'): _floor_elev_params(out, recs)
     if not os.environ.get('RVT_NOSURVEY'): _survey_elev_params(out, recs)
     if not os.environ.get('RVT_NOANCROT'): _analytical_column_rotation(out, recs)
     if not os.environ.get('RVT_NOTAGANGLE'): _tag_angle(out, recs)
@@ -942,6 +943,15 @@ def _tag_angle(out, recs):
             v_ = 0.0 if ori_ == 0 else (math.pi / 2 if ori_ == 1 else (a_ if ori_ == 2 and isinstance(a_, float) else None))
             if v_ is not None: _setp(o_['params'], 'Angle', 'Double', v_)
         except Exception: continue
+
+def _floor_elev_params(out, recs):
+    """Floor: m_bottom / m_top (feet, absolute from the project base point) = Elevation at Bottom / Top (and Core, Thickness = Core Thickness = top - bottom, i.e. floors without finish layers)."""
+    for e_, o_ in out.items():
+        if o_['class'] != 'Floor': continue
+        f_ = recs[e_]['fields']; b_ = f_.get('m_bottom'); t_ = f_.get('m_top'); pp = o_['params']
+        if not (isinstance(b_, float) and isinstance(t_, float)) or abs(b_) > 1e6 or abs(t_) > 1e6: continue
+        for nm_, v_ in (('Elevation at Bottom', b_), ('Elevation at Top', t_), ('Elevation at Bottom Core', b_), ('Elevation at Top Core', t_), ('Thickness', t_ - b_), ('Core Thickness', t_ - b_)):
+            if not any(k_.split('|')[0] == nm_ and isinstance(x_, float) for k_, x_ in pp.items()): _setp(pp, nm_, 'Double', v_)
 
 def _survey_elev_params(out, recs):
     """Elevation at Top / Bottom Survey = Elevation at Top / Bottom + the survey offset (minus the GeoLocation transform's z origin: 0 in the rst samples, 650 Residential, 780.5 Snowdon)"""
