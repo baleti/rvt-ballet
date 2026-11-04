@@ -601,6 +601,16 @@ def params(path, geom=None):
                         if cl_.get('far_clip_offset') is not None: _setp(pp_, 'Far Clip Offset', 'Double', cl_['far_clip_offset'])
                         if cl_.get('crop_active') is not None: _setp(pp_, 'Crop View', 'Integer', cl_['crop_active'])
         except Exception: pass
+    if not os.environ.get('RVT_NOCROPVIS'):          # Crop Region Visible (-1005091) = bit 2 of the viewer's m_viewerFlags: 125/125 (2021, 2022 rst_basic; 2024, 2026 Structural), on the viewer, its view and the section mark
+        try:
+            for e_, o_ in out.items():
+                f_ = recs[e_]['fields']; vf_ = f_.get('m_viewerFlags')
+                if vf_ is None and f_.get('m_viewerId') not in (None,) + tuple(_INVALID):
+                    try: vf_ = recs.get(int(f_['m_viewerId']), {}).get('fields', {}).get('m_viewerFlags')
+                    except Exception: vf_ = None
+                if isinstance(vf_, int) and not isinstance(vf_, bool): _setp(o_['params'], 'Crop Region Visible', 'Integer', (vf_ >> 2) & 1)
+        except Exception as ex_:
+            if os.environ.get('RVT_DEBUG'): print('cropvis error', repr(ex_))
     _thermal_params(out, recs); _material_type(out, recs)
     if _yr_ >= 2026 and not os.environ.get('RVT_NOSTEELWT'): _steel_weight_params(out)
     if not os.environ.get('RVT_NOSURVEY'): _survey_elev_params(out, recs)
