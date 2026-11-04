@@ -39,6 +39,10 @@ def load(path):
     o = olefile.OleFileIO(path)
     check_not_truncated(o, path)
     check_required_streams(o)
+    for e_ in o.listdir(streams=True):                       # directory size cut below the real chain: the gzip tail vanishes without any error
+        n_ = '/'.join(e_)
+        if (n_.startswith('Global/') or n_ == 'Formats/Latest') and not T.single_member_intact(o.openstream(e_).read()):
+            raise ValueError('corrupt CFB: stream %r is cut short (gzip CRC/size trailer missing or wrong)' % n_)
     cls, _ = fp.parse(inflate_stream(o.openstream('Formats/Latest').read())[1])
     et = inflate_stream(o.openstream('Global/ElemTable').read())[1]
     idsize = id_size(cls)

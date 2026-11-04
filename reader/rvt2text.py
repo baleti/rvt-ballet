@@ -51,6 +51,16 @@ def damaged_members(stored):
         if i >= 24 and 18 <= struct.unpack_from('<I', data, i - 16)[0] < len(data) - i + 8: bad += 1
         pos = i + 4
 
+def single_member_intact(stored):
+    """True when the stream is ONE gzip member (prefix 0..16 bytes) whose CRC32/ISIZE trailer matches. A directory entry whose size was reduced below the real chain cuts the tail off silently (ElemTable -1 byte read 777 of 892 records, -4096 read 430). True for all 98 Global/* + Formats/Latest streams of 14 corpus/sample files."""
+    data = strip_pages(stored); i = data.find(GZ)
+    if i < 0 or i > 16: return True            # not this layout: nothing to judge
+    d = zlib.decompressobj(-15)
+    try: out = d.decompress(data[i + 10:])
+    except zlib.error: return False
+    t = d.unused_data
+    return len(t) >= 8 and struct.unpack('<II', t[:8]) == (zlib.crc32(out) & 0xffffffff, len(out) & 0xffffffff)
+
 def _member_spans(data):
     """(start, end) of each gzip member using the compressed size in the 24-byte segment header in front of it (no inflating needed)"""
     spans = []; pos = 0
