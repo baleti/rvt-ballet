@@ -195,6 +195,13 @@ def params(path, geom=None):
                 except Exception: pass
                 _setp(d, 'Spacing', 'Double', oi_['m_maxSpacing'] if oi_.get('m_layoutRule') in (2, 3) and isinstance(oi_.get('m_maxSpacing'), float) else 0.0)
                 bl_ = oi_['m_barLength']
+                if not bl_ and not os.environ.get('RVT_NOBARGEO'):          # m_barLength 0.0 (Snowdon 2024: 2 rebar sets): straight bars store only their curves; length = sum of the first bar's line segments
+                    try:
+                        cv_ = [(x_.get('obj') or x_) for x_ in oi_['m_arrBarGeometry'][0]['obj']['m_arrCurves']]
+                        if cv_ and all('m_dirVec' in x_ and 'm_radius' not in x_ and len(x_.get('m_endParams') or []) == 2 for x_ in cv_):
+                            bl_ = sum(abs(x_['m_endParams'][1] - x_['m_endParams'][0]) for x_ in cv_)
+                            for nm_ in ('Bar Length', 'Minimum bar length', 'Maximum bar length'): _setp(d, nm_, 'Double', bl_)
+                    except Exception: pass
                 rs_ = _rebar_total_rounding(recs)                    # ReinforcementSettings.m_roundingData: total bar length rounded to a step (mm display unit); no cell list = no rounding (rst_basic 2020-2023: 122/122 rebars exact with 10 mm; rst_advanced: unrounded)
                 if rs_ and not os.environ.get('RVT_NOREBARROUND'): bl_ = math.floor(bl_ / rs_ + 0.5) * rs_
                 _setp(d, 'Total Bar Length', 'Double', q_ * bl_)
