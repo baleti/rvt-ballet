@@ -40,6 +40,8 @@ def check_fat_consistent(o):
         if e is not None and e.entry_type == 2 and e.size >= o.minisectorcutoff: walk(e.isectStart, e.name)
     walk(o.root.isectStart, 'ministream'); walk(o.first_dir_sector, 'directory')
     if o.first_mini_fat_sector >= 0: walk(o.first_mini_fat_sector, 'minifat')
+    nmf = sum(1 for w in claim.values() if w == 'minifat')      # header count of MiniFAT sectors vs the chain (a flipped start/count made 5 small streams read differently; equal on all 102 files)
+    if nmf != getattr(o, 'num_mini_fat_sectors', nmf): raise ValueError('corrupt CFB: MiniFAT chain has %d sectors, header says %d' % (nmf, o.num_mini_fat_sectors))
 
 REQUIRED_STREAMS = ('BasicFileInfo', 'Formats/Latest', 'Global/Latest', 'Global/ElemTable', 'Global/PartitionTable', 'Global/History', 'Global/DocumentIncrementTable')
 def check_required_streams(o):
