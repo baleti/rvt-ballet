@@ -588,6 +588,12 @@ def params(path, geom=None):
         if isinstance(st_, int) and st_ in recs:
             cl_ = _SYSCLASS.get(recs[st_]['fields'].get('m_basicSystemType')) if recs[st_]['class'] in ('RbsHvacSystemType', 'RbsPipingSystemType') else None
             if cl_ and not any(k_.split('|')[0] == 'System Classification' and isinstance(v_, str) for k_, v_ in o_['params'].items()): _setp(o_['params'], 'System Classification', 'String', cl_)
+    if not os.environ.get('RVT_NORSCONST'):                           # RebarShape constants: in all 66 Revit exports (466 shapes) Family Name 'Rebar Shape', Shape/Type Image -1, End Treatments -1 (398), no counterexample
+        for o_ in out.values():
+            if o_['class'] != 'RebarShape': continue
+            pp_ = o_['params']
+            for nm_, stg_, v_ in (('Family Name', 'String', 'Rebar Shape'), ('Shape Image', 'ElementId', -1), ('Type Image', 'ElementId', -1), ('End Treatment At Start', 'ElementId', -1), ('End Treatment At End', 'ElementId', -1)):
+                if not any(k_.split('|')[0] == nm_ for k_ in pp_): _setp(pp_, nm_, stg_, v_)
     if _yr_ >= 2025:                                                  # Revit 2025+ view / viewport parameters that are constant -1 (Sheet Collection, Referencing Sheet Collection) and, from 2026, Saved Position -1 / View Anchor 0
         for o_ in out.values():
             pp_ = o_['params']
