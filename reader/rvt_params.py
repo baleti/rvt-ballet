@@ -1075,13 +1075,13 @@ def _view_dependency(out, recs):
         for k in ('View Name|String', 'View Name', 'Name|String', 'Name'):
             if isinstance(o['params'].get(k), str): return o['params'][k]
     def view_of(e_, o_):
-        if o_['class'].startswith('DBView'): return e_
+        if o_['class'].startswith(('DBView', 'RbsDbView')): return e_
         v_ = recs[e_]['fields'].get('m_dbViewId')
         try: return int(v_)
         except Exception: return None
     dep = {}
     for e_, o_ in out.items():
-        if not o_['class'].startswith('DBView'): continue
+        if not o_['class'].startswith(('DBView', 'RbsDbView')): continue
         f_ = recs[e_]['fields']; pr_ = f_.get('m_primaryViewId'); ds_ = f_.get('m_dependentViewIds')
         try: pr_ = int(pr_)
         except Exception: pr_ = None
@@ -1090,7 +1090,7 @@ def _view_dependency(out, recs):
         elif isinstance(ds_, list) and ds_: dep[e_] = 'Primary'
         else: dep[e_] = 'Independent'
     for e_, o_ in out.items():
-        if o_['class'] not in _DEP_CLASSES and not o_['class'].startswith('DBView'): continue
+        if o_['class'] not in _DEP_CLASSES and not o_['class'].startswith(('DBView', 'RbsDbView')): continue
         v_ = view_of(e_, o_); d_ = dep.get(v_, 'Independent' if v_ is None or v_ in _INVALID else None)
         if d_ is not None and not any(k_.split('|')[0] == 'Dependency' for k_ in o_['params']): _setp(o_['params'], 'Dependency', 'String', d_)
         if out.get(v_, {}).get('class') == 'DBViewAnonDrafting' and not os.environ.get('RVT_NOVSTYLE') and not any(k_.split('|')[0] == 'Visual Style' for k_ in o_['params']): _setp(o_['params'], 'Visual Style', 'Integer', 2)          # drafting views, their viewers and viewports: 322/322 = 2 in the Revit exports (gt4, 66 files)
