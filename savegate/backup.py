@@ -127,7 +127,10 @@ def backup_bytes(path, data):
     for bd in backup_dirs(path):
         try:
             _mkdir(bd); dst = os.path.join(bd, '%s.%s-%s' % (_bn(path), stamp, h[:8])); part = dst + '.part'
-            with open(long_path(part), 'wb') as b: b.write(data); b.flush(); full_fsync(b.fileno())
+            with open(long_path(part), 'wb') as b:
+                try: os.fchmod(b.fileno(), stat.S_IMODE(os.stat(long_path(path)).st_mode) | 0o600)
+                except (AttributeError, OSError): pass
+                b.write(data); b.flush(); full_fsync(b.fileno())
             os.replace(long_path(part), long_path(dst)); fsync_dir(bd); return dst
         except OSError as e: last = e
     raise DiskError('cannot write a backup of %s: %s' % (path, last))
