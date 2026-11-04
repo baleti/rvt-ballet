@@ -223,7 +223,11 @@ def _save(doc, new_bytes, manifest, force, verify):
             try: os.remove(long_path(tmp))
             except OSError: pass
             raise
-        h = _finish_check(doc.path, new_bytes)
+        try: h = _finish_check(doc.path, new_bytes)
+        except DiskError as e:                 # the file on disk is not what was verified: put the backup back rather than leave it
+            try: _restore(doc.path, None); msg = 'the previous version was restored from its backup'
+            except Exception as e2: msg = 'RESTORE FAILED (%s); backup: %s' % (e2, backup)
+            raise DiskError('%s; %s' % (e, msg))
         from .guard import Fingerprint
         st = os.stat(long_path(doc.path))
         doc.buf = new_bytes; doc.fingerprint = Fingerprint(len(new_bytes), st.st_mtime_ns, h)
