@@ -220,11 +220,11 @@ def params(path, geom=None):
         if c in ('RoomElem', 'SpaceElem'):                               # default people heat gains (internal units) of every room (1288 of 1288 in the corpus) and 98% of spaces
             for nm_, v_ in (('Latent Heat Gain per person', 630.91814901260966), ('Sensible Heat Gain per person', 788.6476862657621), ('Total Heat Gain per person', 1419.5658352783718)):
                 if c == 'RoomElem' or not any(k_.split('|')[0] == nm_ for k_ in d): _setp(d, nm_, 'Double', v_)          # rooms always carry the default (the learned slot guess was wrong for 165 of 323 in rme_basic)
-        if c in ('RoomElem', 'SpaceElem') and isinstance(f.get('m_dRoomCavityRatio'), float):       # lighting analysis value stored on the record (rme_basic 2020: 81 of 81 exact)
-            _setp(d, 'Room Cavity Ratio', 'Double', f['m_dRoomCavityRatio'])
-        elif c in ('AnalyticalModelBeam', 'AnalyticalModelColumn', 'AnalyticalModelBrace') and not os.environ.get('RVT_NOMFORCE'):
+        if c in ('AnalyticalModelBeam', 'AnalyticalModelColumn', 'AnalyticalModelBrace') and not os.environ.get('RVT_NOMFORCE'):
             for nm_, id_ in (('Start Mx', -1060003), ('Start My', -1060004), ('Start Mz', -1060005), ('End Mx', -1060009), ('End My', -1060010), ('End Mz', -1060011)):
                 if '%s|Double|%d' % (nm_, id_) not in d: d['%s|Double|%d' % (nm_, id_)] = 0.0      # member-force moments share their NAME with the Integer release flags (-1001520..-1001528): the flag value (1) was scored against the Double force; Revit reports 0 for all 370 beams of rst_basic 2022 (no analysis results stored)
+        if c in ('RoomElem', 'SpaceElem') and isinstance(f.get('m_dRoomCavityRatio'), float):       # lighting analysis value stored on the record (rme_basic 2020: 81 of 81 exact)
+            _setp(d, 'Room Cavity Ratio', 'Double', f['m_dRoomCavityRatio'])
         elif c == 'AnalyticalMember':                                    # end releases: m_cellList cells with m_releaseType (start, end); fixed (0) = no moment released, otherwise start Mx/My/Mz = 0/1/1, end 1/1/1 (2023 rst_advanced: 393 + 4 + 203 members, all exact)
             rt_ = [((c_.get('obj') if isinstance(c_, dict) else None) or {}).get('m_releaseType') for c_ in (((f.get('m_cellList') or {}).get('obj') or {}).get('m_cells') or [])]
             rt_ = [v_ for v_ in rt_ if isinstance(v_, int)]
