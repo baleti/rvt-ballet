@@ -566,7 +566,7 @@ def params(path, geom=None):
     try:                                                              # view Family / Type strings (GT ids -1139999 Family, -1012109 plural, -1139997 Type, -1139998 'Family: Type', -1012106 'Plurals (Type)'): from the view type's m_systemFamilyIdx
         for eid_, o_ in out.items():
             c_ = o_['class']
-            if not (c_.startswith('DBView') or c_ in ('PanelScheduleView', 'View3d') or (c_ == 'Viewport' and not os.environ.get('RVT_NOVPFAM'))) or c_ == 'DBViewAnonDrafting': continue          # viewports / anonymous drafting views already carry the stored strings
+            if not (c_.startswith('DBView') or c_ in ('PanelScheduleView', 'View3d') or (c_ == 'Viewport' and not os.environ.get('RVT_NOVPFAM'))) or (c_ == 'DBViewAnonDrafting' and isinstance(o_['params'].get('Family'), str)): continue          # viewports / anonymous drafting views already carry the stored strings
             v_ = eid_
             if c_ == 'Viewport':
                 v_ = recs[eid_]['fields'].get('m_dbViewId'); v_ = int(v_) if v_ not in _INVALID else None
@@ -575,7 +575,7 @@ def params(path, geom=None):
             tid_ = int(tid_) if tid_ not in _INVALID else None
             if tid_ is None and c_ == 'DBViewSection':                  # sections/elevations carry the type id only as the 'Type Id' parameter
                 t2_ = o_['params'].get('Type Id'); tid_ = t2_ if isinstance(t2_, int) else None
-            if not isinstance(tid_, int) or tid_ not in recs or recs[tid_]['class'] != 'DBViewType': continue
+            if not isinstance(tid_, int) or tid_ not in recs or recs[tid_]['class'] not in ('DBViewType', 'DBViewTypeAreaPlan'): continue
             fam_ = _VIEW_FAMILY.get(recs[tid_]['fields'].get('m_systemFamilyIdx'))
             tn_ = out.get(tid_, {}).get('params', {}).get('Name')
             if not isinstance(tn_, str): tn_ = out.get(tid_, {}).get('params', {}).get('Type Name')
@@ -777,8 +777,8 @@ _CONST_PARAMS = {('RbsWireCurve', 'Export to IFC', 'Integer'): 0, ('SpotElevatio
                  ('Viewer3d', 'Parts Visibility', 'Integer'): 1,
                  ('SegmentCenterLine', 'Flow', 'Double'): 0.0, ('SegmentCenterLine', 'Velocity', 'Double'): 0.0, ('SegmentCenterLine', 'Friction', 'Double'): 0.0, ('SegmentCenterLine', 'Velocity Pressure', 'Double'): 0.0, ('AngularDim', 'Label', 'ElementId'): -1}
 
-_VIEW_TYPE_DEFAULT = {102: '3D View', 104: 'Rendering', 105: 'Schedule', 107: 'Sheet', 108: 'Drafting View', 109: 'Floor Plan', 111: 'Ceiling Plan', 113: 'Detail', 114: 'Building Elevation', 117: 'Legend', 119: 'Graphical Column Schedule', 120: 'Structural Plan'}
-_VIEW_FAMILY = {102: '3D View', 104: 'Rendering', 105: 'Schedule', 107: 'Sheet', 108: 'Drafting View', 109: 'Floor Plan', 111: 'Ceiling Plan', 112: 'Section', 113: 'Detail View', 114: 'Elevation', 117: 'Legend', 119: 'Graphical Column Schedule', 120: 'Structural Plan'}          # DBViewType.m_systemFamilyIdx -> view family (2020 Commercial + rst_basic, 100 % consistent)
+_VIEW_TYPE_DEFAULT = {110: 'Gross Building', 102: '3D View', 104: 'Rendering', 105: 'Schedule', 107: 'Sheet', 108: 'Drafting View', 109: 'Floor Plan', 111: 'Ceiling Plan', 113: 'Detail', 114: 'Building Elevation', 117: 'Legend', 119: 'Graphical Column Schedule', 120: 'Structural Plan'}
+_VIEW_FAMILY = {110: 'Area Plan', 102: '3D View', 104: 'Rendering', 105: 'Schedule', 107: 'Sheet', 108: 'Drafting View', 109: 'Floor Plan', 111: 'Ceiling Plan', 112: 'Section', 113: 'Detail View', 114: 'Elevation', 117: 'Legend', 119: 'Graphical Column Schedule', 120: 'Structural Plan'}          # DBViewType.m_systemFamilyIdx -> view family (2020 Commercial + rst_basic, 100 % consistent)
 
 _INVALID = (None, 0xFFFFFFFF, 0xFFFFFFFFFFFFFFFF)
 def _setp(d, nm, stg, v):
