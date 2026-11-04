@@ -173,7 +173,10 @@ def params(path, geom=None):
                     if isinstance(bd_, float): _setp(d, 'Bend Diameter', 'Double', bd_); _setp(d, 'Standard Bend Diameter', 'Double', bd_)
                 except Exception: pass
                 _setp(d, 'Spacing', 'Double', oi_['m_maxSpacing'] if oi_.get('m_layoutRule') in (2, 3) and isinstance(oi_.get('m_maxSpacing'), float) else 0.0)
-                _setp(d, 'Total Bar Length', 'Double', q_ * oi_['m_barLength'])
+                bl_ = oi_['m_barLength']
+                rs_ = _rebar_total_rounding(recs)                    # ReinforcementSettings.m_roundingData: total bar length rounded to a step (mm display unit); no cell list = no rounding (rst_basic 2020-2023: 122/122 rebars exact with 10 mm; rst_advanced: unrounded)
+                if rs_ and not os.environ.get('RVT_NOREBARROUND'): bl_ = math.floor(bl_ / rs_ + 0.5) * rs_
+                _setp(d, 'Total Bar Length', 'Double', q_ * bl_)
         elif c == 'ReferencePoint':                                      # analytical reference points: Associated Level = the level nearest to the point's z, offset = z - level elevation (2023 rst_advanced samples 4/4 exact; unvalidated at scale)
             o_ = F.S_(f, 'm_Trf', 'm_or') or F.S_(f, 'm_ExplicitTrf', 'm_or')
             if isinstance(o_, list) and len(o_) == 3 and lv:
@@ -794,6 +797,23 @@ _VIEW_TYPE_DEFAULT = {110: 'Gross Building', 102: '3D View', 104: 'Rendering', 1
 _VIEW_FAMILY = {110: 'Area Plan', 102: '3D View', 104: 'Rendering', 105: 'Schedule', 107: 'Sheet', 108: 'Drafting View', 109: 'Floor Plan', 111: 'Ceiling Plan', 112: 'Section', 113: 'Detail View', 114: 'Elevation', 117: 'Legend', 119: 'Graphical Column Schedule', 120: 'Structural Plan'}          # DBViewType.m_systemFamilyIdx -> view family (2020 Commercial + rst_basic, 100 % consistent)
 
 _INVALID = (None, 0xFFFFFFFF, 0xFFFFFFFFFFFFFFFF)
+def _rebar_total_rounding(recs):
+    """Total bar length rounding step in feet from ReinforcementSettings (display unit 2 = mm, method 0 = nearest), else None."""
+    for r in recs.values():
+        if r.get('class') != 'ReinforcementSettings': continue
+        try:
+            cl = (r['fields'].get('m_cellList') or {}).get('obj') or {}
+            for c_ in cl.get('m_cells') or []:
+                rd = (c_.get('obj') or {}).get('m_roundingData') or {}
+                its = rd.get('m_items') or []
+                if its and (rd.get('m_displayUnitType') == 2 or str((rd.get('m_unitTypeId') or {}).get('m_typeId', '')).startswith('autodesk.unit.unit:millimeters')):
+                    it = its[0].get('obj') or {}
+                    if it.get('m_totalLengthRoundingMethod') == 0 and isinstance(it.get('m_totalLengthRounding'), float) and it['m_totalLengthRounding'] > 0:
+                        return it['m_totalLengthRounding'] / 304.8
+        except Exception: pass
+    return None
+
+
 def _setp(d, nm, stg, v):
     """derived value for parameter name+storage: replaces learned per-parameter-id guesses of the same name and storage"""
     d[nm + '|' + stg] = v
