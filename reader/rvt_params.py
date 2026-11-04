@@ -172,6 +172,9 @@ def params(path, geom=None):
             mt = F.S_(f, 'm_pMaterial') or {}
             for k_, nm_ in (('m_transparency', 'Transparency'), ('m_smoothness', 'Smoothness'), ('m_shininess', 'Shininess')):
                 if isinstance(mt.get(k_), (int, float)) and not isinstance(mt.get(k_), bool): d[nm_] = int(round(mt[k_] * 100)) if isinstance(mt[k_], float) else mt[k_]          # floats are stored 0..1, Revit shows percent
+            if not os.environ.get('RVT_NOMATSTRUCT') and any((((s_.get('first') or {}).get('m_value') or {}).get('m_guid')) == '2df6c9ede4489e4aabb922c8664c012c' for s_ in ((mt.get('m_assetMap') or {}).get('m_sharedAssetIdMap') or [])):
+                for nm_ in ['Unit weight'] + [a_ + ' ' + b_ for a_ in ('Young modulus', 'Poisson ratio', 'Shear modulus', 'Thermal expansion coefficient') for b_ in 'XYZ']:          # materials carrying a structural asset: Revit lists these as 0 (2253 of 2259 in 66 exports; 6 steel-like materials hold real values and keep them)
+                    if not any(k2_.split('|')[0] == nm_ for k2_ in d): d[nm_] = 0.0
         elif c == 'Rebar':                                             # m_oInstance: nominal bar length, bar positions, layout (measured: Bar Length / Layout Rule exact, Quantity = positions minus excluded first / last bar)
             oi_ = f.get('m_oInstance'); oi_ = oi_.get('obj', oi_) if isinstance(oi_, dict) else None
             if oi_ and isinstance(oi_.get('m_barLength'), float) and isinstance(oi_.get('m_numberOfBarPositions'), int):
