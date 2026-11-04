@@ -1096,6 +1096,8 @@ def _view_dependency(out, recs):
 
 _DEP_CLASSES = ('Viewer', 'Viewer3d', 'Viewport', 'Section', 'InteriorElevArrow', 'Callout', 'Elevation', 'GCSViewport')
 
+_SCALE_STR = {1: ' 12" = 1\'-0" ', 4: ' 3" = 1\'-0" ', 8: ' 1 1/2" = 1\'-0" ', 12: ' 1" = 1\'-0" ', 16: ' 3/4" = 1\'-0" ', 24: ' 1/2" = 1\'-0" ', 48: ' 1/4" = 1\'-0" ', 96: ' 1/8" = 1\'-0" ', 240: ' 1" = 20\'-0" ', 384: ' 1/32" = 1\'-0" ', 64: ' ', 120: ' ', 128: ' '}          # Revit exports (gt4, 8 scales x 400 viewports); 64/120/128 export a blank
+
 def _viewport_view_params(out, recs):
     """A viewport exposes the parameters of the view it places (View Scale, Crop View, Far Clip ..., Dependency): copy the view's parameter entries the viewport lacks (exact key)."""
     for e_, o_ in out.items():
@@ -1104,6 +1106,8 @@ def _viewport_view_params(out, recs):
         except Exception: continue
         vo_ = out.get(v_)
         if not vo_ or not vo_['class'].startswith('DBView'): continue
+        sc_ = next((x_ for k_, x_ in o_['params'].items() if k_.split('|')[0] == 'View Scale' and isinstance(x_, int) and k_.split('|')[1:2] == ['Integer']), None)
+        if sc_ in _SCALE_STR and not os.environ.get('RVT_NOVPSCALE') and not any(k_.split('|')[0] == 'View Scale' and k_.split('|')[1:2] == ['String'] for k_ in o_['params']): _setp(o_['params'], 'View Scale', 'String', _SCALE_STR[sc_])
         for k_, x_ in vo_['params'].items():
             if k_ not in o_['params'] and 'Orientation' not in k_: o_['params'][k_] = x_          # Orientation differs per viewport vs view in 2024 Structural (8 wrong): not copied
 
