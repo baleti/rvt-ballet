@@ -675,6 +675,12 @@ def params(path, geom=None):
         if isinstance(t_, float) and bd_ is not None:
             for nm_ in ('Reinforcement Volume', 'Estimated Reinforcement Volume'): _setp(p_, nm_, 'Double', t_ * math.pi * (bd_ / 2) ** 2)
     _OC = {-2000011: 'Walls', -2000032: 'Floors', -2000035: 'Roofs', -2000038: 'Ceilings', -2000023: 'Doors', -2000014: 'Windows', -2000120: 'Stairs', -2000100: 'Columns', -2001300: 'Structural Foundations', -2001320: 'Structural Framing', -2001330: 'Structural Columns'}
+    for e_, o_ in out.items():                                       # loads (LineLoad / AreaLoad / PointLoad): Nature = the load case's m_natureId (rst_basic: 35 line loads + 5 area loads per file were -1)
+        if not o_['class'].endswith('Load'): continue
+        try:
+            lc_ = recs[e_]['fields'].get('m_loadCaseId'); nat_ = recs[_sid(lc_)]['fields'].get('m_natureId') if lc_ is not None else None
+            if nat_ is not None and _sid(nat_) in recs and recs[_sid(nat_)]['class'] == 'LoadNatureElem': o_['params']['Nature'] = o_['params']['Nature|ElementId'] = _sid(nat_)
+        except Exception: pass
     for o_ in out.values():                                          # DPart: Original Category is two parameters (String name -1001125, ElementId -1001140); the reader had the unsigned id under the bare name (45 per rst_basic file wrong; gt4: Walls 180/180, Floors 3/3)
         if o_['class'] != 'DPart': continue
         v_ = o_['params'].get('Original Category')
