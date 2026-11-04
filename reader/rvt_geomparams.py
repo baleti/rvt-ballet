@@ -145,6 +145,7 @@ def geom_params(doc, eid, f, cat, cls='FamilyInstance'):
                 c2 = T2[:, :2] - T2[:, :2].mean(0); vt = np.linalg.svd(c2, full_matrices=False)[2]; p2 = c2 @ vt.T
                 out['Width'] = float(p2[:, 0].max() - p2[:, 0].min())
             out['Height'] = float(T2[:, 2].max() - T2[:, 2].min())
+    if cat in (-2001300, -2002000, -2005110) and not os.environ.get('RVT_AREA_KEEP'): out.pop('Area', None)          # Structural Foundations / Doors-like / Furniture-like categories: 0 of 148 Area values right in Snowdon Structural 2026 (reader gave 0 or ~21x Revit's: Revit's Area is not the mesh surface); better absent than wrong. RVT_AREA_KEEP=1 restores
     if cat == -2008010: out.pop('Area', None)          # duct fittings: Revit's Area is not half the surface (0 of 311 right in rme_basic 2020; pipe fittings 119 of 119); better absent than wrong
     if cat == -2001320 and closed:                         # structural framing: Cut Length = extent of the solid along the straight location curve (rst_basic 2020: 11 of 11 exact to 1e-5)
         try:
