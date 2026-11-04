@@ -38,6 +38,27 @@ _DWG_NAMES = {'AC1006': 'R10', 'AC1009': 'R11/R12', 'AC1012': 'R13', 'AC1014': '
 _SUBENT = {2, 6, 10, 11, 12, 13, 14, 15}   # ATTRIB, SEQEND, VERTEX kinds
 
 
+_CRC = []
+def _crc16(data, seed=0):
+    if not _CRC:
+        import dwgfmt
+        _CRC.append(_crc16_fn(dwgfmt))
+    return _CRC[0](data, seed)
+
+
+def _crc16_fn(dwgfmt):
+    """native crc16 (dwgscene_fast, optional: env SAVEGATE_DWGFAST_DIR) when it agrees with the library's pure-python one on a probe, else the library's"""
+    try:
+        d = os.environ.get('SAVEGATE_DWGFAST_DIR')
+        if d and d not in sys.path: sys.path.insert(0, d)
+        import dwgscene_fast
+        probe = bytes(range(256)) * 5
+        for seed in (0, 0xC0C1):
+            if dwgscene_fast.crc16(probe, seed) != dwgfmt.crc16(probe, seed): return dwgfmt.crc16
+        return dwgscene_fast.crc16
+    except Exception: return dwgfmt.crc16
+
+
 class DwgAdapter:
     name = 'dwg'
     _dmg_memo = {}
@@ -184,7 +205,7 @@ class DwgAdapter:
             ok = False
             for ex in (0, 4):
                 p = 20 + ex + sz
-                if p + 2 <= len(sec) and dwgfmt.crc16(sec[16:p], 0xC0C1) == struct.unpack_from('<H', sec, p)[0]: ok = True; break
+                if p + 2 <= len(sec) and _crc16(sec[16:p], 0xC0C1) == struct.unpack_from('<H', sec, p)[0]: ok = True; break
             if not ok: out.append('%s section CRC mismatch' % n)
         return out
 
@@ -202,7 +223,7 @@ class DwgAdapter:
         bad = 0; first = None
         for h, o in d['objects'].items():
             r = o.raw
-            if len(r) < 4 or dwgfmt.crc16(r[:-2], 0xC0C1) != (r[-2] | (r[-1] << 8)):
+            if len(r) < 4 or _crc16(r[:-2], 0xC0C1) != (r[-2] | (r[-1] << 8)):
                 bad += 1; first = h if first is None else first
         if bad: errs.append('%d object(s) fail their CRC16 (first handle %x)' % (bad, first))
         DwgAdapter._dmg_memo = {key: tuple(errs)}
@@ -221,7 +242,7 @@ class DwgAdapter:
         sz = struct.unpack_from('<I', sec, 16)[0]; crc = None
         for ex in exs:
             q = 20 + ex + sz
-            if q + 2 <= len(sec) and dwgfmt.crc16(bytes(sec[16:q]), 0xC0C1) == struct.unpack_from('<H', sec, q)[0]: crc = (q, q + 2); break
+            if q + 2 <= len(sec) and _crc16(bytes(sec[16:q]), 0xC0C1) == struct.unpack_from('<H', sec, q)[0]: crc = (q, q + 2); break
         return sec, (r[0] // 8, r[1] // 8 + 2), crc
 
     def validate(self, buf):
@@ -272,7 +293,7 @@ class DwgAdapter:
         for h, o in d['objects'].items():
             if ms is not None and h in ms.objs and ms.objs[h].raw == o.raw: continue
             r = o.raw
-            if len(r) < 4 or dwgfmt.crc16(r[:-2], 0xC0C1) != (r[-2] | (r[-1] << 8)): raise VerifyFailed('output object %x fails its CRC16' % h)
+            if len(r) < 4 or _crc16(r[:-2], 0xC0C1) != (r[-2] | (r[-1] << 8)): raise VerifyFailed('output object %x fails its CRC16' % h)
         return 'ok %s %d objects' % (m.version, len(m.objs))
 
 

@@ -115,3 +115,17 @@ def test_tail_truncation_never_loses_objects_silently(year):
         except Exception: flagged = True
         assert flagged, (year, k)
     assert same > 0
+
+
+def test_native_crc16_agrees_with_library(monkeypatch):
+    sys_ = __import__('sys'); sys_.path.insert(0, DWGLIB)
+    import dwgfmt
+    ds = os.environ.get('SAVEGATE_DWGFAST_DIR')
+    if not ds: pytest.skip('SAVEGATE_DWGFAST_DIR not set')
+    sys_.path.insert(0, ds)
+    import dwgscene_fast
+    rnd = __import__('random').Random(1)
+    for n in (0, 1, 2, 17, 255, 4096, 100000):
+        b = bytes(rnd.getrandbits(8) for _ in range(n))
+        for seed in (0, 0xC0C1, 0xFFFF):
+            assert dwgscene_fast.crc16(b, seed) == dwgfmt.crc16(b, seed), (n, seed)
