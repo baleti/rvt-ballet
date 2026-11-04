@@ -552,8 +552,8 @@ def params(path, geom=None):
             if len(pick_) < 2: return None
             parts_ = []
             for _d, g_ in pick_:
-                mm_ = round(((t_[0] - g_[1]) * _lm_n(g_)[0] + (t_[1] - g_[2]) * _lm_n(g_)[1]) * 304.8)
-                parts_.append(g_[0] if mm_ == 0 else '%s(%d)' % (g_[0], mm_))
+                ft_ = (t_[0] - g_[1]) * _lm_n(g_)[0] + (t_[1] - g_[2]) * _lm_n(g_)[1]; mm_ = round(ft_ * 304.8)
+                parts_.append(g_[0] if mm_ == 0 else '%s(%s)' % (g_[0], _ftin(ft_) if _yr_ >= 2024 and not os.environ.get('RVT_LMMM') else mm_))
             return '-'.join(sorted(parts_, key=lambda q_: (q_[0].isdigit(), q_)))
         for e_, o_ in out.items():
             if o_['class'] == 'ReferencePoint': t_ = F.S_(recs[e_]['fields'], 'm_Trf', 'm_or'); nm_ = 'Location Mark'
@@ -945,6 +945,15 @@ def _tag_angle(out, recs):
             v_ = 0.0 if ori_ == 0 else (math.pi / 2 if ori_ == 1 else (a_ if ori_ == 2 and isinstance(a_, float) else None))
             if v_ is not None: _setp(o_['params'], 'Angle', 'Double', v_)
         except Exception: continue
+
+def _ftin(ft):
+    """feet (float) -> Revit imperial length string with 1/256 inch precision: 1'-9 129/256", 6", 4 181/256", -3'-2 95/256", 9'-10 1/2" """
+    from fractions import Fraction
+    n_ = round(abs(ft) * 12 * 256); sg_ = '-' if ft < 0 else ''
+    ft_i, rem_ = divmod(n_, 12 * 256); inch_, fr_ = divmod(rem_, 256)
+    fr_ = Fraction(fr_, 256); fs_ = ('%d/%d' % (fr_.numerator, fr_.denominator)) if fr_ else ''
+    ins_ = ' '.join(x_ for x_ in (str(inch_) if inch_ or not fr_ else '', fs_) if x_)
+    return sg_ + ((str(ft_i) + "'-" + ins_ + '"') if ft_i else ins_ + '"')
 
 def _floor_elev_params(out, recs):
     """Floor: m_bottom / m_top (feet, absolute from the project base point) = Elevation at Bottom / Top (and Core, Thickness = Core Thickness = top - bottom, i.e. floors without finish layers)."""
