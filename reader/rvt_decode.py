@@ -295,6 +295,7 @@ class Dec:
 try:
     if os.environ.get('RVT_NOFAST'): raise ImportError
     import rvt_core as _RC
+    _RC.RecDecoder      # an rvt_core of another ABI/version may import but lack the class: then use the Python decoder, not crash at make_dec
 except Exception:
     _RC = None
 
