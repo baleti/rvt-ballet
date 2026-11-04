@@ -14,7 +14,7 @@ Usage:  rvt2text.py FILE [--max-strings N] [--json]
 import sys, os, re, io, zlib, struct, zipfile, collections, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import olefile
-from rvtfmt import strip_pages, inflate_stream, GZ
+from rvtfmt import strip_pages, inflate_stream, GZ, bounded_inflate
 import fmt_parser as fp
 import export_schemas as ES
 import rvt_elements as RE
@@ -30,7 +30,7 @@ def segments(stored):
         i = data.find(GZ, pos)
         if i < 0: return
         d = zlib.decompressobj(-15)
-        try: out = d.decompress(mv[i + 10:])
+        try: out = bounded_inflate(d, mv[i + 10:])
         except zlib.error: pos = i + 4; continue
         yield out
         pos = len(data) - len(d.unused_data)
@@ -44,7 +44,7 @@ def damaged_members(stored):
         if i < 0: return bad
         d = zlib.decompressobj(-15)
         try:
-            out = d.decompress(mv[i + 10:]); tail = d.unused_data
+            out = bounded_inflate(d, mv[i + 10:]); tail = d.unused_data
             if len(tail) >= 8 and struct.unpack('<II', tail[:8]) == (zlib.crc32(out) & 0xffffffff, len(out) & 0xffffffff):
                 pos = len(data) - len(tail) + 8; continue
         except zlib.error: pass
@@ -56,7 +56,7 @@ def single_member_intact(stored):
     data = strip_pages(stored); i = data.find(GZ)
     if i < 0 or i > 16: return True            # not this layout: nothing to judge
     d = zlib.decompressobj(-15)
-    try: out = d.decompress(data[i + 10:])
+    try: out = bounded_inflate(d, data[i + 10:])
     except zlib.error: return False
     t = d.unused_data
     return len(t) >= 8 and struct.unpack('<II', t[:8]) == (zlib.crc32(out) & 0xffffffff, len(out) & 0xffffffff)
@@ -97,7 +97,7 @@ def joined(stored):
             if spans:
                 from concurrent.futures import ThreadPoolExecutor
                 def inf(sp):
-                    d = zlib.decompressobj(-15); out = d.decompress(data[sp[0] + 10: sp[1]])
+                    d = zlib.decompressobj(-15); out = bounded_inflate(d, data[sp[0] + 10: sp[1]])
                     if len(d.unused_data) > 8: raise ValueError('span mismatch')
                     return out
                 with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as ex: outs = list(ex.map(inf, spans))
