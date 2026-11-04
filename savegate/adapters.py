@@ -59,6 +59,23 @@ def _crc16_fn(dwgfmt):
     except Exception: return dwgfmt.crc16
 
 
+def _preview_same_modulo_offsets(a, b):
+    """AcDb:Preview source a vs output b: equal except the absolute file offsets of the image records, all shifted by the SAME delta (the writer re-points them when the section moves, e.g. an output that shrank). Layout: sentinel(16) size(4) count(1) then count x (code(1) start(4) size(4))."""
+    import struct as st
+    try:
+        if len(a) != len(b) or len(a) < 21 or a[:21] != b[:21]: return False
+        cnt = a[20]
+        if cnt > 8 or 21 + 9 * cnt > len(a): return False
+        deltas = set(); end = 21 + 9 * cnt
+        for i in range(cnt):
+            o = 21 + 9 * i
+            if a[o] != b[o] or a[o + 5:o + 9] != b[o + 5:o + 9]: return False
+            deltas.add(st.unpack_from('<i', b, o + 1)[0] - st.unpack_from('<i', a, o + 1)[0])
+        return len(deltas) == 1 and a[end:] == b[end:]
+    except Exception:
+        return False
+
+
 class DwgAdapter:
     name = 'dwg'
     _dmg_memo = {}
@@ -298,7 +315,7 @@ class DwgAdapter:
             for n in sorted(names - {'AcDb:AcDbObjects', 'AcDb:Handles', 'AcDb:Header', ''}):
                 if n not in ia['sections'] or n not in ib['sections']: raise VerifyFailed('output section %s added or dropped' % n)
                 x = bytes(dwgload.section(src, ia, n)); y = bytes(dwgload.section(bytes(buf), ib, n))
-                if x != y and not (n == 'AcDb:Classes' and len(y) > len(x)): raise VerifyFailed('output section %s differs from the source' % n)
+                if x != y and not (n == 'AcDb:Classes' and len(y) > len(x)) and not (n == 'AcDb:Preview' and _preview_same_modulo_offsets(x, y)): raise VerifyFailed('output section %s differs from the source' % n)
         # AC1015: locator 3/4 payloads (template / measurement-preview tail) and the fixed file-header area behind the locator table (bytes 97 up to the first section)
         # are carried over verbatim; measured on 3 real files (one move + one add_line): only the locator offsets/sizes and the header CRC differ (c4x-perf, item 89 open part)
         if src is not None and src[:6] == bytes(buf[:6]) and m.version == 'AC1015':
