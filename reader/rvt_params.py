@@ -501,6 +501,12 @@ def params(path, geom=None):
             zo_ = p_.get('z Offset Value|Double', p_.get('z Offset Value')); z_ = re_ + so_ + (zo_ if isinstance(zo_, float) else 0.0)          # the instance's z offset (e.g. 0.1837 on the 50x200 timbers) shifts the member line
             top_, bot_ = {0: (z_, z_ - dep_), 1: (z_ + dep_ / 2, z_ - dep_ / 2), 2: (z_ + dep_, z_)}[zj_]
         elif abs(so_ - eo_) < 1e-6 and zj_ in (0, 1, 2): continue
+        elif abs(so_ - eo_) < 1e-6 and zj_ == 3 and sym_ is not None and _CUR_YR[0] >= 2022 and not os.environ.get('RVT_NOROTBOX'):          # origin justification, rectangular B x D section rotated by Cross-Section Rotation: the section's reference is its (-B/2, +D/2) point, so centre z = line z + D/2 cos + B/2 sin, vertical half extent = (|B sin| + |D cos|) / 2 (rst_basic 2022/2023: 96 beams exact; Revit 2020/2021 report 0 for them, so only year >= 2022)
+            nv_ = F.named_values({}, cap, sym_); B_, D_ = (nv_.get('B') or (None,))[0], (nv_.get('D') or (None,))[0]; th_ = p_.get('Cross-Section Rotation')
+            if isinstance(B_, float) and isinstance(D_, float) and isinstance(th_, float) and B_ > 0 and D_ > 0:
+                zo_ = p_.get('z Offset Value|Double', p_.get('z Offset Value')); z_ = re_ + so_ + (zo_ if isinstance(zo_, float) else 0.0)
+                c_ = z_ + D_ / 2 * math.cos(th_) + B_ / 2 * math.sin(th_); h_ = (abs(B_ * math.sin(th_)) + abs(D_ * math.cos(th_))) / 2
+                top_, bot_ = c_ + h_, c_ - h_
         _setp(p_, 'Elevation at Top', 'Double', top_); _setp(p_, 'Elevation at Bottom', 'Double', bot_)
     # reference points: Location Mark = the two nearest non-parallel straight grids with the signed plan offset in mm (positive towards +x / +y), letters before digits, '(0)' omitted (2023 rst_advanced: 467 of 499 exact; curved grids not handled)
     gr_ = []
