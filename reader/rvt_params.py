@@ -564,6 +564,7 @@ def params(path, geom=None):
     if not os.environ.get('RVT_NORBN'): _rebar_number(out, recs)
     if not os.environ.get('RVT_NOVIEWSHEET'): _view_sheet_params(out, recs)
     if not os.environ.get('RVT_NOVIEWREF'): _view_referencing_params(out, recs)
+    if not os.environ.get('RVT_NOVPCOPY'): _viewport_view_params(out, recs)
     ha_ = any(o_['params'].get('Has Association|Integer', o_['params'].get('Has Association', 0)) == 1 for o_ in out.values() if o_['class'] == 'FamilyInstance')          # 2023+: analytical members are associated when the file's physical members are (rst_advanced 2023: all 1, rst_basic 2023: all 0)
     for o_ in out.values():
         if o_['class'] in ('AnalyticalMember', 'AnalyticalPanel'): _setp(o_['params'], 'Has Association', 'Integer', 1 if ha_ else 0)
@@ -1064,6 +1065,17 @@ def _view_sheet_params(out, recs):
                     if tgt is None: continue
                     if isinstance(info[hv].get('Sheet Number'), str): _setp(tgt, 'Referencing Sheet', 'String', info[hv]['Sheet Number'])
                     if isinstance(info[hv].get('Detail Number'), str): _setp(tgt, 'Referencing Detail', 'String', info[hv]['Detail Number'])
+def _viewport_view_params(out, recs):
+    """A viewport exposes the parameters of the view it places (View Scale, Crop View, Far Clip ..., Dependency): copy the view's parameter entries the viewport lacks (exact key)."""
+    for e_, o_ in out.items():
+        if o_['class'] != 'Viewport': continue
+        try: v_ = int(recs[e_]['fields'].get('m_dbViewId'))
+        except Exception: continue
+        vo_ = out.get(v_)
+        if not vo_ or not vo_['class'].startswith('DBView'): continue
+        for k_, x_ in vo_['params'].items():
+            if k_ not in o_['params'] and 'Orientation' not in k_: o_['params'][k_] = x_          # Orientation differs per viewport vs view in 2024 Structural (8 wrong): not copied
+
 def _view_referencing_params(out, recs):
     """Referencing Sheet / Referencing Detail of a referenced view (callout / section / elevation / plan reference): the ViewReferencing record stores view -> (m_refViewId, m_refSheetId); the sheet is the sheet number of m_refSheetId, the detail the detail number of the viewport of m_refViewId on that sheet. Markers and viewports of the view carry the same values; every other view reports ''"""
     pairs = {}
