@@ -589,6 +589,10 @@ def params(path, geom=None):
     if not os.environ.get('RVT_NODEP'): _view_dependency(out, recs)
     if not os.environ.get('RVT_NOCOVER'): _rebar_cover_params(out, recs)
     if not os.environ.get('RVT_NOVPCOPY'): _viewport_view_params(out, recs)
+    for o_ in out.values():          # Area elements (category Areas -2003200): Area Type is the String 'Gross Building Area' in 180 of 180 Revit rows (2020-2026), the reader had the raw ElementId
+        if o_['class'] == 'RoomElem' and not os.environ.get('RVT_NOAREATYPE') and o_['params'].get('Category|ElementId') == -2003200:
+            for k_ in [k_ for k_ in o_['params'] if k_.startswith('Area Type|')]: del o_['params'][k_]
+            o_['params']['Area Type|String'] = 'Gross Building Area'
     ha_ = any(o_['params'].get('Has Association|Integer', o_['params'].get('Has Association', 0)) == 1 for o_ in out.values() if o_['class'] == 'FamilyInstance')          # 2023+: analytical members are associated when the file's physical members are (rst_advanced 2023: all 1, rst_basic 2023: all 0)
     for o_ in out.values():
         if o_['class'] in ('AnalyticalMember', 'AnalyticalPanel'): _setp(o_['params'], 'Has Association', 'Integer', 1 if ha_ else 0)
