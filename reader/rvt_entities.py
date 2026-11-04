@@ -29,6 +29,14 @@ def extract(path, extra=(), only_ids=None, want_all=False, slim=None):
     if _F and _F.on():
         _r = _F.extract(path, extra=extra, only_ids=only_ids, want_all=want_all, slim=slim)
         _r.setdefault('suspect', sorted(k for k in _r['recs'] if k[0] == 0))
+        if 'damaged' not in _r:  # native path does not report damaged gzip members: same check as the Python path
+            _d = {}
+            _o = S.load(path)[0]
+            for _pn in sorted(x for x in ['/'.join(e) for e in _o.listdir(streams=True)] if x.startswith('Partitions/')):
+                _nb = T.damaged_members(_o.openstream(_pn).read())
+                if _nb: _d[_pn] = _nb
+                if _nb and os.environ.get('RVT_STRICT'): raise ValueError('damaged gzip member(s) in %s: %d' % (_pn, _nb))
+            _r['damaged'] = _d
         return _r
     o, cls, ids = S.load(path); W = S.id_size(cls); F = '<I' if W == 4 else '<Q'; sch = D.Schema(cls); dec = D.make_dec(sch, idsize=W); idarr = np.array(sorted(ids), dtype=np.uint32 if W == 4 else np.uint64)
     EH = sch.by.get('ElementHeader', -999) + 12; names = {i + 12: c['name'] for i, c in enumerate(cls)}; et = I.element_tags(cls)
