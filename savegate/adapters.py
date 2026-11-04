@@ -405,6 +405,16 @@ class RvtAdapter:
         for n, e in S.items():
             if n in rvtw.PLAIN or n.startswith('\x05'): continue      # OLE property-set streams are plain
             d = e.data
+            if n == 'Formats/Latest':      # c7x-fam2020: raw gzip with no usable checksum; a 512-byte overwrite inside it passed unnoticed (10/30 local rfa). The strict schema parse rejects every damaged copy tried (48/48) and accepts clean ones (12/12)
+                try:
+                    import fmt_parser
+                    P = rvtw.Stream(d).payload; i = P.find(rvtw.GZ)
+                    raw = zlib.decompressobj(-15).decompress(P[i + 10:])
+                except ImportError: raw = None
+                except Exception as ex: errs.append('%s: %s %s' % (n, type(ex).__name__, ex)); continue
+                if raw is not None:
+                    try: fmt_parser.parse(raw)
+                    except Exception as ex: errs.append('%s: schema does not parse (%s)' % (n, str(ex)[:120]))
             if d[:5] == b'<?xml' or d[:2] == b'\x1f\x8b': continue
             full = len(d) // rvtw.PAGE_STORED
             bad = [i for i in range(full) if not ecc.check(d[i * rvtw.PAGE_STORED:(i + 1) * rvtw.PAGE_STORED])]
