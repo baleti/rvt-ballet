@@ -564,6 +564,7 @@ def params(path, geom=None):
     if not os.environ.get('RVT_NORBN'): _rebar_number(out, recs)
     if not os.environ.get('RVT_NOVIEWSHEET'): _view_sheet_params(out, recs)
     if not os.environ.get('RVT_NOVIEWREF'): _view_referencing_params(out, recs)
+    if not os.environ.get('RVT_NODEP'): _view_dependency(out, recs)
     if not os.environ.get('RVT_NOVPCOPY'): _viewport_view_params(out, recs)
     ha_ = any(o_['params'].get('Has Association|Integer', o_['params'].get('Has Association', 0)) == 1 for o_ in out.values() if o_['class'] == 'FamilyInstance')          # 2023+: analytical members are associated when the file's physical members are (rst_advanced 2023: all 1, rst_basic 2023: all 0)
     for o_ in out.values():
@@ -1065,6 +1066,36 @@ def _view_sheet_params(out, recs):
                     if tgt is None: continue
                     if isinstance(info[hv].get('Sheet Number'), str): _setp(tgt, 'Referencing Sheet', 'String', info[hv]['Sheet Number'])
                     if isinstance(info[hv].get('Detail Number'), str): _setp(tgt, 'Referencing Detail', 'String', info[hv]['Detail Number'])
+def _view_dependency(out, recs):
+    """Dependency (-1005182, String) of views and their viewers / viewports / section marks: 'Primary' when the view has dependent views, 'Dependent on <primary name>' when m_primaryViewId is set, else 'Independent'
+    (Revit exports, 66 corpus files: only the rme samples have Primary / Dependent)."""
+    def nm(x):
+        o = out.get(x)
+        if not o: return None
+        for k in ('View Name|String', 'View Name', 'Name|String', 'Name'):
+            if isinstance(o['params'].get(k), str): return o['params'][k]
+    def view_of(e_, o_):
+        if o_['class'].startswith('DBView'): return e_
+        v_ = recs[e_]['fields'].get('m_dbViewId')
+        try: return int(v_)
+        except Exception: return None
+    dep = {}
+    for e_, o_ in out.items():
+        if not o_['class'].startswith('DBView'): continue
+        f_ = recs[e_]['fields']; pr_ = f_.get('m_primaryViewId'); ds_ = f_.get('m_dependentViewIds')
+        try: pr_ = int(pr_)
+        except Exception: pr_ = None
+        if pr_ is not None and pr_ not in _INVALID and pr_ in out:
+            n_ = nm(pr_); dep[e_] = ('Dependent on ' + n_) if n_ else None
+        elif isinstance(ds_, list) and ds_: dep[e_] = 'Primary'
+        else: dep[e_] = 'Independent'
+    for e_, o_ in out.items():
+        if o_['class'] not in _DEP_CLASSES and not o_['class'].startswith('DBView'): continue
+        v_ = view_of(e_, o_); d_ = dep.get(v_, 'Independent' if v_ is None or v_ in _INVALID else None)
+        if d_ is not None and not any(k_.split('|')[0] == 'Dependency' for k_ in o_['params']): _setp(o_['params'], 'Dependency', 'String', d_)
+
+_DEP_CLASSES = ('Viewer', 'Viewer3d', 'Viewport', 'Section', 'InteriorElevArrow', 'Callout', 'Elevation', 'GCSViewport')
+
 def _viewport_view_params(out, recs):
     """A viewport exposes the parameters of the view it places (View Scale, Crop View, Far Clip ..., Dependency): copy the view's parameter entries the viewport lacks (exact key)."""
     for e_, o_ in out.items():
