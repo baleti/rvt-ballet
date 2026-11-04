@@ -565,6 +565,7 @@ def params(path, geom=None):
     if not os.environ.get('RVT_NOVIEWSHEET'): _view_sheet_params(out, recs)
     if not os.environ.get('RVT_NOVIEWREF'): _view_referencing_params(out, recs)
     if not os.environ.get('RVT_NODEP'): _view_dependency(out, recs)
+    if not os.environ.get('RVT_NOCOVER'): _rebar_cover_params(out, recs)
     if not os.environ.get('RVT_NOVPCOPY'): _viewport_view_params(out, recs)
     ha_ = any(o_['params'].get('Has Association|Integer', o_['params'].get('Has Association', 0)) == 1 for o_ in out.values() if o_['class'] == 'FamilyInstance')          # 2023+: analytical members are associated when the file's physical members are (rst_advanced 2023: all 1, rst_basic 2023: all 0)
     for o_ in out.values():
@@ -1066,6 +1067,31 @@ def _view_sheet_params(out, recs):
                     if tgt is None: continue
                     if isinstance(info[hv].get('Sheet Number'), str): _setp(tgt, 'Referencing Sheet', 'String', info[hv]['Sheet Number'])
                     if isinstance(info[hv].get('Detail Number'), str): _setp(tgt, 'Referencing Detail', 'String', info[hv]['Detail Number'])
+_COVER_NAMES = {-1013439: 'Rebar Cover - Bottom Face', -1013438: 'Rebar Cover - Top Face', -1013437: 'Rebar Cover - Other Faces', -1013436: 'Rebar Cover - Interior Face', -1013435: 'Rebar Cover - Exterior Face'}
+
+def _rebar_cover_params(out, recs):
+    """Rebar Cover - <face> (ElementId of a CoverType): stored per element in m_cellList cells' m_stableFaceRefsMap as (face ref -> {m_paramId (unsigned 64 of the negative parameter id), m_setting = cover type id}).
+    Several entries of one parameter that disagree = -1 (wall 600777 in 2024 Structural); a sibling parameter of the same set (Bottom/Top/Other or Interior/Exterior/Other) with no entry = -1 (606358 Top)."""
+    for e_, o_ in out.items():
+        cl_ = recs[e_]['fields'].get('m_cellList')
+        cells_ = ((cl_ or {}).get('obj') or {}).get('m_cells') if isinstance(cl_, dict) else None
+        if not isinstance(cells_, list): continue
+        vals_ = {}
+        for c_ in cells_:
+            m_ = ((c_ or {}).get('obj') or {}).get('m_stableFaceRefsMap') if isinstance(c_, dict) else None
+            if not isinstance(m_, list): continue
+            for it_ in m_:
+                sec_ = it_.get('second') if isinstance(it_, dict) else None
+                if not isinstance(sec_, dict): continue
+                try: pid_ = int(sec_['m_paramId']); st_ = int(sec_['m_setting'])
+                except Exception: continue
+                if pid_ >= 1 << 63: pid_ -= 1 << 64
+                if pid_ in _COVER_NAMES and 0 < st_ < 1 << 40: vals_.setdefault(pid_, set()).add(st_)
+        if not vals_: continue
+        wall_ = -1013436 in vals_ or -1013435 in vals_
+        for pid_ in ((-1013437, -1013436, -1013435) if wall_ else (-1013439, -1013438, -1013437)):
+            v_ = vals_.get(pid_, set()); _setp(o_['params'], _COVER_NAMES[pid_], 'ElementId', next(iter(v_)) if len(v_) == 1 else -1)
+
 def _view_dependency(out, recs):
     """Dependency (-1005182, String) of views and their viewers / viewports / section marks: 'Primary' when the view has dependent views, 'Dependent on <primary name>' when m_primaryViewId is set, else 'Independent'
     (Revit exports, 66 corpus files: only the rme samples have Primary / Dependent)."""
