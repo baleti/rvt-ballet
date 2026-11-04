@@ -43,6 +43,7 @@ def stored_params(f, by_name=False):
             if by_name:
                 nm = PNAMES.get(str(pid))
                 if nm is None: continue
+                if nm in ('Bold', 'Italic', 'Underline') and isinstance(v, float) and v == int(v): v = int(v)      # text-style flags are Integer parameters in Revit; stored as a double they scored wrong (SpotElevationStyle 42 values, 2026 Structural)
                 out[nm] = v
             else: out[pid] = v
     return out
