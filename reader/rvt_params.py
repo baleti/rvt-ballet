@@ -13,7 +13,7 @@ _ENUM_FN = os.environ.get('RVT_ENUM_FILE') or os.path.join(HERE, 'enum_rules.jso
 ENUM = json.load(open(_ENUM_FN)) if os.path.exists(_ENUM_FN) and not os.environ.get('RVT_NOENUM') else {}     # learn_enum.py: value = table[stored enum field] / per-class constants
 
 _VIEWCAT = {'DBViewSchedule': -2000573, 'DBViewProject': -1, 'RbsDbViewSystemNavigator': -1, 'DBViewPlan': -2000279, 'DBViewAnonDrafting': -2000279, 'DBViewRendering': -2000279, 'DBViewDrafting': -2003100}
-_CATFIX = {'PropertySetElement': -1, 'Viewer3d': -2000279, 'Section': -2000279, 'GStyleElem': -1}      # Section (view mark element): Revit Category = Views in 20/20 (2021 rst_basic 8, 2024 6, 2026 6)
+_CATFIX = {'PropertySetElement': -1, 'InteriorElevArrow': -2000279, 'Viewer3d': -2000279, 'Section': -2000279, 'GStyleElem': -1}      # Section (view mark element): Revit Category = Views in 20/20 (2021 rst_basic 8, 2024 6, 2026 6)
 
 def _cast(stg, v):
     try:
