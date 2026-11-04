@@ -28,6 +28,19 @@ def check_not_truncated(o, path):
             if n * ss < e.size: raise ValueError('corrupt CFB: stream %r declares %d bytes but its sector chain holds %d' % (e.name, e.size, n * ss))
     if os.path.getsize(path) < need * ss: raise ValueError('file truncated: directory needs %d bytes, file has %d' % (need * ss, os.path.getsize(path)))
 
+def check_fat_consistent(o):
+    """no sector may belong to two chains (or to one chain twice): a flipped FAT entry that redirects a chain into another stream's sectors silently read wrong data (27.9 MB Structural 2024: Partitions/20 changed, length check passed). Clean on 100+ corpus/sample files of 2010..2026."""
+    fat = o.fat; claim = {}
+    def walk(start, who):
+        s = start; n = 0
+        while 0 <= s < len(fat):
+            if s in claim: raise ValueError('corrupt CFB: sector %d belongs to two chains (%r and %r)' % (s, claim[s], who))
+            claim[s] = who; n += 1; s = fat[s]
+    for e in o.direntries:
+        if e is not None and e.entry_type == 2 and e.size >= o.minisectorcutoff: walk(e.isectStart, e.name)
+    walk(o.root.isectStart, 'ministream'); walk(o.first_dir_sector, 'directory')
+    if o.first_mini_fat_sector >= 0: walk(o.first_mini_fat_sector, 'minifat')
+
 REQUIRED_STREAMS = ('BasicFileInfo', 'Formats/Latest', 'Global/Latest', 'Global/ElemTable', 'Global/PartitionTable', 'Global/History', 'Global/DocumentIncrementTable')
 def check_required_streams(o):
     """a damaged directory entry makes a stream vanish (name bit flip) and the reader carried on without it (2024 Snowdon HVAC: Global/Latest silently absent); every Revit file of the corpus (78 + 21 older samples) has these and at least one Partitions/N"""
@@ -44,6 +57,7 @@ def load(path):
     o = olefile.OleFileIO(path)
     check_not_truncated(o, path)
     check_required_streams(o)
+    check_fat_consistent(o)
     for e_ in o.listdir(streams=True):                       # directory size cut below the real chain: the gzip tail vanishes without any error
         n_ = '/'.join(e_)
         if n_.startswith('Partitions/') and T.partition_cut(o.openstream(e_).read()):
