@@ -485,7 +485,11 @@ def params(path, geom=None):
             am = F.S_(recs[eid]['fields'], 'm_oFamInstUserData', 'm_analyticalModelId')
             if am is not None and int(am) in out and out[int(am)]['class'].startswith('AnalyticalModel'): out[int(am)]['params'].setdefault('Length', o['params']['Length'])
     # structural framing: Elevation at Top / Bottom of horizontal members from the reference level + offset, the z justification and the section depth (type Height / Diameter); 0 for sloped members and 'origin' justification (rst_basic 2020 gt: 256+18 members)
-    for e_, re_ in refelev_.items():
+    for e_, re_ in refelev_.items():                                 # the member's own m_refLevelElev beats the learned host-sketch-plane rule that listed first (it gave the host level's z: 30 wrong per rst_basic file; own-field rule 0 bad of 664); a value within 1e-9 is kept (last-bit differences scored wrong)
+        o_ = out.get(e_)
+        if o_ is not None and re_ == 0.0 and not os.environ.get('RVT_NOREFELEVPREF'):          # only the exact 0.0 field value: for non-zero values the learned rule is right on Snowdon 2024 (6 elements where the own field is 0.5 ft off)
+            cur_ = next((v_ for k_, v_ in o_['params'].items() if k_.split('|')[0] == 'Reference Level Elevation' and isinstance(v_, float)), None)
+            if cur_ is None or abs(cur_ - re_) >= 1e-9: _setp(o_['params'], 'Reference Level Elevation', 'Double', re_)
         o_ = out.get(e_)
         if o_ is None or o_['params'].get('Category|ElementId') != -2001320: continue
         p_ = o_['params']; so_, eo_ = p_.get('Start Level Offset'), p_.get('End Level Offset')
