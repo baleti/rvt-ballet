@@ -29,6 +29,13 @@ def _model_dropped_anon(ms, mo, h):
     return h not in mo.blocks and isinstance(n, str) and n.upper().startswith(('*U', '*E'))
 
 
+def _bn(m, v):
+    """_plain for a block name; on AC1015 all paper space blocks are plain '*Paper_Space' in the file and the model numbers the non-active ones (1, 2, ..) depending on which layout owns entmode-1 entities, so those digits are not a rename (erasing the last paper-space entity changes the active one)"""
+    v = _plain(v)
+    if getattr(m, 'version', None) == 'AC1015' and isinstance(v, str) and v.lower().startswith('*paper_space'): v = '*Paper_Space'
+    return v
+
+
 def _plain(v):
     """repr with the model's duplicate-name suffix '~<handle>' removed (two anonymous '*D' blocks are told apart by the model only while both exist)."""
     return re.sub(r"(\*[A-Za-z]+)~[0-9a-f]+", r"\1", repr(v) if not isinstance(v, str) else v)
@@ -174,9 +181,9 @@ class DwgAdapter:
             p = mo.objs.get(h)
             if p is None or p.raw == o.raw: continue
             if o.type in (4, 5): bad.append(('struct_changed', 'obj:%x' % h))
-            elif o.type == 49 and _plain(ms.blocks.get(h)) != _plain(mo.blocks.get(h)) and not _model_dropped_anon(ms, mo, h): bad.append(('block_renamed', 'obj:%x' % h))
+            elif o.type == 49 and _bn(ms, ms.blocks.get(h)) != _bn(mo, mo.blocks.get(h)) and not _model_dropped_anon(ms, mo, h): bad.append(('block_renamed', 'obj:%x' % h))
         for h, n in ms.blocks.items():
-            if h in mo.blocks and _plain(mo.blocks[h]) != _plain(n) and ('block_renamed', 'obj:%x' % h) not in bad: bad.append(('block_renamed', 'obj:%x' % h))
+            if h in mo.blocks and _bn(mo, mo.blocks[h]) != _bn(ms, n) and ('block_renamed', 'obj:%x' % h) not in bad: bad.append(('block_renamed', 'obj:%x' % h))
         # 'must_delete': handles the caller explicitly asked to erase (as opposed to 'deleted', which also lists side effects that are only tolerated, e.g. the hidden content of a
         # dynamic-block instance whose last INSERT was erased): they must be gone from the output's object map (an object that was not erased is identical in both snapshots)
         for k in manifest.get('must_delete', ()):
