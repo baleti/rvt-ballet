@@ -672,7 +672,7 @@ def params(path, geom=None):
                 p_ = out[e_]['params']
                 _setp(p_, 'Bar Length', 'Double', ln_[0]); _setp(p_, 'Quantity', 'Integer', len(bars_)); _setp(p_, 'Total Bar Length', 'Double', float(sum((math.floor(l_ / rsa_ + 0.5) * rsa_) if rsa_ else l_ for l_ in ln_))); _setp(p_, 'Layout Rule', 'Integer', 0 if len(bars_) == 1 else 2)          # a single bar is Layout Rule 0 (Single): gt4 rst_basic 2020-2023, 44 of 44 with Quantity 1 are 0 and 180 of 180 with more bars are 2
                 _setp(p_, 'Spacing', 'Double', math.dist(bars_[0][0]['p0'], bars_[1][0]['p0']) if len(bars_) > 1 else 0.0)
-                if isinstance(v_.get('diameter'), float): _setp(p_, 'Reinforcement Volume', 'Double', float(sum(ln_)) * math.pi * (v_['diameter'] / 2) ** 2)
+                if isinstance(v_.get('diameter'), float): _setp(p_, 'Reinforcement Volume', 'Double', p_['Total Bar Length|Double'] * math.pi * (v_['diameter'] / 2) ** 2)
     for o_ in out.values():                                          # rebar: volume = total bar length x bar cross-section (Bar Diameter follows from the bar type by the learned rules)
         if o_['class'] != 'Rebar': continue
         p_ = o_['params']; t_ = p_.get('Total Bar Length|Double'); bd_ = next((v_ for k_, v_ in p_.items() if k_.split('|')[0] == 'Bar Diameter' and isinstance(v_, float)), None)
