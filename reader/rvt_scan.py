@@ -28,9 +28,17 @@ def check_not_truncated(o, path):
             if n * ss < e.size: raise ValueError('corrupt CFB: stream %r declares %d bytes but its sector chain holds %d' % (e.name, e.size, n * ss))
     if os.path.getsize(path) < need * ss: raise ValueError('file truncated: directory needs %d bytes, file has %d' % (need * ss, os.path.getsize(path)))
 
+REQUIRED_STREAMS = ('BasicFileInfo', 'Formats/Latest', 'Global/Latest', 'Global/ElemTable', 'Global/PartitionTable', 'Global/History', 'Global/DocumentIncrementTable')
+def check_required_streams(o):
+    """a damaged directory entry makes a stream vanish (name bit flip) and the reader carried on without it (2024 Snowdon HVAC: Global/Latest silently absent); every Revit file of the corpus (78 + 21 older samples) has these and at least one Partitions/N"""
+    names = {'/'.join(e) for e in o.listdir(streams=True)}
+    miss = [r for r in REQUIRED_STREAMS if r not in names]
+    if miss or not any(n.startswith('Partitions/') for n in names): raise ValueError('corrupt CFB directory: required stream(s) missing: %s' % (', '.join(miss) or 'Partitions/*'))
+
 def load(path):
     o = olefile.OleFileIO(path)
     check_not_truncated(o, path)
+    check_required_streams(o)
     cls, _ = fp.parse(inflate_stream(o.openstream('Formats/Latest').read())[1])
     et = inflate_stream(o.openstream('Global/ElemTable').read())[1]
     idsize = id_size(cls)
