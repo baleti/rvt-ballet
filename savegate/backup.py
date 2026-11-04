@@ -1,5 +1,5 @@
 """Versioned backups next to the file (<dir>/.savegate/), falling back to the user cache dir."""
-import os, re, sys, shutil, time, hashlib
+import os, stat, re, sys, shutil, time, hashlib
 from .ioretry import open_retry, sha256_retry
 from .atomic import long_path, sha256_file, fsync_dir, full_fsync, write_temp, commit_temp
 from .errors import DiskError, SaveError, Conflict
@@ -103,6 +103,8 @@ def make_backup(path, keep=20, max_bytes=0, expect_sha=None):
             _mkdir(bd)
             dst = os.path.join(bd, name); part = dst + '.part'
             with open_retry(path) as a, open(long_path(part), 'wb') as b:
+                try: os.fchmod(b.fileno(), stat.S_IMODE(os.fstat(a.fileno()).st_mode) | 0o600)      # never more permissive than the original (a 0640 drawing got a 0664 backup under umask 002)
+                except (AttributeError, OSError): pass
                 shutil.copyfileobj(a, b, 1 << 22); b.flush(); full_fsync(b.fileno())
             if sha256_file(part) != src_hash:
                 os.remove(long_path(part)); raise OSError('backup hash mismatch')
