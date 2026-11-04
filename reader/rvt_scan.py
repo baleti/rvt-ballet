@@ -32,6 +32,11 @@ REQUIRED_STREAMS = ('BasicFileInfo', 'Formats/Latest', 'Global/Latest', 'Global/
 def check_required_streams(o):
     """a damaged directory entry makes a stream vanish (name bit flip) and the reader carried on without it (2024 Snowdon HVAC: Global/Latest silently absent); every Revit file of the corpus (78 + 21 older samples) has these and at least one Partitions/N"""
     names = {'/'.join(e) for e in o.listdir(streams=True)}
+    allp = ['/'.join(e) for e in o.listdir(streams=True)]
+    dup = sorted({n for n in allp if allp.count(n) > 1})
+    if dup: raise ValueError('corrupt CFB directory: duplicate stream name(s): %s' % ', '.join(dup[:5]))
+    badp = [n for n in allp if n.startswith('Partitions/') and not n.split('/', 1)[1].isdigit()]    # numeric in all 102 corpus/sample files
+    if badp: raise ValueError('corrupt CFB directory: non-numeric partition name(s): %s' % ', '.join(badp[:5]))
     miss = [r for r in REQUIRED_STREAMS if r not in names]
     if miss or not any(n.startswith('Partitions/') for n in names): raise ValueError('corrupt CFB directory: required stream(s) missing: %s' % (', '.join(miss) or 'Partitions/*'))
 
