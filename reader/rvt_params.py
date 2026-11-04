@@ -592,6 +592,10 @@ def params(path, geom=None):
         if isinstance(st_, int) and st_ in recs:
             cl_ = _SYSCLASS.get(recs[st_]['fields'].get('m_basicSystemType')) if recs[st_]['class'] in ('RbsHvacSystemType', 'RbsPipingSystemType') else None
             if cl_ and not any(k_.split('|')[0] == 'System Classification' and isinstance(v_, str) for k_, v_ in o_['params'].items()): _setp(o_['params'], 'System Classification', 'String', cl_)
+    _ct_ = _const_table().get(str(_yr_), {}) if not os.environ.get('RVT_NOCONST') else {}          # parameters every element of a class lists with one value in that year's Revit exports (build_const_params.py)
+    for o_ in out.values():
+        for nm_, stg_, v_ in _ct_.get(o_['class'], ()):
+            if not any(k_.split('|')[0] == nm_ for k_ in o_['params']): _setp(o_['params'], nm_, stg_, v_)
     if not os.environ.get('RVT_NORSCONST'):                           # RebarShape constants: in all 66 Revit exports (466 shapes) Family Name 'Rebar Shape', Shape/Type Image -1, End Treatments -1 (398), no counterexample
         for o_ in out.values():
             if o_['class'] != 'RebarShape': continue
@@ -874,6 +878,14 @@ def _rebar_total_rounding(recs):
         except Exception: pass
     return None
 
+
+_CONST_TAB = None
+def _const_table():
+    global _CONST_TAB
+    if _CONST_TAB is None:
+        try: _CONST_TAB = json.load(open(os.environ.get('RVT_CONST_FILE') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'const_params.json')))
+        except Exception: _CONST_TAB = {}
+    return _CONST_TAB
 
 def _setp(d, nm, stg, v):
     """derived value for parameter name+storage: replaces learned per-parameter-id guesses of the same name and storage"""
