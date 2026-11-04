@@ -283,6 +283,16 @@ class DwgAdapter:
                 if n not in ia['sections'] or n not in ib['sections']: raise VerifyFailed('output section %s added or dropped' % n)
                 x = bytes(dwgload.section(src, ia, n)); y = bytes(dwgload.section(bytes(buf), ib, n))
                 if x != y and not (n == 'AcDb:Classes' and len(y) > len(x)): raise VerifyFailed('output section %s differs from the source' % n)
+        # AC1015: locator 3/4 payloads (template / measurement-preview tail) and the fixed file-header area behind the locator table (bytes 97 up to the first section)
+        # are carried over verbatim; measured on 3 real files (one move + one add_line): only the locator offsets/sizes and the header CRC differ (c4x-perf, item 89 open part)
+        if src is not None and src[:6] == bytes(buf[:6]) and m.version == 'AC1015':
+            import dwgfmt
+            try: la = dwgfmt.read_r13_r2000(src)['locators']; lb = dwgfmt.read_r13_r2000(bytes(buf))['locators']
+            except Exception: la = lb = None
+            if la and lb and len(la) == len(lb):
+                if bytes(src[97:la[0][1]]) != bytes(buf[97:lb[0][1]]): raise VerifyFailed('output AC1015 file-header area differs from the source')
+                for (n, o1, z1), (n2, o2, z2) in zip(la, lb):
+                    if n in (3, 4, 5) and bytes(src[o1:o1 + z1]) != bytes(buf[o2:o2 + z2]): raise VerifyFailed('output AC1015 locator %d data differs from the source' % n)
         # the OUTPUT's own checksums: object map, header/classes sections, and the CRC16 of every object that differs from the source (c4x-perf item 80)
         import dwgload, dwgfmt
         d = dwgload.load(bytes(buf))

@@ -129,3 +129,22 @@ def test_native_crc16_agrees_with_library(monkeypatch):
         b = bytes(rnd.getrandbits(8) for _ in range(n))
         for seed in (0, 0xC0C1, 0xFFFF):
             assert dwgscene_fast.crc16(b, seed) == dwgfmt.crc16(b, seed), (n, seed)
+
+
+def test_ac1015_verbatim_regions_guard(tmp_path):
+    """AC1015 locator 4 payload and the file-header area behind the locator table must equal the source (c4x-perf item 89, AC1015 part)."""
+    import sys; sys.path.insert(0, DWGLIB)
+    import dwgdoc, dwgfmt, savegate as sg
+    sys.path.insert(0, os.path.dirname(__file__)); from test_savegate import cfg
+    buf = open(DWGLIB + '/templates/blank_2000.dwg', 'rb').read()
+    d = dwgdoc.Doc(buf); h = d.add_line((0, 0), (1, 1)); buf = d.save()
+    d = dwgdoc.Doc(buf); n = d.add_line((2, 2), (3, 3)); out = d.save()
+    L = dwgfmt.read_r13_r2000(out)['locators']
+    assert L[4][2] > 0
+    def run(o, name):
+        p = tmp_path / name; p.write_bytes(buf)
+        return sg.save(sg.open_doc(str(p), None, cfg()), o, {'added': [n]})
+    assert run(out, 'a.dwg').ok
+    for pos in (L[4][1], 100):
+        m = bytearray(out); m[pos] ^= 1
+        with pytest.raises(sg.VerifyFailed): run(bytes(m), 'b%d.dwg' % pos)
