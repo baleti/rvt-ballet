@@ -658,8 +658,9 @@ def params(path, geom=None):
                 v_ = (res_ or {}).get(e_)
                 if not v_ or not v_.get('bars'): continue
                 bars_ = v_['bars']; ln_ = [sum(math.dist(c['p0'], c['p1']) for c in b_ if c.get('type') == 'line') for b_ in bars_]
+                rsa_ = None if os.environ.get('RVT_NOREBARROUND') else _rebar_total_rounding(recs)
                 p_ = out[e_]['params']
-                _setp(p_, 'Bar Length', 'Double', ln_[0]); _setp(p_, 'Quantity', 'Integer', len(bars_)); _setp(p_, 'Total Bar Length', 'Double', float(sum(ln_))); _setp(p_, 'Layout Rule', 'Integer', 2)
+                _setp(p_, 'Bar Length', 'Double', ln_[0]); _setp(p_, 'Quantity', 'Integer', len(bars_)); _setp(p_, 'Total Bar Length', 'Double', float(sum((math.floor(l_ / rsa_ + 0.5) * rsa_) if rsa_ else l_ for l_ in ln_))); _setp(p_, 'Layout Rule', 'Integer', 2)
                 _setp(p_, 'Spacing', 'Double', math.dist(bars_[0][0]['p0'], bars_[1][0]['p0']) if len(bars_) > 1 else 0.0)
                 if isinstance(v_.get('diameter'), float): _setp(p_, 'Reinforcement Volume', 'Double', float(sum(ln_)) * math.pi * (v_['diameter'] / 2) ** 2)
     for o_ in out.values():                                          # rebar: volume = total bar length x bar cross-section (Bar Diameter follows from the bar type by the learned rules)
