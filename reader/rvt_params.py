@@ -76,13 +76,27 @@ def symbol_params(path, symbol_id, _depth=0):
     return out
 
 _CCN = None
+# Formats/Latest class count per Revit release (identical for every corpus file of a year, 78 files 2017-2026); independent of BasicFileInfo
+_CLS_YEAR = {3879: '2017', 4024: '2018', 4098: '2019', 4164: '2020', 4168: '2021', 4307: '2022', 4418: '2023', 4492: '2024', 4600: '2025', 4690: '2026'}
+_YEAR_CACHE = {}
 def _file_year(path):
+    """year from BasicFileInfo, cross-checked against the Formats/Latest class count; on disagreement the schema-derived year wins (a damaged BasicFileInfo must not select another year's tables)"""
+    if path in _YEAR_CACHE: return _YEAR_CACHE[path]
+    y = None
     try:
         import olefile
-        b = olefile.OleFileIO(path).openstream('BasicFileInfo').read()
-        m = re.search(r'20\d\d', b.decode('utf-16le', 'replace'))
-        return m.group(0) if m else None
-    except Exception: return None
+        o = olefile.OleFileIO(path)
+        m = re.search(r'20\d\d', o.openstream('BasicFileInfo').read().decode('utf-16le', 'replace'))
+        y = m.group(0) if m else None
+        try:
+            import rvt_scan as _S
+            n = len(_S.fp.parse(_S.inflate_stream(o.openstream('Formats/Latest').read())[1])[0]); ys = _CLS_YEAR.get(n)
+            if ys and y != ys:
+                sys.stderr.write('rvt_params: BasicFileInfo year %s disagrees with the schema (%s); using %s\n' % (y, ys, ys)); y = ys
+        except Exception: pass
+    except Exception: y = None
+    _YEAR_CACHE[path] = y
+    return y
 
 def _conceptual_name(path, enum, subcat):
     """ConceptualConstructionType names are built-in strings selected by (enum, mass sub-category): conceptual_construction_names.json (learned from the corpus, one table per Revit year: 2025+ spell the dash as a hyphen)"""
