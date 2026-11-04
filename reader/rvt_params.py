@@ -590,6 +590,12 @@ def params(path, geom=None):
     if not os.environ.get('RVT_NODEP'): _view_dependency(out, recs)
     if not os.environ.get('RVT_NOCOVER'): _rebar_cover_params(out, recs)
     if not os.environ.get('RVT_NOVPCOPY'): _viewport_view_params(out, recs)
+    for eid_, o_ in out.items():          # LinearDimString Total Length = sum of the segment values (Snowdon 2024: 81 of 90 multi-segment strings are the sum; the learned map gave the first segment)
+        if o_['class'] != 'LinearDimString' or os.environ.get('RVT_NODIMSUM'): continue
+        try:
+            sg_ = [x_.get('m_lockedValue') for x_ in recs[eid_]['fields']['m_ArrSegInfo']]
+            if len(sg_) > 1 and all(isinstance(x_, float) for x_ in sg_): _setp(o_['params'], 'Total Length', 'Double', sum(sg_))
+        except Exception: pass
     for o_ in out.values():          # Area elements (category Areas -2003200): Area Type is the String 'Gross Building Area' in 180 of 180 Revit rows (2020-2026), the reader had the raw ElementId
         if o_['class'] == 'RoomElem' and not os.environ.get('RVT_NOAREATYPE') and o_['params'].get('Category|ElementId') == -2003200:
             for k_ in [k_ for k_ in o_['params'] if k_.startswith('Area Type|')]: del o_['params'][k_]
