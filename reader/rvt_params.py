@@ -190,6 +190,7 @@ def params(path, geom=None):
                 try:                                           # bend diameters: the bar type's standard value, or its stirrup/tie value when the shape's style is 1 (rst_basic 2020: 122 of 122)
                     bt_ = recs[int(oi_['m_barTypeId'])]['fields']; st_ = recs[int(oi_['m_shapeId'])]['fields'].get('m_style')
                     bd_ = bt_.get('m_stirrupTieBendDiam') if st_ == 1 else bt_.get('m_standardBendDiam')
+                    if st_ in (0, 1) and not os.environ.get('RVT_NORSTYLE'): _setp(d, 'Style', 'Integer', st_)          # Rebar Style = the shape's m_style (Snowdon 2024: 14 of 14 rebars, 7 were wrong)
                     if isinstance(bd_, float): _setp(d, 'Bend Diameter', 'Double', bd_); _setp(d, 'Standard Bend Diameter', 'Double', bd_)
                 except Exception: pass
                 _setp(d, 'Spacing', 'Double', oi_['m_maxSpacing'] if oi_.get('m_layoutRule') in (2, 3) and isinstance(oi_.get('m_maxSpacing'), float) else 0.0)
