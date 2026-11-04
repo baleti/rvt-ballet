@@ -237,6 +237,7 @@ def params(path, geom=None):
                     off_ = ((((sg_ or {}).get('m_oOffset2') or {}).get('obj') or {}).get('m_offset')) if isinstance(sg_, dict) else None
                     if isinstance(off_, list) and any(isinstance(v_, float) and abs(v_) > 1e-9 for v_ in off_): nz_ = 1
                 _setp(d, 'Leader', 'Integer', nz_)
+        if c == 'AngularDim' and not os.environ.get('RVT_NOANGLEAD') and not any(k_.split('|')[0] == 'Leader' for k_ in d): _setp(d, 'Leader', 'Integer', 1)          # Revit AngularDimension Leader = 1 in 132 of 132 (66 exports)
         if c == 'RoomElem':                                              # Room Name / Room Number repeat the built-in Name / Number (stored by id -1006900 / -1006901 in the string parameter set; rme_basic 2020: 87 of 87 missing)
             for nm_, src_ in (('Room Name', 'Name'), ('Room Number', 'Number')):
                 if not any(k_.split('|')[0] == nm_ for k_ in d) and isinstance(d.get(src_), str): _setp(d, nm_, 'String', d[src_])
