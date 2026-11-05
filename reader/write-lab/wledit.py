@@ -25,6 +25,7 @@ class Editor:
         import zlib
         pn,i,r,log,q=self.trace(eid,which); pt=self.part(pn); b=self.m.parts[pn]['joined']; W=self.m.IDW; hs=12+W
         rec=bytearray(b[i:q])
+        if any(a0<i+4 and a0+o>i for (a0,o,n) in pt.__dict__.get('elog',[])): rec[0:4]=pt.read_cur(i,4)   # an earlier edit already rewrote this record's A link
         for off,o,n in sorted(edits,key=lambda e:-e[0]): rec[off-i:off-i+o]=n
         if not r['short']:
             struct.pack_into('<I',rec,4+W+4,len(rec)-hs)

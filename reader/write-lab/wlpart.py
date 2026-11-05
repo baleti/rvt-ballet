@@ -46,6 +46,16 @@ class Partition:
     def locate(self,off):
         o=self.offs(); k=int(np.searchsorted(o,off,side='right'))-1; return k,off-o[k]
     def replace(self, off, oldlen, new):
+        # offsets are in ORIGINAL joined coordinates; earlier size-changing edits at lower offsets shift the data, so translate (a second edit in the same partition used to land at the wrong place and destroy the record after it)
+        el=self.__dict__.setdefault('elog',[]); off_o=off; oldlen_o=oldlen
+        off=off_o+sum(n-o for (a0,o,n) in el if a0+o<=off_o)
+        oldlen=oldlen_o+sum(n-o for (a0,o,n) in el if a0>=off_o and a0+o<=off_o+oldlen_o)
+        r=self._replace(off,oldlen,new); el.append((off_o,oldlen_o,len(new))); return r
+    def read_cur(self, off_o, n):
+        """current bytes at ORIGINAL offset off_o (n bytes), after earlier edits"""
+        off=off_o+sum(nn-o for (a0,o,nn) in self.__dict__.get('elog',[]) if a0+o<=off_o)
+        return b''.join(bytes(m['raw']) for m in self.mem)[off:off+n]
+    def _replace(self, off, oldlen, new):
         k,a=self.locate(off); m=self.mem[k]
         if a+oldlen>len(m['raw']):      # deletion/replacement spanning a member boundary: the new bytes go into the first member, the rest is cut from the following members
             first=len(m['raw'])-a; m['raw'][a:]=new; m['dirty']=True; m['delta']+=len(new)-first
