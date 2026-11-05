@@ -438,6 +438,11 @@ class RvtAdapter:
         except Exception as ex: errs.append('directory chain check failed: %s' % ex)
         for n, e in S.items():
             if len(e.data) != e.size: errs.append('%s holds %d bytes but its directory entry declares %d (FAT chain or directory damaged)' % (n, len(e.data), e.size))
+        # c6x-rvtread queue 105: fixed header fields of Contents (bytes 5-7 = 0, 8-11 = 1, 13-15 = 0 in all 78 corpus files 2017-2026). A single flipped bit in 5, 6, 9, 10 or 11 makes offline Revit 2024 refuse the file ('needs to be recovered' / 'saved by a later version'); no checksum covers them. Byte 0 (magic) flips open fine and are not tested.
+        c = S.get('Contents')
+        if c is not None and len(c.data) >= 16:
+            h = c.data
+            if h[5:8] != b'\0\0\0' or h[8:12] != b'\1\0\0\0' or h[13:16] != b'\0\0\0': errs.append('Contents: fixed header field damaged (Revit refuses such a file)')
         for n, e in S.items():
             if n in rvtw.PLAIN or n.startswith('\x05'): continue      # OLE property-set streams are plain
             d = e.data
