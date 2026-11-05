@@ -443,6 +443,10 @@ class RvtAdapter:
         if c is not None and len(c.data) >= 16:
             h = c.data
             if h[5:8] != b'\0\0\0' or h[8:12] != b'\1\0\0\0' or h[13:16] != b'\0\0\0': errs.append('Contents: fixed header field damaged (Revit refuses such a file)')
+            L1 = h[4]; n12 = int.from_bytes(h[12:16], 'little')      # byte 12 (a count, 0..3): the second block's magic sits at 82 + count (Revit <= 2024) or at 16 (2025/2026, count 0); true in 78 of 78 corpus files; Revit refuses a flipped count (VM, 2024)
+            if L1 in (26, 27, 28):
+                j = 16 if L1 == 28 else 82 + n12
+                if h[j:j + 4] != b'b\x19"\x05': errs.append('Contents: block layout damaged (count field does not match the second block position)')
         for n, e in S.items():
             if n in rvtw.PLAIN or n.startswith('\x05'): continue      # OLE property-set streams are plain
             d = e.data
