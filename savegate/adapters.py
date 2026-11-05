@@ -367,6 +367,27 @@ def _first_member_record_sizes(streams):
     return out
 
 
+_SCHEMA_REF_CACHE = {}
+def _schema_unknown_identifiers(raw, refdir, buf):
+    """identifiers of a decoded Formats/Latest not present in the schema of any reference file of the SAME Revit year (BasicFileInfo); [] when there is no reference of that year"""
+    import zlib, glob, cfb, rvtw
+    ids = lambda r: set(re.findall(rb'[A-Za-z_][A-Za-z0-9_]{3,}', r))
+    def schema(b):
+        S = cfb.CFB(b).streams(); P = rvtw.Stream(S['Formats/Latest'].data).payload; i = P.find(rvtw.GZ)
+        m = re.search(r'(20[12]\d)', S['BasicFileInfo'].data.decode('utf-16le', 'ignore'))
+        return (m.group(1) if m else '?'), ids(zlib.decompressobj(-15).decompress(P[i + 10:]))
+    key = os.path.abspath(refdir)
+    if key not in _SCHEMA_REF_CACHE:
+        d = {}
+        for f in sorted(glob.glob(os.path.join(refdir, '*'))):
+            try: y, sset = schema(open(f, 'rb').read())
+            except Exception: continue
+            d.setdefault(y, set()).update(sset)
+        _SCHEMA_REF_CACHE[key] = d
+    y, _ = schema(bytes(buf)); known = _SCHEMA_REF_CACHE[key].get(y)
+    return set() if not known else {x.decode('ascii', 'replace') for x in ids(raw) - known}
+
+
 class RvtAdapter:
     name = 'rvt'
     def __init__(self, lib=None, elements_fn=None):
@@ -431,6 +452,10 @@ class RvtAdapter:
                 except ImportError: raw = None
                 except Exception as ex: errs.append('%s: %s %s' % (n, type(ex).__name__, ex)); continue
                 if raw is not None:
+                    ref = os.environ.get('SAVEGATE_RVT_SCHEMA_REF')      # opt-in: directory of clean same-year Revit files; an identifier in the schema that none of them contains = damaged name (a 1-bit flip made 'm_orderedViewSheetList' read 'm_ParamedViewSheetList' and the structural parse accepted it). Leave-one-out on 18 corpus files: 0 false positives
+                    if ref and os.path.isdir(ref):
+                        unk = _schema_unknown_identifiers(raw, ref, buf)
+                        if unk: errs.append('%s: schema identifier(s) not found in any reference file: %s' % (n, ', '.join(sorted(unk)[:5])))
                     try: fmt_parser.parse(raw)
                     except Exception as ex: errs.append('%s: schema does not parse (%s)' % (n, str(ex)[:120]))
             if d[:5] == b'<?xml' or d[:2] == b'\x1f\x8b': continue
