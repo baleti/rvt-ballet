@@ -447,6 +447,8 @@ class RvtAdapter:
             if L1 in (26, 27, 28):
                 j = 16 if L1 == 28 else 82 + n12
                 if h[j:j + 4] != b'b\x19"\x05': errs.append('Contents: block layout damaged (count field does not match the second block position)')
+                _T = bytes.fromhex('0200000008000000' + '0100010001000100020002000400040004000400040004000800080008000800')      # c6x-rvtread queue 109: after the n-byte prefix at 16 every 2017-2024 file (60 of 60) carries this 40-byte table; a flipped bit at byte 24 makes offline Revit 2024 refuse the file
+                if L1 != 28 and h[16 + n12:16 + n12 + 40] != _T: errs.append('Contents: fixed table damaged (Revit refuses such a file)')
         for n, e in S.items():
             if n in rvtw.PLAIN or n.startswith('\x05'): continue      # OLE property-set streams are plain
             d = e.data
