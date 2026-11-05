@@ -5,7 +5,7 @@ from savegate import adapters
 import cfb
 F = os.path.expanduser('~/rvt-research/corpus/2024/71_Construction-DefaultMetric.rte')
 @pytest.mark.skipif(not os.path.exists(F), reason='no corpus sample')
-@pytest.mark.parametrize('off,bit', [(5, 3), (6, 0), (9, 2), (10, 1), (11, 4), (12, 1), (24, 2), (33, 0), (50, 6)])
+@pytest.mark.parametrize('off,bit', [(5, 3), (6, 0), (9, 2), (10, 1), (11, 4), (12, 1), (24, 2), (33, 0), (50, 6), (140, 3), (120, 7)])
 def test_contents_header_flip_detected(tmp_path, off, bit):
     b = open(F, 'rb').read(); a = adapters.RvtAdapter()
     c = cfb.CFB(b); st = c.streams()['Contents']; x = bytearray(st.data); x[off] ^= 1 << bit; st.data = bytes(x)
