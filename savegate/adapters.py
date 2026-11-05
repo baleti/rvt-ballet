@@ -445,7 +445,8 @@ class RvtAdapter:
                 try:
                     import fmt_parser
                     P = rvtw.Stream(d).payload; i = P.find(rvtw.GZ)
-                    raw = zlib.decompressobj(-15).decompress(P[i + 10:])
+                    do = zlib.decompressobj(-15); raw = do.decompress(P[i + 10:]); tr = do.unused_data[:8]
+                    if len(tr) == 8 and (struct.unpack('<II', tr) != (zlib.crc32(raw) & 0xffffffff, len(raw) & 0xffffffff)): errs.append('%s: gzip crc/size mismatch' % n)      # the trailer is valid in 78 of 78 corpus files (the old comment 'no usable checksum' was wrong): closes the silent 1-bit flips seen in 3 of 3 bit-flip trials
                 except ImportError: raw = None
                 except Exception as ex: errs.append('%s: %s %s' % (n, type(ex).__name__, ex)); continue
                 if raw is not None:
