@@ -269,6 +269,16 @@ class DwgAdapter:
             if q + 2 <= len(sec) and _crc16(bytes(sec[16:q]), 0xC0C1) == struct.unpack_from('<H', sec, q)[0]: crc = (q, q + 2); break
         return sec, (r[0] // 8, r[1] // 8 + 2), crc, (r[0], r[1])
 
+    def _src_vertex_mismatch(self):
+        """handles of polyline vertices whose colour differs from their polyline in the SOURCE (cached per snapshot pair)"""
+        pr = getattr(self, '_pair', None)
+        if pr is None: return frozenset()
+        c = getattr(self, '_vm_cache', None)
+        if c is not None and c[0] is pr: return c[1]
+        ents = {e['handle']: e for _, e in pr[0].entities()}
+        bad = frozenset(h for h, e in ents.items() if str(e.get('kind', '')).startswith('VERTEX') and ents.get(e.get('owner')) is not None and ents[e['owner']].get('color') != e.get('color'))
+        self._vm_cache = (pr, bad); return bad
+
     def validate(self, buf):
         import dwgmodel
         m = dwgmodel.Model(buf)
@@ -282,7 +292,7 @@ class DwgAdapter:
         for h, e in ents.items():
             if str(e.get('kind', '')).startswith('VERTEX'):
                 o = ents.get(e.get('owner'))
-                if o is not None and o.get('color') != e.get('color'):
+                if o is not None and o.get('color') != e.get('color') and h not in self._src_vertex_mismatch():       # a mismatch the SOURCE already has is not caused by this save (it used to make the whole drawing unsaveable)
                     raise VerifyFailed('vertex %x colour %r differs from its polyline %x colour %r (AutoCAD AUDIT would repair)' % (h, e.get('color'), e['owner'], o.get('color')))
         # header variables: every byte of the section except the HANDSEED field (and the CRC that follows from it) must equal the source (c4x-perf item 88:
         # random bit flips in undecoded header bytes, CRC refreshed, used to be accepted: 15 of 60)
@@ -449,6 +459,12 @@ class RvtAdapter:
                 if h[j:j + 4] != b'b\x19"\x05': errs.append('Contents: block layout damaged (count field does not match the second block position)')
                 _T = bytes.fromhex('0200000008000000' + '0100010001000100020002000400040004000400040004000800080008000800')      # c6x-rvtread queue 109: after the n-byte prefix at 16 every 2017-2024 file (60 of 60) carries this 40-byte table; a flipped bit at byte 24 makes offline Revit 2024 refuse the file
                 if L1 != 28 and h[16 + n12:16 + n12 + 40] != _T: errs.append('Contents: fixed table damaged (Revit refuses such a file)')
+                if L1 == 28 and h[:16] != bytes.fromhex('62192205' '1c000000' '01000000' '00000000'): errs.append('Contents: fixed 2025/2026 header damaged')      # c6x-rvtread queue 110: constant in 18 of 18 corpus files 2025/2026
+                if h[j:j + 4] == b'b\x19"\x05':      # the second block is a gzip stream; its crc/size trailer is valid in 78 of 78 corpus files (a flip inside it, e.g. offset 140 of the 2024 template, opened in Revit 2024 but is still changed data)
+                    try:
+                        _o = zlib.decompressobj(-15); _r = _o.decompress(h[j + 18:]); _t = _o.unused_data[:8]
+                        if len(_t) != 8 or struct.unpack('<II', _t) != (zlib.crc32(_r) & 0xffffffff, len(_r) & 0xffffffff): errs.append('Contents: gzip block crc/size mismatch')
+                    except Exception as ex: errs.append('Contents: gzip block does not inflate (%s)' % str(ex)[:60])
         for n, e in S.items():
             if n in rvtw.PLAIN or n.startswith('\x05'): continue      # OLE property-set streams are plain
             d = e.data
