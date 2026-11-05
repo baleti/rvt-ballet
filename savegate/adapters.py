@@ -402,6 +402,24 @@ class RvtAdapter:
         errs = []
         try: S = cfb.CFB(bytes(buf)).streams()
         except Exception as ex: return ['container unreadable: %s' % ex]
+        # c6x-rvtread: a damaged directory/FAT entry can shorten a stream or make it vanish without any parse error (Precast 2024: 14 of 40 directory-sector bit flips changed the data silently; the writer would carry the damage over)
+        for need in ('BasicFileInfo', 'Formats/Latest', 'Global/Latest', 'Global/ElemTable', 'Global/PartitionTable', 'Global/History', 'Global/DocumentIncrementTable'):
+            if need not in S: errs.append('required stream %s is missing (directory entry damaged?)' % need)
+        if not any(n.startswith('Partitions/') for n in S): errs.append('no Partitions/* stream')
+        try:      # a size field lowered by damage truncates the stream silently (BasicFileInfo 1999 -> 1995 was saved with the damage carried): the declared size must need exactly the sectors of its chain
+            cc = cfb.CFB(bytes(buf))
+            for e in cc.entries:
+                if e.type != 2: continue
+                small = e.size < cc.cutoff; fat = cc.minifat if small else cc.fat; unit = cc.mss if small else cc.ss
+                s, k, last = e.start, 0, None
+                while s < 0xFFFFFFFA and k <= len(fat) and s < len(fat): last = s; s = fat[s]; k += 1
+                if k == -(-e.size // unit) and e.size % unit and last is not None:      # size lowered inside the last sector: the cut-off tail is no longer zero padding
+                    sec = cc.ministream[last * unit:(last + 1) * unit] if small else cc._sec(last)
+                    if sec[e.size % unit:].strip(b'\0'): errs.append('%s: bytes after its declared size %d are not padding (size field lowered?)' % (e.name, e.size))
+                if k != -(-e.size // unit): errs.append('%s: directory size %d needs %d sector(s) but its chain has %d (size field damaged)' % (e.name, e.size, -(-e.size // unit), k))
+        except Exception as ex: errs.append('directory chain check failed: %s' % ex)
+        for n, e in S.items():
+            if len(e.data) != e.size: errs.append('%s holds %d bytes but its directory entry declares %d (FAT chain or directory damaged)' % (n, len(e.data), e.size))
         for n, e in S.items():
             if n in rvtw.PLAIN or n.startswith('\x05'): continue      # OLE property-set streams are plain
             d = e.data
