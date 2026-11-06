@@ -1,0 +1,15 @@
+{
+  "category": "1. Move / rotate / resize",
+  "item": "wall",
+  "case": "resize wall via stored Double 'Unconnected Height'",
+  "years": {"2024": "~/rvtfix/corpus/2024/43_Snowdon_Towers_Sample_Structural.rvt",
+            "2026": "~/rvtfix/corpus/2026/55_Snowdon_Towers_Sample_Structural.rvt"},
+  "pick": "first SWall (class SWall) that stores 'Unconnected Height' as Double (56 in the 2024 file)",
+  "edit": {"op": "set_num", "param": "Unconnected Height", "value_ft": 14.0, "needs_env": {"RVTBALLET_EDIT_BACKEND": "rvtedit"}},
+  "save": "in place (RVTBALLET_ALLOW_OVERWRITE=1) on a fresh copy",
+  "memory": "Structural needs RVTPLAT_MEM_GB=7.5 and an 8G scope (user-approved 2026-11-06)",
+  "oracle": "stages.api_stage(year, out, audit=True): open ok, no dialog beyond native warnings, compare 0/0",
+  "readback": "Revit dump line 'W <id> ... h=<WALL_USER_HEIGHT>' of the picked wall == value_ft; every other 'W' line equal to the untouched dump",
+  "driver_today": "RVTSAVE_CLASS=SWall RVTSAVE_PARAM='Unconnected Height' RVTSAVE_VALUE=14 tools/rvtsave_oracle.py FILE YEAR num_inplace",
+  "status": "run in progress 2026-11-06; PASS only after the readback matches"
+}
