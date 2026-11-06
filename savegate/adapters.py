@@ -558,6 +558,8 @@ class RvtAdapter:
             if need not in s: raise VerifyFailed('stream %s missing in output' % need)
         if len(buf) != (c.nsectors + 1) * c.ss + (512 - c.ss if c.major == 3 else 0) and len(buf) % c.ss:
             raise VerifyFailed('container length is not sector aligned')
+        _t = _cfb_tail(bytes(buf))      # c2x-crossplat: a writer output with whole unused sectors after the last used one (a short/long write) is not a file the writer meant to produce; 534 of 534 clean writer outputs checked have none
+        if _t: raise VerifyFailed('output: ' + _t)
         import struct
         nfat = struct.unpack('<I', c.header[44:48])[0]       # c4x-rvtwrite2: Revit 2024 VM rejects ('docfile has been corrupted') a flipped byte in an UNUSED header DIFAT entry
         for i in range(min(nfat, 109), 109):

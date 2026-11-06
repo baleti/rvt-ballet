@@ -28,3 +28,10 @@ def test_whole_sector_tail():
 
 def test_not_cfb_and_garbage_are_silent():
     assert _cfb_tail(b'') == '' and _cfb_tail(b'x' * 1000) == ''
+
+
+def test_output_with_padding_refused():
+    import pytest, savegate.adapters as A
+    from savegate.errors import VerifyFailed
+    # the tail helper is what validate() calls on the output; validate itself needs a full Revit file (covered by the template run in the progress log)
+    assert 'unused sector' in A._cfb_tail(mini(512, b'\0' * 512))
