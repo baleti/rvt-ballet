@@ -24,6 +24,25 @@ WANT = {'Level', 'Grid', 'RoomElem', 'ProjectPhase', 'Family', 'FamSymSurrogate'
 
 def _run_work(rng): return _WORK(*rng)
 
+def ecc_bad_pages(o):
+    """{stream: n_bad_pages} for Partitions/* streams whose page ECC fails (zero-fill or bit flips that gzip/CRC does not see). Same test as savegate source_damage; {} = clean or checker unavailable."""
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'write-lab'))
+        import ecc, rvtw
+    except ImportError: return {}
+    out = {}
+    for pn in sorted(x for x in ['/'.join(e) for e in o.listdir(streams=True)] if x.startswith('Partitions/')):
+        d = o.openstream(pn).read()
+        if d[:5] == b'<?xml' or d[:2] == b'\x1f\x8b': continue
+        full = len(d) // rvtw.PAGE_STORED
+        pg = [d[i * rvtw.PAGE_STORED:(i + 1) * rvtw.PAGE_STORED] for i in range(full)]
+        try: ok = ecc.check_many(pg) if pg else []
+        except AttributeError: ok = [ecc.check(q) for q in pg]
+        bad = sum(1 for i in range(full) if not ok[i]); last = d[full * rvtw.PAGE_STORED:]
+        if last and (ecc.params(len(last)) is None or not ecc.check(last)): bad += 1
+        if bad: out[pn] = bad
+    return out
+
 def extract(path, extra=(), only_ids=None, want_all=False, slim=None):
     """slim: optional predicate class_name -> bool; records of classes for which it is False are kept as {'id','class','fields':{}} (class census only; large files then stay within ~1 GB)"""
     if _F and _F.on():
@@ -37,6 +56,7 @@ def extract(path, extra=(), only_ids=None, want_all=False, slim=None):
                 if _nb: _d[_pn] = _nb
                 if _nb and os.environ.get('RVT_STRICT'): raise ValueError('damaged gzip member(s) in %s: %d' % (_pn, _nb))
             _r['damaged'] = _d
+        if 'ecc_bad' not in _r: _r['ecc_bad'] = ecc_bad_pages(S.load(path)[0])
         return _r
     o, cls, ids = S.load(path); W = S.id_size(cls); F = '<I' if W == 4 else '<Q'; sch = D.Schema(cls); dec = D.make_dec(sch, idsize=W); idarr = np.array(sorted(ids), dtype=np.uint32 if W == 4 else np.uint64)
     EH = sch.by.get('ElementHeader', -999) + 12; names = {i + 12: c['name'] for i, c in enumerate(cls)}; et = I.element_tags(cls)
@@ -97,7 +117,7 @@ def extract(path, extra=(), only_ids=None, want_all=False, slim=None):
                 for k, r in lr: recs.setdefault(k, r)
                 for k, v in le: eh.setdefault(k, v)
     suspect = sorted(k for k in recs if k[0] == 0)   # element id 0 is never a real element: such records are decoded from false header candidates (garbage/NaN fields); callers must exclude them from comparisons
-    return dict(eh=eh, recs=recs, W=W, sch=sch, damaged=damaged, suspect=suspect)
+    return dict(eh=eh, recs=recs, W=W, sch=sch, damaged=damaged, suspect=suspect, ecc_bad=ecc_bad_pages(o))
 
 def S_(r, *path, default=None):
     v = r
