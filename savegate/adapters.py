@@ -567,6 +567,9 @@ class RvtAdapter:
         n_fs = sum(1 for v in c.fat if v == 0xFFFFFFFD)       # c2x-crossplat: Revit 2024 VM rejects ('docfile has been corrupted') a flipped header FAT sector count (bytes 44-47); the FAT itself marks its own sectors
         if n_fs != nfat: raise VerifyFailed('header FAT sector count %d but the FAT marks %d FAT sectors' % (nfat, n_fs))
         if struct.unpack('<I', c.header[56:60])[0] != 4096: raise VerifyFailed('header mini stream cutoff is %d, not 4096' % struct.unpack('<I', c.header[56:60])[0])   # c2x-crossplat: Revit 2024 VM rejects a flipped cutoff (bit 0 of byte 56); 156 of 156 local files have 4096
+        ms, nmf, seen = struct.unpack('<I', c.header[60:64])[0], 0, set()       # c2x-crossplat: Revit 2024 VM rejects a flipped miniFAT sector count (bit 0 of byte 64)
+        while ms < 0xFFFFFFFA and ms not in seen and ms < len(c.fat): seen.add(ms); nmf += 1; ms = c.fat[ms]
+        if struct.unpack('<I', c.header[64:68])[0] != nmf: raise VerifyFailed('header miniFAT sector count %d but the miniFAT chain has %d sectors' % (struct.unpack('<I', c.header[64:68])[0], nmf))
         if c.major == 4:                       # c1x-rvtsave: Revit 2024 VM rejects ('docfile has been corrupted') a v4 header whose directory sector count (0x28) is not the directory chain length; the 6 other dead header fields (CLSID, minor version, reserved, tx signature, empty DIFAT start) open fine
             ds, n_dir, seen = struct.unpack('<I', c.header[48:52])[0], 0, set()
             while ds < 0xFFFFFFFA and ds not in seen and ds < len(c.fat): seen.add(ds); n_dir += 1; ds = c.fat[ds]

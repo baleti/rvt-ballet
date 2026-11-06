@@ -19,3 +19,12 @@ def test_minicutoff_flip_refused():
     for v in (4097, 4095, 0, 8192):
         x = bytearray(b); struct.pack_into('<I', x, 56, v)
         with pytest.raises(Exception): a.validate(bytes(x))
+
+
+@pytest.mark.skipif(not os.path.exists(F), reason='no corpus sample')
+def test_minifat_count_flip_refused():
+    b = open(F, 'rb').read(); a = adapters.RvtAdapter()
+    n = struct.unpack_from('<I', b, 64)[0]
+    for v in (n ^ 1, n + 1, 0):
+        x = bytearray(b); struct.pack_into('<I', x, 64, v)
+        with pytest.raises(Exception): a.validate(bytes(x))
