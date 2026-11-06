@@ -11,3 +11,10 @@ def test_refused(n):
 @pytest.mark.parametrize('n', ['COM0.rvt', 'COMM.rvt', 'CONSOLE.rvt', 'a$b.rvt', 'COM\u00b9x.rvt', 'plan.rvt'])
 def test_allowed(n):
     check_name('C:/x/' + n, 'win32')
+
+
+def test_darwin_nfd_length():
+    ok = 'a' * 200 + '.rvt'; check_name('/x/' + ok, 'darwin')
+    long_acc = 'é' * 105 + '.rvt'          # 105 x 2 bytes NFC = 214 (fits) but NFD = 105 x 3 = 315 bytes
+    check_name('/x/' + long_acc, 'linux')
+    with pytest.raises(SaveError): check_name('/x/' + long_acc, 'darwin')
