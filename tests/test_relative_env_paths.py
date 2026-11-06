@@ -15,7 +15,7 @@ def test_chdir_between_save_and_list(tmp_path, monkeypatch):
     assert sg.list_backups(str(f)), 'backups vanished after chdir (relative SAVEGATE_CACHE resolved against the new cwd)'
 
 def test_tilde_expands(tmp_path, monkeypatch):
-    monkeypatch.setenv('HOME', str(tmp_path)); monkeypatch.setenv('SAVEGATE_CACHE', '~/sgc'); monkeypatch.setenv('SAVEGATE_JOURNAL', '~/sgj')
+    monkeypatch.setenv('HOME', str(tmp_path)); monkeypatch.setenv('USERPROFILE', str(tmp_path)); monkeypatch.setenv('SAVEGATE_CACHE', '~/sgc'); monkeypatch.setenv('SAVEGATE_JOURNAL', '~/sgj')
     monkeypatch.chdir(tmp_path)
     f = tmp_path / 'f.bin'; f.write_bytes(b'orig')
     with sg.open_doc(str(f), RawAdapter(), sg.Config(allow_overwrite=True, require_gate=False)) as d: sg.save(d, b'new', {'modified': ['file']})

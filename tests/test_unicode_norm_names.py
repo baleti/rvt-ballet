@@ -19,7 +19,8 @@ def test_save_each_spelling(tmp_path, monkeypatch, name):
     with sg.open_doc(str(p), RawAdapter(), c) as doc:
         sg.save(doc, b'new', {'modified': ['file']})
     assert p.read_bytes() == b'new'
-    assert [n for n in os.listdir(tmp_path) if n not in ('c', 'j')] in ([name], [name, '.savegate']), os.listdir(tmp_path)
+    got = sorted(ud.normalize('NFC', n) for n in os.listdir(tmp_path) if n not in ('c', 'j'))      # HFS+ hands names back decomposed
+    assert got in ([ud.normalize('NFC', name)], sorted([ud.normalize('NFC', name), '.savegate'])), os.listdir(tmp_path)
 
 
 def test_distinct_files_no_cross_damage(tmp_path, monkeypatch):

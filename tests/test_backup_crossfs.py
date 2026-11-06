@@ -1,5 +1,5 @@
 """backup store on a DIFFERENT file system than the document (real tmpfs through rootless unshare): SAVE! works, the backup is a verified copy (no rename/link across devices), restore is byte-identical. Skipped when unshare is unavailable. Synthetic."""
-import os, sys, subprocess, textwrap, pytest
+import os, sys, shutil, subprocess, textwrap, pytest
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 
 CODE = textwrap.dedent('''
@@ -23,6 +23,7 @@ CODE = textwrap.dedent('''
 ''' % ROOT)
 
 def test_crossfs(tmp_path):
+    if not sys.platform.startswith('linux') or not shutil.which('unshare'): pytest.skip('needs Linux unshare')
     r = subprocess.run(['unshare', '-rm', sys.executable, '-c', CODE, str(tmp_path)], capture_output=True, text=True)
     if 'CROSSFS OK' not in r.stdout:
         if 'mount' in r.stderr.lower() and 'Traceback' not in r.stderr or r.returncode in (1, 126, 127) and 'unshare' in r.stderr: pytest.skip('unshare/mount unavailable: ' + r.stderr[-120:])
