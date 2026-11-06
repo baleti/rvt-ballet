@@ -203,6 +203,7 @@ def _save(doc, new_bytes, manifest, force, verify):
         try:
             if not force: check_unchanged(doc.path, doc.fingerprint, rehash=True)   # last check right before rename
             tb = time.time(); backup = make_backup(doc.path, cfg.backup_keep, cfg.backup_max_bytes, None if force else doc.fingerprint.sha256); rep.setdefault('timing', {})['backup'] = time.time() - tb
+            if not force: check_unchanged(doc.path, doc.fingerprint, rehash=False)   # size+mtime re-stat after the backup (hash only if mtime moved): closes the window on Windows where the old-handle rescue below does not exist
             if doc.journal: doc.journal.log('commit', backup=backup)
             old = None
             if os.name != 'nt' and not force:
