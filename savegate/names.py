@@ -2,7 +2,7 @@
 import os, sys
 from .errors import SaveError
 
-WIN_RESERVED = {'CON', 'PRN', 'AUX', 'NUL'} | {'COM%d' % i for i in range(1, 10)} | {'LPT%d' % i for i in range(1, 10)}
+WIN_RESERVED = {'CON', 'PRN', 'AUX', 'NUL'} | {'COM%d' % i for i in range(1, 10)} | {'LPT%d' % i for i in range(1, 10)} | {p + c for p in ('COM', 'LPT') for c in '\u00b9\u00b2\u00b3'} | {'CONIN$', 'CONOUT$'}    # superscript digits and the console handles are reserved too (Windows docs)
 
 
 def check_name(dst, platform=None):
