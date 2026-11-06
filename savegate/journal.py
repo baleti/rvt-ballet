@@ -1,10 +1,12 @@
 """Edit journal: JSON lines, fsynced per entry, so a viewer crash can be recovered."""
+from .envpath import env_dir
 import os, json, time, uuid
 from .atomic import full_fsync
 
 
 def journal_dir():
-    return os.environ.get('SAVEGATE_JOURNAL') or os.path.join(
+    if os.environ.get('SAVEGATE_JOURNAL'): return env_dir('SAVEGATE_JOURNAL')
+    return os.path.join(
         os.environ.get('LOCALAPPDATA', os.path.expanduser('~')) if os.name == 'nt' else os.environ.get('XDG_STATE_HOME', os.path.expanduser('~/.local/state')), 'savegate', 'journal')
 
 

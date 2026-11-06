@@ -1,6 +1,7 @@
 """Element-level snapshot for RvtAdapter(elements_fn=...): decodes the output with the pure-Python reader and
 returns {element_id: comparable} (class + geometry bbox/confidence + solids hash). Heavy for big files: run the
 save verification for RVT on a worker host; for the small writer scenes it takes seconds."""
+from .envpath import env_dir
 import os, sys, tempfile, hashlib, json
 
 
@@ -15,7 +16,7 @@ def _geom_one(a):
 
 
 def _cache_path(buf, flags):
-    base = os.environ.get('SAVEGATE_CACHE') or os.path.join(os.environ.get('XDG_CACHE_HOME', os.path.expanduser('~/.cache')), 'savegate')
+    base = env_dir('SAVEGATE_CACHE') or os.path.join(os.environ.get('XDG_CACHE_HOME', os.path.expanduser('~/.cache')), 'savegate')
     return os.path.join(base, 'elsnap', hashlib.sha256(buf).hexdigest()[:32] + flags + '.json')
 
 

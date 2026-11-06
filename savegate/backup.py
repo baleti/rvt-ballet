@@ -1,4 +1,5 @@
 """Versioned backups next to the file (<dir>/.savegate/), falling back to the user cache dir."""
+from .envpath import env_dir
 import os, stat, re, sys, shutil, time, hashlib
 from .ioretry import open_retry, sha256_retry
 from .atomic import long_path, sha256_file, fsync_dir, full_fsync, write_temp, commit_temp
@@ -12,7 +13,7 @@ def _legacy_cache_dir():
 
 def _cache_dir():
     """where cache-mode backups go: a DATA location (backups are the user's only copy of the original, never cache that a cleaner may purge). SAVEGATE_CACHE overrides."""
-    if os.environ.get('SAVEGATE_CACHE'): return os.environ['SAVEGATE_CACHE']
+    if os.environ.get('SAVEGATE_CACHE'): return env_dir('SAVEGATE_CACHE')    # '~' and relative values: one fixed place, not 'wherever the cwd is'
     if os.name == 'nt': return os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'savegate')
     if sys.platform == 'darwin': return os.path.expanduser('~/Library/Application Support/savegate')
     return os.path.join(os.environ.get('XDG_DATA_HOME', os.path.expanduser('~/.local/share')), 'savegate')
