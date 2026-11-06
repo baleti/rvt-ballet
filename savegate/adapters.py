@@ -398,6 +398,27 @@ def _schema_unknown_identifiers(raw, refdir, buf):
     return set() if not known else {x.decode('ascii', 'replace') for x in ids(raw) - known}
 
 
+def _cfb_tail(b):
+    """'' when the CFB file ends at its last used sector; else a sentence naming the extra bytes. Unparseable headers return '' (other checks report those)."""
+    import struct
+    try:
+        if b[:8] != bytes.fromhex('d0cf11e0a1b11ae1'): return ''
+        ss = 1 << struct.unpack_from('<H', b, 30)[0]; hdr = ss if ss == 4096 else 512
+        if (len(b) - hdr) % ss: return 'the file has %d byte(s) after its last whole sector (appended data would be lost by a rewrite)' % ((len(b) - hdr) % ss)
+        nf = struct.unpack_from('<I', b, 44)[0]; difat = list(struct.unpack_from('<109I', b, 76))
+        dsec = struct.unpack_from('<I', b, 68)[0]; nd = struct.unpack_from('<I', b, 72)[0]
+        sec = lambda i: b[hdr + i * ss: hdr + (i + 1) * ss]
+        for _ in range(nd):
+            d = struct.unpack('<%dI' % (ss // 4), sec(dsec)); difat += list(d[:-1]); dsec = d[-1]
+        fat = []
+        for x in difat[:nf]: fat += struct.unpack('<%dI' % (ss // 4), sec(x))
+        used = max((i for i, v in enumerate(fat) if v != 0xFFFFFFFF), default=-1) + 1
+        extra = (len(b) - hdr) // ss - used
+        if extra > 0: return 'the file has %d unused sector(s) (%d bytes) after the last used one (appended data would be lost by a rewrite)' % (extra, extra * ss)
+    except Exception: return ''
+    return ''
+
+
 class RvtAdapter:
     name = 'rvt'
     def __init__(self, lib=None, elements_fn=None):
@@ -433,6 +454,8 @@ class RvtAdapter:
         errs = []
         try: S = cfb.CFB(bytes(buf)).streams()
         except Exception as ex: return ['container unreadable: %s' % ex]
+        t = _cfb_tail(bytes(buf))     # c2x-crossplat: bytes after the last used sector are DROPPED by the rewrite (the DWG gate already refuses a tail); 5289 of 5289 genuine local Revit files have none
+        if t: errs.append(t)
         # c6x-rvtread: a damaged directory/FAT entry can shorten a stream or make it vanish without any parse error (Precast 2024: 14 of 40 directory-sector bit flips changed the data silently; the writer would carry the damage over)
         for need in ('BasicFileInfo', 'Formats/Latest', 'Global/Latest', 'Global/ElemTable', 'Global/PartitionTable', 'Global/History', 'Global/DocumentIncrementTable'):
             if need not in S: errs.append('required stream %s is missing (directory entry damaged?)' % need)
