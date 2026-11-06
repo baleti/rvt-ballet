@@ -6,12 +6,15 @@ for _p in (_H, _os.path.dirname(_H)):
     if _p not in sys.path: sys.path.insert(0,_p)
 os.environ.setdefault('RVT_GEOM','1')
 import wlrec, wlpart, rvtw, cfb
-def _shrinkpad(payload,st):
+def _shrinkpad(payload,st,partition=False):
     """a rebuilt stream payload that is SHORTER than the Revit-written one (our gzip packs tighter) would get fewer full pages and a new,
     computed last-page size, which Revit 2026 rejects for some sizes (CorruptModelException / CArchiveException 105: 2026-10-15 bisect, small
     additions to house_base). Zero-pad it to the original length so the page layout (full pages + Revit's own last page) stays Revit's."""
     if os.environ.get('SHRINKPAD','1')!='1': return payload
     cap=st.full*rvtw.PAGE_PAYLOAD+getattr(st,'cap_last',0)
+    if partition and len(payload)>cap:      # a re-saved file: our earlier zero pad is still in the tail (Revit-written partitions have none), so a +k byte edit must consume k pad bytes instead of growing a full page
+        ex=len(payload)-cap; z=len(payload)-len(payload.rstrip(b'\0'))
+        if z>=ex: return payload[:cap]
     return payload+b'\0'*(cap-len(payload)) if len(payload)<cap else payload
 class Editor:
     def __init__(self, path):
@@ -83,7 +86,7 @@ class Editor:
         for pn,pt in self.parts.items():
             payload=pt.rebuild()
             st_=self.m.parts[pn]['stream']
-            payload=_shrinkpad(payload,st_)
+            payload=_shrinkpad(payload,st_,partition=True)
             if os.environ.get('FULLPAD','1')=='1' and len(payload)>st_.full*rvtw.PAGE_PAYLOAD+getattr(st_,'cap_last',0):
                 payload=payload+b'\0'*((-len(payload))%rvtw.PAGE_PAYLOAD)      # last page becomes a full page (N=65249): the one page size known to be valid
             r_=len(payload)%rvtw.PAGE_PAYLOAD; c.streams()[pn].data=st_.build(payload,N_last=(rvtw.min_last_page(r_) if os.environ.get('MINLAST') else None),keep_spare=False)
