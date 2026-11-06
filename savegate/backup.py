@@ -19,9 +19,22 @@ def _cache_dir():
     return os.path.join(os.environ.get('XDG_DATA_HOME', os.path.expanduser('~/.local/share')), 'savegate')
 
 
+def _key(s):
+    """case-insensitive file systems (Windows, macOS; macOS also folds Unicode normalisation): every spelling of a name or folder is the same file, so
+    backups made under 'Plan.dwg' / 'C:\\Proj' must be found from 'PLAN.DWG' / 'c:\\proj'"""
+    if sys.platform in ('win32', 'darwin'):
+        import unicodedata
+        return unicodedata.normalize('NFC', s).casefold()
+    return s
+
+
+def _cache_sub(d):
+    return os.path.join(_cache_dir(), hashlib.sha1(_key(d).encode('utf-8', 'surrogatepass')).hexdigest()[:12])
+
+
 def _beside_and_cache(path):
     d, n = os.path.split(os.path.abspath(path))
-    return [os.path.join(d, '.savegate'), os.path.join(_cache_dir(), hashlib.sha1(d.encode('utf-8', 'surrogatepass')).hexdigest()[:12])]
+    return [os.path.join(d, '.savegate'), _cache_sub(d)]
 
 
 def backup_dirs(path):
@@ -33,6 +46,9 @@ def backup_dirs(path):
 def _read_dirs(path):
     """every place a backup of `path` may be: the write dirs plus the other one (switching the mode must not hide older backups)"""
     out = list(backup_dirs(path))
+    d0 = os.path.split(os.path.abspath(path))[0]
+    old = os.path.join(_cache_dir(), hashlib.sha1(d0.encode('utf-8', 'surrogatepass')).hexdigest()[:12])      # cache folder as named before folder spellings were folded: older backups stay visible
+    if old not in out and old != _cache_sub(d0): out.append(old)
     for x in _beside_and_cache(path) + ([os.path.join(_legacy_cache_dir(), hashlib.sha1(os.path.split(os.path.abspath(path))[0].encode('utf-8', 'surrogatepass')).hexdigest()[:12])] if not os.environ.get('SAVEGATE_CACHE') else []):
         if x not in out: out.append(x)
     return out
@@ -50,6 +66,7 @@ def _mkdir(bd, platform=None):
 
 
 _STAMP = re.compile(r'^\d{8}-\d{6}-\d{3}-[0-9a-f]{8}(\.part)?$')
+_STAMP_END = re.compile(r'\.\d{8}-\d{6}-\d{3}-[0-9a-f]{8}(\.part)?$')
 
 
 def _bn(path):
@@ -61,11 +78,13 @@ def _bn(path):
 
 def _is_backup_of(x, name):
     """'<name>.<YYYYmmdd-HHMMSS-mmm>-<sha8>[.part]' exactly: 'a.rvt.old' backups never count as backups of 'a.rvt'"""
-    return x.startswith(name + '.') and bool(_STAMP.match(x[len(name) + 1:]))
+    m = _STAMP_END.search(x)
+    return bool(m) and _key(x[:m.start()]) == _key(name)
 
 
 def _stamp_of(name, x):
-    return x[len(name) + 1:len(name) + 1 + 19]
+    m = _STAMP_END.search(x)
+    return x[m.start() + 1:m.start() + 20] if m else x[len(name) + 1:len(name) + 1 + 19]
 
 
 def next_stamp(path):
