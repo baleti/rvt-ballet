@@ -564,6 +564,8 @@ class RvtAdapter:
         nfat = struct.unpack('<I', c.header[44:48])[0]       # c4x-rvtwrite2: Revit 2024 VM rejects ('docfile has been corrupted') a flipped byte in an UNUSED header DIFAT entry
         for i in range(min(nfat, 109), 109):
             if struct.unpack('<I', c.header[76 + 4 * i:80 + 4 * i])[0] != 0xFFFFFFFF: raise VerifyFailed('header DIFAT entry %d is not free although only %d FAT sectors are used' % (i, nfat))
+        n_fs = sum(1 for v in c.fat if v == 0xFFFFFFFD)       # c2x-crossplat: Revit 2024 VM rejects ('docfile has been corrupted') a flipped header FAT sector count (bytes 44-47); the FAT itself marks its own sectors
+        if n_fs != nfat: raise VerifyFailed('header FAT sector count %d but the FAT marks %d FAT sectors' % (nfat, n_fs))
         if c.major == 4:                       # c1x-rvtsave: Revit 2024 VM rejects ('docfile has been corrupted') a v4 header whose directory sector count (0x28) is not the directory chain length; the 6 other dead header fields (CLSID, minor version, reserved, tx signature, empty DIFAT start) open fine
             ds, n_dir, seen = struct.unpack('<I', c.header[48:52])[0], 0, set()
             while ds < 0xFFFFFFFA and ds not in seen and ds < len(c.fat): seen.add(ds); n_dir += 1; ds = c.fat[ds]
