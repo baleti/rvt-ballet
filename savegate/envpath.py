@@ -10,3 +10,9 @@ def env_dir(name):
     k = (name, v)
     if k not in _PINNED: _PINNED[k] = os.path.abspath(os.path.expanduser(v))
     return _PINNED[k]
+
+
+def ubytes(s):
+    """UTF-8 bytes of a file name that may hold lone surrogates: Linux undecodable bytes arrive as U+DC80..U+DCFF (surrogateescape); Windows invalid UTF-16 as any lone surrogate (surrogatepass)"""
+    try: return s.encode('utf-8', 'surrogateescape')
+    except UnicodeEncodeError: return s.encode('utf-8', 'surrogatepass')

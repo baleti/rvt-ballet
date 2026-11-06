@@ -1,5 +1,6 @@
 """Versioned backups next to the file (<dir>/.savegate/), falling back to the user cache dir."""
 from .envpath import env_dir
+from .envpath import ubytes
 import os, stat, re, sys, shutil, time, hashlib
 from .ioretry import open_retry, sha256_retry
 from .atomic import long_path, sha256_file, fsync_dir, full_fsync, write_temp, commit_temp
@@ -72,8 +73,8 @@ _STAMP_END = re.compile(r'\.\d{8}-\d{6}-\d{3}-[0-9a-f]{8}(\.part)?$')
 def _bn(path):
     """the name backups are filed under: the file name, or for a name over 200 bytes a shortened one with a hash (name + '.<stamp>-<sha8>' must fit the 255-byte limit)"""
     n = os.path.basename(path)
-    if len(n.encode('utf-8', 'surrogateescape')) <= 200: return n
-    return n.encode('utf-8', 'surrogateescape')[:60].decode('utf-8', 'ignore') + '~' + hashlib.sha1(n.encode('utf-8', 'surrogatepass')).hexdigest()
+    if len(ubytes(n)) <= 200: return n
+    return ubytes(n)[:60].decode('utf-8', 'ignore') + '~' + hashlib.sha1(n.encode('utf-8', 'surrogatepass')).hexdigest()
 
 
 def _is_backup_of(x, name):

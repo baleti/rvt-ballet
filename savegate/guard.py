@@ -1,4 +1,5 @@
 """Fingerprint (concurrent-modification guard) and advisory lock file."""
+from .envpath import ubytes
 import os, sys, time, json, socket
 from collections import namedtuple
 from .atomic import long_path, full_fsync
@@ -38,9 +39,9 @@ def lock_name_key(n):
 def _lock_path(path):
     d, n = os.path.split(os.path.abspath(path))
     k = lock_name_key(n)
-    if len(k.encode('utf-8', 'surrogateescape')) > 200:      # '.'+name+'.savegate-lock' must stay within the 255-byte file name limit; short names keep their old lock name
+    if len(ubytes(k)) > 200:      # '.'+name+'.savegate-lock' must stay within the 255-byte file name limit; short names keep their old lock name
         import hashlib
-        k = k.encode('utf-8', 'surrogateescape')[:60].decode('utf-8', 'ignore') + '~' + hashlib.sha1(k.encode('utf-8', 'surrogatepass')).hexdigest()
+        k = ubytes(k)[:60].decode('utf-8', 'ignore') + '~' + hashlib.sha1(k.encode('utf-8', 'surrogatepass')).hexdigest()
     return os.path.join(d, '.' + k + '.savegate-lock')
 
 
