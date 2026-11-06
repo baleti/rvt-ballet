@@ -539,7 +539,28 @@ class RvtAdapter:
         if self.elements_fn:
             out.update({'el:' + str(k): v for k, v in self.elements_fn(buf).items()})
         self._keys = set(out)
+        self._snapbufs = (getattr(self, '_snapbufs', []) + [bytes(buf)])[-2:]      # source, output (verify snapshots them in that order)
         return out
+
+    def extra_checks(self, manifest):
+        """Opt-in (manifest['dirty_members'] = {stream: [member idx]} from the writer): the partition members whose decompressed bytes differ
+        between source and output must be EXACTLY the declared ones, and the member count unchanged. Closes undeclared (container-clean) flips in
+        every other member; a flip inside a declared member still needs a byte-span map. Without the field nothing changes."""
+        dm = manifest.get('dirty_members')
+        if dm is None or len(getattr(self, '_snapbufs', ())) != 2: return []
+        import cfb, rvtw, wlpart
+        sa, sb = (cfb.CFB(x).streams() for x in self._snapbufs)
+        bad = []
+        for k in sa.keys() | sb.keys():
+            if not k.startswith('Partitions/'): continue
+            if k not in sa or k not in sb: bad.append(('dirty_members', k + ' present on one side only')); continue
+            if sa[k].data == sb[k].data: continue
+            A = wlpart.Partition(rvtw.Stream(sa[k].data)); B = wlpart.Partition(rvtw.Stream(sb[k].data))
+            if len(A.mem) != len(B.mem): bad.append(('dirty_members', '%s member count %d -> %d' % (k, len(A.mem), len(B.mem)))); continue
+            diff = {i for i, (x, y) in enumerate(zip(A.mem, B.mem)) if x['raw'] != y['raw']}
+            want = set(dm.get(k, ()))
+            if diff != want: bad.append(('dirty_members', '%s differing members %s != declared %s' % (k, sorted(diff)[:8], sorted(want)[:8])))
+        return bad
 
     def expand(self, manifest):
         return set(manifest.get('modified', ())), set(manifest.get('added', ())), set(manifest.get('deleted', ()))

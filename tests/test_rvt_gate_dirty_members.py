@@ -1,6 +1,6 @@
 """PROPOSED gate rule (c7x-fam2020 items 54/55): with an edit declared, the partition members whose decompressed bytes differ must equal the
 writer-declared manifest['dirty_members'] ({stream: [member idx]}). Prototype: 12 of 12 container-clean undeclared 1-bit flips on the
-2024 writer scene show up as exactly the flipped member. xfail until RvtAdapter implements the check and the writer emits the field."""
+2024 writer scene show up as exactly the flipped member. Implemented opt-in in RvtAdapter.extra_checks (no field = unchanged behaviour)."""
 import os, sys, random, pytest
 import savegate as sg
 from savegate.adapters import RvtAdapter
@@ -9,7 +9,6 @@ RTE = WL + '/scenes/classtests/2024_writer_cols2.rte'
 pytestmark = pytest.mark.skipif(not os.path.exists(RTE), reason='write-lab scene absent (local only)')
 
 
-@pytest.mark.xfail(reason='dirty_members check not implemented in RvtAdapter', strict=False)
 @pytest.mark.parametrize('seed', range(12))
 def test_flip_outside_declared_members_refused(tmp_path, seed):
     sys.path.insert(0, WL); import cfb, rvtw, wlpart
