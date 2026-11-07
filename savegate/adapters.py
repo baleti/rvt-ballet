@@ -552,6 +552,10 @@ class RvtAdapter:
         import cfb, rvtw, wlpart
         sa, sb = (cfb.CFB(x).streams() for x in bufs)
         bad = []
+        if manifest.get('frozen_streams'):      # opt-in (writer, move/rotate/set_string): no non-partition stream may change at all
+            for k in sa.keys() | sb.keys():
+                if k.startswith('Partitions/'): continue
+                if k not in sa or k not in sb or sa[k].data != sb[k].data: bad.append(('frozen_stream', '%s differs though this edit never touches it' % k))
         for k in sa.keys() | sb.keys():
             if not k.startswith('Partitions/'): continue
             if k not in sa or k not in sb: bad.append(('dirty_members', k + ' present on one side only')); continue
