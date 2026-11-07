@@ -611,6 +611,9 @@ class RvtAdapter:
                     suf = 0
                     while suf < m_ - pre and ra[len(ra) - 1 - suf] == rb[len(rb) - 1 - suf]: suf += 1
                     win = max(len(ra), len(rb)) - pre - suf      # equal lengths: first to last differing byte; a length change (string edit): the span between the common prefix and the common suffix
+                    if ra != rb and win > span and len(ra) == len(rb) and manifest.get('member_diff_bytes_max'):      # same-length edit that also patches copies of the value elsewhere in the member: bound the DIFFERING BYTES and runs instead of the window (f31: ~110 B in 8 runs over 5.8 KB)
+                        nb_ = sum(1 for t in range(pre, len(ra) - suf) if ra[t] != rb[t]); nr_ = sum(1 for t in range(pre, len(ra) - suf) if ra[t] != rb[t] and (t == pre or ra[t - 1] == rb[t - 1]))
+                        if nb_ <= manifest['member_diff_bytes_max'] and nr_ <= manifest.get('member_diff_runs_max', 16): continue
                     if ra != rb and win > span: bad.append(('member_span', '%s member %d differs over %d bytes (max %d)' % (k, i, win, span)))
         return bad
 
