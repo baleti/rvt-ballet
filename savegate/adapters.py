@@ -592,6 +592,7 @@ class RvtAdapter:
                 for x in manifest['deleted']:
                     try: ids.add(int(str(x).split(':')[-1]))
                     except ValueError: pass
+                if RW is None and 0 <= len(a) - 6 - 28 * n: RW, W = 28, 4      # c7x-rvtread 113: 28-byte rows + a large trailer (real file); the trailer is kept verbatim in exp, so a wrong guess can only refuse
                 if RW is None: bad.append(('elemtable', 'source element table layout not recognised'))
                 else:
                     rows = [a[6 + RW * q:6 + RW * q + RW] for q in range(n)]; keep = [r for r in rows if int.from_bytes(r[:W], 'little') not in ids]
