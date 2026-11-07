@@ -1,0 +1,10 @@
+# c2x-rvtwrite regression set (run each as: python3 tests/<name>; ~2-10 min each, under systemd-run MemoryMax=6G)
+# every case ends with the source file unchanged (refusal) or verify clean (saved); Revit VM verdicts are recorded separately in the dashboard
+test_save_link_host.py        link move saved (0 unexpected diffs); link delete / numeric / string edits refused, file untouched
+test_save_cad_link.py         CAD link (ImportInstance) edits on a 2023 sample refused (415), file untouched
+test_save_setint.py           Int/Bool set_num: exactly one param row differs, non-integer for Int refused
+test_save_rotate.py           rotate FamilyInstance, only that element changes (KEEP_OUT=path keeps output for the VM)
+test_save_hosted.py           hosted window move refused
+test_2025_gate_refusal.py     2025 refused
+test_save_refused_per_year.py unsupported years refused, source sha unchanged
+test_save_dirty_members_adapter.py  undeclared member change is a gate finding (SEV-1 fix)
