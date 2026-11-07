@@ -544,12 +544,13 @@ class RvtAdapter:
 
     def extra_checks(self, manifest):
         """Opt-in (manifest['dirty_members'] = {stream: [member idx]} from the writer): the partition members whose decompressed bytes differ
-        between source and output must be EXACTLY the declared ones, and the member count unchanged. Closes undeclared (container-clean) flips in
+        between source and output must be a SUBSET of the declared ones (the writer's dirty flag over-reports re-cut members), and the member count unchanged. Closes undeclared (container-clean) flips in
         every other member; a flip inside a declared member still needs a byte-span map. Without the field nothing changes."""
         dm = manifest.get('dirty_members')
-        if dm is None or len(getattr(self, '_snapbufs', ())) != 2: return []
+        bufs = getattr(self, '_verify_bufs', None) or getattr(self, '_snapbufs', ())
+        if dm is None or len(bufs) != 2: return []
         import cfb, rvtw, wlpart
-        sa, sb = (cfb.CFB(x).streams() for x in self._snapbufs)
+        sa, sb = (cfb.CFB(x).streams() for x in bufs)
         bad = []
         for k in sa.keys() | sb.keys():
             if not k.startswith('Partitions/'): continue
@@ -559,7 +560,7 @@ class RvtAdapter:
             if len(A.mem) != len(B.mem): bad.append(('dirty_members', '%s member count %d -> %d' % (k, len(A.mem), len(B.mem)))); continue
             diff = {i for i, (x, y) in enumerate(zip(A.mem, B.mem)) if x['raw'] != y['raw']}
             want = set(dm.get(k, ()))
-            if diff != want: bad.append(('dirty_members', '%s differing members %s != declared %s' % (k, sorted(diff)[:8], sorted(want)[:8])))
+            if diff - want: bad.append(('dirty_members', '%s members %s differ but are not declared (declared %s)' % (k, sorted(diff - want)[:8], sorted(want)[:8])))      # subset, not equality: the writer's dirty flag also covers members it only re-cut (wlpart sets dirty on every re-cut member)
         return bad
 
     def expand(self, manifest):

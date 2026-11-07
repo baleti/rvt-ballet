@@ -82,6 +82,7 @@ def _verify(doc, new_bytes, manifest):
             if k not in dele: bad.append(('lost', k))
         else:
             if k not in add: bad.append(('unexpected', k))
+    ad._verify_bufs = (doc.buf, new_bytes)      # extra_checks must not depend on an in-process snapshot (the RVT snapshot may run in a worker process, so adapter-side buffers are empty)
     if hasattr(ad, 'extra_checks'): bad += ad.extra_checks(manifest) or []
     bad += [('delete_not_applied', k) for k in manifest.get('must_delete', ()) if isinstance(k, str) and k in b]        # string keys (RVT elements): a requested deletion that is still in the output
     missing = [('not_modified', k) for k in allowed_mod if k in a and k in b and a[k] == b[k]]  # informational

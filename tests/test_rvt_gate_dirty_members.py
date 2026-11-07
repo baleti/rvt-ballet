@@ -1,4 +1,4 @@
-"""PROPOSED gate rule (c7x-fam2020 items 54/55): with an edit declared, the partition members whose decompressed bytes differ must equal the
+"""PROPOSED gate rule (c7x-fam2020 items 54/55): with an edit declared, the partition members whose decompressed bytes differ must be a subset of the
 writer-declared manifest['dirty_members'] ({stream: [member idx]}). Prototype: 12 of 12 container-clean undeclared 1-bit flips on the
 2024 writer scene show up as exactly the flipped member. Implemented opt-in in RvtAdapter.extra_checks (no field = unchanged behaviour)."""
 import os, sys, random, pytest
