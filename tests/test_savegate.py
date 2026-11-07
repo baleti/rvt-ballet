@@ -551,7 +551,7 @@ def test_unsupported_message_names_alternatives():
     assert 'AC1021 (2007)' in m and 'AC1015 (2000)' in m and 'AC1032 (2018+)' in m and 'DXF' in m and 'not touched' in m
 
 
-@pytest.mark.parametrize('year', ['2016', '2017', '2018', '2019', '2022', '2025'])
+@pytest.mark.parametrize('year', ['2016', '2017', '2018', '2019', '2022'])
 def test_rvt_other_years_refused_with_clear_message(year, tmp_path):
     seed = os.environ.get('SG_RVT_SEED', '/tmp/sgcl3/2024_a.rte')       # writer-made synthetic scene, local only
     if not os.path.exists(seed): pytest.skip('no synthetic RVT seed (SG_RVT_SEED)')
@@ -565,7 +565,7 @@ def test_rvt_other_years_refused_with_clear_message(year, tmp_path):
     with pytest.raises(sg.UnsupportedVersion) as ei:
         pick_adapter(out.read_bytes())
     m = str(ei.value)
-    assert year in m and '2024' in m and '2026' in m and 'not touched' in m
+    assert year in m and '2024' in m and '2025' in m and '2026' in m and 'not touched' in m
 
 
 def test_backup_size_cap_and_damaged_backup_not_restored(tmp_path, monkeypatch):

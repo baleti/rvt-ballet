@@ -6,7 +6,7 @@ from .errors import UnsupportedVersion, VerifyFailed
 DWG_WRITABLE = ('AC1015', 'AC1018', 'AC1024', 'AC1027', 'AC1032')
 RVT_MEMBER_MAX = 131088            # partition member ceiling measured on real 2024/2026 files; research may widen it per run (c5x-rvtwrite2)
 RVT_MEMBER_MAX_BY_YEAR = {'2017': 235174, '2018': 257366}   # largest partition member seen in real files of that year (local corpus; c5x-rvtwrite2); other years use RVT_MEMBER_MAX
-RVT_WRITABLE = ('2024', '2026')      # write-lab verified years; extend only with oracle evidence
+RVT_WRITABLE = ('2024', '2025', '2026')      # write-lab verified years; extend only with oracle evidence (2025: HVAC move, rotate, Mark opened in Revit 2025, c3x-rvtsave 2026-11-07)
 
 
 def _h(b): return hashlib.sha1(b).hexdigest()
