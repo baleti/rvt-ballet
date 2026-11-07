@@ -605,9 +605,13 @@ class RvtAdapter:
             if span:
                 for i in diff & want:
                     ra, rb = A.mem[i]['raw'], B.mem[i]['raw']
-                    if len(ra) != len(rb): continue
-                    d = [t for t in range(len(ra)) if ra[t] != rb[t]] if len(ra) < 1 << 22 else []
-                    if d and d[-1] - d[0] + 1 > span: bad.append(('member_span', '%s member %d differs over %d bytes (max %d)' % (k, i, d[-1] - d[0] + 1, span)))
+                    if len(ra) >= 1 << 22 or len(rb) >= 1 << 22: continue
+                    pre = 0; m_ = min(len(ra), len(rb))
+                    while pre < m_ and ra[pre] == rb[pre]: pre += 1
+                    suf = 0
+                    while suf < m_ - pre and ra[len(ra) - 1 - suf] == rb[len(rb) - 1 - suf]: suf += 1
+                    win = max(len(ra), len(rb)) - pre - suf      # equal lengths: first to last differing byte; a length change (string edit): the span between the common prefix and the common suffix
+                    if ra != rb and win > span: bad.append(('member_span', '%s member %d differs over %d bytes (max %d)' % (k, i, win, span)))
         return bad
 
     def expand(self, manifest):
