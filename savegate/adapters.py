@@ -567,21 +567,24 @@ class RvtAdapter:
         return bad
 
     def _latest_unknown_ids(self, bufs):
-        """c7x-rvtread 115: Global/Latest (2024+) keeps id lists ([count u32][ascending u64 ids]) per category; the output may not have list members (lists of >= 3 ids that start with a known element id) that are neither an element record id of the output nor were already unknown in the source (0 unknown ids in 148..170 lists of 8 corpus/writer files). Older layouts show no such lists: nothing judged."""
+        """c7x-rvtread 115: Global/Latest (2024+) keeps id lists ([count u32][ascending u64 ids]) per category; the output may not have list members (lists of >= 3 ids that start with a known element id) that are neither an element record id of the output nor were already unknown in the source (0 unknown ids in 148..170 lists of 8 corpus/writer files). 2021 files use 4-byte ids (same rule). Other layouts: nothing judged."""
         import struct as _s, zlib as _z, cfb, rvtw
         def unknown(b, known):
             S = cfb.CFB(b).streams(); P = bytes(rvtw.Stream(S['Global/Latest'].data).payload); i = P.find(rvtw.GZ)
             if i < 0: return set()
             raw = _z.decompressobj(-15).decompress(P[i + 10:])
             if len(raw) > 24 << 20: return set()
-            out = set(); n = len(raw); k = 0
-            while k + 12 <= n:
-                c = _s.unpack_from('<I', raw, k)[0]
-                if 3 <= c <= 60000 and k + 4 + 8 * c <= n and _s.unpack_from('<Q', raw, k + 4)[0] in known:
-                    ids = _s.unpack_from('<%dQ' % c, raw, k + 4)
-                    if ids[-1] < 1 << 40 and all(a < b for a, b in zip(ids, ids[1:])):
-                        out.update(i for i in ids if i not in known); k += 4 + 8 * c; continue
-                k += 1
+            out = set(); n = len(raw)
+            for W, ch in ((8, 'Q'), (4, 'I')):      # 2024+ keep 8-byte ids, 2021 (measured, 112 lists) 4-byte ids; a layout counts only if it yields lists, the other width is then not scanned
+                k = 0; found = 0
+                while k + 4 + 3 * W <= n:
+                    c = _s.unpack_from('<I', raw, k)[0]
+                    if 3 <= c <= 60000 and k + 4 + W * c <= n and _s.unpack_from('<' + ch, raw, k + 4)[0] in known:
+                        ids = _s.unpack_from('<%d%s' % (c, ch), raw, k + 4)
+                        if ids[-1] < 1 << 40 and all(x < y for x, y in zip(ids, ids[1:])):
+                            out.update((W, i) for i in ids if i not in known); found += 1; k += 4 + W * c; continue
+                    k += 1
+                if found >= 20: break
             return out
         try:
             ra, rb = self._idsets
@@ -590,7 +593,7 @@ class RvtAdapter:
         except Exception:
             return []
         new = ub - ua
-        return [('latest_ids', '%d id(s) in Global/Latest id-lists have no element record (e.g. %s)' % (len(new), sorted(new)[:3]))] if new else []
+        return [('latest_ids', '%d id(s) in Global/Latest id-lists have no element record (e.g. %s)' % (len(new), sorted(i for _, i in new)[:3]))] if new else []
 
     def extra_checks(self, manifest):
         """Opt-in (manifest['dirty_members'] = {stream: [member idx]} from the writer): the partition members whose decompressed bytes differ
