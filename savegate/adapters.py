@@ -572,6 +572,9 @@ class RvtAdapter:
                     if bytes(u) == bytes(v): continue
                     ok = (j in want or (j + 1) in want) and len(u) == len(v) and all(t in MASK for t in range(len(u)) if u[t] != v[t])
                     if not ok: bad.append(('dirty_members', '%s frame after member %d differs outside the size fields of a declared neighbour' % (k, j)))
+                import struct as _st
+                for j, (g, m) in enumerate(zip(GB, B.mem)):      # universal in the sources probed (403 of 403, 1010 of 1010 frames): the frame after member j holds, at +2, the member's compressed length + 8
+                    if len(g) >= 6 and _st.unpack_from('<I', g, 2)[0] != m['end'] - m['pos'] + 8: bad.append(('dirty_members', '%s frame after member %d: size field is not member length + 8' % (k, j)))
                 if len(GA) != len(GB): bad.append(('dirty_members', '%s frame count %d -> %d' % (k, len(GA), len(GB))))
                 if bytes(A.tail) != bytes(B.tail) and not want: bad.append(('dirty_members', '%s tail differs with no declared member' % k))
                 if bytes(A.hdr) != bytes(B.hdr):
