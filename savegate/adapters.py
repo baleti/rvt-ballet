@@ -539,8 +539,28 @@ class RvtAdapter:
         if self.elements_fn:
             out.update({'el:' + str(k): v for k, v in self.elements_fn(buf).items()})
         self._keys = set(out)
+        self._idsets = (getattr(self, '_idsets', []) + [{int(k[3:]) for k in out if k.startswith('el:') and k[3:].lstrip('-').isdigit()}])[-2:]
         self._snapbufs = (getattr(self, '_snapbufs', []) + [bytes(buf)])[-2:]      # source, output (verify snapshots them in that order)
         return out
+
+    def _elemtable_mismatch(self, bufs):
+        """c7x-rvtread 107: Global/ElemTable row ids vs the element records the reader finds. The output may not have table-only or record-only ids beyond those the SOURCE already had (clean corpus: exact match in 3 of 4 files, 20 ids in one Snowdon file), so a writer bug (id added to the table without a record, or a record without a row) is refused. Skipped when the table layout is not recognised."""
+        import struct as _s, zlib as _z, cfb, rvtw
+        def tbl(b):
+            st = cfb.CFB(b).streams()['Global/ElemTable']; P = bytes(rvtw.Stream(st.data).payload); i = P.find(rvtw.GZ)
+            a = _z.decompressobj(-15).decompress(P[i + 10:]); n = _s.unpack_from('<I', a, 2)[0]
+            RW, W = next(((rw, w) for rw, w in ((28, 4), (40, 8)) if 0 <= len(a) - 6 - rw * n < 64), (None, None))
+            return None if RW is None else {int.from_bytes(a[6 + RW * q:6 + RW * q + W], 'little') for q in range(n)}
+        try:
+            ta, tb = tbl(bufs[0]), tbl(bufs[1]); ra, rb = self._idsets
+        except Exception:
+            return []
+        if ta is None or tb is None or not ra or not rb: return []
+        bad = []
+        new_t, new_r = (tb - rb) - (ta - ra), (rb - tb) - (ra - ta)
+        if new_t: bad.append(('elemtable', '%d element id(s) in Global/ElemTable have no element record (e.g. %s)' % (len(new_t), sorted(new_t)[:3])))
+        if new_r: bad.append(('elemtable', '%d element record(s) have no Global/ElemTable row (e.g. %s)' % (len(new_r), sorted(new_r)[:3])))
+        return bad
 
     def extra_checks(self, manifest):
         """Opt-in (manifest['dirty_members'] = {stream: [member idx]} from the writer): the partition members whose decompressed bytes differ
@@ -548,10 +568,11 @@ class RvtAdapter:
         every other member; a flip inside a declared member still needs a byte-span map. Without the field nothing changes."""
         dm = manifest.get('dirty_members')
         bufs = getattr(self, '_verify_bufs', None) or getattr(self, '_snapbufs', ())
-        if dm is None or len(bufs) != 2: return []
+        pre = self._elemtable_mismatch(bufs) if len(bufs) == 2 and len(getattr(self, '_idsets', ())) == 2 else []
+        if dm is None or len(bufs) != 2: return pre
         import cfb, rvtw, wlpart
         sa, sb = (cfb.CFB(x).streams() for x in bufs)
-        bad = []
+        bad = list(pre)
         if manifest.get('frozen_streams'):      # opt-in (writer, move/rotate/set_string): no non-partition stream may change at all
             for k in sa.keys() | sb.keys():
                 if k.startswith('Partitions/') or k in manifest.get('frozen_except', ()): continue
