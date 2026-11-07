@@ -192,10 +192,10 @@ class Edit:
     def move_annotation(self,eid,dx,dy):
         """translate a view annotation (TextNote ...): m_orig/leader points in the record, header outline triples when present"""
         import struct
-        g=self.g; pn,i,r,log,q=g.e.trace(eid); T=g.template(eid); edits=[]
+        g=self.g; pn,i,r,log,q=g.e.trace(eid); T=g.template(eid); edits=[]; BJ=g.e.m.parts[pn]['joined']      # trace offsets index the element's own partition; g.bj is the PART/first partition only (c7x-rvtmove)
         for l in log:
             if l[1] in ('TextElement.m_orig','Leader.m_end','Leader.m_elbow','Leader.m_anchor','TagOrientationCell.m_headLocation') and l[3]-l[2]==24:
-                x,y,z=struct.unpack_from('<3d',g.bj,l[2]); edits.append((l[2],24,struct.pack('<3d',x+dx,y+dy,z)))
+                x,y,z=struct.unpack_from('<3d',BJ,l[2]); edits.append((l[2],24,struct.pack('<3d',x+dx,y+dy,z)))
         if not edits: raise NotImplementedError('no annotation origin fields in %s'%r['class'])
         self._rec_edit(eid,edits)
         hl={n:(o,e) for n,o,e,_ in T['hlog']}
@@ -206,13 +206,13 @@ class Edit:
     def move_dim_line(self,eid,dx,dy):
         """slide a dimension's line/text origin by (dx,dy) (references and the measured value are unchanged): DimSegInfo.m_origin + Dimension.m_oldOrigin"""
         import struct
-        g=self.g; log=g.e.trace(eid)[3]; ed=[]
+        g=self.g; _t=g.e.trace(eid); log=_t[3]; ed=[]; BJ=g.e.m.parts[_t[0]]['joined']
         for l in log:
             if l[1] in ('DimSegInfo.m_origin','Dimension.m_oldOrigin','GLine.m_origin') and l[3]-l[2]==24:
-                x,y,z=struct.unpack_from('<3d',g.bj,l[2]); ed.append((l[2],24,struct.pack('<3d',x+dx,y+dy,z)))
+                x,y,z=struct.unpack_from('<3d',BJ,l[2]); ed.append((l[2],24,struct.pack('<3d',x+dx,y+dy,z)))
         for l in log:
             if l[1]=='Dimension.m_refPnts' and l[3]-l[2]>=28:       # u32 count, then points; the first one carries the dimension line position (learnt from a Revit MoveElement pair)
-                x,y,z=struct.unpack_from('<3d',g.bj,l[2]+4); ed.append((l[2]+4,24,struct.pack('<3d',x+dx,y+dy,z)))
+                x,y,z=struct.unpack_from('<3d',BJ,l[2]+4); ed.append((l[2]+4,24,struct.pack('<3d',x+dx,y+dy,z)))
         assert ed,'not a dimension'; self._rec_edit(eid,ed); return len(ed)
     def add_string_param(self,eid,pid,text):
         """add a string parameter value (signed pid, e.g. -1010106 Comments) to an element that already owns a string parameter set; entries are sorted by signed id"""
@@ -864,7 +864,8 @@ class Edit:
     def add_view(self,view_id,name):
         """new empty view = clone of view_id with its structural group (crop extent, viewer, sun settings, self viewport, drawing, sketch grid/plane); annotations, dimensions,
         tags, sections owned by the source are not cloned (dropped from the header lists). The source must not be placed on a sheet. Returns the new view id."""
-        cas=self.cascade(view_id); ids=[view_id]+[i for i in sorted(cas) if i!=view_id and self.g.e.trace(i)[2]['class'] in self.VIEW_CLASSES]
+        cas=self.cascade(view_id); _vc=tuple(os.environ['AV_KEEP'].split('+')) if os.environ.get('AV_KEEP') else self.VIEW_CLASSES      # AV_KEEP: bisect knob, classes of the view's group that are cloned (the rest is dropped like annotations)
+        ids=[view_id]+[i for i in sorted(cas) if i!=view_id and self.g.e.trace(i)[2]['class'] in _vc]
         Ts=[self._tgen(i).template(i) for i in ids]; assert not self._placed(Ts),'source view is placed on a sheet'
         return self._clone_group(ids,[i for i in cas if i not in ids],(('DBView.m_viewName',name),))[0]
     def clone_raw(self,tid):
