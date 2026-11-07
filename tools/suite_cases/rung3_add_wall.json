@@ -1,0 +1,12 @@
+{
+  "category": "3. Add new element",
+  "item": "wall",
+  "case": "add a straight wall by clone-and-patch of an existing SWall record (edit-lab op aw)",
+  "years": {"2024": "~/rvt-research/corpus/2024/43_Snowdon_Towers_Sample_Structural.rvt",
+            "2024_multipartition": "~/rvt-research/corpus/2024/47_Snowdon_Towers_Sample_Site.rvt"},
+  "edit": {"op": "aw", "args": "x0:y0:x1:y1:height:level:levelZ:wallType:phase:likeWall", "driver": "tools/rvt_aw_auto.py"},
+  "offline_checks_done": "Site 2024: records +1 (only the new SWall), 0 changed, 0 headers changed; ElemTable +1 row only; Global/Latest +8 bytes (one id insert); allocator nextid = max id + 1 (tests/test_add_idlist.py covers the id-list helper)",
+  "oracle": "tools/rvt_vm_open.py + rbwall.cs readback: element count +1, wall count +1, endpoints/level/type/height equal request; resave compare 0/0",
+  "readback_gap": "per-element equality of untouched elements via the Revit API is NOT yet done (only reader-level)",
+  "status": "Structural 2024 PASS (recorded); Site 2024 VM open pending; other years not run (2020-2023 need <I ids and the registry grammar)"
+}
