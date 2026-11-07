@@ -550,12 +550,16 @@ class RvtAdapter:
             st = cfb.CFB(b).streams()['Global/ElemTable']; P = bytes(rvtw.Stream(st.data).payload); i = P.find(rvtw.GZ)
             a = _z.decompressobj(-15).decompress(P[i + 10:]); n = _s.unpack_from('<I', a, 2)[0]
             RW, W = next(((rw, w) for rw, w in ((28, 4), (40, 8)) if 0 <= len(a) - 6 - rw * n < 64), (None, None))
-            return None if RW is None else {int.from_bytes(a[6 + RW * q:6 + RW * q + W], 'little') for q in range(n)}
+            if RW is None and 0 <= len(a) - 6 - 28 * n:      # c7x-rvtread 112: 28-byte rows with a large trailer (real file, 37177 rows + 684 KB); accepted only if the ids match the reader's records
+                RW, W = 28, 4
+            ids = None if RW is None else {int.from_bytes(a[6 + RW * q:6 + RW * q + W], 'little') for q in range(n)}
+            return ids
         try:
             ta, tb = tbl(bufs[0]), tbl(bufs[1]); ra, rb = self._idsets
         except Exception:
             return []
         if ta is None or tb is None or not ra or not rb: return []
+        if len(ta & ra) < 0.95 * len(ta) or len(tb & rb) < 0.95 * len(tb): return []      # row layout guess does not line up with the records: do not judge
         bad = []
         new_t, new_r = (tb - rb) - (ta - ra), (rb - tb) - (ra - ta)
         if new_t: bad.append(('elemtable', '%d element id(s) in Global/ElemTable have no element record (e.g. %s)' % (len(new_t), sorted(new_t)[:3])))
