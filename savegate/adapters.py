@@ -561,6 +561,16 @@ class RvtAdapter:
             diff = {i for i, (x, y) in enumerate(zip(A.mem, B.mem)) if x['raw'] != y['raw']}
             want = set(dm.get(k, ()))
             if diff - want: bad.append(('dirty_members', '%s members %s differ but are not declared (declared %s)' % (k, sorted(diff - want)[:8], sorted(want)[:8])))      # subset, not equality: the writer's dirty flag also covers members it only re-cut (wlpart sets dirty on every re-cut member)
+            for i, (x, y) in enumerate(zip(A.mem, B.mem)):      # an UNDECLARED member is left untouched by the writer: its COMPRESSED bytes must equal the source's, not just decode equal (found: a 1-bit flip inside a deflate stream that still inflated to identical raw was accepted)
+                if i in want or i in diff: continue
+                if bytes(A.st.payload[x['pos']:x['end']]) != bytes(B.st.payload[y['pos']:y['end']]): bad.append(('dirty_members', '%s undeclared member %d: compressed bytes differ though raw is equal' % (k, i)))
+            span = manifest.get('member_span_max')      # opt-in (writer, single same-length edit): the bytes of a member that differ must lie in ONE window of at most this many bytes; closes most of 'a flip inside a declared member' (measured: move/rotate windows <= 531 B in 70-130 KB members)
+            if span:
+                for i in diff & want:
+                    ra, rb = A.mem[i]['raw'], B.mem[i]['raw']
+                    if len(ra) != len(rb): continue
+                    d = [t for t in range(len(ra)) if ra[t] != rb[t]] if len(ra) < 1 << 22 else []
+                    if d and d[-1] - d[0] + 1 > span: bad.append(('member_span', '%s member %d differs over %d bytes (max %d)' % (k, i, d[-1] - d[0] + 1, span)))
         return bad
 
     def expand(self, manifest):
