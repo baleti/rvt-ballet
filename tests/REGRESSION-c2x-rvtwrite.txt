@@ -8,3 +8,4 @@ test_save_hosted.py           hosted window move refused
 test_2025_gate_refusal.py     2025 refused
 test_save_refused_per_year.py unsupported years refused, source sha unchanged
 test_save_dirty_members_adapter.py  undeclared member change is a gate finding (SEV-1 fix)
+test_save_fsize_limit.py     write cap (disk-full style) at n-1, 90%, 50%, 4 KB: 507 disk_error, source identical, no leftovers, retry saves clean
