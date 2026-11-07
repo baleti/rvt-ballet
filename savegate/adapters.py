@@ -564,6 +564,19 @@ class RvtAdapter:
             for i, (x, y) in enumerate(zip(A.mem, B.mem)):      # an UNDECLARED member is left untouched by the writer: its COMPRESSED bytes must equal the source's, not just decode equal (found: a 1-bit flip inside a deflate stream that still inflated to identical raw was accepted)
                 if i in want or i in diff: continue
                 if bytes(A.st.payload[x['pos']:x['end']]) != bytes(B.st.payload[y['pos']:y['end']]): bad.append(('dirty_members', '%s undeclared member %d: compressed bytes differ though raw is equal' % (k, i)))
+            try: GA, GB = list(A.gaps), list(B.gaps)
+            except AttributeError: GA = GB = None
+            if GA is not None:      # framing bytes (headers between members, partition header, tail): not part of any member or element, so nothing else sees a flip there (found by a probe: every flip in them was accepted)
+                MASK = set(range(2, 6)) | set(range(12, 24))        # frame k: own size at +2, 'next' fields at +12/+16/+20 (the writer's rebuild() updates exactly these, for dirty members and their predecessor frame)
+                for j, (u, v) in enumerate(zip(GA, GB)):
+                    if bytes(u) == bytes(v): continue
+                    ok = (j in want or (j + 1) in want) and len(u) == len(v) and all(t in MASK for t in range(len(u)) if u[t] != v[t])
+                    if not ok: bad.append(('dirty_members', '%s frame after member %d differs outside the size fields of a declared neighbour' % (k, j)))
+                if len(GA) != len(GB): bad.append(('dirty_members', '%s frame count %d -> %d' % (k, len(GA), len(GB))))
+                if bytes(A.tail) != bytes(B.tail) and not want: bad.append(('dirty_members', '%s tail differs with no declared member' % k))
+                if bytes(A.hdr) != bytes(B.hdr):
+                    HM = set(range(14, 18)) | (set(range(24, 36)) if 0 in want else set())
+                    if not want or len(A.hdr) != len(B.hdr) or any(t not in HM for t in range(len(A.hdr)) if A.hdr[t] != B.hdr[t]): bad.append(('dirty_members', '%s partition header differs outside its size fields' % k))
             span = manifest.get('member_span_max')      # opt-in (writer, single same-length edit): the bytes of a member that differ must lie in ONE window of at most this many bytes; closes most of 'a flip inside a declared member' (measured: move/rotate windows <= 531 B in 70-130 KB members)
             if span:
                 for i in diff & want:
