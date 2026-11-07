@@ -556,6 +556,23 @@ class RvtAdapter:
             for k in sa.keys() | sb.keys():
                 if k.startswith('Partitions/') or k in manifest.get('frozen_except', ()): continue
                 if k not in sa or k not in sb or sa[k].data != sb[k].data: bad.append(('frozen_stream', '%s differs though this edit never touches it' % k))
+        if 'Global/ElemTable' in manifest.get('frozen_except', ()) and manifest.get('deleted') and 'Global/ElemTable' in sa and 'Global/ElemTable' in sb and sa['Global/ElemTable'].data != sb['Global/ElemTable'].data:      # delete: the decoded element table must be the source's with exactly the deleted ids' rows removed and the count lowered (measured on a 3-element delete: kept rows identical, trailer identical)
+            import struct as _s, zlib as _z
+            def _et(st):
+                P = bytes(rvtw.Stream(st.data).payload); i = P.find(rvtw.GZ); return _z.decompressobj(-15).decompress(P[i + 10:])
+            try:
+                a, b = _et(sa['Global/ElemTable']), _et(sb['Global/ElemTable']); n = _s.unpack_from('<I', a, 2)[0]
+                RW, W = next(((rw, w) for rw, w in ((28, 4), (40, 8)) if 0 <= len(a) - 6 - rw * n < 64), (None, None))      # row width by a small trailer remainder (24 bytes measured on 2024 HVAC)
+                ids = set()
+                for x in manifest['deleted']:
+                    try: ids.add(int(str(x).split(':')[-1]))
+                    except ValueError: pass
+                if RW is None: bad.append(('elemtable', 'source element table layout not recognised'))
+                else:
+                    rows = [a[6 + RW * q:6 + RW * q + RW] for q in range(n)]; keep = [r for r in rows if int.from_bytes(r[:W], 'little') not in ids]
+                    exp = a[:2] + _s.pack('<I', len(keep)) + b''.join(keep) + a[6 + RW * n:]
+                    if b != exp: bad.append(('elemtable', 'Global/ElemTable differs from the source with only the deleted rows removed'))
+            except Exception as e: bad.append(('elemtable', 'element table not comparable: %s' % type(e).__name__))
         for k in sa.keys() | sb.keys():
             if not k.startswith('Partitions/'): continue
             if k not in sa or k not in sb: bad.append(('dirty_members', k + ' present on one side only')); continue
