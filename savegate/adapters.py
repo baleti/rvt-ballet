@@ -686,6 +686,15 @@ class RvtAdapter:
                     exp = a[:2] + _s.pack('<I', len(keep)) + b''.join(keep) + a[6 + RW * n:]
                     if b != exp: bad.append(('elemtable', 'Global/ElemTable differs from the source with only the deleted rows removed'))
             except Exception as e: bad.append(('elemtable', 'element table not comparable: %s' % type(e).__name__))
+        if 'Global/Latest' in manifest.get('frozen_except', ()) and manifest.get('deleted') and 'Global/Latest' in sa and 'Global/Latest' in sb:      # delete: Global/Latest may change ONLY by dropping the deleted ids from its id-lists (Revit's own Delete; c4x-rvtdiff)
+            try:
+                import zlib as _z, genlib2
+                def _lt(st):
+                    P = bytes(rvtw.Stream(st.data).payload); i = P.find(rvtw.GZ); return _z.decompressobj(-15).decompress(P[i + 10:])
+                a, b = _lt(sa['Global/Latest']), _lt(sb['Global/Latest'])
+                ids = {int(str(x).split(':')[-1]) for x in manifest['deleted'] if str(x).split(':')[-1].isdigit()}
+                if b != genlib2.apply_ops(a, genlib2.registry_remove(a, ids, None)): bad.append(('latest_delete', 'Global/Latest differs from the source by more than the deleted ids dropped from its id-lists'))
+            except Exception as e: bad.append(('latest_delete', 'Global/Latest not comparable: %s' % type(e).__name__))
         for k in sa.keys() | sb.keys():
             if not k.startswith('Partitions/'): continue
             if k not in sa or k not in sb: bad.append(('dirty_members', k + ' present on one side only')); continue
