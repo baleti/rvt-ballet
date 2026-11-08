@@ -6,5 +6,5 @@ zero/negative height wall accepted, zero length crash | tests/test_aw_guard.py |
 duplicate view name / forbidden chars / duplicate sheet number | tests/test_add_view_name_guard.py (dup cases RVT_SLOW=1) | HVAC 2024
 ElemTable counter below max id | tests/test_add_counter_guard.py | RVT_ADD_SAMPLE=HVAC 2024
 output path == input path | tests/test_add_counter_guard.py::SamePathGuard | same
-cp of instance owning children (ElementGroup) | NO committed test yet (edit-lab cp screen, 2022 Arch_Link 170566 refused rc 4) | 2022 Arch_Link_Model
+cp of instance owning children (ElementGroup) | tests/test_cp_dependents_screen.py (2022 Arch_Link 170566 refused rc 4, 16 s) | 2022 Arch_Link_Model
 tag ADD diff +1 only | tests/test_add_tag.py::test_tag | HVAC 2024
