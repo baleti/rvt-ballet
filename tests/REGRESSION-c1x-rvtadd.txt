@@ -1,0 +1,10 @@
+ADD track regression set (Autodesk samples only, files are regenerated, nothing binary committed).
+Each line: failure class found | test that fails without the fix | needs
+tag tagging itself / another tag / unknown id accepted | tests/test_add_tag.py::test_bad_targets_refused | HVAC 2024 in $RVT_CORPUS, edit-lab
+empty or LF/TAB text note accepted | tests/test_add_textnote_guard.py | HVAC 2024
+zero/negative height wall accepted, zero length crash | tests/test_aw_guard.py | Structural 2024
+duplicate view name / forbidden chars / duplicate sheet number | tests/test_add_view_name_guard.py (dup cases RVT_SLOW=1) | HVAC 2024
+ElemTable counter below max id | tests/test_add_counter_guard.py | RVT_ADD_SAMPLE=HVAC 2024
+output path == input path | tests/test_add_counter_guard.py::SamePathGuard | same
+cp of instance owning children (ElementGroup) | NO committed test yet (edit-lab cp screen, 2022 Arch_Link 170566 refused rc 4) | 2022 Arch_Link_Model
+tag ADD diff +1 only | tests/test_add_tag.py::test_tag | HVAC 2024
