@@ -2,11 +2,17 @@
 import sys,os,struct
 sys.path.insert(0,os.path.expanduser('~/rvt-research/edit-lab')); sys.path.insert(0,os.path.expanduser('~/rvt-research'))
 import rvtedit
+def check_path(p):
+    """refuse link paths the writer cannot prove safe: empty/blank, control chars (NUL included), absurd length"""
+    if not isinstance(p,str) or not p.strip() or any(ord(c)<32 for c in p) or len(p)>32000:
+        raise ValueError('link path refused: must be non-empty, free of control chars/NUL, <=32000 chars')
 def enc(s): return struct.pack('<I',len(s))+s.encode('utf-16le')
 def set_link_path(ed,eid,new,display=None,pathtype=None,relative=None):
     """new = file name / relative path (ModelPath.m_path, ref Path); display = ExternalResourceRef.m_displayPath (default new).
     relative=True: Revit writes a relative link with backslashes ('sub\\T24.rvt', converted here) and the ABSOLUTE path as display (pass display='C:\\proj\\sub\\T24.rvt'); with forward slashes
     or a relative display the link reports Loaded but GetLinkDocument is null (Revit 2024)."""
+    check_path(new)
+    if display is not None: check_path(display)
     if relative: new=new.replace('/','\\')
     log=ed.g.e.trace(eid)[3]; edits=[]
     for i,l in enumerate(log):
@@ -63,6 +69,8 @@ def set_instance_transform(ed,eid,dx=0,dy=0,dz=0,rot_deg=0.0,absolute=False):
 def set_cad_path(ed,eid,new_full,display=None):
     """CAD link/import type (MasterImportSymbol): ImportFileData.m_fullName / m_fileNameOnly / ExternalResourceRef.m_displayPath and the Path pair"""
     import ntpath
+    check_path(new_full)
+    if display is not None: check_path(display)
     log=ed.g.e.trace(eid)[3]; edits=[]
     for i,l in enumerate(log):
         n=l[1]
