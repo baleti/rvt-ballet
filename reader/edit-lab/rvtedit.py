@@ -191,6 +191,9 @@ class Edit:
         self._rec_edit(eid,[(ent[2],len(nb),nb)])
     def move_annotation(self,eid,dx,dy):
         """translate a view annotation (TextNote ...): m_orig/leader points in the record, header outline triples when present"""
+        _mv=self.__dict__.setdefault('_moved_eids',set())
+        if eid in _mv: raise RuntimeError('element %d was already moved/rotated in this edit session: edits of one element do not compose (each is computed from the ORIGINAL record); give the net change in one call'%eid)
+        _mv.add(eid)
         import struct
         g=self.g; pn,i,r,log,q=g.e.trace(eid); T=g.template(eid); edits=[]; BJ=g.e.m.parts[pn]['joined']      # trace offsets index the element's own partition; g.bj is the PART/first partition only (c7x-rvtmove)
         for l in log:
@@ -205,6 +208,9 @@ class Edit:
         return len(edits)
     def move_dim_line(self,eid,dx,dy):
         """slide a dimension's line/text origin by (dx,dy) (references and the measured value are unchanged): DimSegInfo.m_origin + Dimension.m_oldOrigin"""
+        _mv=self.__dict__.setdefault('_moved_eids',set())
+        if eid in _mv: raise RuntimeError('element %d was already moved/rotated in this edit session: edits of one element do not compose (each is computed from the ORIGINAL record); give the net change in one call'%eid)
+        _mv.add(eid)
         import struct
         g=self.g; _t=g.e.trace(eid); log=_t[3]; ed=[]; BJ=g.e.m.parts[_t[0]]['joined']
         for l in log:
@@ -437,7 +443,8 @@ class Edit:
         hl={n:(o,e) for n,o,e,_ in T['hlog']}; bb=struct.unpack_from('<6d',T['hdr'],hl['Outline.m_minmax'][0]) if 'Outline.m_minmax' in hl else None; eps=1e-6
         if T['cls']=='SWall' and bb is not None: eps=float(os.environ.get('WALL_MARGIN','2'))       # wall solids carry vertices slightly outside the outline (reveals / sweeps); unit vectors are excluded below
         anchors=None
-        if T['cls']=='FamilyInstance' and bb is not None:      # Revit's own MoveElement shifts only the instance origin and the cached outline corners of the zone item (gt: b0623 inst 314315); anything else that merely looks like a point is data
+        if os.environ.get('MV_ALLPTS')=='1' and T['cls']=='FamilyInstance': eps=float(os.environ.get('MV_MARGIN','1e-6'))      # experiment: cached solids of framing members extend past the header outline
+        if T['cls']=='FamilyInstance' and bb is not None and os.environ.get('MV_ALLPTS')!='1':      # Revit's own MoveElement shifts only the instance origin and the cached outline corners of the zone item (gt: b0623 inst 314315); anything else that merely looks like a point is data
             Lr={n:(o,e) for n,o,e,_ in T['log']}; anchors=[tuple(bb[0::3][:0]) ]
             anchors=[(x,y,z) for x in (bb[0],bb[3]) for y in (bb[1],bb[4]) for z in (bb[2],bb[5])]
             if 'FamilyInstance.m_instOrigin' in Lr: anchors.append(struct.unpack_from('<3d',T['rec'],Lr['FamilyInstance.m_instOrigin'][0]))
@@ -463,7 +470,10 @@ class Edit:
     def move(self,eid,dx,dy,dz=0.0):
         """translate an existing element in place"""
         import rvtgen_e
-        self._chk(eid); g=self.g; T=g.template(eid)
+        self._chk(eid); g=self.g
+        _mv=self.__dict__.setdefault('_moved_eids',set())
+        if eid in _mv: raise RuntimeError('element %d was already moved in this edit session: a second move is computed from the ORIGINAL record, not the first result (+1 then -1 ft left x=-1), so give the net delta in one move'%eid)
+        _mv.add(eid); T=g.template(eid)
         if T['cls']=='SWall':      # template() guesses a small unrelated record for walls; the wall's own zone item is the one locate() reports
             z=g.locate(eid)['zone']; assert len(z)==1; T['item']=bytes(g.bj[z[0][0]+4:z[0][0]+z[0][1]])
         hdr,rec,item,cnt=self._shifted(T,dx,dy,dz)
@@ -557,7 +567,12 @@ class Edit:
         return bytes(hdr),bytes(rec),item
     def rotate(self,eid,deg):
         import rvtgen_e
-        g=self.g; T=g.template(eid); hdr,rec,item=self._rotated(T,deg)
+        g=self.g
+        _mv=self.__dict__.setdefault('_moved_eids',set())
+        if eid in _mv: raise RuntimeError('element %d was already moved/rotated in this edit session: edits of one element do not compose (each is computed from the ORIGINAL record); give the net change in one call'%eid)
+        _mv.add(eid); T=g.template(eid)
+        if T['cls']=='SWall': raise NotImplementedError('rotate of walls not implemented (curve/profile points and outline need rotating; needs a Revit-made reference diff); refusing')
+        hdr,rec,item=self._rotated(T,deg)
         if len(rec)==len(T['rec']):      # same length: merge into the record editor like move (a whole-record replace here raced the other edits of the record, e.g. a parameter insertion, at the same key and truncated it)
             i0=g.e.trace(eid)[1]; ed=[]; a,b=T['rec'],rec; k=0
             while k<len(a):
@@ -616,6 +631,10 @@ class Edit:
     def add_tag(self,tid,target,dx=0.0,dy=0.0):
         """new IndependentTag = copy of tag tid retargeted to element target (same view/type), head moved by (dx,dy); the target's header deletion list names the tag"""
         import genlib,genlib2,struct
+        if target==tid: raise SystemExit('REFUSED: a tag cannot tag itself')
+        try: _tr=self._tgen(target).e.trace(target)
+        except Exception: raise SystemExit('REFUSED: no element with id %d to tag'%target)
+        if str(_tr[2].get('class')) in ('IndependentTag','TextNote','Viewport') or str(_tr[2].get('class')).startswith('DBView'): raise SystemExit('REFUSED: target %d is an annotation/view, not a taggable model element'%target)
         g=self.g; T=self._tgen(tid).template(tid); L={n:(o,e,v) for n,o,e,v in T['log']}; old=[int(x) for n,o,e,v in T['log'] if n=='RoomBoundingItem.m_linkInstOrHostId' for x in __import__('re').findall(r'\d+',str(v)) if int(x)<2**40][0]       # first tagged host (2024: TaggedElem.m_taggedId, 2026: ReferenceIdKey)
         nid=g.nextid; g.nextid+=1; m={tid:nid,old:target}
         hdr=bytes(genlib2.rep_many(T['hdr'],m,self.g.W)); rec=bytearray(genlib2.rep_many(T['rec'],m,self.g.W)); item=bytearray(genlib2.rep_many(T['item'],m,self.g.W)); rec[4:4+self.g.W]=nid.to_bytes(self.g.W,'little')
@@ -625,6 +644,8 @@ class Edit:
         g.new.append((hdr,rec,item,nid)); g.rows.append(bytes(r)); self._register(tid,nid); self._hdr_add(target,{'ElementParents.m_deletion':[nid]}); return nid
     def add_text(self,tid,x,y,text):
         """new TextNote = copy of single-line text note tid at (x,y) (view coordinates) with new text; widths scaled by the character count, header outline moved; the owner view's deletion list names it"""
+        if not text.strip(): raise SystemExit('REFUSED: empty text note (zero-width note; Revit deletes or rejects it)')
+        if any(ord(c)<32 for c in text): raise SystemExit('REFUSED: control characters/newlines in text note text are not supported (a bare LF is dropped by RTF, silently merging lines)')
         import genlib,genlib2,struct,re
         g=self.g; T=self._tgen(tid).template(tid); L={n:(o,e,v) for n,o,e,v in T['log']}; nid=g.nextid; g.nextid+=1; m={tid:nid}
         hdr=bytearray(genlib2.rep_many(T['hdr'],m,self.g.W)); rec=bytearray(genlib2.rep_many(T['rec'],m,self.g.W)); item=bytearray(genlib2.rep_many(T['item'],m,self.g.W)); rec[4:4+self.g.W]=nid.to_bytes(self.g.W,'little')
@@ -699,6 +720,10 @@ class Edit:
         registered in Global/Latest next to like_wall (an existing wall of the project)"""
         import struct,genlib,genlib2,rvtgen
         WL='~/rvt-research/write-lab/'
+        import re as _re, cfb as _cfb
+        try: _fy=int(_re.search(r'(20[12]\d)',bytes(_cfb.CFB(open(self.src,'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le','ignore')).group(1))
+        except Exception: raise RuntimeError('add_wall: cannot read the Revit version of the file; refused')
+        if _fy!=int(year): raise RuntimeError('add_wall: file is Revit %d but YEAR=%s (wall template is year specific); refused, set YEAR=%d'%(_fy,year,_fy))
         wf,wid={2024:('files/kwalls60.rte',301553),2026:('files/kwalls60_26.rte',303689)}[year]; genlib.FITYEAR=year; genlib2.YEAR=year
         g=self.g; tw=rvtgen.Gen(WL+wf).template(wid); nid=g.nextid; g.nextid+=1
         T2old=0.32808398950131235
@@ -885,6 +910,32 @@ if __name__=='__main__':
     src,dst=sys.argv[1:3]
     if os.path.exists(dst) and not os.access(dst,os.W_OK) and not os.environ.get('RVTEDIT_FORCE_RO'):      # never overwrite a read-only target (rename would succeed silently); never chmod it either
         sys.stderr.write('refusing to overwrite read-only target %s (clear the read-only attribute yourself, or save under another name)\n'%dst); sys.exit(3)
+    _nm=[(_o.split(':')[0],_o.split(':')[1:]) for _o in sys.argv[3:] if _o.split(':')[0] in ('av','rv','as')]
+    if _nm:      # view/sheet names: Revit refuses \\ : { } [ ] | ; < > ? ` ~ and empty names, and view names / sheet numbers must be unique (a duplicate is written without complaint here and Revit then audits or renames it)
+        _bad=set('\\:{}[]|;<>?`~')
+        _news=[(k_,(a_[1] if k_=='av' else a_[2] if k_=='rv' else a_[1])) for k_,a_ in _nm]
+        for k_,n_ in _news:
+            if not n_.strip() or any(c in _bad for c in n_) or any(ord(c)<32 for c in n_): sys.stderr.write('REFUSED: %s name %r is empty or has characters Revit forbids\n'%(k_,n_)); sys.exit(4)
+        if len({n_.lower() for k_,n_ in _news if k_!='as'})<len([1 for k_,n_ in _news if k_!='as']): sys.stderr.write('REFUSED: the same new view name twice in one save\n'); sys.exit(4)
+        _e0=Edit(src); _ex_v=set(); _ex_s=set()
+        _hit=False
+        try:
+            sys.path.insert(0,os.path.expanduser('~/src/rvt-ballet')); from rvtballet import reader as _rd
+            for _k2 in _rd.load(src)['recs']:
+                if _k2[1].startswith('DBView') and _k2[1]!='DBViewType' and _k2[0]:
+                    import struct as _st
+                    _pn=_e0.latest_partition(_k2[0]); os.environ['PART']=_pn or ''
+                    _tr=_e0.g.e.trace(_k2[0]); _j=_e0.g.e.m.parts[_pn or _tr[0]]['joined']
+                    for _l in _tr[3]:
+                        if _l[1] in ('DBView.m_viewName','DBViewDrafting.m_sheetNumber'):
+                            _n=_st.unpack_from('<I',_j,_l[2])[0]; _t=bytes(_j[_l[2]+4:_l[2]+4+2*_n]).decode('utf-16le','replace')
+                            if _t: (_ex_v if _l[1]=='DBView.m_viewName' else _ex_s).add(_t.lower())
+            _hit=True
+        except Exception as _x: sys.stderr.write('note: could not list existing view names (%s); duplicate check skipped\n'%type(_x).__name__)
+        for k_,a_ in _nm:
+            if k_=='av' and a_[1].lower() in _ex_v: sys.stderr.write('REFUSED: a view named %r already exists\n'%a_[1]); sys.exit(4)
+            if k_=='rv' and a_[2].lower() in _ex_v and a_[2].lower()!=a_[1].lower(): sys.stderr.write('REFUSED: a view named %r already exists\n'%a_[2]); sys.exit(4)
+            if k_=='as' and (a_[1].lower() in _ex_s or a_[2].lower() in _ex_v and False): sys.stderr.write('REFUSED: a sheet numbered %r already exists\n'%a_[1]); sys.exit(4)
     import math      # argument sanity: NaN / inf are never written into a model (Revit loads them as corrupt geometry); absurd offsets (> 1e6 ft = 190 miles, Revit's own limit is ~20 miles) need RVTEDIT_ALLOW_FAR=1
     _NUM={'mv':(2,3,4),'cp':(2,3,4),'mvd':(2,3),'mva':(2,3),'tn':(2,3),'at':(3,4),'vpo':(2,3),'crop':(2,3,4,5),'aw':(1,2,3,4,5,7),'rot':(2,),'dbl':(3,)}      # indices into op.split(':'): numeric arguments only (text arguments such as a note reading "nan" stay legal)
     _FAR={'mv','cp','mvd','mva','tn','at','vpo','crop','aw'}
@@ -1007,6 +1058,8 @@ if __name__=='__main__':
         elif k=='ct': ed.set_field(int(a[0]),'FamilyInstance.m_masterSymbolId',int(a[1]),'<Q'); ed.set_field(int(a[0]),'InstInfoBase.m_symbolId',int(a[2]),'<Q')      # change type: new symbol + the instance-symbol element of the new type (the m_symbolId of any instance already using it)
         elif k=='mvg': print(ed.move_group(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
         elif k=='cpg': print('group copy',ed.add_group_copy(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
+        elif k=='cp' and not os.environ.get('RVTEDIT_COPY_FORCE') and [d for d in ed.dependents(int(a[0])) if ed.g.e.trace(d)[2]['class'] not in ('RbsHvacSystem','IndependentTag')]:
+            sys.stderr.write('REFUSED: element %s owns dependent element(s) %s (its header deletion list names them); copying it corrupts the model (RVTEDIT_COPY_FORCE=1 overrides)\n'%(a[0],[(d,ed.g.e.trace(d)[2]['class']) for d in ed.dependents(int(a[0]))][:6])); sys.exit(4)
         elif k=='cp': _nc=ed.add_copy(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0); ed.new_copies=getattr(ed,'new_copies',[])+[(int(a[0]),_nc,(float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))]; print('copy',_nc)
         elif k=='av': ed.last_view=ed.add_view(int(a[0]),a[1]); print('new view',ed.last_view)
         elif k=='as': ed.last_sheet=ed.add_sheet(int(a[0]),a[1],a[2]); print('new sheet',ed.last_sheet)
