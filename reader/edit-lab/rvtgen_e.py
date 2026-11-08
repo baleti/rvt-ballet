@@ -19,7 +19,7 @@ def _ins_merge(self,pos,data):
     splitting it into new members (first-member descriptor in the partition header then describes a one-record member)"""
     if os.environ.get('INS_MERGE','1')!='0':
         k,off=self.locate(pos); m=self.mem[k]
-        if len(m['raw'])+len(data)<=self.LIMIT:
+        if len(m['raw'])+len(data)<=self.LIMIT or os.environ.get('INS_MERGE_CASCADE')=='1':      # CASCADE=1 (c3x-rvtadd): grow in place even past LIMIT; wlpart.cascade then carries the tail records into the next member, member start stays intact
             raw=bytes(m['raw']); m['raw']=bytearray(raw[:off]+data+raw[off:]); m['dirty']=True; return
     return _ins0(self,pos,data)
 wlpart.Partition.insert_at=_ins_merge
@@ -221,4 +221,8 @@ class Gen:
                 for f in fs: raw=f(raw)
                 return raw
             e.global_edit('Global/Latest',comp)
+        for _kv in filter(None,os.environ.get('XGLOBALS','').split(';')):      # EXPERIMENT (bisect only): install raw Global streams taken from a Revit-made file, name=rawfile
+            _n,_p=_kv.split('='); _raw=open(_p,'rb').read(); e.global_edit(_n,lambda raw,_r=_raw: _r)
+        for _kv in filter(None,os.environ.get('XSTREAMS','').split(';')):      # EXPERIMENT (bisect only): copy whole CFB streams from a Revit-made file, name=file
+            import cfb as _cfb; _n,_p=_kv.split('='); e.m.c.streams()[_n].data=_cfb.CFB(open(_p,'rb').read()).streams()[_n].data
         e.save(dst)

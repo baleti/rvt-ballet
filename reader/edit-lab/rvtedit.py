@@ -758,7 +758,7 @@ class Edit:
         if _fy!=int(year): raise RuntimeError('add_wall: file is Revit %d but YEAR=%s (wall template is year specific); refused, set YEAR=%d'%(_fy,year,_fy))
         wf,wid={2024:('files/kwalls60.rte',301553),2026:('files/kwalls60_26.rte',303689)}[year]; genlib.FITYEAR=year; genlib2.YEAR=year
         self._likewall=like_wall
-        g=self.g; tw=rvtgen.Gen(WL+wf).template(wid); nid=g.nextid; g.nextid+=1
+        g=self.g; tw=(rvtgen.Gen(os.environ['WALLTPL'].split(':')[0]).template(int(os.environ['WALLTPL'].split(':')[1])) if os.environ.get('WALLTPL') else rvtgen.Gen(WL+wf).template(wid)); nid=g.nextid; g.nextid+=1      # WALLTPL=file:eid EXPERIMENT: use a Revit-made wall of the same project as the template
         T2old=0.32808398950131235
         if width is not None:      # the fitted record is a 200 mm wall: scale the half-thickness terms (coefficients of dx/dy equal to +-T2) and the outline
             import copy
@@ -770,7 +770,15 @@ class Edit:
                             if nm in ('dx','dy') and abs(abs(c)-T2old)<1e-6: coef[k]=(1 if c>0 else -1)*width/2
                             elif nm=='1' and abs(abs(c)-T2old)<1e-6: coef[k]=(1 if c>0 else -1)*width/2
                             elif nm=='1' and abs(abs(c)-2*T2old)<1e-6: coef[k]=(1 if c>0 else -1)*width
-        hd,rec,it,row=genlib.make_wall(g,tw,nid,level_id,p0,p1,height,level_z,self._trip(),355)
+        if os.environ.get('WALLRAW'):      # EXPERIMENT (bisect): the Revit-made wall's own header/record/item bytes verbatim (same project, same id), only the ElemTable row is ours
+            hd,_=genlib.hdr_ids(tw,nid,8); rec=bytes(tw['rec']); it=bytes(tw['item']); row=genlib._row(g,tw,nid,8,self._trip())
+            _te=struct.unpack_from('<I',tw['row'],12)[0]; _ne=self._trip()[1]
+            if _te!=_ne:      # restamp the donor wall's episode stamps (header) to this file's episode
+                hd=bytearray(hd)
+                for _o in range(len(hd)-3):
+                    if struct.unpack_from('<I',hd,_o)[0]==_te: struct.pack_into('<I',hd,_o,_ne)
+                hd=bytes(hd)
+        else: hd,rec,it,row=genlib.make_wall(g,tw,nid,level_id,p0,p1,height,level_z,self._trip(),355)
         if width is not None:
             genlib.T2=T2old
             fit=genlib._wallfit()
@@ -805,6 +813,11 @@ class Edit:
                         elif abs(v-T2old)<1e-7: struct.pack_into('<d',b,o,width/2)
                 return bytes(b)
             it=wfix(it); rec=wfix(rec); hd=wfix(hd)
+        if year==2026 and os.environ.get('ITEMMAP'):      # EXPERIMENT: template item carries the rosetta project's GStyle 11856 / Material 25 / GStyle 31 (Revit-made wall in Snowdon Structural 2026: 13867 / 749 / 30). ITEMMAP='13867,749,30'
+            _g,_m,_s=[int(x) for x in os.environ['ITEMMAP'].split(',')]; it=bytearray(it)
+            for _o,_old,_new in [(o,11856,_g) for o in (184,214,244,274)]+[(o,25,_m) for o in (812,874,936,998,1060,1122)]+[(18,31,_s)]:
+                assert struct.unpack_from('<Q',it,_o)[0]==_old, (_o,_old); struct.pack_into('<Q',it,_o,_new)
+            it=bytes(it)
         hd=remap(hd); it=remap(it)
         # Location Line key ref: template has (0, 0.0) which no Revit wall has; Revit-made unflipped walls carry (2, +half thickness) (58 sample walls: sign follows m_isFlipped, 2026 Revit-made reference wall (2, 0.41667))
         _rb=bytearray(remap(rec))
