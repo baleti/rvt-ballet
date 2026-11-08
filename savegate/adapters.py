@@ -471,6 +471,13 @@ class RvtAdapter:
         except Exception as ex: errs.append('directory chain check failed: %s' % ex)
         for n, e in S.items():
             if len(e.data) != e.size: errs.append('%s holds %d bytes but its directory entry declares %d (FAT chain or directory damaged)' % (n, len(e.data), e.size))
+        # c7x-rvtread queue 69b: BasicFileInfo = u32 tag, 10 zero bytes, then length-prefixed UTF-16 records; a flipped prefix byte is saved back unchanged otherwise (3/3 accepted on the 2024 scene). 0 of 109 corpus files (2017-2026 .rvt/.rte/.rfa) flagged.
+        b = S.get('BasicFileInfo')
+        if b is not None:
+            d_ = b.data; p_ = 14; k_ = 0; bad_ = len(d_) < 18 or d_[4:14] != b'\0' * 10
+            while not bad_ and p_ + 4 <= len(d_) and k_ < 3:
+                n_ = struct.unpack_from('<I', d_, p_)[0]; bad_ = p_ + 4 + 2 * n_ > len(d_) or n_ > 4096; p_ += 4 + 2 * n_; k_ += 1
+            if bad_ or k_ < 3: errs.append('BasicFileInfo: length-prefixed record structure damaged')
         # c6x-rvtread queue 105: fixed header fields of Contents (bytes 5-7 = 0, 8-11 = 1, 13-15 = 0 in all 78 corpus files 2017-2026). A single flipped bit in 5, 6, 9, 10 or 11 makes offline Revit 2024 refuse the file ('needs to be recovered' / 'saved by a later version'); no checksum covers them. Byte 0 (magic) flips open fine and are not tested.
         c = S.get('Contents')
         if c is not None and len(c.data) >= 16:
