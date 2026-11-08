@@ -780,6 +780,16 @@ class Edit:
             for _o in range(len(hd)-3):
                 if struct.unpack_from('<I',hd,_o)[0]==_te: struct.pack_into('<I',hd,_o,_ne); _n+=1
             hd=bytes(hd); assert _n==11, 'header episode stamps found: %d'%_n
+        if year==2026 and not os.environ.get('NOHDRPAR'):      # ElementParents lists carried the template project's ids (level 355 does not exist here). Revit-made 2026 wall: deletion [0, type, cover, level, self]; regenOnly [1, GStyle 30]; appearance [30, type, level]
+            _hl={n:(o,z) for n,o,z,_ in tw['hlog']}; hd=bytearray(hd); _q=lambda *v: struct.pack('<I',len(v))+b''.join(struct.pack('<Q',x) for x in v)
+            _c=_cov if False else self._cover_type_id()
+            for _nm,_val in (('ElementParents.m_deletion',_q(0,type_id,_c,level_id,nid)),('ElementParents.m_regenOnly',_q(30)),('ElementParents.m_appearanceParents',_q(30,type_id,level_id))):
+                _o,_z=_hl[_nm]; assert _z-_o==len(_val), (_nm,_z-_o,len(_val)); hd[_o:_z]=_val
+            hd=bytes(hd)
+        if year==2026 and not os.environ.get('NOHDRENT'):      # Revit-made 2026 wall has 12 regen-history entries: the template's 11 plus id 0xfff0b95e (between 0xfff0b5f0 and 0xfff0b961, same layout); length u32 at 8 +22, count u8 at 14 +1
+            hd=bytearray(hd); _e=bytes(hd[18+22*4:18+22*5]); _k=struct.pack('<q',-0xf46a2)    # entry after the 5th (0xfff0b5f0); id -0xF46A2 = 0xFFFFFFFFFFF0B95E
+            assert _e[:8]==struct.pack('<q',-(0x100000000-0xfff0b5f0)) and hd[14]==11, 'unexpected 2026 header layout'
+            hd[18+22*5:18+22*5]=_k+_e[8:]; hd[14]=12; struct.pack_into('<I',hd,8,struct.unpack_from('<I',hd,8)[0]+22); hd=bytes(hd)
         _cov=self._cover_type_id()
         def remap(b):
             b=bytearray(b); genlib.rep(b,(1740).to_bytes(8,'little'),type_id.to_bytes(8,'little')); genlib.rep(b,genlib.PHASE_VISIBLE.to_bytes(8,'little'),phase_id.to_bytes(8,'little'))
