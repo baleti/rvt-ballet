@@ -720,6 +720,33 @@ class Edit:
         best=max(rng,key=lambda k:(struct.unpack_from('<I',et,6+S*k+12)[0],struct.unpack_from('<I',et,6+S*k+8)[0]))
         ea,eb,_=struct.unpack_from('<3I',et,6+S*best+8); t=(eb,eb,eb) if os.environ.get('TRIP')=='same' else (ea,eb,eb)
         return tuple(x+int(os.environ.get('TRIPADD','0')) for x in t)      # TRIPADD=1: Revit's own save gave the new element the NEXT episode (gt_text: 0x251 -> 0x252)
+    def _cover_type_id(self):
+        """id of this project's first CoverType element (what Revit itself gives a new wall: lowest id), or 0xFFFFFFFFFFFFFFFF (no id) when the project has none; env COVER_ID overrides"""
+        if os.environ.get('COVER_ID'): return int(os.environ['COVER_ID'])
+        if getattr(self,'_covid',None) is not None: return self._covid
+        import sys as _s
+        for _p in ('~/src/rvt-ballet/tools','~/rvt-research/write-lab','~/rvt-research'):
+            if _p not in _s.path: _s.path.append(_p)
+        import struct, wledit, recwalk, rvt_diff as _R
+        m=wledit.Editor(self.src).m; r=0xFFFFFFFFFFFFFFFF
+        # fast path: only elements whose record tag is the CoverType class (byte search, seconds) instead of decoding every element (~20 min)
+        _W=m.IDW; _tg={k+12 for k,c in enumerate(m.cls) if c['name']=='CoverType'}; _cand=set()
+        for _p in m.parts.values():
+            _b=_p['joined']
+            for _t in _tg:
+                _pat=struct.pack('<H',_t); _i=_b.find(_pat)
+                while _i>=0:
+                    for _o in (12+_W,8+_W):
+                        _s=_i-_o
+                        if _s>=0:
+                            _e=int.from_bytes(_b[_s:_s+_W],'little')
+                            if _e in m.ids and 0<_e<(1<<48): _cand.add(_e)
+                    _i=_b.find(_pat,_i+1)
+        for e in sorted(_cand):
+            try: fl=_R.field_log(m,e)[2]
+            except Exception: continue
+            if any(k.startswith('CoverType.') for k,_v,_s2,_e in fl): r=e; break
+        self._covid=r; return r
     def add_wall(self,p0,p1,height,level_id,level_z,type_id,phase_id,like_wall,year=int(os.environ.get('YEAR','2024')),width=None):
         """new straight wall: the writer's fitted wall template (Revit-made rosetta wall) with level/type/phase ids remapped to this project;
         registered in Global/Latest next to like_wall (an existing wall of the project)"""
@@ -748,8 +775,11 @@ class Edit:
             genlib.T2=T2old
             fit=genlib._wallfit()
             for key in self._fit0: fit[key]=self._fit0[key]
+        _cov=self._cover_type_id()
         def remap(b):
-            b=bytearray(b); genlib.rep(b,(1740).to_bytes(8,'little'),type_id.to_bytes(8,'little')); genlib.rep(b,genlib.PHASE_VISIBLE.to_bytes(8,'little'),phase_id.to_bytes(8,'little')); return bytes(b)
+            b=bytearray(b); genlib.rep(b,(1740).to_bytes(8,'little'),type_id.to_bytes(8,'little')); genlib.rep(b,genlib.PHASE_VISIBLE.to_bytes(8,'little'),phase_id.to_bytes(8,'little'))
+            genlib.rep(b,(73984).to_bytes(8,'little'),_cov.to_bytes(8,'little'))      # template's CoverType id (rosetta project) does not exist here: 3 ParamValueElementId + 1 set entry dangled (Revit 2026 refused such a file)
+            return bytes(b)
         if width is not None:       # leftover thickness constants of the 200 mm template (not covered by the fit)
             def wfix(b):
                 b=bytearray(b)
