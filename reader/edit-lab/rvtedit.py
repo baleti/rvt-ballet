@@ -476,7 +476,8 @@ class Edit:
         _mv.add(eid); T=g.template(eid)
         if T['cls']=='SWall':      # template() guesses a small unrelated record for walls; the wall's own zone item is the one locate() reports
             z=g.locate(eid)['zone']; assert len(z)==1; T['item']=bytes(g.bj[z[0][0]+4:z[0][0]+z[0][1]])
-        hdr,rec,item,cnt=self._shifted(T,dx,dy,dz)
+        try: hdr,rec,item,cnt=self._shifted(T,dx,dy,dz)
+        except NotImplementedError: _mv.discard(eid); raise      # the caller falls back to move_annotation (TextNote ...): the eid must not look already moved
         _sk=os.environ.get('MV_SKIP','')      # bisect knob: keep the original header / record / zone item
         if 'h' in _sk: hdr=T['hdr']
         if 'r' in _sk: rec=T['rec']
@@ -704,6 +705,10 @@ class Edit:
     def _trip(self):
         import struct
         g=self.g; et=g._et(); n=struct.unpack_from('<I',et,2)[0]
+        if os.environ.get('TRIP')=='like' and getattr(self,'_likewall',None):      # c4x-rvtdiff 2026-11-08: reuse the triple (episodes) of an existing sibling element; the max-based triple names an episode (2026 Structural 1061, Site 953) that is NOT in Global/DocumentIncrementTable, and Revit 2026 refuses that file (CArchiveException 105); 2024 outputs that open have triples inside the table
+            S0=min((s for s in (40,28,32,36,44) if 0<=len(et)-6-n*s<256),default=40 if g.W==8 else 28)
+            for k in range(n):
+                if int.from_bytes(et[6+S0*k:6+S0*k+g.W],'little')==self._likewall: return struct.unpack_from('<3I',et,6+S0*k+8)
         S=min((s for s in (40,28,32,36,44) if 0<=len(et)-6-n*s<256),default=40 if g.W==8 else 28)      # row stride: 40 B in 2024+, 28 B in the 2019 files
         rng=range(n)
         if g.pn and (g.W==8 or os.environ.get('TRIP_PART')) and len(g.e.m.parts)>1 and not os.environ.get('TRIP_GLOBAL'):      # 4-byte-id (pre-2024) files: the global maximum triple loads the copy (b0292 2022), the per-partition one does not      # multi-partition files: the triple is the episode of the partition the element goes into (b0623 P1 0x24a, P3 0x24b, P4 0x24c)
@@ -725,6 +730,7 @@ class Edit:
         except Exception: raise RuntimeError('add_wall: cannot read the Revit version of the file; refused')
         if _fy!=int(year): raise RuntimeError('add_wall: file is Revit %d but YEAR=%s (wall template is year specific); refused, set YEAR=%d'%(_fy,year,_fy))
         wf,wid={2024:('files/kwalls60.rte',301553),2026:('files/kwalls60_26.rte',303689)}[year]; genlib.FITYEAR=year; genlib2.YEAR=year
+        self._likewall=like_wall
         g=self.g; tw=rvtgen.Gen(WL+wf).template(wid); nid=g.nextid; g.nextid+=1
         T2old=0.32808398950131235
         if width is not None:      # the fitted record is a 200 mm wall: scale the half-thickness terms (coefficients of dx/dy equal to +-T2) and the outline
@@ -902,12 +908,28 @@ class Edit:
         g.new.append((hd,rec,it,nid)); g.rows.append(bytes(r)); return nid
     def save(self,dst):
         for _k in ('HDR_SKIP','REC_SKIP','ITEM_SKIP'):
-            if not os.environ.get(_k): os.environ[_k]='1'      # index 0 of the header/record/item lists is special in real projects (corrupt model); Revit puts new elements after the first few
+            if not os.environ.get(_k): os.environ[_k]='1' if sum(1 for _n in self.g.e.m.parts if _n.startswith('Partitions/'))>1 else '0'      # single-partition: skip 0 = Revit-PASS bytes (c3x-rvtadd 2026-11-08, HVAC 2024 a1 vs hvac_e); index 0 of the header/record/item lists is special in real projects (corrupt model); Revit puts new elements after the first few
         for _e,_h in self.ex_hdr.items(): self.g.replace_existing(_e,hdr=_h)
         if os.environ.get('SKIPET'): self.g.skip_elemtable=True
         self.g.commit(dst)
 if __name__=='__main__':
     src,dst=sys.argv[1:3]
+    if not os.environ.get('RVTEDIT_DAMAGED_FORCE'):      # c1x-rvtadd: a damaged input (bad gzip member / ECC page) was edited and 'saved' as if fine; refuse before any work
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)) + '/..')
+        import rvt_scan as _S0, rvt2text as _T0, rvt_entities as _E0
+        _o0 = _S0.load(src)[0]; _bd0 = {}
+        for _pn0 in ['/'.join(e) for e in _o0.listdir(streams=True)]:
+            if _pn0.startswith('Partitions/'):
+                _n0 = _T0.damaged_members(_o0.openstream(_pn0).read())
+                if _n0: _bd0[_pn0] = _n0
+        _ec0 = _E0.ecc_bad_pages(_o0)
+        if _bd0 or _ec0: sys.stderr.write('REFUSED: input file is damaged (gzip members %s, ECC-bad pages %d); nothing written\n' % (_bd0, len(_ec0))); sys.exit(2)
+    if os.path.exists(dst) and os.path.exists(src) and (os.path.samefile(src,dst) or os.stat(dst).st_nlink>1) and not os.environ.get('RVTEDIT_ALLOW_LINKED'): sys.stderr.write('REFUSED: output is the input file or a hard link (would change the original in place)\n'); sys.exit(3)
+    if any(o.split(':')[0] in ('cp','aw','as','av','pv','at','tn') for o in sys.argv[3:]) and not os.environ.get('RVT_ADD_WORKSHARED_FORCE'):      # c3x-rvtadd: ADD ops on a workshared model would lack worksets/central bookkeeping
+        sys.path.insert(0,os.path.expanduser('~/src/rvt-ballet'))
+        from rvtballet.save import worksharing_state as _wsf
+        _ws=_wsf(open(src,'rb').read())
+        if not (_ws or '').startswith('Not enabled'): sys.stderr.write('REFUSED: Worksharing state is %r (not "Not enabled"): ADD ops would create elements without worksets\n'%(_ws,)); sys.exit(5)
     if os.path.exists(dst) and not os.access(dst,os.W_OK) and not os.environ.get('RVTEDIT_FORCE_RO'):      # never overwrite a read-only target (rename would succeed silently); never chmod it either
         sys.stderr.write('refusing to overwrite read-only target %s (clear the read-only attribute yourself, or save under another name)\n'%dst); sys.exit(3)
     _nm=[(_o.split(':')[0],_o.split(':')[1:]) for _o in sys.argv[3:] if _o.split(':')[0] in ('av','rv','as')]
