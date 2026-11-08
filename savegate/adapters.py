@@ -638,6 +638,20 @@ class RvtAdapter:
         new = ub - ua
         return [('latest_ids', '%d id(s) in Global/Latest id-lists have no element record (e.g. %s)' % (len(new), sorted(i for _, i in new)[:3]))] if new else []
 
+    def _frozen_streams(self, bufs, allow):
+        """c1x-rvtread 2026-11-08: the DECOMPRESSED Global/PartitionTable, Global/History and Global/DocumentIncrementTable must be identical in source and output (38/38, 33/33 and 33/33 non-Revit-resaved writer scenes vs the 2024 seed; a single-bit flip with a restamped gzip CRC was accepted 7/7 and 11/11 before). A writer op that needs to change one declares it in manifest['allow_changed_streams']."""
+        import zlib as _z, cfb, rvtw
+        def dec(b, n):
+            P = bytes(rvtw.Stream(cfb.CFB(b).streams()[n].data).payload); i = P.find(rvtw.GZ)
+            return _z.decompressobj(-15).decompress(P[i + 10:])
+        bad = []
+        for n in ('Global/PartitionTable', 'Global/History', 'Global/DocumentIncrementTable'):
+            if n in allow: continue
+            try: a, b = dec(bufs[0], n), dec(bufs[1], n)
+            except Exception: continue      # unreadable framing is judged by source_damage / verify
+            if a != b: bad.append(('frozen_stream', '%s content differs from the source (%d -> %d bytes); no writer operation changes it' % (n, len(a), len(b))))
+        return bad
+
     def extra_checks(self, manifest):
         """Opt-in (manifest['dirty_members'] = {stream: [member idx]} from the writer): the partition members whose decompressed bytes differ
         between source and output must be a SUBSET of the declared ones (the writer's dirty flag over-reports re-cut members), and the member count unchanged. Closes undeclared (container-clean) flips in
@@ -645,6 +659,7 @@ class RvtAdapter:
         dm = manifest.get('dirty_members')
         bufs = getattr(self, '_verify_bufs', None) or getattr(self, '_snapbufs', ())
         pre = (self._elemtable_mismatch(bufs) + self._latest_unknown_ids(bufs)) if len(bufs) == 2 and len(getattr(self, '_idsets', ())) == 2 else []
+        if len(bufs) == 2: pre = pre + self._frozen_streams(bufs, manifest.get('allow_changed_streams', ()))
         if dm is None or len(bufs) != 2: return pre
         import cfb, rvtw, wlpart
         sa, sb = (cfb.CFB(x).streams() for x in bufs)
