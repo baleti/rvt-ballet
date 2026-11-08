@@ -12,7 +12,8 @@ def check_offset(*v, limit=105600.0):
     for x in v:
         if not isinstance(x,(int,float)) or not math.isfinite(x) or abs(x)>limit:
             raise ValueError('link placement refused: values must be finite and within 20 miles (105600 ft)')
-def enc(s): return struct.pack('<I',len(s))+s.encode('utf-16le')
+def enc(s):
+    b=s.encode('utf-16le'); return struct.pack('<I',len(b)//2)+b      # prefix counts UTF-16 code units (astral = 2)
 def set_link_path(ed,eid,new,display=None,pathtype=None,relative=None):
     """new = file name / relative path (ModelPath.m_path, ref Path); display = ExternalResourceRef.m_displayPath (default new).
     relative=True: Revit writes a relative link with backslashes ('sub\\T24.rvt', converted here) and the ABSOLUTE path as display (pass display='C:\\proj\\sub\\T24.rvt'); with forward slashes

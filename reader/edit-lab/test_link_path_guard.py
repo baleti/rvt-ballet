@@ -14,3 +14,8 @@ def test_offset():
         raise AssertionError(v)
     L.check_offset(0,1.0,-100000,105600)
 if __name__=='__main__': test_offset(); print('ok offset')
+def test_enc_astral():
+    import struct
+    for t in ['abc','x\U0001F600y','\U0001F600'*5,'']:
+        b=L.enc(t); assert struct.unpack_from('<I',b)[0]==(len(b)-4)//2, t
+if __name__=='__main__': test_enc_astral(); print('ok enc')
