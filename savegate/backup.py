@@ -208,5 +208,5 @@ def restore(path, which=None):
         make_backup(path)
     with open(long_path(use), 'rb') as f: data = f.read()
     tmp = write_temp(path, data)
-    commit_temp(tmp, path)
+    commit_temp(tmp, path, copy_mode_from=path)      # keep mode, group and xattrs of the file being replaced (a plain rename made a 0600 file without its tags)
     return use
