@@ -790,7 +790,12 @@ class Edit:
                         elif abs(v-T2old)<1e-7: struct.pack_into('<d',b,o,width/2)
                 return bytes(b)
             it=wfix(it); rec=wfix(rec); hd=wfix(hd)
-        hd=remap(hd); it=remap(it); rec=g.stamp(remap(rec)); it=genlib.restamp(it,self.g.W)
+        hd=remap(hd); it=remap(it)
+        # Location Line key ref: template has (0, 0.0) which no Revit wall has; Revit-made unflipped walls carry (2, +half thickness) (58 sample walls: sign follows m_isFlipped, 2026 Revit-made reference wall (2, 0.41667))
+        _rb=bytearray(remap(rec))
+        if len(_rb)>278 and struct.unpack_from('<d',_rb,194)[0]==0.0 and struct.unpack_from('<i',_rb,274)[0]==0 and not os.environ.get('NOKEYREF'):
+            struct.pack_into('<d',_rb,194,(width/2) if width is not None else T2old); struct.pack_into('<i',_rb,274,2)
+        rec=g.stamp(bytes(_rb)); it=genlib.restamp(it,self.g.W)
         g.new.append((hd,rec,it,nid)); g.rows.append(row)
         self._register(like_wall,nid)
         return nid
