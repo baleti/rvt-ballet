@@ -30,6 +30,11 @@ class Model:
                 for short in (False,True):
                     tag=struct.unpack_from('<H',b,i+12+self.IDW-(4 if short else 0))[0]
                     if tag not in self.etags: continue
+                    # cheap pre-check without trace (the Rust decoder only runs untraced): most candidates are mere references to the id, not records
+                    self.dec.log=[]; self.dec.trace=False
+                    try: r0,_=self.dec.record(b,i,short)
+                    except Exception: continue
+                    if r0['fields'].get('m_id')!=eid: continue
                     self.dec.log=[]; self.dec.trace=True
                     try: r,q=self.dec.record(b,i,short)
                     except Exception: continue
