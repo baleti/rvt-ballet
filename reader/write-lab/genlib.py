@@ -87,6 +87,7 @@ def apply_wall_fit(buf,key,feats,bbox):
         v=sum(c*feats[n] for n,c in zip(names,coef)); struct.pack_into('<d',buf,int(o),v)
     mnx,mny,mxx,mxy=bbox
     sp={'hdr':{88:mnx,96:mny,112:mxx,120:mxy},'item':{72:mnx,80:mny,96:mxx,104:mxy,120:mnx,128:mny,144:mxx,152:mxy}}.get(key,{})
+    if key=='hdr' and FITYEAR!=2024: sp={}      # 2026 header keeps its outline at 330 (make_wall sets it from the log); the 2024 offsets 88..120 are episode stamps / ids there (2026 add-wall header was corrupted: 9 of 11 stamps left, +22 B vs Revit)
     for o,v in sp.items(): struct.pack_into('<d',buf,o,v)
 def _rnd(v): return math.floor(v+0.5-1e-9)
 def _keyaxis(lo,hi,maxc,zero_inclusive=False):

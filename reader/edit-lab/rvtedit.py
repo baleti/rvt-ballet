@@ -775,6 +775,11 @@ class Edit:
             genlib.T2=T2old
             fit=genlib._wallfit()
             for key in self._fit0: fit[key]=self._fit0[key]
+        if year==2026 and not os.environ.get('NOHDREP'):      # the header's 11 episode stamps are the template project's (0x209); Revit-made wall: header stamps == its ElemTable episode. Restamp to this file's episode (2026 only: 2024 path untouched)
+            _tp=tw['row']; _te=struct.unpack_from('<I',_tp,12)[0]; _ne=self._trip()[1]; hd=bytearray(hd); _n=0
+            for _o in range(len(hd)-3):
+                if struct.unpack_from('<I',hd,_o)[0]==_te: struct.pack_into('<I',hd,_o,_ne); _n+=1
+            hd=bytes(hd); assert _n==11, 'header episode stamps found: %d'%_n
         _cov=self._cover_type_id()
         def remap(b):
             b=bytearray(b); genlib.rep(b,(1740).to_bytes(8,'little'),type_id.to_bytes(8,'little')); genlib.rep(b,genlib.PHASE_VISIBLE.to_bytes(8,'little'),phase_id.to_bytes(8,'little'))
