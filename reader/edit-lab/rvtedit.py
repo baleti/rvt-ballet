@@ -501,7 +501,7 @@ class Edit:
         outline) rotate about the axis, unit-vector triples (normals/directions) rotate about the origin, RefDir and Trf.m_3x3 rotate, the outline is
         recomputed from the rotated corners."""
         import struct,math,genlib
-        a=math.radians(deg); co,si=math.cos(a),math.sin(a); L={n:(o,e) for n,o,e,_ in T['log']}
+        a=math.radians(deg); co,si=math.cos(a),math.sin(a); co,si=(round(co) if abs(co-round(co))<1e-12 else co),(round(si) if abs(si-round(si))<1e-12 else si); L={n:(o,e) for n,o,e,_ in T['log']}      # multiples of 90 deg give exact 0/+-1 like Revit (cos 90 deg = 6.1e-17 otherwise)
         io=L['FamilyInstance.m_instOrigin'][0]; ox,oy,oz=struct.unpack_from('<3d',T['rec'],io); cx=ox if cx is None else cx; cy=oy if cy is None else cy
         hl={n:(o,e) for n,o,e,_ in T['hlog']}
         nobb='Outline.m_minmax' not in hl      # 2020/2022 header variant (m_pBBox null): no cached outline to rotate, only the record (RefDir, Trf) changes, as in _shifted
