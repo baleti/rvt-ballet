@@ -30,7 +30,8 @@ for pn in sorted(x for x in ['/'.join(e) for e in o.listdir(streams=True)] if x.
             if r['class'] == 'ElementHeader':
                 if r.get('complete') and not r.get('error'): hdrstat[eid] = 1
                 continue
-            if r['fields'].get('m_id') != eid: continue
+            if r['fields'].get('m_id') != eid or eid == 0: continue   # id 0 = false candidate in bulk data (c3x-rvtread)
+            if (r['fields'].get('m_locked') or 0) > 1 or (r['fields'].get('m_moribund') or 0) > 1: continue   # bool bytes >1 = text/bulk data misread as a record
             key = (eid, r['class'])
             tot += 1; ok = r.get('complete') and not r.get('error'); ex_here = False
             comp += bool(ok); byclass[r['class']][0] += 1; byclass[r['class']][1] += bool(ok)
