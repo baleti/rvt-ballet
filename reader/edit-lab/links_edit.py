@@ -6,6 +6,12 @@ def check_path(p):
     """refuse link paths the writer cannot prove safe: empty/blank, control chars (NUL included), absurd length"""
     if not isinstance(p,str) or not p.strip() or any(ord(c)<32 for c in p) or len(p)>32000:
         raise ValueError('link path refused: must be non-empty, free of control chars/NUL, <=32000 chars')
+def check_offset(*v, limit=105600.0):
+    """refuse non-finite or beyond-Revit-limit (20 miles in feet) link placements"""
+    import math
+    for x in v:
+        if not isinstance(x,(int,float)) or not math.isfinite(x) or abs(x)>limit:
+            raise ValueError('link placement refused: values must be finite and within 20 miles (105600 ft)')
 def enc(s): return struct.pack('<I',len(s))+s.encode('utf-16le')
 def set_link_path(ed,eid,new,display=None,pathtype=None,relative=None):
     """new = file name / relative path (ModelPath.m_path, ref Path); display = ExternalResourceRef.m_displayPath (default new).
@@ -64,6 +70,7 @@ def set_instance_transform(ed,eid,dx=0,dy=0,dz=0,rot_deg=0.0,absolute=False):
         M=[[sum(R[i][k]*M[k][j] for k in range(3)) for j in range(3)] for i in range(3)]; m=[x for r in M for x in r]
         o=[R[0][0]*o[0]+R[0][1]*o[1],R[1][0]*o[0]+R[1][1]*o[1],o[2]]
     o=[dx,dy,dz] if absolute else [o[0]+dx,o[1]+dy,o[2]+dz]
+    check_offset(rot_deg,*o)
     ed._rec_edit(eid,[(l3[2],72,struct.pack('<9d',*m)),(lo[2],24,struct.pack('<3d',*o))])
 
 def set_cad_path(ed,eid,new_full,display=None):

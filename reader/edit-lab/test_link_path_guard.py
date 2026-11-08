@@ -7,3 +7,10 @@ def test_guard():
         raise AssertionError(repr(p)[:20])
     for p in ['a.rvt','sub\\T24.rvt','x\U0001F600y.rvt','L'*1000]: L.check_path(p)
 if __name__=='__main__': test_guard(); print('ok')
+def test_offset():
+    for v in [float('nan'),float('inf'),1e308,-2e5,'1']:
+        try: L.check_offset(v)
+        except ValueError: continue
+        raise AssertionError(v)
+    L.check_offset(0,1.0,-100000,105600)
+if __name__=='__main__': test_offset(); print('ok offset')
