@@ -149,6 +149,27 @@ def registry_update(raw,groups,known):
         add=sorted(set(add))
         if add: ops.append((s-4,4+8*n,struct.pack('<I',n+len(add))+raw[s:s+8*n]+b''.join(struct.pack('<Q',i) for i in add)))
     return ops
+def registry_remove(raw,dead,known):
+    """inverse of registry_update for deletes (Revit-made delete removes the id from every Latest id-list that holds it: count-1, 8 bytes out).
+    lists are [count u32][ids u64 ascending], n>=2 only; dead ids count as known. returns ops (pos,delete_len,insert_bytes)"""
+    known=set(known)|set(dead); lists={}
+    for tid in dead:
+        b=struct.pack('<Q',tid); k=-1
+        while True:
+            k=raw.find(b,k+1)
+            if k<0: break
+            for j in range(0,400):
+                s=k-8*j
+                if s<4: break
+                n=struct.unpack_from('<I',raw,s-4)[0]
+                if n<j+1 or n>20000 or s+8*n>len(raw): continue
+                ids=struct.unpack_from('<%dQ'%n,raw,s)
+                if list(ids)==sorted(ids) and all(i in known for i in ids): lists[s]=(n,ids); break
+    ops=[]
+    for s,(n,ids) in lists.items():
+        keep=[i for i in ids if i not in dead]
+        if n>=2 and len(keep)<n: ops.append((s-4,4+8*n,struct.pack('<I',len(keep))+b''.join(struct.pack('<Q',i) for i in keep)))
+    return ops
 def apply_ops(raw,ops):
     out=bytearray(raw)
     for pos,dl,ins in sorted(ops,key=lambda o:-o[0]): out[pos:pos+dl]=ins

@@ -155,6 +155,9 @@ class Gen:
             n=struct.unpack_from('<I',raw,2)[0]; rows=raw[6:]; keep=[rows[k*RW:(k+1)*RW] for k in range(n) if int.from_bytes(rows[k*RW:k*RW+W],'little') not in dl]
             out=bytearray(raw[:6]); struct.pack_into('<I',out,2,len(keep)); out+=b''.join(keep)+rows[n*RW:]; return bytes(out)
         e.global_edit('Global/ElemTable',fn); pt.hdr_dn=-len(dl)
+        if self.W==8 and not os.environ.get('NODELREG'):      # Revit's own Delete removes the id from every Latest id-list that holds it (del1 pattern: count-1, 8 B out)
+            import genlib2; known=set(e.m.ids)
+            self.latest_edits=list(getattr(self,'latest_edits',[]))+[('LatestDel',lambda raw: genlib2.apply_ops(raw,genlib2.registry_remove(raw,dl,known)))]
         fs=[f for _,f in getattr(self,'latest_edits',[])]
         if fs:
             def comp(raw):
