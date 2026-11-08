@@ -471,13 +471,16 @@ class RvtAdapter:
         except Exception as ex: errs.append('directory chain check failed: %s' % ex)
         for n, e in S.items():
             if len(e.data) != e.size: errs.append('%s holds %d bytes but its directory entry declares %d (FAT chain or directory damaged)' % (n, len(e.data), e.size))
-        # c7x-rvtread queue 69b: BasicFileInfo = u32 tag, 10 zero bytes, then length-prefixed UTF-16 records; a flipped prefix byte is saved back unchanged otherwise (3/3 accepted on the 2024 scene). 0 of 109 corpus files (2017-2026 .rvt/.rte/.rfa) flagged.
+        # c7x-rvtread queue 69b (relaxed 2026-11-08 after 10 of 32 REAL 2005-2024 files were falsely flagged): BasicFileInfo = small header (record 1 starts at byte 6, 10 or 14 depending on the file), then length-prefixed UTF-16 records; one start offset must fit 3 records. 0 of 32 real + 78 corpus files flagged; flips of the prefix bytes in the 2024 layout are detected.
         b = S.get('BasicFileInfo')
         if b is not None:
-            d_ = b.data; p_ = 14; k_ = 0; bad_ = len(d_) < 18 or d_[4:14] != b'\0' * 10
-            while not bad_ and p_ + 4 <= len(d_) and k_ < 3:
-                n_ = struct.unpack_from('<I', d_, p_)[0]; bad_ = p_ + 4 + 2 * n_ > len(d_) or n_ > 4096; p_ += 4 + 2 * n_; k_ += 1
-            if bad_ or k_ < 3: errs.append('BasicFileInfo: length-prefixed record structure damaged')
+            d_ = b.data; _ok = False
+            for st_ in (6, 10, 14):
+                p_ = st_; k_ = 0; good_ = len(d_) >= st_ + 4
+                while good_ and p_ + 4 <= len(d_) and k_ < 3:
+                    n_ = struct.unpack_from('<I', d_, p_)[0]; good_ = not (p_ + 4 + 2 * n_ > len(d_) or n_ > 4096 or n_ == 0 and k_ == 0); p_ += 4 + 2 * n_; k_ += 1
+                if good_ and k_ == 3: _ok = True; break
+            if not _ok: errs.append('BasicFileInfo: length-prefixed record structure damaged')
         # c7x-rvtread queue 69d: ProjectInformation = one zip local entry (deflate): crc32 and size in its header must match the inflated data (0 of 109 corpus files flagged; 85 of 131 sampled single-byte flips detected, the rest hit name/time/version fields)
         pi_ = S.get('ProjectInformation')
         if pi_ is not None and pi_.data[:4] == b'PK\x03\x04' and len(pi_.data) >= 30:
@@ -487,14 +490,15 @@ class RvtAdapter:
                     _o = zlib.decompressobj(-15); _r = _o.decompress(d_[30 + nl_ + xl_:])
                     if len(_r) != us_ or zlib.crc32(_r) & 0xffffffff != crc_: errs.append('ProjectInformation: zip crc/size mismatch')
                 except Exception as ex: errs.append('ProjectInformation: zip entry does not inflate (%s)' % str(ex)[:60])
-        # c7x-rvtread queue 71: TransmissionData = u32 char count + UTF-16 XML; count must match and the XML must parse (0 of 109 corpus files flagged; 342 of 532 sampled one-byte flips detected, the rest change text inside values)
+        # c7x-rvtread queue 71 (relaxed 2026-11-08: 3 of 32 real files carry extra bytes after the counted XML): TransmissionData = u32 char count + UTF-16 XML; count must fit the stream and the counted XML must parse (0 of 32 real + 78 corpus files flagged; 342 of 532 sampled one-byte flips detected)
         td_ = S.get('TransmissionData')
         if td_ is not None:
             d_ = td_.data
             try:
                 import xml.etree.ElementTree as _ET
-                if len(d_) < 6 or struct.unpack_from('<I', d_, 0)[0] * 2 + 4 != len(d_): errs.append('TransmissionData: length prefix does not match the stream')
-                else: _ET.fromstring(d_[4:].decode('utf-16le').split('?>', 1)[1])
+                n_ = struct.unpack_from('<I', d_, 0)[0] if len(d_) >= 6 else 1 << 30
+                if n_ * 2 + 4 > len(d_): errs.append('TransmissionData: length prefix does not fit the stream')
+                else: _ET.fromstring(d_[4:4 + 2 * n_].decode('utf-16le').split('?>', 1)[1].rstrip('\x00\r\n '))
             except Exception as ex: errs.append('TransmissionData: XML does not parse (%s)' % str(ex)[:60])
         # c6x-rvtread queue 105: fixed header fields of Contents (bytes 5-7 = 0, 8-11 = 1, 13-15 = 0 in all 78 corpus files 2017-2026). A single flipped bit in 5, 6, 9, 10 or 11 makes offline Revit 2024 refuse the file ('needs to be recovered' / 'saved by a later version'); no checksum covers them. Byte 0 (magic) flips open fine and are not tested.
         c = S.get('Contents')
