@@ -43,6 +43,22 @@ def ecc_bad_pages(o):
         if bad: out[pn] = bad
     return out
 
+def stale_rows(path):
+    """ElemTable ids whose id value occurs nowhere (as an id-width little-endian value, any alignment) in any inflated Partitions stream: table rows without element data
+    (c3x-rvtread items 38-42: 20 of 16.6k in the 2024 and 2026 Snowdon Structural samples). A caller listing elements from ElemTable alone over-counts by this set."""
+    o, cls, ids = S.load(path); W = S.id_size(cls)
+    left = np.array(sorted(set(ids)), dtype=np.uint32 if W == 4 else np.uint64)
+    dt = '<u4' if W == 4 else '<u8'
+    for pn in sorted(x for x in ['/'.join(e) for e in o.listdir(streams=True)] if x.startswith('Partitions/')):
+        if not len(left): break
+        chunk = T.joined(o.openstream(pn).read())
+        for a in range(W):
+            m = (len(chunk) - a) // W
+            if m <= 0 or not len(left): continue
+            arr = np.frombuffer(chunk, dtype=dt, count=m, offset=a)
+            left = left[~np.isin(left, arr)]
+    return [int(x) for x in left]
+
 def extract(path, extra=(), only_ids=None, want_all=False, slim=None):
     """slim: optional predicate class_name -> bool; records of classes for which it is False are kept as {'id','class','fields':{}} (class census only; large files then stay within ~1 GB)"""
     if _F and _F.on():
