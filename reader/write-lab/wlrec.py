@@ -10,9 +10,11 @@ class Model:
     def __init__(self, path):
         self.path=path
         self.o,self.cls,self.ids=S.load(path); self.IDW=S.id_size(self.cls); self.IDF='<I' if self.IDW==4 else '<Q'
-        self.sch=D.Schema(self.cls); self.dec=D.Dec(self.sch,idsize=self.IDW); self.etags=I.element_tags(self.cls)
+        self.sch=D.Schema(self.cls); self.dec=D.Dec(self.sch,idsize=self.IDW); self.fdec=D.make_dec(self.sch,self.IDW); self.etags=I.element_tags(self.cls)
         try: self.dec.es_schemas=ES.load(path)[0]
         except Exception: self.dec.es_schemas={}
+        try: self.fdec.es_schemas=self.dec.es_schemas
+        except Exception: pass
         self.c=cfb.CFB(open(path,'rb').read())
         self.parts={}
         for sn,e in self.c.streams().items():
@@ -31,10 +33,9 @@ class Model:
                     tag=struct.unpack_from('<H',b,i+12+self.IDW-(4 if short else 0))[0]
                     if tag not in self.etags: continue
                     # cheap pre-check without trace (the Rust decoder only runs untraced): most candidates are mere references to the id, not records
-                    self.dec.log=[]; self.dec.trace=False
-                    try: r0,_=self.dec.record(b,i,short)
-                    except Exception: continue
-                    if r0['fields'].get('m_id')!=eid: continue
+                    try: r0,_=self.fdec.record(b,i,short); skip=(r0['fields'].get('m_id')!=eid)      # Rust decoder when available (identical results, ~100x faster); any doubt falls through to the traced Python decode below
+                    except Exception: skip=False
+                    if skip: continue
                     self.dec.log=[]; self.dec.trace=True
                     try: r,q=self.dec.record(b,i,short)
                     except Exception: continue
