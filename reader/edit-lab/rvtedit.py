@@ -756,6 +756,7 @@ class Edit:
         try: _fy=int(_re.search(r'(20[12]\d)',bytes(_cfb.CFB(open(self.src,'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le','ignore')).group(1))
         except Exception: raise RuntimeError('add_wall: cannot read the Revit version of the file; refused')
         if _fy!=int(year): raise RuntimeError('add_wall: file is Revit %d but YEAR=%s (wall template is year specific); refused, set YEAR=%d'%(_fy,year,_fy))
+        if _fy==2026 and not os.environ.get('RVT_ADD26_EXPERIMENT'): raise RuntimeError('add_wall: 2026 add-wall is refused by Revit 2026 on the original Structural sample (sev1 open); disabled, set RVT_ADD26_EXPERIMENT=1 for lab use only')
         wf,wid={2024:('files/kwalls60.rte',301553),2026:('files/kwalls60_26.rte',303689)}[year]; genlib.FITYEAR=year; genlib2.YEAR=year
         self._likewall=like_wall
         g=self.g; tw=(rvtgen.Gen(os.environ['WALLTPL'].split(':')[0]).template(int(os.environ['WALLTPL'].split(':')[1])) if os.environ.get('WALLTPL') else rvtgen.Gen(WL+wf).template(wid)); nid=g.nextid; g.nextid+=1      # WALLTPL=file:eid EXPERIMENT: use a Revit-made wall of the same project as the template
