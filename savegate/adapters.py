@@ -419,6 +419,11 @@ def _cfb_tail(b):
     return ''
 
 
+class _Rows(set):
+    """set of ElemTable ids that also carries the raw row bytes (id -> row)"""
+    def __init__(self, rows): super().__init__(rows); self.rows = rows
+
+
 class RvtAdapter:
     name = 'rvt'
     def __init__(self, lib=None, elements_fn=None):
@@ -586,8 +591,9 @@ class RvtAdapter:
             RW, W = next(((rw, w) for rw, w in ((28, 4), (40, 8)) if 0 <= len(a) - 6 - rw * n < 64), (None, None))
             if RW is None and 0 <= len(a) - 6 - 28 * n:      # c7x-rvtread 112: 28-byte rows with a large trailer (real file, 37177 rows + 684 KB); accepted only if the ids match the reader's records
                 RW, W = 28, 4
-            ids = None if RW is None else {int.from_bytes(a[6 + RW * q:6 + RW * q + W], 'little') for q in range(n)}
-            return ids
+            if RW is None: return None
+            rows = {int.from_bytes(a[6 + RW * q:6 + RW * q + W], 'little'): a[6 + RW * q:6 + RW * (q + 1)] for q in range(n)}
+            return _Rows(rows)
         try:
             ta, tb = tbl(bufs[0]), tbl(bufs[1]); ra, rb = self._idsets
         except Exception:
@@ -595,6 +601,9 @@ class RvtAdapter:
         if ta is None or tb is None or not ra or not rb: return []
         if len(ta & ra) < 0.95 * len(ta) or len(tb & rb) < 0.95 * len(tb): return []      # row layout guess does not line up with the records: do not judge
         bad = []
+        # c1x-rvtread 2026-11-08: a row of an id present in both tables must be identical (locator/partition fields): 0 of 5638 existing rows differ in 14 of 14 writer scenes vs the 2024 seed; swapping the non-id fields of two rows or flipping one locator bit used to pass every check
+        ch = [k for k in ta.rows.keys() & tb.rows.keys() if ta.rows[k] != tb.rows[k]]
+        if ch: bad.append(('elemtable', '%d existing Global/ElemTable row(s) changed their locator fields (e.g. id %s)' % (len(ch), sorted(ch)[:3])))
         new_t, new_r = (tb - rb) - (ta - ra), (rb - tb) - (ra - ta)
         if new_t: bad.append(('elemtable', '%d element id(s) in Global/ElemTable have no element record (e.g. %s)' % (len(new_t), sorted(new_t)[:3])))
         if new_r: bad.append(('elemtable', '%d element record(s) have no Global/ElemTable row (e.g. %s)' % (len(new_r), sorted(new_r)[:3])))
