@@ -50,7 +50,7 @@ def td_patch(raw,eid,newpath=None,absolute=None,pathtype=None,state=None):
         sub('LastSavedPathType',pathtype); sub('DesiredPathType',pathtype); sub('LastSavedLoadState',state); sub('DesiredLoadState',state)
         return b
     x=re.sub(r'<ExternalFileReference>.*?</ExternalFileReference>',blk,x,flags=re.S)
-    return struct.pack('<I',len(x)+2)+(x+tail).encode('utf-16le')
+    return struct.pack('<I',len(x.encode('utf-16le'))//2+2)+(x+tail).encode('utf-16le')
 
 def td_set(path,eid,newpath=None,absolute=None,pathtype=None,state=None):
     """rewrite the TransmissionData external-file-reference block of element eid (in place on PATH)"""
@@ -96,7 +96,7 @@ def add_link_instance(ed,src_inst,dx=0.0,dy=0.0,dz=0.0,name=None):
     for l in log:
         if l[1]=='RvtLinkInstance.m_name':
             old=bytes(rec[l[2]-base+4:l[3]-base]).decode('utf-16le'); new=name or str(int(old)+1)
-            rec[l[2]-base:l[3]-base]=struct.pack('<I',len(new))+new.encode('utf-16le'); shift=len(new.encode('utf-16le'))-len(old.encode('utf-16le'))      # later fields move by shift
+            rec[l[2]-base:l[3]-base]=struct.pack('<I',len(new.encode('utf-16le'))//2)+new.encode('utf-16le'); shift=len(new.encode('utf-16le'))-len(old.encode('utf-16le'))      # later fields move by shift
         if l[1]=='Trf.m_or':
             o=l[2]-base+shift; x,y,z=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x+dx,y+dy,z+dz)
     g.new[-1]=(hd,g.stamp(bytes(rec)),it,n); return nid      # stamp: record length word + adler32 recomputed after the edit

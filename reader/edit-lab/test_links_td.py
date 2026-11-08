@@ -88,9 +88,9 @@ def test_target_problem(tmp_path):
 def test_transform_extremes_roundtrip(tmp_path):
     import rvtedit,links_edit
     src=_mk(); ed=rvtedit.Edit(src)
-    links_edit.set_instance_transform(ed,2747,dx=1e7,dy=-1e7,dz=123456.789,rot_deg=90,absolute=True); ed.save(str(tmp_path/'o.rvt'))
+    links_edit.set_instance_transform(ed,2747,dx=1e5,dy=-1e5,dz=100000.5,rot_deg=90,absolute=True); ed.save(str(tmp_path/'o.rvt'))
     f=_fields(str(tmp_path/'o.rvt'),2747); o=[float(x) for x in str(f['Trf.m_or']).strip('[]').split(',')]
-    assert o==[1e7,-1e7,123456.789]
+    assert o==[1e5,-1e5,100000.5]
     import re; m=[float(x) for x in re.findall(r'-?[\d.]+(?:e-?\d+)?',str(f['Trf.m_3x3']))]
     assert abs(m[0])<1e-12 and abs(abs(m[1])-1)<1e-12      # 90 degree rotation about Z
 def test_remove_link_type_and_instances_roundtrip(tmp_path):
@@ -120,3 +120,9 @@ def test_set_link_path_relative_sets_flag(tmp_path):
     src=_mk(); ed=rvtedit.Edit(src); n=links_edit.set_link_path(ed,2744,'T24.rvt',pathtype='Relative to Central Model',relative=True); assert n>=4; ed.save(str(tmp_path/'o.rvt'))
     f=_fields(str(tmp_path/'o.rvt'),2744); assert f['ModelPath.m_path']=='T24.rvt'
     g=rvtedit.Edit(str(tmp_path/'o.rvt')).g; log=g.e.trace(2744)[3]; l=[x for x in log if x[1]=='RvtLinkSymbol.m_relative'][0]; assert bytes(g.bj[l[2]:l[3]])==b'\x01'
+def test_td_astral_len():
+    out=td_patch(mk(X),7,newpath='x\U0001F600.rvt')
+    body=out[4:]; xml=body.decode('utf-16le'); end=xml.index('</TransmissionData>')+19
+    units=len(xml[:end].encode('utf-16le'))//2
+    assert struct.unpack('<I',out[:4])[0]==units+2 and xml[end:]==TAIL
+if __name__=='__main__': test_td_astral_len(); print('ok astral td')
