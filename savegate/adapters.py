@@ -478,6 +478,15 @@ class RvtAdapter:
             while not bad_ and p_ + 4 <= len(d_) and k_ < 3:
                 n_ = struct.unpack_from('<I', d_, p_)[0]; bad_ = p_ + 4 + 2 * n_ > len(d_) or n_ > 4096; p_ += 4 + 2 * n_; k_ += 1
             if bad_ or k_ < 3: errs.append('BasicFileInfo: length-prefixed record structure damaged')
+        # c7x-rvtread queue 69d: ProjectInformation = one zip local entry (deflate): crc32 and size in its header must match the inflated data (0 of 109 corpus files flagged; 85 of 131 sampled single-byte flips detected, the rest hit name/time/version fields)
+        pi_ = S.get('ProjectInformation')
+        if pi_ is not None and pi_.data[:4] == b'PK\x03\x04' and len(pi_.data) >= 30:
+            d_ = pi_.data; fl_, me_ = struct.unpack_from('<HH', d_, 6); crc_, cs_, us_, nl_, xl_ = struct.unpack_from('<IIIHH', d_, 14)
+            if me_ == 8 and not fl_ & 8:
+                try:
+                    _o = zlib.decompressobj(-15); _r = _o.decompress(d_[30 + nl_ + xl_:])
+                    if len(_r) != us_ or zlib.crc32(_r) & 0xffffffff != crc_: errs.append('ProjectInformation: zip crc/size mismatch')
+                except Exception as ex: errs.append('ProjectInformation: zip entry does not inflate (%s)' % str(ex)[:60])
         # c6x-rvtread queue 105: fixed header fields of Contents (bytes 5-7 = 0, 8-11 = 1, 13-15 = 0 in all 78 corpus files 2017-2026). A single flipped bit in 5, 6, 9, 10 or 11 makes offline Revit 2024 refuse the file ('needs to be recovered' / 'saved by a later version'); no checksum covers them. Byte 0 (magic) flips open fine and are not tested.
         c = S.get('Contents')
         if c is not None and len(c.data) >= 16:
