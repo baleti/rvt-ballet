@@ -487,6 +487,15 @@ class RvtAdapter:
                     _o = zlib.decompressobj(-15); _r = _o.decompress(d_[30 + nl_ + xl_:])
                     if len(_r) != us_ or zlib.crc32(_r) & 0xffffffff != crc_: errs.append('ProjectInformation: zip crc/size mismatch')
                 except Exception as ex: errs.append('ProjectInformation: zip entry does not inflate (%s)' % str(ex)[:60])
+        # c7x-rvtread queue 71: TransmissionData = u32 char count + UTF-16 XML; count must match and the XML must parse (0 of 109 corpus files flagged; 342 of 532 sampled one-byte flips detected, the rest change text inside values)
+        td_ = S.get('TransmissionData')
+        if td_ is not None:
+            d_ = td_.data
+            try:
+                import xml.etree.ElementTree as _ET
+                if len(d_) < 6 or struct.unpack_from('<I', d_, 0)[0] * 2 + 4 != len(d_): errs.append('TransmissionData: length prefix does not match the stream')
+                else: _ET.fromstring(d_[4:].decode('utf-16le').split('?>', 1)[1])
+            except Exception as ex: errs.append('TransmissionData: XML does not parse (%s)' % str(ex)[:60])
         # c6x-rvtread queue 105: fixed header fields of Contents (bytes 5-7 = 0, 8-11 = 1, 13-15 = 0 in all 78 corpus files 2017-2026). A single flipped bit in 5, 6, 9, 10 or 11 makes offline Revit 2024 refuse the file ('needs to be recovered' / 'saved by a later version'); no checksum covers them. Byte 0 (magic) flips open fine and are not tested.
         c = S.get('Contents')
         if c is not None and len(c.data) >= 16:
