@@ -134,7 +134,7 @@ def registry_update(raw,groups,known):
         while True:
             k=raw.find(b,k+1)
             if k<0: break
-            for j in range(0,400):
+            for j in range(0,20000):
                 s=k-8*j
                 if s<4: break
                 n=struct.unpack_from('<I',raw,s-4)[0]
@@ -158,7 +158,7 @@ def registry_remove(raw,dead,known):
         while True:
             k=raw.find(b,k+1)
             if k<0: break
-            for j in range(0,400):
+            for j in range(0,20000):
                 s=k-8*j
                 if s<4: break
                 n=struct.unpack_from('<I',raw,s-4)[0]
