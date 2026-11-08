@@ -438,6 +438,11 @@ class RvtAdapter:
         bm = re.search(r'(20[12]\d)[01]\d[0-3]\d_\d{4}', t)      # build stamp YYYYMMDD_HHMM: a Revit year Y writes builds of Y-2..Y; a bigger gap = the year field was damaged/relabelled, the layout may not be the one the writer expects
         if m and bm and v in RVT_WRITABLE and not 0 <= int(v) - int(bm.group(1)) <= 2:
             raise UnsupportedVersion('Revit file says %s but its build stamp is %s: the year field looks damaged or edited, so the page layout cannot be trusted. The file was not touched; open it in Revit and Save As to repair it.' % (v, bm.group(1)))
+        if v in RVT_WRITABLE and 'Contents' in s and len(s['Contents'].data) > 4:
+            # c1x-rvtread 2026-11-08: Contents byte 4 is 27 in every 2024 file (168 of 168) and 28 in every 2025/2026 file (168 of 168); a year field edited between those layouts (build-stamp gap 2 hides 2024 -> 2025) must not select the wrong writer layout
+            l1 = s['Contents'].data[4]
+            if l1 != (27 if v == '2024' else 28):
+                raise UnsupportedVersion('Revit file says %s but its Contents header layout (%d) belongs to another year: the year field looks edited or damaged. The file was not touched; open it in Revit and Save As.' % (v, l1))
         if v in RVT_WRITABLE:
             hs = _first_member_record_sizes(s)
             if hs and hs != {16}:       # 2024/2026 partitions hold 16-byte records; 2017-2023 files hold 12 (4-byte ids): a pre-2024 file with a relabelled year would be rewritten with the wrong layout
