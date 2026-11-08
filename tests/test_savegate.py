@@ -829,4 +829,5 @@ def test_rvt_relabelled_2023_as_2024_refused_by_layout(tmp_path):
     e.data = txt.replace('2023', '2024', 1).encode('utf-16le'); out = tmp_path / 'r.rvt'; cfb.write(c, str(out))
     with pytest.raises(sg.UnsupportedVersion) as ei:
         pick_adapter(out.read_bytes())
-    assert 'record layout' in str(ei.value) and 'not touched' in str(ei.value)
+    m = str(ei.value)      # refused either by the Contents header layout check (earlier gate) or by the partition record size
+    assert ('record layout' in m or 'Contents header layout' in m) and 'not touched' in m
