@@ -39,3 +39,5 @@ def test_untouched_passes(): assert _checks('none') == []
 def test_history_flip_refused(): assert _checks('flip', 'Global/History', ('frozen_stream',))
 def test_partitiontable_flip_refused(): assert _checks('flip', 'Global/PartitionTable', ('frozen_stream',))
 def test_docincrement_flip_refused(): assert _checks('flip', 'Global/DocumentIncrementTable', ('frozen_stream',))
+def test_formats_latest_flip_refused(): assert _checks('flip', 'Formats/Latest', ('frozen_stream',))
+def test_contentdocuments_flip_refused(): assert _checks('flip', 'Global/ContentDocuments', ('frozen_stream',))

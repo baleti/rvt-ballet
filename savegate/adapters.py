@@ -639,13 +639,13 @@ class RvtAdapter:
         return [('latest_ids', '%d id(s) in Global/Latest id-lists have no element record (e.g. %s)' % (len(new), sorted(i for _, i in new)[:3]))] if new else []
 
     def _frozen_streams(self, bufs, allow):
-        """c1x-rvtread 2026-11-08: the DECOMPRESSED Global/PartitionTable, Global/History and Global/DocumentIncrementTable must be identical in source and output (38/38, 33/33 and 33/33 non-Revit-resaved writer scenes vs the 2024 seed; a single-bit flip with a restamped gzip CRC was accepted 7/7 and 11/11 before). A writer op that needs to change one declares it in manifest['allow_changed_streams']."""
+        """c1x-rvtread 2026-11-08: the DECOMPRESSED Global/PartitionTable, Global/History, Global/DocumentIncrementTable, Formats/Latest (schema; 5 of 6 restamped flips accepted before) and Global/ContentDocuments must be identical in source and output (38/38, 33/33, 33/33 and, for Formats/Latest and ContentDocuments, 38/38 all 2024 scenes incl. Revit-resaved writer scenes vs the 2024 seed; a single-bit flip with a restamped gzip CRC was accepted 7/7 and 11/11 before). A writer op that needs to change one declares it in manifest['allow_changed_streams']."""
         import zlib as _z, cfb, rvtw
         def dec(b, n):
             P = bytes(rvtw.Stream(cfb.CFB(b).streams()[n].data).payload); i = P.find(rvtw.GZ)
             return _z.decompressobj(-15).decompress(P[i + 10:])
         bad = []
-        for n in ('Global/PartitionTable', 'Global/History', 'Global/DocumentIncrementTable'):
+        for n in ('Global/PartitionTable', 'Global/History', 'Global/DocumentIncrementTable', 'Formats/Latest', 'Global/ContentDocuments'):
             if n in allow: continue
             try: a, b = dec(bufs[0], n), dec(bufs[1], n)
             except Exception: continue      # unreadable framing is judged by source_damage / verify
