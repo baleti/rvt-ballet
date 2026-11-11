@@ -109,7 +109,7 @@ class Lock:
 
     def _owner(self):
         try:
-            with open(long_path(self.lp)) as f: return f.read()
+            with open(long_path(self.lp), errors='replace') as f: return f.read()
         except OSError: return '?'
 
     def _read_raw(self):
