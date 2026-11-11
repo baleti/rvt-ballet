@@ -953,6 +953,7 @@ class Edit:
     def add_sheet(self,sheet_id,number,name,grp=6):
         """new EMPTY sheet = clone of the 6-element group [ViewSheet,Viewer,self-Viewport,DBDrawing,SketchPlane,TitleBlock] that starts at sheet_id (an existing sheet of the
         project, ids consecutive), the placed viewports are dropped from the clone (DBDrawing list, header deletion lists), number/name replaced. Returns the new sheet id."""
+        if not os.environ.get('RVT_SHEET_ADD_EXPERIMENT'): raise SystemExit('REFUSED: sheet ADD output is CorruptModel in Revit 2024 on Revit-saved projects (Snowdon Structural, clones of S100 and S001, c9x-rvtadd 2026-11-11); only verified on write-lab seed scenes. Set RVT_SHEET_ADD_EXPERIMENT=1 to build anyway (experiment, never for real files)')
         ids=self._sheet_group(sheet_id,grp); Ts=[self._tgen(i).template(i) for i in ids]
         return self._clone_group(ids,self._placed(Ts),(('DBViewDrafting.m_sheetNumber',number),('DBView.m_viewName',name)))[0]
     VIEW_CLASSES=('ExtentElem','Viewer','SunAndShadowSettings','SunAnnotationElem','Viewport','DBDrawing','SketchGrid','SketchPlane')
