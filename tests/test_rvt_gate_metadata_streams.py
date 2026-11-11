@@ -92,3 +92,16 @@ def test_duplicate_stream_name_in_directory_detected():
     ix = {e.name: i for i, e in enumerate(o.direntries) if e is not None and e.entry_type == 2}
     a, b = ent(ix['BasicFileInfo']), ent(ix['TransmissionData']); raw[b:b + 66] = raw[a:a + 66]
     assert adapters.RvtAdapter().source_damage(bytes(raw))
+
+
+@pytest.mark.parametrize('name', ['Contents', 'TransmissionData', 'ContentDocuments'])
+def test_missing_core_stream_detected(name):
+    """directory entry of a core stream marked unallocated: stream vanishes; these three were not in the required list (0 findings)."""
+    import struct, olefile
+    raw = bytearray(open(F, 'rb').read()); o = olefile.OleFileIO(F); ssz = o.sectorsize
+    s = struct.unpack_from('<I', raw, 0x30)[0]; chain = []
+    while s < 0xFFFFFFFA: chain.append(s); s = o.fat[s]
+    ent = lambda i: (chain[i // (ssz // 128)] + 1) * ssz + (i % (ssz // 128)) * 128
+    i = next(i for i, e in enumerate(o.direntries) if e is not None and e.entry_type == 2 and e.name == name)
+    raw[ent(i) + 66] = 0
+    assert any('missing' in x for x in adapters.RvtAdapter().source_damage(bytes(raw)))

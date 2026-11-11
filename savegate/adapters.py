@@ -574,7 +574,7 @@ class RvtAdapter:
         t = _cfb_tail(bytes(buf))     # c2x-crossplat: bytes after the last used sector are DROPPED by the rewrite (the DWG gate already refuses a tail); 5289 of 5289 genuine local Revit files have none
         if t: errs.append(t)
         # c6x-rvtread: a damaged directory/FAT entry can shorten a stream or make it vanish without any parse error (Precast 2024: 14 of 40 directory-sector bit flips changed the data silently; the writer would carry the damage over)
-        for need in ('BasicFileInfo', 'Formats/Latest', 'Global/Latest', 'Global/ElemTable', 'Global/PartitionTable', 'Global/History', 'Global/DocumentIncrementTable'):
+        for need in ('BasicFileInfo', 'Formats/Latest', 'Global/Latest', 'Global/ElemTable', 'Global/PartitionTable', 'Global/History', 'Global/DocumentIncrementTable', 'Global/ContentDocuments', 'Contents', 'TransmissionData'):      # the last three exist in 11446 of 11446 genuine local files (RevitPreview4.0: 11222, ProjectInformation: 398 only, so those stay optional)
             if need not in S: errs.append('required stream %s is missing (directory entry damaged?)' % need)
         if not any(n.startswith('Partitions/') for n in S): errs.append('no Partitions/* stream')
         try:      # the declared size must need exactly the sectors of its chain (a 'bytes after size are zero padding' test was tried and removed: real Revit .rvt leave non-zero bytes after the size in RevitPreview4.0, Contents, ElemTable, 20 of the .rvt/.rte/.rfa corpus files)
