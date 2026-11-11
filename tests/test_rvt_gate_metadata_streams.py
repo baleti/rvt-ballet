@@ -32,3 +32,12 @@ def _bfi_off(key):
 def test_basicfileinfo_cross_check_detected(tmp_path, key, bit):
     errs = adapters.RvtAdapter().source_damage(_flip(tmp_path, 'BasicFileInfo', _bfi_off(key), bit))
     assert any('BasicFileInfo' in e for e in errs), errs
+
+@pytest.mark.parametrize('old,new', [(b'Keynote Table', b'Keynote Tablf'), (b'Relative to Library', b'Relative to Librarx'), (b'<DesiredLoadState>Loaded', b'<DesiredLoadState>Loadee'), (b'version="5"', b'version="4"'), (b'<LastSavedPath>', b'<LastSavedPatg>')])
+def test_transmissiondata_schema_flip_detected(tmp_path, old, new):
+    d = cfb.CFB(open(F, 'rb').read()).streams()['TransmissionData'].data; u = old.decode().encode('utf-16le'); i = d.find(u)
+    assert i >= 0, old
+    b = open(F, 'rb').read(); c = cfb.CFB(b); st = c.streams()['TransmissionData']; x = bytearray(st.data)
+    x[i:i + len(u)] = new.decode().encode('utf-16le'); st.data = bytes(x); p = str(tmp_path / 'x.rte'); cfb.write(c, p)
+    errs = adapters.RvtAdapter().source_damage(open(p, 'rb').read())
+    assert any('TransmissionData' in e for e in errs), errs

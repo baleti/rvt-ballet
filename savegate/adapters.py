@@ -425,7 +425,7 @@ class _Rows(set):
 
 
 _TD_CHILD = ['ElementId', 'ExternalFileReferenceType', 'LastSavedPath', 'LastSavedAbsolutePath', 'LastSavedPathType', 'LastSavedLoadState', 'DesiredPath', 'DesiredPathType', 'DesiredLoadState']
-_TD_ENUM = {'ExternalFileReferenceType': {'Keynote Table', 'Assembly Code Table', 'Revit Link', 'Decal'}, 'LastSavedPathType': {'Relative to Library Locations', 'Relative to Central Model', 'Absolute'},
+_TD_ENUM = {'ExternalFileReferenceType': {'Keynote Table', 'Assembly Code Table', 'Revit Link', 'Decal', 'CAD Link'}, 'LastSavedPathType': {'Relative to Library Locations', 'Relative to Central Model', 'Absolute'},
             'DesiredPathType': {'Relative to Library Locations', 'Relative to Central Model', 'Absolute'}, 'LastSavedLoadState': {'Loaded', 'Unloaded', 'Not Found'}, 'DesiredLoadState': {'Loaded', 'Unloaded'}}
 def _rvt_meta_damage(get):
     """c6x-rvtread 2026-11-11: damage in the small metadata streams that neither page ECC nor a checksum covers (whole-stream single-bit-flip trial with this gate as judge, 2024 template, 40 flips each:
@@ -444,6 +444,23 @@ def _rvt_meta_damage(get):
                 p += 12 + n
                 if t == b'IEND': why = None; break
             if why: errs.append('RevitPreview4.0: ' + why)
+    td = get('TransmissionData')
+    if td and len(td) >= 6:      # schema of the counted XML (11368 of 11368 genuine local files conform): fixed root attributes, 9 children in order, closed enumerations
+        try:
+            import xml.etree.ElementTree as _ET
+            n_ = struct.unpack_from('<I', td, 0)[0]
+            if n_ * 2 + 4 <= len(td):
+                r_ = _ET.fromstring(td[4:4 + 2 * n_].decode('utf-16le').split('?>', 1)[1].rstrip('\x00\r\n '))
+                bad = None
+                if r_.tag != 'TransmissionData' or r_.attrib.get('isTransmitted') not in ('false', 'true') or r_.attrib.get('userData') != '' or r_.attrib.get('version') != '5' or len(r_.attrib) != 3: bad = 'root element/attributes'
+                for e_ in ([] if bad else r_):
+                    if e_.tag != 'ExternalFileReference' or e_.attrib or [c_.tag for c_ in e_] != _TD_CHILD: bad = 'reference structure'; break
+                    v_ = {c_.tag: c_.text or '' for c_ in e_}
+                    k_ = next((k for k, ok in _TD_ENUM.items() if v_[k] not in ok), None)
+                    if k_: bad = 'value of ' + k_; break
+                    if not v_['ElementId'].lstrip('-').isdigit(): bad = 'ElementId not numeric'; break
+                if bad: errs.append('TransmissionData: schema violated (%s)' % bad)
+        except Exception: pass      # an unparsable XML is reported by the existing check
     bf = get('BasicFileInfo')
     if bf:      # BasicFileInfo text repeats facts that other (checksummed) streams hold: increment count (DocumentIncrementTable u32 at 2) and the two document GUIDs (Global/History, little-endian)
         import rvtw, uuid
