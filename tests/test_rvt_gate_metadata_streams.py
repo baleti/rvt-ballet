@@ -20,3 +20,15 @@ def test_preview_png_flip_detected(tmp_path, rel, bit):
     off = d.find(b'IEND') + 5 if rel == 'iend' else i + rel      # a CRC byte of the closing IEND chunk
     errs = adapters.RvtAdapter().source_damage(_flip(tmp_path, 'RevitPreview4.0', off, bit))
     assert any('RevitPreview4.0' in e for e in errs), errs
+
+def _bfi_off(key):
+    d = cfb.CFB(open(F, 'rb').read()).streams()['BasicFileInfo'].data
+    k = key.encode('utf-16le'); i = d.find(k)
+    if i < 0: i = d.find(b'\x00' + k) + 1 if d.find(b'\x00' + k) >= 0 else -1
+    assert i >= 0
+    return i + len(k)      # first value character (low byte of the UTF-16 unit)
+
+@pytest.mark.parametrize('key,bit', [('Unique Document Increments: ', 0), ('Unique Document Increments: ', 1), ('Unique Document GUID: ', 0), ('Unique Document GUID: ', 2)])
+def test_basicfileinfo_cross_check_detected(tmp_path, key, bit):
+    errs = adapters.RvtAdapter().source_damage(_flip(tmp_path, 'BasicFileInfo', _bfi_off(key), bit))
+    assert any('BasicFileInfo' in e for e in errs), errs

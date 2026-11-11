@@ -444,6 +444,28 @@ def _rvt_meta_damage(get):
                 p += 12 + n
                 if t == b'IEND': why = None; break
             if why: errs.append('RevitPreview4.0: ' + why)
+    bf = get('BasicFileInfo')
+    if bf:      # BasicFileInfo text repeats facts that other (checksummed) streams hold: increment count (DocumentIncrementTable u32 at 2) and the two document GUIDs (Global/History, little-endian)
+        import rvtw, uuid
+        t = ''.join(bf[a_:].decode('utf-16le', 'ignore') for a_ in (0, 1))
+        def inflated(name):
+            d = get(name)
+            if not d: return None
+            try:
+                P = rvtw.Stream(d).payload; i = P.find(rvtw.GZ)
+                return zlib.decompressobj(-15).decompress(P[i + 10:]) if i >= 0 else None
+            except Exception: return None
+        m = re.search(r'Unique Document Increments:\s*(\d+)', t)
+        if m:
+            dit = inflated('Global/DocumentIncrementTable')
+            if dit is not None and len(dit) >= 6 and struct.unpack_from('<I', dit, 2)[0] != int(m.group(1)) and not (m.group(1) == '1' and 60 <= struct.unpack_from('<I', dit, 2)[0] <= 70):      # families 2018-2022 carry a fixed table (62..66, 11568 of 11568 local .rfa) next to the text '1'; projects/templates and 2024 families match exactly
+                errs.append('BasicFileInfo: Unique Document Increments %s does not match Global/DocumentIncrementTable' % m.group(1))
+        hist = None
+        for lab in ('Unique Document GUID', "Central model's episode GUID corresponding to the last reload latest"):
+            g = re.search(re.escape(lab) + r':\s*([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})', t)
+            if g and int(g.group(1).replace('-', ''), 16):
+                if hist is None: hist = inflated('Global/History') or b''
+                if len(hist) >= 106 and struct.unpack_from('<I', hist, 102)[0] > 0 and uuid.UUID(g.group(1)).bytes_le not in hist: errs.append('BasicFileInfo: %s not found in Global/History' % lab[:20])
     return errs
 class RvtAdapter:
     name = 'rvt'
