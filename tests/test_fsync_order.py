@@ -13,10 +13,15 @@ def test_fsync_order(tmp_path, monkeypatch):
     def ff(fd): ev.append('fsync_file'); return real_ff(fd)
     def rr(a, b, *k, **kw): ev.append('rename:' + os.path.basename(b)); return real_rr(a, b, *k, **kw)
     def fd_(p): ev.append('fsync_dir'); return real_fd(p)
+    real_wt = atomic.write_temp
+    def wt(dest, data):
+        ev.append('wt_start:' + os.path.basename(dest)); r = real_wt(dest, data); ev.append('wt_end:' + os.path.basename(dest)); return r
+    monkeypatch.setattr(atomic, 'write_temp', wt)
     monkeypatch.setattr(atomic, 'full_fsync', ff); monkeypatch.setattr(atomic, 'replace_retry', rr); monkeypatch.setattr(atomic, 'fsync_dir', fd_)
     d = sg.open_doc(str(f), RawAdapter(), sg.Config(allow_overwrite=True, require_gate=False))
     sg.save(d, b'new bytes', {'modified': ['file']})
     assert f.read_bytes() == b'new bytes'
     i = max(k for k, e in enumerate(ev) if e == 'rename:a.bin')                 # the rename over the target (backups use other names)
-    assert 'fsync_file' in ev[:i], ev                                           # temp data was synced before the rename
+    a, b = ev.index('wt_start:a.bin'), ev.index('wt_end:a.bin')
+    assert 'fsync_file' in ev[a:b] and b < i, ev                                # the target's temp data was synced inside write_temp, before the rename
     assert 'fsync_dir' in ev[i + 1:], ev                                        # directory entry synced after it
