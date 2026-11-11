@@ -444,6 +444,14 @@ def _rvt_meta_damage(get):
                 p += 12 + n
                 if t == b'IEND': why = None; break
             if why: errs.append('RevitPreview4.0: ' + why)
+    pi = get('ProjectInformation')
+    if pi and pi[:4] != b'PK\x03\x04': errs.append('ProjectInformation: zip signature damaged')      # all 11368 readable genuine local files start with it
+    if pi and pi[:2] == b'PK':      # the zip container as a whole (central directory, names, every member CRC): the local-header-only check above misses a flip in the central directory or a later member
+        import zipfile, io
+        try:
+            bad = zipfile.ZipFile(io.BytesIO(pi)).testzip()
+            if bad is not None: errs.append('ProjectInformation: zip member %s fails its CRC' % str(bad)[:30])
+        except Exception as ex_: errs.append('ProjectInformation: zip container damaged (%s)' % str(ex_)[:50])
     td = get('TransmissionData')
     if td and len(td) >= 6:      # schema of the counted XML (11368 of 11368 genuine local files conform): fixed root attributes, 9 children in order, closed enumerations
         try:

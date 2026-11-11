@@ -41,3 +41,10 @@ def test_transmissiondata_schema_flip_detected(tmp_path, old, new):
     x[i:i + len(u)] = new.decode().encode('utf-16le'); st.data = bytes(x); p = str(tmp_path / 'x.rte'); cfb.write(c, p)
     errs = adapters.RvtAdapter().source_damage(open(p, 'rb').read())
     assert any('TransmissionData' in e for e in errs), errs
+
+@pytest.mark.parametrize('where,bit', [('sig', 0), ('cd', 2), ('cd_name', 1), ('data', 4)])
+def test_projectinformation_zip_flip_detected(tmp_path, where, bit):
+    d = cfb.CFB(open(F, 'rb').read()).streams()['ProjectInformation'].data
+    off = {'sig': 0, 'cd': d.rfind(b'PK\x01\x02') + 16, 'cd_name': d.rfind(b'PK\x01\x02') + 46, 'data': 60}[where]
+    errs = adapters.RvtAdapter().source_damage(_flip(tmp_path, 'ProjectInformation', off, bit))
+    assert any('ProjectInformation' in e for e in errs), (where, errs)
