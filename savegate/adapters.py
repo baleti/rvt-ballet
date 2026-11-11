@@ -566,8 +566,11 @@ class RvtAdapter:
         Plain XML / raw gzip streams carry no page ECC. [] = nothing found. (c3x-rvtgap: a zeroed 64-byte run used to be saved back without any warning.)"""
         import struct, zlib, cfb, rvtw, ecc, wlpart
         errs = []
-        try: S = cfb.CFB(bytes(buf)).streams()
+        try:
+            _c = cfb.CFB(bytes(buf)); S = _c.streams()
+            _ns = sum(1 for e_ in _c.entries if e_.type == 2)
         except Exception as ex: return ['container unreadable: %s' % ex]
+        if _ns != len(S): return ['directory: %d stream entries but %d distinct reachable stream names (duplicate name or entry outside the tree); a save would drop or merge streams' % (_ns, len(S))]      # 0 of 11446 genuine local files
         t = _cfb_tail(bytes(buf))     # c2x-crossplat: bytes after the last used sector are DROPPED by the rewrite (the DWG gate already refuses a tail); 5289 of 5289 genuine local Revit files have none
         if t: errs.append(t)
         # c6x-rvtread: a damaged directory/FAT entry can shorten a stream or make it vanish without any parse error (Precast 2024: 14 of 40 directory-sector bit flips changed the data silently; the writer would carry the damage over)
