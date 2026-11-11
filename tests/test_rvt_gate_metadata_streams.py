@@ -48,3 +48,11 @@ def test_projectinformation_zip_flip_detected(tmp_path, where, bit):
     off = {'sig': 0, 'cd': d.rfind(b'PK\x01\x02') + 16, 'cd_name': d.rfind(b'PK\x01\x02') + 46, 'data': 60}[where]
     errs = adapters.RvtAdapter().source_damage(_flip(tmp_path, 'ProjectInformation', off, bit))
     assert any('ProjectInformation' in e for e in errs), (where, errs)
+
+@pytest.mark.parametrize('where,rel,bit', [('block', 3, 2), ('block', 12, 5), ('gzhdr', 4, 1), ('gzhdr', 9, 0)])
+def test_contents_constant_blocks_flip_detected(tmp_path, where, rel, bit):
+    d = cfb.CFB(open(F, 'rb').read()).streams()['Contents'].data
+    n12 = int.from_bytes(d[12:16], 'little'); j = 82 + n12
+    off = 16 + n12 + 48 + rel if where == 'block' else j + 8 + rel
+    errs = adapters.RvtAdapter().source_damage(_flip(tmp_path, 'Contents', off, bit))
+    assert any('Contents' in e for e in errs), (where, errs)
