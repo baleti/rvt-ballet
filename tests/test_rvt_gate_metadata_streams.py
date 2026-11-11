@@ -105,3 +105,9 @@ def test_missing_core_stream_detected(name):
     i = next(i for i, e in enumerate(o.direntries) if e is not None and e.entry_type == 2 and e.name == name)
     raw[ent(i) + 66] = 0
     assert any('missing' in x for x in adapters.RvtAdapter().source_damage(bytes(raw)))
+
+
+@pytest.mark.parametrize('off,bit', [(8, 1), (24, 2), (26, 0), (28, 1), (36, 3), (52, 0), (56, 2), (68, 0), (72, 0)])
+def test_container_header_constant_field_flip_detected(off, bit):
+    raw = bytearray(open(F, 'rb').read()); raw[off] ^= 1 << bit
+    assert any('container header' in x or 'unreadable' in x for x in adapters.RvtAdapter().source_damage(bytes(raw)))

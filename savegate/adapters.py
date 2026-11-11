@@ -571,6 +571,11 @@ class RvtAdapter:
             _ns = sum(1 for e_ in _c.entries if e_.type == 2)
         except Exception as ex: return ['container unreadable: %s' % ex]
         if _ns != len(S): return ['directory: %d stream entries but %d distinct reachable stream names (duplicate name or entry outside the tree); a save would drop or merge streams' % (_ns, len(S))]      # 0 of 11446 genuine local files
+        _hd = bytes(buf[:512]) if len(buf) >= 512 else b''
+        if len(_hd) == 512 and _hd[:8] == bytes.fromhex('d0cf11e0a1b11ae1'):      # c6x-rvtread 2026-11-11: header fields that are CONSTANT in 11446 of 11446 genuine local files (a flip there passed the gate silently: 49 of 76 header bytes x 2 flips each were not flagged)
+            _hv = (_hd[8:24] == bytes(16), struct.unpack_from('<H', _hd, 24)[0] == 62, struct.unpack_from('<H', _hd, 26)[0] == 4, struct.unpack_from('<H', _hd, 28)[0] == 0xFFFE,
+                   _hd[34:40] == bytes(6), struct.unpack_from('<I', _hd, 52)[0] == 0, struct.unpack_from('<I', _hd, 56)[0] == 4096, struct.unpack_from('<I', _hd, 68)[0] == 0xFFFFFFFE, struct.unpack_from('<I', _hd, 72)[0] == 0)
+            if not all(_hv): errs.append('container header: a constant field (class id / version / byte order / reserved / transaction signature / mini-stream cutoff / DIFAT) differs from every genuine Revit file')
         t = _cfb_tail(bytes(buf))     # c2x-crossplat: bytes after the last used sector are DROPPED by the rewrite (the DWG gate already refuses a tail); 5289 of 5289 genuine local Revit files have none
         if t: errs.append(t)
         # c6x-rvtread: a damaged directory/FAT entry can shorten a stream or make it vanish without any parse error (Precast 2024: 14 of 40 directory-sector bit flips changed the data silently; the writer would carry the damage over)
