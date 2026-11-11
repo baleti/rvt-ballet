@@ -111,3 +111,10 @@ def test_missing_core_stream_detected(name):
 def test_container_header_constant_field_flip_detected(off, bit):
     raw = bytearray(open(F, 'rb').read()); raw[off] ^= 1 << bit
     assert any('container header' in x or 'unreadable' in x for x in adapters.RvtAdapter().source_damage(bytes(raw)))
+
+
+@pytest.mark.parametrize('off,bit', [(44, 0), (44, 1), (40, 0), (40, 3), (64, 0), (64, 2)])
+def test_container_header_count_flip_detected(off, bit):
+    """number of FAT / directory / mini-FAT sectors in the header must equal what the FAT/DIFAT say (24 of 24 such flips passed before)."""
+    raw = bytearray(open(F, 'rb').read()); raw[off] ^= 1 << bit
+    assert any('container header' in x or 'unreadable' in x for x in adapters.RvtAdapter().source_damage(bytes(raw)))

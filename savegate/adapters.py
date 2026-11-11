@@ -576,6 +576,20 @@ class RvtAdapter:
             _hv = (_hd[8:24] == bytes(16), struct.unpack_from('<H', _hd, 24)[0] == 62, struct.unpack_from('<H', _hd, 26)[0] == 4, struct.unpack_from('<H', _hd, 28)[0] == 0xFFFE,
                    _hd[34:40] == bytes(6), struct.unpack_from('<I', _hd, 52)[0] == 0, struct.unpack_from('<I', _hd, 56)[0] == 4096, struct.unpack_from('<I', _hd, 68)[0] == 0xFFFFFFFE, struct.unpack_from('<I', _hd, 72)[0] == 0)
             if not all(_hv): errs.append('container header: a constant field (class id / version / byte order / reserved / transaction signature / mini-stream cutoff / DIFAT) differs from every genuine Revit file')
+            try:      # counts that equal what the FAT/DIFAT say in 11446 of 11446 genuine local files: FAT sector count = used DIFAT entries, directory sector count = directory chain length, mini-FAT sector count = mini-FAT chain length
+                _nf, _nd, _ds, _ms, _nm = (struct.unpack_from('<I', _hd, o_)[0] for o_ in (44, 40, 48, 60, 64)); _dif = struct.unpack_from('<109I', _hd, 76)
+                _ssz = 1 << struct.unpack_from('<H', _hd, 30)[0]
+                if _nf != sum(1 for x_ in _dif if x_ != 0xFFFFFFFF): errs.append('container header: FAT / directory / mini-FAT sector counts disagree with the FAT and DIFAT')
+                elif _ssz == 4096 and all(_hv):
+                    _fat = []
+                    for x_ in _dif[:_nf]: _fat += struct.unpack_from('<%dI' % (_ssz // 4), bytes(buf), (x_ + 1) * _ssz)
+                    def _ln(s_):
+                        n_ = 0
+                        while s_ < 0xFFFFFFFA and n_ <= len(_fat): n_ += 1; s_ = _fat[s_]
+                        return n_
+                    if _nf != sum(1 for x_ in _dif if x_ != 0xFFFFFFFF) or _nd != _ln(_ds) or _nm != (_ln(_ms) if _ms < 0xFFFFFFFA else 0):
+                        errs.append('container header: FAT / directory / mini-FAT sector counts disagree with the FAT and DIFAT')
+            except Exception: pass      # an unparsable FAT is reported by the other checks
         t = _cfb_tail(bytes(buf))     # c2x-crossplat: bytes after the last used sector are DROPPED by the rewrite (the DWG gate already refuses a tail); 5289 of 5289 genuine local Revit files have none
         if t: errs.append(t)
         # c6x-rvtread: a damaged directory/FAT entry can shorten a stream or make it vanish without any parse error (Precast 2024: 14 of 40 directory-sector bit flips changed the data silently; the writer would carry the damage over)
