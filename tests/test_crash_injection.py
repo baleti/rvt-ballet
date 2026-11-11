@@ -8,7 +8,7 @@ from savegate.adapters import RawAdapter
 STEPS = [(core, '_produce'), (core, 'check_unchanged'), (core, 'make_backup'), (atomic, 'commit_temp'), (core, '_finish_check'), (atomic, 'full_fsync'), (atomic, 'fsync_dir')]
 
 
-@pytest.mark.parametrize('exc', [KeyboardInterrupt, SystemExit, MemoryError])
+@pytest.mark.parametrize('exc', [KeyboardInterrupt, SystemExit, MemoryError, OSError])
 @pytest.mark.parametrize('mod,name', STEPS)
 def test_interrupt_at_step(tmp_path, monkeypatch, mod, name, exc):
     monkeypatch.setenv('SAVEGATE_CACHE', str(tmp_path / 'c')); monkeypatch.setenv('SAVEGATE_JOURNAL', str(tmp_path / 'j'))
