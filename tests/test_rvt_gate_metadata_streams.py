@@ -118,3 +118,17 @@ def test_container_header_count_flip_detected(off, bit):
     """number of FAT / directory / mini-FAT sectors in the header must equal what the FAT/DIFAT say (24 of 24 such flips passed before)."""
     raw = bytearray(open(F, 'rb').read()); raw[off] ^= 1 << bit
     assert any('container header' in x or 'unreadable' in x for x in adapters.RvtAdapter().source_damage(bytes(raw)))
+
+
+def test_restamped_deflate_corruption_in_partition_member_detected():
+    """one flipped bit inside a partition member's deflate data with the page ECC re-stamped: the member walker silently DROPPED that member (403 of 404 members), every remaining member was self-consistent and the gate reported nothing (7 of 40 such flips escaped)."""
+    import sys as _s, zlib, tempfile
+    _s.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); _s.path.insert(0, os.path.expanduser('~/rvt-research'))
+    import cfb as _cfb, rvtw, wlpart
+    raw = open(F, 'rb').read(); name = 'Partitions/59'
+    c = _cfb.CFB(raw); st = c.streams()[name]; s = rvtw.Stream(st.data); mem = wlpart.Partition(s).mem
+    m = mem[322]; P = bytearray(s.payload); P[m['pos'] + 1537] ^= 2
+    try: zlib.decompressobj(-15).decompress(bytes(P)[m['pos'] + 10:m['end'] - 8]); pytest.skip('this member layout differs: flip is harmless')
+    except zlib.error: pass
+    st.data = s.build(bytes(P)); out = tempfile.mkdtemp() + '/m.bin'; _cfb.write(c, out)
+    assert adapters.RvtAdapter().source_damage(open(out, 'rb').read())

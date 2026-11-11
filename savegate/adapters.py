@@ -670,9 +670,14 @@ class RvtAdapter:
                 P = rvtw.Stream(d).payload
                 if n.startswith('Partitions/'):
                     if len(P) < 40: continue        # tiny partition: the parser needs a 36-byte frame
-                    for k, m in enumerate(wlpart.Partition(rvtw.Stream(d)).mem):
+                    _mem = wlpart.Partition(rvtw.Stream(d)).mem
+                    for k, m in enumerate(_mem):
                         raw = bytes(m['raw']); crc, isz = struct.unpack('<II', P[m['pos']:m['end']][-8:])
                         if crc != zlib.crc32(raw) & 0xffffffff or isz != len(raw): errs.append('%s member %d: crc/size mismatch' % (n, k))
+                        if k + 1 < len(_mem) and _mem[k + 1]['pos'] - m['end'] not in (32, 220):
+                            errs.append('%s member %d: %d bytes between it and the next member (the walker skipped a member it could not parse)' % (n, k, _mem[k + 1]['pos'] - m['end'])); break
+                        if k + 1 < len(_mem) and _mem[k + 1]['pos'] - m['end'] >= 6 and struct.unpack_from('<I', P, m['end'] + 2)[0] != m['end'] - m['pos'] + 8:      # the frame behind each member repeats its compressed length + 8 (every gap of every partition of the real files); a restamped-ECC deflate corruption made the walker lose a member and nothing else noticed (7 of 40 flips)
+                            errs.append('%s member %d: frame length does not match the member' % (n, k)); break
                 else:
                     i = P.find(rvtw.GZ)
                     if i < 0: continue
