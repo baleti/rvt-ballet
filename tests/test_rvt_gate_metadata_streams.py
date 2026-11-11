@@ -56,3 +56,11 @@ def test_contents_constant_blocks_flip_detected(tmp_path, where, rel, bit):
     off = 16 + n12 + 48 + rel if where == 'block' else j + 8 + rel
     errs = adapters.RvtAdapter().source_damage(_flip(tmp_path, 'Contents', off, bit))
     assert any('Contents' in e for e in errs), (where, errs)
+
+@pytest.mark.parametrize('key,rel,bit', [('Central Model Path: ', 0, 1), ('Author: ', 2, 0), ('Open Workset Default: ', -3, 2),
+                                         ('Central Model Identity: ', 0, 0), ('Format: ', 0, 3), ('Locale when saved: ', 1, 0)])
+def test_basicfileinfo_labels_and_values_detected(tmp_path, key, rel, bit):
+    """label characters (the vocabulary is closed in 11368 genuine files), the Format year and Model Identity == Central Model Identity"""
+    off = _bfi_off(key) - 2 * len(key) + 2 * len(key) + rel * 2 if False else _bfi_off(key) - 2 * len(key) + (rel if rel >= 0 else 2 * len(key) + rel * 2)
+    errs = adapters.RvtAdapter().source_damage(_flip(tmp_path, 'BasicFileInfo', off, bit))
+    assert any('BasicFileInfo' in e for e in errs), (key, errs)
