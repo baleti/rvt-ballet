@@ -590,6 +590,24 @@ class RvtAdapter:
                     if _nf != sum(1 for x_ in _dif if x_ != 0xFFFFFFFF) or _nd != _ln(_ds) or _nm != (_ln(_ms) if _ms < 0xFFFFFFFA else 0):
                         errs.append('container header: FAT / directory / mini-FAT sector counts disagree with the FAT and DIFAT')
             except Exception: pass      # an unparsable FAT is reported by the other checks
+        try:      # c3x-rvtread 2026-11-11: directory-entry fields no reader checks but a flip changes the file: in 1500 of 1500 sampled genuine local files (19524 streams) every in-use entry has colour 0/1, name length = name + terminator, zero name padding, sibling/child ids inside the directory, and every STREAM entry has child = NOSTREAM, zero CLSID / state bits / timestamps and a zero size high dword (flips there were not flagged: 26 of 34 child, 34 of 34 CLSID/state/times, 34 of 34 colour)
+            if len(_hd) == 512 and all(_hv):
+                _b = bytes(buf); _ssz = 1 << struct.unpack_from('<H', _hd, 30)[0]; _dif = struct.unpack_from('<109I', _hd, 76); _nf = struct.unpack_from('<I', _hd, 44)[0]
+                _fat = []
+                for x_ in _dif[:_nf]: _fat += struct.unpack_from('<%dI' % (_ssz // 4), _b, (x_ + 1) * _ssz)
+                _s = struct.unpack_from('<I', _hd, 48)[0]; _de = []; _g = 0
+                while _s < 0xFFFFFFFA and _g <= len(_fat):
+                    for k_ in range(_ssz // 128): _de.append(_b[(_s + 1) * _ssz + k_ * 128:(_s + 1) * _ssz + k_ * 128 + 128])
+                    _s = _fat[_s]; _g += 1
+                _bad = 0
+                for e_ in _de:
+                    if e_[66] == 0: continue
+                    nl_ = struct.unpack_from('<H', e_, 64)[0]; l_, r_, c_ = struct.unpack_from('<3I', e_, 68)
+                    if e_[67] not in (0, 1) or nl_ % 2 or not 2 <= nl_ <= 64 or e_[nl_ - 2:nl_] != b'\0\0' or any(e_[nl_:64]) or any(e_[:nl_ - 2][i_:i_ + 2] == b'\0\0' for i_ in range(0, nl_ - 2, 2)): _bad += 1
+                    elif any(v_ != 0xFFFFFFFF and v_ >= len(_de) for v_ in (l_, r_, c_)): _bad += 1
+                    elif e_[66] == 2 and (c_ != 0xFFFFFFFF or any(e_[80:116]) or struct.unpack_from('<I', e_, 124)[0]): _bad += 1
+                if _bad: errs.append('directory: %d entr%s with a damaged name length / colour / padding / sibling id, or a stream entry with child, CLSID, state, times or size high bits set' % (_bad, 'y' if _bad == 1 else 'ies'))
+        except Exception: pass
         t = _cfb_tail(bytes(buf))     # c2x-crossplat: bytes after the last used sector are DROPPED by the rewrite (the DWG gate already refuses a tail); 5289 of 5289 genuine local Revit files have none
         if t: errs.append(t)
         # c6x-rvtread: a damaged directory/FAT entry can shorten a stream or make it vanish without any parse error (Precast 2024: 14 of 40 directory-sector bit flips changed the data silently; the writer would carry the damage over)
