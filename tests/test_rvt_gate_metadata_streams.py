@@ -64,3 +64,12 @@ def test_basicfileinfo_labels_and_values_detected(tmp_path, key, rel, bit):
     off = _bfi_off(key) - 2 * len(key) + 2 * len(key) + rel * 2 if False else _bfi_off(key) - 2 * len(key) + (rel if rel >= 0 else 2 * len(key) + rel * 2)
     errs = adapters.RvtAdapter().source_damage(_flip(tmp_path, 'BasicFileInfo', off, bit))
     assert any('BasicFileInfo' in e for e in errs), (key, errs)
+
+G26 = os.path.expanduser('~/rvtfix/corpus/2026/75_Precast_Detailing-DefaultMetricCHS.rte')
+@pytest.mark.skipif(not os.path.exists(G26), reason='no 2026 sample')
+@pytest.mark.parametrize('rel,bit', [(0, 0), (4, 1), (9, 3)])
+def test_contents_2026_gzip_header_flip_detected(tmp_path, rel, bit):
+    b = open(G26, 'rb').read(); c = cfb.CFB(b); st = c.streams()['Contents']; assert st.data[4] == 28
+    x = bytearray(st.data); x[24 + rel] ^= 1 << bit; st.data = bytes(x); p = str(tmp_path / 'x.rte'); cfb.write(c, p)
+    a = adapters.RvtAdapter(); errs = [e for e in a._rvt_contents(bytes(x))] if hasattr(a, '_rvt_contents') else adapters._rvt_contents_damage(bytes(x))
+    assert any('Contents' in e for e in errs), errs

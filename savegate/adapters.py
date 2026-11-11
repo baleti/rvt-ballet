@@ -518,7 +518,7 @@ def _rvt_contents_damage(h):
             _T = bytes.fromhex('0200000008000000' + '0100010001000100020002000400040004000400040004000800080008000800')      # c6x-rvtread queue 109: after the n-byte prefix at 16 every 2017-2024 file (60 of 60) carries this 40-byte table; a flipped bit at byte 24 makes offline Revit 2024 refuse the file
             if L1 != 28 and h[16 + n12:16 + n12 + 40] != _T: errs.append('Contents: fixed table damaged (Revit refuses such a file)')
             if L1 != 28 and h[16 + n12 + 48:j] != bytes.fromhex('020000000900d82100000010000000000000'): errs.append('Contents: fixed block after the table damaged')      # constant in 11338 of 11338 genuine local files (c6x-rvtread 2026-11-11, flip trial: 15 of 40 Contents flips were missed)
-            if L1 != 28 and h[j + 8:j + 18] != bytes.fromhex('1f8b080000000000000b'): errs.append('Contents: gzip header of the second block damaged')      # constant in 11338 of 11338
+            if h[j + 8:j + 18] != bytes.fromhex('1f8b080000000000000b'): errs.append('Contents: gzip header of the second block damaged')      # constant in 11338 of 11338 files with the 26/27 layout and 30 of 30 with the 2025/2026 layout
             if L1 == 28 and h[:16] != bytes.fromhex('62192205' '1c000000' '01000000' '00000000'): errs.append('Contents: fixed 2025/2026 header damaged')      # c6x-rvtread queue 110: constant in 18 of 18 corpus files 2025/2026
             if h[j:j + 4] == b'b\x19"\x05':      # the second block is a gzip stream; its crc/size trailer is valid in 78 of 78 corpus files (a flip inside it, e.g. offset 140 of the 2024 template, opened in Revit 2024 but is still changed data)
                 try:
