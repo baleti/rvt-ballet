@@ -73,3 +73,10 @@ def test_contents_2026_gzip_header_flip_detected(tmp_path, rel, bit):
     x = bytearray(st.data); x[24 + rel] ^= 1 << bit; st.data = bytes(x); p = str(tmp_path / 'x.rte'); cfb.write(c, p)
     a = adapters.RvtAdapter(); errs = [e for e in a._rvt_contents(bytes(x))] if hasattr(a, '_rvt_contents') else adapters._rvt_contents_damage(bytes(x))
     assert any('Contents' in e for e in errs), errs
+
+F17 = os.path.expanduser('~/rvt-research/corpus/2017/00_rst_basic_sample_project.rvt')
+
+@pytest.mark.skipif(not os.path.exists(F17), reason='no 2017 sample')
+def test_2017_text_layout_not_flagged():
+    """Revit 2017 BasicFileInfo has no Format/Model Identity/Author labels; the 2018+ vocabulary rules flagged this genuine Autodesk sample."""
+    assert not adapters.RvtAdapter().source_damage(open(F17, 'rb').read())

@@ -484,15 +484,16 @@ def _rvt_meta_damage(get):
         lab_a = ('Central Model Path', 'Format', 'Open Workset Default', 'Central Model Identity', 'All Local Changes Saved To Central', "Central model's version number corresponding to the last reload latest",
                  "Central model's episode GUID corresponding to the last reload latest", 'Model Identity', 'Author')
         lab_b = ('Username', 'Build', 'Last Save Path', 'Project Spark File', 'Locale when saved', 'Unique Document GUID', 'Unique Document Increments', 'IsSingleUserCloudModel')
-        miss = [l_ for l_ in lab_a if l_ + ':' not in t]
-        if 'Locale When Saved:' not in t: miss += [l_ for l_ in lab_b if l_ + ':' not in t]
+        old_ = 'Format:' not in t and 'Revit Build:' in t      # Revit 2017 and older text layout: no Format/Model Identity/Author labels (corpus 2017 samples)
+        miss = [] if old_ else [l_ for l_ in lab_a if l_ + ':' not in t]
+        if not old_ and 'Locale When Saved:' not in t: miss += [l_ for l_ in lab_b if l_ + ':' not in t]
         if miss: errs.append('BasicFileInfo: label %s missing (text damaged)' % miss[0][:30])
         G_ = r'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'      # the value redundancies below hold in 11368 / 11363 of the genuine local files
-        mi_, cmi_ = re.search(r'\nModel Identity: ' + G_ + r'\r', t), re.search(r'Central Model Identity: ' + G_ + r'\r', t)
-        if 'Model Identity:' in t and 'Central Model Identity:' in t and not (mi_ and cmi_ and mi_.group(1) == cmi_.group(1)): errs.append('BasicFileInfo: Model Identity and Central Model Identity differ or are malformed')
+        mi_, cmi_ = re.search(r'\nModel Identity: ' + G_ + r'(?=[\r\u0a0d])', t), re.search(r'Central Model Identity: ' + G_ + r'\r', t)
+        if '\nModel Identity:' in t and 'Central Model Identity:' in t and not (mi_ and cmi_ and mi_.group(1) == cmi_.group(1)): errs.append('BasicFileInfo: Model Identity and Central Model Identity differ or are malformed')
         ud_, ep_ = re.search(r'Unique Document GUID: ' + G_ + r'\r', t), re.search(r'episode GUID corresponding to the last reload latest: ' + G_ + r'\r', t)
         if 'Unique Document GUID:' in t and not (ud_ and ep_ and ud_.group(1) == ep_.group(1)): errs.append('BasicFileInfo: Unique Document GUID and the central episode GUID differ or are malformed')
-        if not re.search(r'Format: (20\d\d)(?=Build:|\r|\n|$)', t) or not re.search(r'Open Workset Default: \d\r', t): errs.append('BasicFileInfo: Format year or workset default malformed')
+        if not old_ and (not re.search(r'Format: (20\d\d)(?=Build:|\r|\n|$)', t) or not re.search(r'Open Workset Default: \d\r', t)): errs.append('BasicFileInfo: Format year or workset default malformed')
         m = re.search(r'Unique Document Increments:\s*(\d+)', t)
         if m:
             dit = inflated('Global/DocumentIncrementTable')
