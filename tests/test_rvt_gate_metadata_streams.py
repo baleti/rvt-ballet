@@ -166,3 +166,14 @@ def test_history_cut_short_detected():
     body = zlib.decompressobj(-15).decompress(P[i + 10:])
     st.data = s.build(P[:i] + rvtw.gz_member(body[:-8], P[i:i + 10])); out = tempfile.mkdtemp() + '/m.bin'; _cfb.write(c, out)
     assert any('History' in x for x in adapters.RvtAdapter().source_damage(open(out, 'rb').read()))
+
+
+def test_partitiontable_cut_short_detected():
+    """Global/PartitionTable cut short by 5 bytes (a cut of exactly 8 bytes exposes an identical 8-byte group in this template and slips through: documented partial rule) (gzip CRC and page ECC re-stamped): Revit 2024 refuses it (CorruptModelException); the gate was silent. Genuine tables end with 01 00 00 00 00 00 00 00."""
+    import sys as _s, zlib, tempfile
+    _s.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); _s.path.insert(0, os.path.expanduser('~/rvt-research'))
+    import cfb as _cfb, rvtw
+    raw = open(F, 'rb').read(); c = _cfb.CFB(raw); st = c.streams()['Global/PartitionTable']; s = rvtw.Stream(st.data); P = s.payload; i = P.find(rvtw.GZ)
+    body = zlib.decompressobj(-15).decompress(P[i + 10:])
+    st.data = s.build(P[:i] + rvtw.gz_member(body[:-5], P[i:i + 10])); out = tempfile.mkdtemp() + '/m.bin'; _cfb.write(c, out)
+    assert any('PartitionTable' in x for x in adapters.RvtAdapter().source_damage(open(out, 'rb').read()))

@@ -545,6 +545,21 @@ def _rvt_history_damage(S):
     except Exception: pass
     return []
 
+
+def _rvt_partitiontable_damage(S):
+    """c6x-rvtread 2026-11-12: the inflated Global/PartitionTable ends with the 8 bytes 01 00 00 00 00 00 00 00 in 11446 of 11446 real and corpus files (lengths vary: 79..16754). A table cut short by 8 bytes (gzip CRC and page ECC re-stamped) is REFUSED by Revit 2024 (CorruptModelException) and no checksum noticed."""
+    import zlib
+    try:
+        e = S.get('Global/PartitionTable')
+        if e is None: return []
+        import rvtw
+        P = rvtw.Stream(e.data).payload; i = P.find(rvtw.GZ)
+        if i < 0: return []
+        a = zlib.decompressobj(-15).decompress(P[i + 10:])
+        if len(a) >= 16 and a[-8:] != bytes([1, 0, 0, 0, 0, 0, 0, 0]): return ['Global/PartitionTable: the stream does not end with its fixed terminator (cut short or damaged)']
+    except Exception: pass
+    return []
+
 def _rvt_contents_damage(h):
     """damage in the Contents stream header/blocks; h = stream bytes. Same rules as before the 2026-11-11 extraction plus the two constant blocks (11338 of 11338 genuine local files)."""
     import struct, zlib
@@ -747,6 +762,7 @@ class RvtAdapter:
         errs += _rvt_meta_damage(lambda n_: S[n_].data if n_ in S else None)
         errs += _rvt_elemtable_damage(S, buf)
         errs += _rvt_history_damage(S)
+        errs += _rvt_partitiontable_damage(S)
         return errs
 
     def snapshot(self, buf):
