@@ -189,3 +189,14 @@ def test_other_global_streams_cut_short_detected(name):
     body = zlib.decompressobj(-15).decompress(P[i + 10:])
     st.data = s.build(P[:i] + rvtw.gz_member(body[:-8], P[i:i + 10])); out = tempfile.mkdtemp() + '/m.bin'; _cfb.write(c, out)
     assert any(name in x for x in adapters.RvtAdapter().source_damage(open(out, 'rb').read()))
+
+
+@pytest.mark.parametrize('off', [1, 22, 36, 43])
+def test_partition_header_constant_byte_flip_detected(off):
+    """a bit flipped at a constant byte of the 44-byte partition header (page ECC re-stamped): offset 1 is refused by Revit 2024 (CorruptModelException); the gate was silent for all 44 offsets."""
+    import sys as _s, tempfile
+    _s.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); _s.path.insert(0, os.path.expanduser('~/rvt-research'))
+    import cfb as _cfb, rvtw
+    raw = open(F, 'rb').read(); c = _cfb.CFB(raw); name = next(n for n in c.streams() if n.startswith('Partitions/')); st = c.streams()[name]; s = rvtw.Stream(st.data); P = bytearray(s.payload); P[off] ^= 0x01
+    st.data = s.build(bytes(P)); out = tempfile.mkdtemp() + '/m.bin'; _cfb.write(c, out)
+    assert any('partition header' in x for x in adapters.RvtAdapter().source_damage(open(out, 'rb').read()))

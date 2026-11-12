@@ -577,6 +577,9 @@ def _rvt_endmarker_damage(S):
     except Exception: pass
     return out
 
+_PART_HDR_ZERO = (1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 17, 22, 23, 26, 27, 30, 31, 35, 37, 38, 39, 40, 41, 42, 43)
+
+
 def _rvt_contents_damage(h):
     """damage in the Contents stream header/blocks; h = stream bytes. Same rules as before the 2026-11-11 extraction plus the two constant blocks (11338 of 11338 genuine local files)."""
     import struct, zlib
@@ -762,6 +765,8 @@ class RvtAdapter:
                 P = rvtw.Stream(d).payload
                 if n.startswith('Partitions/'):
                     if len(P) < 40: continue        # tiny partition: the parser needs a 36-byte frame
+                    if len(P) >= 44 and any(P[k] != 0 for k in _PART_HDR_ZERO) or len(P) >= 44 and P[36] != 101:      # c6x-rvtread 2026-11-12: 27 of the 44 header bytes of a partition payload are constant (26 x 0, byte 36 = 101) in all 12016 partitions of 11446 real+corpus files; a flip at offset 1 (page ECC re-stamped) is REFUSED by Revit 2024 (CorruptModelException) and no checksum noticed
+                        errs.append('%s: the 44-byte partition header differs from every genuine file at a constant byte' % n)
                     _mem = wlpart.Partition(rvtw.Stream(d)).mem
                     for k, m in enumerate(_mem):
                         raw = bytes(m['raw']); crc, isz = struct.unpack('<II', P[m['pos']:m['end']][-8:])
