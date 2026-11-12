@@ -986,6 +986,14 @@ class RvtAdapter:
                 if bytes(A.hdr) != bytes(B.hdr):
                     HM = set(range(14, 18)) | (set(range(24, 36)) if 0 in want else set())
                     if not want or len(A.hdr) != len(B.hdr) or any(t not in HM for t in range(len(A.hdr)) if A.hdr[t] != B.hdr[t]): bad.append(('dirty_members', '%s partition header differs outside its size fields' % k))
+            if manifest.get('member_pure_cut'):      # opt-in (writer, ONE delete op): a changed declared member must be the source member with exactly one contiguous span removed and nothing else changed (c2x-rvtsave 2026-11-12: a single byte flipped inside the declared member of a delete output was accepted; measured on 2024 HVAC: 3 of 3 members are pure cuts of 22..238 bytes)
+                for i in diff & want:
+                    ra, rb = A.mem[i]['raw'], B.mem[i]['raw']
+                    pre = 0; m_ = min(len(ra), len(rb))
+                    while pre < m_ and ra[pre] == rb[pre]: pre += 1
+                    suf = 0
+                    while suf < m_ - pre and ra[len(ra) - 1 - suf] == rb[len(rb) - 1 - suf]: suf += 1
+                    if not (len(rb) < len(ra) and pre + suf >= len(rb)): bad.append(('member_cut', '%s member %d is not the source member with one span removed (len %d -> %d, common prefix %d + suffix %d)' % (k, i, len(ra), len(rb), pre, suf)))
             span = manifest.get('member_span_max')      # opt-in (writer, single same-length edit): the bytes of a member that differ must lie in ONE window of at most this many bytes; closes most of 'a flip inside a declared member' (measured: move/rotate windows <= 531 B in 70-130 KB members)
             if span:
                 for i in diff & want:
