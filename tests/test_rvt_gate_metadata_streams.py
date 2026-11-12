@@ -224,3 +224,14 @@ def test_partition_header_word8_must_match_contentdocuments():
     raw = open(F, 'rb').read(); c = _cfb.CFB(raw); name = next(n for n in c.streams() if n.startswith('Partitions/')); st = c.streams()[name]; s = rvtw.Stream(st.data); P = bytearray(s.payload); P[8] ^= 0x01
     st.data = s.build(bytes(P)); out = tempfile.mkdtemp() + '/m.bin'; _cfb.write(c, out)
     assert any('ContentDocuments' in x for x in adapters.RvtAdapter().source_damage(open(out, 'rb').read()))
+
+
+def test_contentdocuments_word6_follows_word0():
+    """the word at offset 6 of the inflated ContentDocuments is the first word minus one in 4054 of 4054 non-trivial streams; a flip at offset 6 (gzip/ECC re-stamped) must be flagged."""
+    import sys as _s, zlib, tempfile
+    _s.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); _s.path.insert(0, os.path.expanduser('~/rvt-research'))
+    import cfb as _cfb, rvtw
+    raw = open(F, 'rb').read(); c = _cfb.CFB(raw); st = c.streams()['Global/ContentDocuments']; s = rvtw.Stream(st.data); P = s.payload; i = P.find(rvtw.GZ)
+    body = bytearray(zlib.decompressobj(-15).decompress(P[i + 10:])); body[6] ^= 0x01
+    st.data = s.build(P[:i] + rvtw.gz_member(bytes(body), P[i:i + 10])); out = tempfile.mkdtemp() + '/m.bin'; _cfb.write(c, out)
+    assert any('ContentDocuments' in x for x in adapters.RvtAdapter().source_damage(open(out, 'rb').read()))

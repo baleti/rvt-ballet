@@ -613,6 +613,7 @@ def _rvt_cd_partition_link(S):
         cd = zlib.decompressobj(-15).decompress(P[i + 10:i + 10 + 4000])
         if len(cd) < 6: return []
         u = struct.unpack_from('<H', cd, 0)[0]
+        if len(cd) >= 32 and struct.unpack_from('<H', cd, 6)[0] != (u - 1) & 0xFFFF: return ['Global/ContentDocuments: the word at offset 6 is not the first word minus one (damaged start of the stream; 4054 of 4054 non-trivial streams conform)']
         for n, e in S.items():
             if not n.startswith('Partitions/'): continue
             ph = rvtw.Stream(e.data[:rvtw.PAGE_STORED * 2]).payload
