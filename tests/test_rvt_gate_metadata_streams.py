@@ -214,3 +214,13 @@ def test_partition_name_must_occur_in_document_increment_table():
     k = next(n for n in S if n.startswith('Partitions/'))
     S2 = {(n if n != k else 'Partitions/9999'): v for n, v in S.items()}
     assert _rvt_partition_names_damage(S2)
+
+
+def test_partition_header_word8_must_match_contentdocuments():
+    """a bit flipped at offset 8 of a partition payload header (page ECC re-stamped) is refused by Revit 2024; the gate was silent (offset 8 is variable: 10 genuine values). The word equals the first word of Global/ContentDocuments in 11445 of 11446 real+corpus files."""
+    import sys as _s, tempfile
+    _s.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); _s.path.insert(0, os.path.expanduser('~/rvt-research'))
+    import cfb as _cfb, rvtw
+    raw = open(F, 'rb').read(); c = _cfb.CFB(raw); name = next(n for n in c.streams() if n.startswith('Partitions/')); st = c.streams()[name]; s = rvtw.Stream(st.data); P = bytearray(s.payload); P[8] ^= 0x01
+    st.data = s.build(bytes(P)); out = tempfile.mkdtemp() + '/m.bin'; _cfb.write(c, out)
+    assert any('ContentDocuments' in x for x in adapters.RvtAdapter().source_damage(open(out, 'rb').read()))

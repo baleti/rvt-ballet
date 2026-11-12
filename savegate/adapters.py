@@ -600,6 +600,27 @@ def _rvt_partition_names_damage(S):
     except Exception: pass
     return []
 
+
+def _rvt_cd_partition_link(S):
+    """c6x-rvtread 2026-11-12: the first u16 of the inflated Global/ContentDocuments equals the u16 at offset 8 of EVERY partition payload header (11445 of 11446 real+corpus files; the exception is the truncated file with an empty ContentDocuments). Revit 2024 REFUSES a file whose partition header offset 8 was flipped (page ECC re-stamped; CorruptModelException) and no checksum noticed: offset 8 is variable (10 values), so the constants rule cannot cover it, this cross-stream equality can."""
+    import zlib, struct
+    try:
+        cdn = S.get('Global/ContentDocuments')
+        if cdn is None: return []
+        import rvtw
+        P = rvtw.Stream(cdn.data[:rvtw.PAGE_STORED * 2]).payload; i = P.find(rvtw.GZ)
+        if i < 0: return []
+        cd = zlib.decompressobj(-15).decompress(P[i + 10:i + 10 + 4000])
+        if len(cd) < 6: return []
+        u = struct.unpack_from('<H', cd, 0)[0]
+        for n, e in S.items():
+            if not n.startswith('Partitions/'): continue
+            ph = rvtw.Stream(e.data[:rvtw.PAGE_STORED * 2]).payload
+            if len(ph) >= 44 and struct.unpack_from('<H', ph, 8)[0] != u:
+                return ['%s: header word at offset 8 differs from the first word of Global/ContentDocuments' % n]
+    except Exception: pass
+    return []
+
 def _rvt_contents_damage(h):
     """damage in the Contents stream header/blocks; h = stream bytes. Same rules as before the 2026-11-11 extraction plus the two constant blocks (11338 of 11338 genuine local files)."""
     import struct, zlib
@@ -807,6 +828,7 @@ class RvtAdapter:
         errs += _rvt_partitiontable_damage(S)
         errs += _rvt_endmarker_damage(S)
         errs += _rvt_partition_names_damage(S)
+        errs += _rvt_cd_partition_link(S)
         return errs
 
     def snapshot(self, buf):
