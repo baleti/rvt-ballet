@@ -155,3 +155,14 @@ def test_elemtable_row_count_raised_detected():
     body = bytearray(zlib.decompressobj(-15).decompress(P[i + 10:])); n = struct.unpack_from('<I', body, 2)[0]; struct.pack_into('<I', body, 2, n + 1)
     st.data = s.build(P[:i] + rvtw.gz_member(bytes(body), P[i:i + 10])); out = tempfile.mkdtemp() + '/m.bin'; _cfb.write(c, out)
     assert any('ElemTable' in x for x in adapters.RvtAdapter().source_damage(open(out, 'rb').read()))
+
+
+def test_history_cut_short_detected():
+    """Global/History cut short by 8 bytes (gzip CRC and page ECC re-stamped): Revit 2024 refuses it (InternalException); the gate was silent. Genuine History streams end with a zero u32."""
+    import sys as _s, zlib, tempfile
+    _s.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); _s.path.insert(0, os.path.expanduser('~/rvt-research'))
+    import cfb as _cfb, rvtw
+    raw = open(F, 'rb').read(); c = _cfb.CFB(raw); st = c.streams()['Global/History']; s = rvtw.Stream(st.data); P = s.payload; i = P.find(rvtw.GZ)
+    body = zlib.decompressobj(-15).decompress(P[i + 10:])
+    st.data = s.build(P[:i] + rvtw.gz_member(body[:-8], P[i:i + 10])); out = tempfile.mkdtemp() + '/m.bin'; _cfb.write(c, out)
+    assert any('History' in x for x in adapters.RvtAdapter().source_damage(open(out, 'rb').read()))

@@ -530,6 +530,21 @@ def _rvt_elemtable_damage(S, buf):
     return []
 
 
+
+def _rvt_history_damage(S):
+    """c6x-rvtread 2026-11-12: the inflated Global/History ends with a zero u32 in 11445 of 11446 real and corpus files (the exception is a 0-byte, truncated stream). A History cut short by 8 bytes with gzip CRC and page ECC re-stamped is REFUSED by Revit 2024 (InternalException) and no checksum notices."""
+    import zlib
+    try:
+        e = S.get('Global/History')
+        if e is None: return []
+        import rvtw
+        P = rvtw.Stream(e.data).payload; i = P.find(rvtw.GZ)
+        if i < 0: return []
+        a = zlib.decompressobj(-15).decompress(P[i + 10:])
+        if len(a) >= 106 and a[-4:] != bytes(4): return ['Global/History: the stream does not end with its zero terminator (cut short or damaged)']
+    except Exception: pass
+    return []
+
 def _rvt_contents_damage(h):
     """damage in the Contents stream header/blocks; h = stream bytes. Same rules as before the 2026-11-11 extraction plus the two constant blocks (11338 of 11338 genuine local files)."""
     import struct, zlib
@@ -731,6 +746,7 @@ class RvtAdapter:
             except Exception as ex: errs.append('%s: %s %s' % (n, type(ex).__name__, ex))
         errs += _rvt_meta_damage(lambda n_: S[n_].data if n_ in S else None)
         errs += _rvt_elemtable_damage(S, buf)
+        errs += _rvt_history_damage(S)
         return errs
 
     def snapshot(self, buf):
