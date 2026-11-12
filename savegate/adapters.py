@@ -994,6 +994,18 @@ class RvtAdapter:
                     suf = 0
                     while suf < m_ - pre and ra[len(ra) - 1 - suf] == rb[len(rb) - 1 - suf]: suf += 1
                     if not (len(rb) < len(ra) and pre + suf >= len(rb)): bad.append(('member_cut', '%s member %d is not the source member with one span removed (len %d -> %d, common prefix %d + suffix %d)' % (k, i, len(ra), len(rb), pre, suf)))
+            rng = manifest.get('member_diff_ranges')      # opt-in (writer): the exact byte runs it changed per equal-length declared member; any other differing byte is refused (c2x-rvtsave 2026-11-12: one-byte flip 31 B before the edit, inside the span window, was accepted)
+            if rng:
+                for i in diff & want:
+                    ra, rb = A.mem[i]['raw'], B.mem[i]['raw']
+                    ent = (rng.get(k) or {}).get(str(i))
+                    if ent is None or len(ra) != len(rb): continue
+                    ok = [False] * 0; j = 0; n = len(ra); rs = sorted(ent); q = 0
+                    while j < n:
+                        if ra[j] != rb[j]:
+                            while q < len(rs) and rs[q][1] <= j: q += 1
+                            if q >= len(rs) or not (rs[q][0] <= j < rs[q][1]): bad.append(('member_ranges', '%s member %d differs at byte %d outside the writer\'s declared runs' % (k, i, j))); break
+                        j += 1
             span = manifest.get('member_span_max')      # opt-in (writer, single same-length edit): the bytes of a member that differ must lie in ONE window of at most this many bytes; closes most of 'a flip inside a declared member' (measured: move/rotate windows <= 531 B in 70-130 KB members)
             if span:
                 for i in diff & want:
