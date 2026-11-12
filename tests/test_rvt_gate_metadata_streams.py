@@ -200,3 +200,16 @@ def test_partition_header_constant_byte_flip_detected(off):
     raw = open(F, 'rb').read(); c = _cfb.CFB(raw); name = next(n for n in c.streams() if n.startswith('Partitions/')); st = c.streams()[name]; s = rvtw.Stream(st.data); P = bytearray(s.payload); P[off] ^= 0x01
     st.data = s.build(bytes(P)); out = tempfile.mkdtemp() + '/m.bin'; _cfb.write(c, out)
     assert any('partition header' in x for x in adapters.RvtAdapter().source_damage(open(out, 'rb').read()))
+
+
+def test_partition_name_must_occur_in_document_increment_table():
+    """a partition stream renamed to a number the DocumentIncrementTable does not mention (directory name-length flip: checksum-clean) must be flagged; the genuine names pass."""
+    import sys as _s
+    _s.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); _s.path.insert(0, os.path.expanduser('~/rvt-research'))
+    import cfb as _cfb
+    from savegate.adapters import _rvt_partition_names_damage
+    S = dict(_cfb.CFB(open(F, 'rb').read()).streams())
+    assert _rvt_partition_names_damage(S) == []
+    k = next(n for n in S if n.startswith('Partitions/'))
+    S2 = {(n if n != k else 'Partitions/9999'): v for n, v in S.items()}
+    assert _rvt_partition_names_damage(S2)

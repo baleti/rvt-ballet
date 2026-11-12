@@ -580,6 +580,25 @@ def _rvt_endmarker_damage(S):
 _PART_HDR_ZERO = (1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 17, 22, 23, 26, 27, 30, 31, 35, 37, 38, 39, 40, 41, 42, 43)
 
 
+
+def _rvt_partition_names_damage(S):
+    """c6x-rvtread 2026-11-12: every Partitions/N stream name N appears as a little-endian u32 inside the inflated Global/DocumentIncrementTable (11446 of 11446 real+corpus files). A directory name-length flip that renames a partition stream (checksum-clean, found in the directory-field flip trial) is caught when the new number does not occur in that table: about 76 percent of random wrong numbers in 300 sampled files (a small number can occur by coincidence)."""
+    import zlib, struct
+    try:
+        parts = [int(n.split('/', 1)[1]) for n in S if n.startswith('Partitions/') and n.split('/', 1)[1].isdigit()]
+        if not parts: return []
+        e = S.get('Global/DocumentIncrementTable')
+        if e is None: return []
+        import rvtw
+        P = rvtw.Stream(e.data).payload; i = P.find(rvtw.GZ)
+        if i < 0: return []
+        a = zlib.decompressobj(-15).decompress(P[i + 10:])
+        if len(a) < 6: return []
+        miss = [p for p in parts if struct.pack('<I', p) not in a]
+        if miss: return ['Partitions/%d: this partition number does not occur in Global/DocumentIncrementTable (stream renamed or table damaged)' % miss[0]]
+    except Exception: pass
+    return []
+
 def _rvt_contents_damage(h):
     """damage in the Contents stream header/blocks; h = stream bytes. Same rules as before the 2026-11-11 extraction plus the two constant blocks (11338 of 11338 genuine local files)."""
     import struct, zlib
@@ -786,6 +805,7 @@ class RvtAdapter:
         errs += _rvt_history_damage(S)
         errs += _rvt_partitiontable_damage(S)
         errs += _rvt_endmarker_damage(S)
+        errs += _rvt_partition_names_damage(S)
         return errs
 
     def snapshot(self, buf):
