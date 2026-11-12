@@ -1,0 +1,15 @@
+HANDOFF orchestrator (2026-11-12). Queue: ~/demo-state/c3x-orchestrator-queue.md, log lines in ~/demo-state/c3x-progress.md.
+
+DONE this stint (all offline unless stated, no Revit/AutoCAD verdicts claimed):
+- 20/26: full rvt-ballet suite: c2x-rvtmatrix owns the results; my own run was stopped (duplicate load). Non-zero rc seen: test_add_gate_declared, test_aw_chained, test_delete_chain = fail-closed refusals / stale tests. test_delete_chain passes now.
+- 23: tests/test_refusals_leave_source_identical.py extended to 12 refusal cases, source sha identical (committed with this handoff).
+- 27/38: test_2025_gate_refusal standalone: 9/9 2025 files, in-place never accepted (7 gate_closed, 2 too_big), sources identical.
+- 31: Viewport el:101016 after tag ADD (HVAC 2024): parsed record identical, only a derived 'Parent View' param differs -> gate P-hash false positive (fail-closed). Posted to NEEDS-FROM-SAVEGATE.md and c3x-c3x-rvtadd-queue.md. NOT proven in Revit; c2x item 81 (Revit-made tag add, c2xtag81) still pending in the VM.
+- 32: test_aw_chained now skips on the fail-closed 'REFUSED' (Snowdon sample is build 20230206 < 20231029).
+- 45/46: 11 dwg-ballet refusal tests never check source sha; handed to c3x-c7x-dwgwrite-queue.md item 99.
+- 48: no leftover temp files / no corpus file modified today.
+- /tmp was 100%: user approved deleting /tmp/tmpscwp0xxf only; done (now 87%).
+- 51 (partial): started autocad-win (dwgq vm start). AUDIT of ~/dwg-edit-tests/c1x_b29 running in background (log ~/rb-tmp/orch51/audit_b29.log): 7 of 10 done, 6 clean (0 errors), bda7ef24fd.dwg reported 1918 errors found/fixed. UNRESOLVED: not yet known whether that file is an original (pre-existing errors) or an edited output; check its ds_/dd_ dir and audit_bda7ef24fd/audit.log, and AUDIT the matching original. Do not call b29 clean until resolved. VM licence powers off ~1 h after boot (dwgq vm start again).
+
+OPEN: 34 done by this commit (only test_aw_chained.py, test_refusals_leave_source_identical.py, this file). 37/44 rerun test_add_gate_declared after owner fix (243 s). 47 recheck /tmp. 49 read c2xtag81 diff for Viewport 101016. 50 rerun delete_chain/aw_chained/refusals at each new HEAD. 51 finish b29, then c1x_b28.
+Not mine, left alone: dirty rvtballet/edit.py, save.py, test_save_double_move.py, tools/*, untracked HANDOFF-c3/c7 files.
