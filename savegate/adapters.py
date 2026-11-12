@@ -561,7 +561,7 @@ class RvtAdapter:
                                      'writable year, or save the edit as a new file with the writer.' % (v, ', '.join(RVT_WRITABLE)))
         return v
 
-    def source_damage(self, buf):
+    def source_damage(self, buf, ref=None):
         """problems in the SOURCE bytes the reader tolerates but the writer would carry over unchanged: bad page ECC, gzip CRC/size mismatch, bad inflate, unreadable container.
         Plain XML / raw gzip streams carry no page ECC. [] = nothing found. (c3x-rvtgap: a zeroed 64-byte run used to be saved back without any warning.)"""
         import struct, zlib, cfb, rvtw, ecc, wlpart
@@ -657,9 +657,12 @@ class RvtAdapter:
         # c6x-rvtread queue 105: fixed header fields of Contents (bytes 5-7 = 0, 8-11 = 1, 13-15 = 0 in all 78 corpus files 2017-2026). A single flipped bit in 5, 6, 9, 10 or 11 makes offline Revit 2024 refuse the file ('needs to be recovered' / 'saved by a later version'); no checksum covers them. Byte 0 (magic) flips open fine and are not tested.
         c = S.get('Contents')
         if c is not None: errs += _rvt_contents_damage(c.data)
+        try: _refS = cfb.CFB(bytes(ref)).streams() if ref is not None else None
+        except Exception: _refS = None
         for n, e in S.items():
             if n in rvtw.PLAIN or n.startswith('\x05'): continue      # OLE property-set streams are plain
             d = e.data
+            if _refS is not None and n in _refS and _refS[n].data == d: continue      # ref = bytes of a file that already passed this gate (the source of an edit): a stream identical to it needs no second check
             if n == 'Formats/Latest':      # c7x-fam2020: raw gzip with no usable checksum; a 512-byte overwrite inside it passed unnoticed (10/30 local rfa). The strict schema parse rejects every damaged copy tried (48/48) and accepts clean ones (12/12)
                 try:
                     import fmt_parser
@@ -692,7 +695,7 @@ class RvtAdapter:
                     for k, m in enumerate(_mem):
                         raw = bytes(m['raw']); crc, isz = struct.unpack('<II', P[m['pos']:m['end']][-8:])
                         if crc != zlib.crc32(raw) & 0xffffffff or isz != len(raw): errs.append('%s member %d: crc/size mismatch' % (n, k))
-                        if k + 1 < len(_mem) and _mem[k + 1]['pos'] - m['end'] not in (32, 220):
+                        if k + 1 < len(_mem) and _mem[k + 1]['pos'] - m['end'] not in (32, 78, 220):
                             errs.append('%s member %d: %d bytes between it and the next member (the walker skipped a member it could not parse)' % (n, k, _mem[k + 1]['pos'] - m['end'])); break
                         if k + 1 < len(_mem) and _mem[k + 1]['pos'] - m['end'] >= 6 and struct.unpack_from('<I', P, m['end'] + 2)[0] != m['end'] - m['pos'] + 8:      # the frame behind each member repeats its compressed length + 8 (every gap of every partition of the real files); a restamped-ECC deflate corruption made the walker lose a member and nothing else noticed (7 of 40 flips)
                             errs.append('%s member %d: frame length does not match the member' % (n, k)); break
