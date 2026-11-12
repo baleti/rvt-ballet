@@ -525,6 +525,7 @@ def _rvt_elemtable_damage(S, buf):
                 if t == T: return []      # a known layout with the right count
             for T in tails:
                 if t > T and (t - T) % rw == 0 and (t - T) // rw <= 8: return ['Global/ElemTable: %d row(s) of trailing data after the counted rows (count %d lowered?)' % ((t - T) // rw, n)]
+                if any(t == T - k * rw for k in range(1, 9)): return ['Global/ElemTable: the count %d claims more rows than the table holds (count raised?)' % n]      # Revit 2024 refuses a count raised by one as well (CorruptModelException)
     except Exception: pass      # an unparsable table is reported by the other checks
     return []
 

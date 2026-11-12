@@ -144,3 +144,14 @@ def test_elemtable_row_count_lowered_detected():
     st.data = s.build(P[:i] + rvtw.gz_member(bytes(body), P[i:i + 10])); out = tempfile.mkdtemp() + '/m.bin'; _cfb.write(c, out)
     assert any('ElemTable' in x for x in adapters.RvtAdapter().source_damage(open(out, 'rb').read()))
     assert not any('ElemTable' in x for x in adapters.RvtAdapter().source_damage(raw))      # the genuine file stays clean
+
+
+def test_elemtable_row_count_raised_detected():
+    """ElemTable row count RAISED by one with gzip CRC and page ECC re-stamped: Revit 2024 refuses it (CorruptModelException), the gate was silent."""
+    import sys as _s, zlib, struct, tempfile
+    _s.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); _s.path.insert(0, os.path.expanduser('~/rvt-research'))
+    import cfb as _cfb, rvtw
+    raw = open(F, 'rb').read(); c = _cfb.CFB(raw); st = c.streams()['Global/ElemTable']; s = rvtw.Stream(st.data); P = s.payload; i = P.find(rvtw.GZ)
+    body = bytearray(zlib.decompressobj(-15).decompress(P[i + 10:])); n = struct.unpack_from('<I', body, 2)[0]; struct.pack_into('<I', body, 2, n + 1)
+    st.data = s.build(P[:i] + rvtw.gz_member(bytes(body), P[i:i + 10])); out = tempfile.mkdtemp() + '/m.bin'; _cfb.write(c, out)
+    assert any('ElemTable' in x for x in adapters.RvtAdapter().source_damage(open(out, 'rb').read()))
