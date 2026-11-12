@@ -506,6 +506,29 @@ def _rvt_meta_damage(get):
                 if hist is None: hist = inflated('Global/History') or b''
                 if len(hist) >= 106 and struct.unpack_from('<I', hist, 102)[0] > 0 and uuid.UUID(g.group(1)).bytes_le not in hist: errs.append('BasicFileInfo: %s not found in Global/History' % lab[:20])
     return errs
+
+def _rvt_elemtable_damage(S, buf):
+    """c6x-rvtread 2026-11-12: Global/ElemTable = 6-byte header (count n at +2) + n fixed-size rows + a CONSTANT tail per layout: 19 bytes (28-byte rows, projects/templates 2018-2023), 451 bytes (28-byte rows, families 2018-2022), 24 bytes (40-byte rows, 2024-2026): in every real and corpus file checked (about 11400 plus the 2017/2018 samples). A count lowered by k rows (gzip CRC and page ECC re-stamped, so no checksum notices) leaves k rows of trailing data: tail = constant + k * row size. Revit 2024 REFUSES such a file (CorruptModelException). The reader's own element list and the partition headers both follow the table count, so the stream itself is the only independent witness. Tails that are not constant + whole rows (the 4 real 2022 .rvt files with a different layout) are left alone."""
+    import struct, zlib
+    try:
+        e = S.get('Global/ElemTable')
+        if e is None: return []
+        import rvtw
+        P = rvtw.Stream(e.data).payload; i = P.find(rvtw.GZ)
+        if i < 0: return []
+        a = zlib.decompressobj(-15).decompress(P[i + 10:])
+        if len(a) < 6: return []
+        n = struct.unpack_from('<I', a, 2)[0]
+        for rw, tails in ((28, (19, 451)), (40, (24,))):
+            t = len(a) - 6 - rw * n
+            for T in tails:
+                if t == T: return []      # a known layout with the right count
+            for T in tails:
+                if t > T and (t - T) % rw == 0 and (t - T) // rw <= 8: return ['Global/ElemTable: %d row(s) of trailing data after the counted rows (count %d lowered?)' % ((t - T) // rw, n)]
+    except Exception: pass      # an unparsable table is reported by the other checks
+    return []
+
+
 def _rvt_contents_damage(h):
     """damage in the Contents stream header/blocks; h = stream bytes. Same rules as before the 2026-11-11 extraction plus the two constant blocks (11338 of 11338 genuine local files)."""
     import struct, zlib
@@ -706,6 +729,7 @@ class RvtAdapter:
                     if crc != zlib.crc32(raw) & 0xffffffff or isz != len(raw) & 0xffffffff: errs.append('%s: crc/size mismatch' % n)
             except Exception as ex: errs.append('%s: %s %s' % (n, type(ex).__name__, ex))
         errs += _rvt_meta_damage(lambda n_: S[n_].data if n_ in S else None)
+        errs += _rvt_elemtable_damage(S, buf)
         return errs
 
     def snapshot(self, buf):
