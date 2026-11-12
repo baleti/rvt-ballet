@@ -560,6 +560,23 @@ def _rvt_partitiontable_damage(S):
     except Exception: pass
     return []
 
+
+def _rvt_endmarker_damage(S):
+    """c6x-rvtread 2026-11-12: the inflated Global/DocumentIncrementTable ends with a zero u32 (11446 of 11446 real+corpus files) and Global/ContentDocuments ends with ff ff ff ff 00 00 00 00 (11445 of 11446; the exception is an empty stream). A DocumentIncrementTable cut short by 8 bytes (gzip CRC and page ECC re-stamped) is REFUSED by Revit 2024 (CorruptModelException) and no checksum noticed."""
+    import zlib
+    out = []
+    try:
+        import rvtw
+        for name, tail, label in (('Global/DocumentIncrementTable', bytes(4), 'a zero terminator'), ('Global/ContentDocuments', bytes([255, 255, 255, 255, 0, 0, 0, 0]), 'its fixed terminator')):
+            e = S.get(name)
+            if e is None: continue
+            P = rvtw.Stream(e.data).payload; i = P.find(rvtw.GZ)
+            if i < 0: continue
+            a = zlib.decompressobj(-15).decompress(P[i + 10:])
+            if len(a) >= 16 and a[-len(tail):] != tail: out.append('%s: the stream does not end with %s (cut short or damaged)' % (name, label))
+    except Exception: pass
+    return out
+
 def _rvt_contents_damage(h):
     """damage in the Contents stream header/blocks; h = stream bytes. Same rules as before the 2026-11-11 extraction plus the two constant blocks (11338 of 11338 genuine local files)."""
     import struct, zlib
@@ -763,6 +780,7 @@ class RvtAdapter:
         errs += _rvt_elemtable_damage(S, buf)
         errs += _rvt_history_damage(S)
         errs += _rvt_partitiontable_damage(S)
+        errs += _rvt_endmarker_damage(S)
         return errs
 
     def snapshot(self, buf):

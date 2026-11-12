@@ -177,3 +177,15 @@ def test_partitiontable_cut_short_detected():
     body = zlib.decompressobj(-15).decompress(P[i + 10:])
     st.data = s.build(P[:i] + rvtw.gz_member(body[:-5], P[i:i + 10])); out = tempfile.mkdtemp() + '/m.bin'; _cfb.write(c, out)
     assert any('PartitionTable' in x for x in adapters.RvtAdapter().source_damage(open(out, 'rb').read()))
+
+
+@pytest.mark.parametrize('name', ['Global/DocumentIncrementTable', 'Global/ContentDocuments'])
+def test_other_global_streams_cut_short_detected(name):
+    """DocumentIncrementTable / ContentDocuments cut short by 8 bytes (gzip CRC and page ECC re-stamped): Revit 2024 refuses the DocumentIncrementTable case (CorruptModelException); the gate was silent for both."""
+    import sys as _s, zlib, tempfile
+    _s.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); _s.path.insert(0, os.path.expanduser('~/rvt-research'))
+    import cfb as _cfb, rvtw
+    raw = open(F, 'rb').read(); c = _cfb.CFB(raw); st = c.streams()[name]; s = rvtw.Stream(st.data); P = s.payload; i = P.find(rvtw.GZ)
+    body = zlib.decompressobj(-15).decompress(P[i + 10:])
+    st.data = s.build(P[:i] + rvtw.gz_member(body[:-8], P[i:i + 10])); out = tempfile.mkdtemp() + '/m.bin'; _cfb.write(c, out)
+    assert any(name in x for x in adapters.RvtAdapter().source_damage(open(out, 'rb').read()))
