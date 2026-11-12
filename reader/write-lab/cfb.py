@@ -47,13 +47,15 @@ class CFB:
         out=bytearray(); seen=0
         while s<0xFFFFFFFA:
             out+=self._sec(s); s=self.fat[s]; seen+=1
-            assert seen<10**7
+            assert seen<=len(self.buf)//self.ss + 1      # a chain cannot have more sectors than the file holds: a corrupt FAT (loop / huge run) must fail fast, not allocate GBs
         return bytes(out)
     def _read(self,e):
         if e.size<self.cutoff:
             out=bytearray(); s=e.start
+            seen=0
             while s<0xFFFFFFFA:
-                out+=self.ministream[s*self.mss:(s+1)*self.mss]; s=self.minifat[s]
+                out+=self.ministream[s*self.mss:(s+1)*self.mss]; s=self.minifat[s]; seen+=1
+                assert seen<=len(self.minifat)+1      # mini-FAT loop guard
             return bytes(out[:e.size])
         return self._chain(e.start)[:e.size]
     def path(self,e):
