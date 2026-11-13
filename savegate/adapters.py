@@ -1014,8 +1014,16 @@ class RvtAdapter:
                         j += 1
             span = manifest.get('member_span_max')      # opt-in (writer, single same-length edit): the bytes of a member that differ must lie in ONE window of at most this many bytes; closes most of 'a flip inside a declared member' (measured: move/rotate windows <= 531 B in 70-130 KB members)
             if span:
-                for i in diff & want:
-                    ra, rb = A.mem[i]['raw'], B.mem[i]['raw']
+                _ds = sorted(diff & want)      # a length change that crosses the 128 KB member cap moves bytes into the NEXT member: judge a run of adjacent changed members as one concatenated block (c5x-fam2020: Model value >= 40 chars)
+                _skip = set(); _chain = {}
+                for i in _ds:
+                    if i in _skip or i + 1 not in diff or i + 1 not in want: continue
+                    if len(A.mem[i]['raw']) == len(B.mem[i]['raw']) and len(A.mem[i + 1]['raw']) == len(B.mem[i + 1]['raw']): continue
+                    _chain[i] = (i, i + 1); _skip.add(i + 1)
+                for i in _ds:
+                    if i in _skip: continue
+                    if i in _chain: ra = bytes(A.mem[i]['raw']) + bytes(A.mem[i + 1]['raw']); rb = bytes(B.mem[i]['raw']) + bytes(B.mem[i + 1]['raw'])
+                    else: ra, rb = A.mem[i]['raw'], B.mem[i]['raw']
                     if len(ra) >= 1 << 22 or len(rb) >= 1 << 22: continue
                     pre = 0; m_ = min(len(ra), len(rb))
                     while pre < m_ and ra[pre] == rb[pre]: pre += 1
