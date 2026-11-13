@@ -141,6 +141,7 @@ def params(path, geom=None):
             if nm is None: continue
             if c == 'FamilyInstance' and nm in ('Start Level Offset', 'End Level Offset') and not os.environ.get('RVT_OLDLEVOFF'): d[nm] = 0.0; continue          # default 0 (the member-line derivation in rvt_geom.fam_instance overrides it): Snowdon 2024 Structural Level Offset ok 1832->1872 wrong 52->12, 2021 rst_basic unchanged 734/6; dropping the rule without a default lost 1700 values          # learned sketch-plane correlation (m_vecInPlane[1]) is not the offset (26 wrong in Snowdon 2024 Structural); the member-line derivation in rvt_geom.fam_instance still sets it
             for cd in cands:
+                if c == 'Viewport' and nm == 'Parent View' and 'm_parents' in cd.get('path', '') and not os.environ.get('RVT_VPPARENT'): continue     # positional regen-parent slot of the placed view's header: not a dependent-view parent (Independent views got a regen parent id), and it flips when the header of that view becomes decodable after an ADD (savegate P-hash false refusal, c3x-rvtadd 2026-11-13)
                 if 'm_pParamValueSet' in cd.get('path', '') or 'm_pParams.obj.m_params[' in cd.get('path', ''):                # positional slots of the stored parameter sets shift per element: use a slot only when it holds this parameter (same id or same name)
                     if pid == 'NAME' or not cd['path'].endswith('.m_value'): continue
                     sp_ = M.resolve(src, eid, cd.get('via', ''), cd['path'][:-len('.m_value')] + '.m_paramId')
