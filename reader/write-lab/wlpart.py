@@ -118,6 +118,9 @@ class Partition:
                 p+=hs+struct.unpack_from('<I',buf,p+hs-4)[0]
                 if p<0 or p+4>len(buf): break
                 pos.append(p)
+            if len(buf)>self.LIMIT and (not pos or pos[-1]<len(buf)*0.9):
+                # c5x-rvttype 2026-11-13: the record-chain walk stops early (members cut mid-record at 131072, or hs mismatch): cutting at the last walked A would push ~all bytes into the next member and give a >131088 member = CorruptModelException in Revit (vendor Structural 2024)
+                raise AssertionError('cannot re-split member %d safely: record walk covers %d of %d bytes (limit %d); refused, nothing written'%(j,pos[-1] if pos else 0,len(buf),self.LIMIT))
             if len(buf)>self.LIMIT and pos:
                 if not (j+1<self.n and len(self.gaps[j])==32 and self.mem[j+1]['hs']==hs):
                     assert len(self.gaps[j])==32,'cannot add a member after a section end (member %d)'%j
@@ -183,6 +186,7 @@ class Partition:
                 struct.pack_into('<I',fr[k-1],16,val)
                 x1=m['x1set'] if 'x1set' in m else struct.unpack_from('<I',fr[k-1],12)[0]+m.get('dx1',0); struct.pack_into('<I',fr[k-1],12,x1)
                 struct.pack_into('<I',fr[k-1],20,len(m['raw'])-m['hs']*x1)
+                if 'x2' in m: struct.pack_into('<I',fr[k-1],20,m['x2'])      # explicit X2 (members cut mid-record at LIMIT: Revit's values differ from len-hs*x1, c4x 2026-11-12)
             else:
                 struct.pack_into('<I',hdr,28,val)
                 x1=m['x1set'] if 'x1set' in m else struct.unpack_from('<I',hdr,24)[0]+m.get('dx1',0); struct.pack_into('<I',hdr,24,x1)
