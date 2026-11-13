@@ -357,6 +357,35 @@ class DwgAdapter:
         return 'ok %s %d objects' % (m.version, len(m.objs))
 
 
+def _record_stamp_bad(j):
+    """c7x-fam2020 2026-11-13: every partition record carries a 32-bit stamp = Adler-32 of its body (137 of 137 sampled real rfa/rvt files, all records). A flipped stamp with the member re-deflated and gzip CRC + page ECC re-stamped passed every other check. Walks the joined member payload like the reader (header list, then R and Z record lists per document) with 8- then 4-byte ids; if neither width parses the whole stream structurally the check stays silent (other checks own that). Returns the first mismatching record id or None."""
+    import zlib as _z, struct
+    for W in (8, 4):
+        p = 0; neg = (1 << (8 * W)) - 1; bad = None; n = len(j); okwalk = True
+        try:
+            while p + W + 4 <= n:
+                first = (p == 0)
+                while True:
+                    if not first: p += 4
+                    first = False
+                    idv = int.from_bytes(j[p:p + W], 'little'); L, = struct.unpack_from('<I', j, p + W); p += W + 4 + L
+                    if p > n: raise ValueError
+                    if idv == neg: break
+                for _r in 'RZ':
+                    while True:
+                        p += 4
+                        idv = int.from_bytes(j[p:p + W], 'little'); st, L = struct.unpack_from('<II', j, p + W)
+                        if p + W + 8 + L > n: raise ValueError
+                        if bad is None and _z.adler32(j[p + W + 8:p + W + 8 + L]) != st: bad = idv
+                        p += W + 8 + L
+                        if idv == neg: break
+                if p + 4 >= n or j[p:p + 4] == b'\0\0\0\0' and p + 4 + W + 4 > n: break
+        except (ValueError, struct.error, IndexError):
+            okwalk = False
+        if okwalk: return bad
+    return None
+
+
 def _first_member_record_sizes(streams):
     """record size (header bytes) measured on the FIRST gzip member of every Partitions/* stream, from the stored X1/X2 of the partition header: len(raw) = X2 + hs*X1.
     {16} for 2024/2026, {12} (sometimes 8) for 2017-2023. Cheap: inflates one member per partition. Empty set = nothing measurable."""
@@ -822,6 +851,9 @@ class RvtAdapter:
                             errs.append('%s member %d: %d bytes between it and the next member (the walker skipped a member it could not parse)' % (n, k, _mem[k + 1]['pos'] - m['end'])); break
                         if k + 1 < len(_mem) and _mem[k + 1]['pos'] - m['end'] >= 6 and struct.unpack_from('<I', P, m['end'] + 2)[0] != m['end'] - m['pos'] + 8:      # the frame behind each member repeats its compressed length + 8 (every gap of every partition of the real files); a restamped-ECC deflate corruption made the walker lose a member and nothing else noticed (7 of 40 flips)
                             errs.append('%s member %d: frame length does not match the member' % (n, k)); break
+                    if not errs and sum(len(m['raw']) for m in _mem) < (96 << 20):
+                        _bad = _record_stamp_bad(b''.join(bytes(m['raw']) for m in _mem))
+                        if _bad is not None: errs.append('%s: record %d has a stamp that is not the Adler-32 of its body' % (n, _bad))
                 else:
                     i = P.find(rvtw.GZ)
                     if i < 0: continue

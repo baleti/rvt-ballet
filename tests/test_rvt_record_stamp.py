@@ -1,0 +1,33 @@
+"""c7x-fam2020 2026-11-13: partition record stamp = Adler-32 of the record body. One flipped stamp bit, member re-deflated to the same compressed length, gzip CRC and page ECC re-stamped, passed every gate check before (test fails without _record_stamp_bad). Autodesk sample family."""
+import os, sys, struct, zlib, tempfile, pytest
+sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]
+from savegate import adapters
+F = os.path.expanduser('~/rvt-samples/racbasicsamplefamily-2025.rfa')
+pytestmark = pytest.mark.skipif(not os.path.exists(F), reason='no Autodesk sample')
+
+
+def _flip_first_stamp():
+    import cfb, rvtw
+    raw = open(F, 'rb').read(); c = cfb.CFB(raw); ss = c.streams(); pn = sorted(k for k in ss if k.startswith('Partitions/'))[0]; st = ss[pn]; s = rvtw.Stream(st.data); P = s.payload
+    p = P.find(rvtw.GZ)
+    while p >= 0:
+        d = zlib.decompressobj(-15); body = bytearray(d.decompress(P[p + 10:])); end = len(P) - len(d.unused_data) + 8
+        for o in range(0, len(body) - 20):
+            s_, L = struct.unpack_from('<II', body, o + 8)
+            if 0 < L < 3000 and o + 16 + L <= len(body) and zlib.adler32(bytes(body[o + 16:o + 16 + L])) == s_:
+                body[o + 8] ^= 1
+                m = rvtw.gz_member(bytes(body), P[p:p + 10], target_deflate_len=end - p - 18)
+                if len(m) != end - p: break
+                st.data = s.build(P[:p] + m + P[end:]); f = tempfile.mkdtemp() + '/m.rfa'; cfb.write(c, f)
+                return open(f, 'rb').read()
+        p = P.find(rvtw.GZ, end)
+    pytest.skip('no member could be re-deflated to the same length')
+
+
+def test_genuine_sample_clean():
+    assert adapters.RvtAdapter().source_damage(open(F, 'rb').read()) == []
+
+
+def test_flipped_record_stamp_detected():
+    out = _flip_first_stamp()
+    assert any('Adler-32' in x for x in adapters.RvtAdapter().source_damage(out))
