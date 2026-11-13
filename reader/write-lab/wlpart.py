@@ -153,12 +153,15 @@ class Partition:
             cut=ps[bisect.bisect_right(ps,self.LIMIT-4)-1]+4
             chunks.append(buf[:cut]); buf=buf[cut:]
         parts=([left] if left else [])+chunks+([right] if right else [])
+        keep_right=(off==0 and k>0)   # c5x-rvttype: insertion exactly at a member boundary: keep the original member untouched (not re-walked, not re-compressed); a mid-record-cut member (vendor 2024) cannot be re-split
+        if keep_right: parts=chunks
         newm=[]
         for pr in parts:
             nm=dict(gzhdr=m['gzhdr'],raw=bytearray(pr),pos=0,end=0,dirty=True,delta=0,hs=hs,new=True); newm.append(nm)
+        if keep_right: newm.append(m)
         tailgap=self.gaps[k] if k<len(self.gaps) else (self.gaps[k-1] if k>0 and self.gaps else None)      # last member has no following frame: new inner boundaries copy the previous one (2020 files: IndexError in rebuild)
         # gaps: inner boundaries get a copy of the frame that followed member k
-        frames=[bytearray(tailgap) for _ in range(len(parts)-1)] if tailgap is not None else []
+        frames=[bytearray(tailgap) for _ in range(len(parts)-(0 if keep_right else 1))] if tailgap is not None else []
         self.mem[k:k+1]=newm
         self.gaps[k:k]=frames
         self.n=len(self.mem)
