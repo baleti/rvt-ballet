@@ -733,11 +733,15 @@ class RvtAdapter:
         if not any(n.startswith('Partitions/') for n in S): errs.append('no Partitions/* stream')
         try:      # the declared size must need exactly the sectors of its chain (a 'bytes after size are zero padding' test was tried and removed: real Revit .rvt leave non-zero bytes after the size in RevitPreview4.0, Contents, ElemTable, 20 of the .rvt/.rte/.rfa corpus files)
             cc = cfb.CFB(bytes(buf))
+            _seen = {}      # c7x-rvtread queue 91b: a mini-FAT/FAT entry redirected into ANOTHER stream's chain (2026 template, mini-FAT entry 100: 101 -> 117) passed every size check and Revit 2026 refuses it (CorruptModelException): no sector may belong to two chains
             for e in cc.entries:
                 if e.type != 2: continue
                 small = e.size < cc.cutoff; fat = cc.minifat if small else cc.fat; unit = cc.mss if small else cc.ss
                 s, k = e.start, 0
-                while s < 0xFFFFFFFA and k <= len(fat) and s < len(fat): s = fat[s]; k += 1
+                while s < 0xFFFFFFFA and k <= len(fat) and s < len(fat):
+                    if (small, s) in _seen:
+                        errs.append('%s: sector %d is also used by %s (cross-linked chains; Revit refuses such a file)' % (e.name, s, _seen[(small, s)])); break
+                    _seen[(small, s)] = e.name; s = fat[s]; k += 1
                 if k != -(-e.size // unit): errs.append('%s: directory size %d needs %d sector(s) but its chain has %d (size field damaged)' % (e.name, e.size, -(-e.size // unit), k))
         except Exception as ex: errs.append('directory chain check failed: %s' % ex)
         for n, e in S.items():
