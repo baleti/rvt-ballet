@@ -716,7 +716,8 @@ class RvtAdapter:
                     for k_ in range(_ssz // 128): _de.append(_b[(_s + 1) * _ssz + k_ * 128:(_s + 1) * _ssz + k_ * 128 + 128])
                     _s = _fat[_s]; _g += 1
                 _bad = 0
-                for e_ in _de:
+                for _i_, e_ in enumerate(_de):
+                    if e_[66] not in (0, 1, 2, 5) or (_i_ == 0 and e_[66] != 5) or (_i_ and e_[66] == 5): _bad += 1; continue      # c7x-rvtread 2026-11-13: Root Entry type flipped 5 -> 0x15 was accepted by every rule here and REFUSED by Revit 2024 (COleException 'docfile has been corrupted', VM-judged, r85 e0type)
                     if e_[66] == 0: continue
                     nl_ = struct.unpack_from('<H', e_, 64)[0]; l_, r_, c_ = struct.unpack_from('<3I', e_, 68)
                     if e_[67] not in (0, 1) or nl_ % 2 or not 2 <= nl_ <= 64 or e_[nl_ - 2:nl_] != b'\0\0' or any(e_[nl_:64]) or any(e_[:nl_ - 2][i_:i_ + 2] == b'\0\0' for i_ in range(0, nl_ - 2, 2)): _bad += 1
