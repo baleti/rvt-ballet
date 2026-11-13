@@ -994,6 +994,12 @@ class RvtAdapter:
                     suf = 0
                     while suf < m_ - pre and ra[len(ra) - 1 - suf] == rb[len(rb) - 1 - suf]: suf += 1
                     if not (len(rb) < len(ra) and pre + suf >= len(rb)): bad.append(('member_cut', '%s member %d is not the source member with one span removed (len %d -> %d, common prefix %d + suffix %d)' % (k, i, len(ra), len(rb), pre, suf)))
+            dig = manifest.get('member_raw_sha256')      # opt-in (writer): sha256 of each declared member of its own output; the output member must be identical (a flip on a byte the writer itself changed passed member_diff_ranges)
+            if dig:
+                import hashlib
+                for i in diff & want:
+                    h_ = (dig.get(k) or {}).get(str(i))
+                    if h_ is not None and hashlib.sha256(bytes(B.mem[i]['raw'])).hexdigest() != h_: bad.append(('member_digest', '%s member %d differs from the writer\'s own output' % (k, i)))
             rng = manifest.get('member_diff_ranges')      # opt-in (writer): the exact byte runs it changed per equal-length declared member; any other differing byte is refused (c2x-rvtsave 2026-11-12: one-byte flip 31 B before the edit, inside the span window, was accepted)
             if rng:
                 for i in diff & want:
