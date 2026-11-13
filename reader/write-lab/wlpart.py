@@ -161,6 +161,7 @@ class Partition:
         if keep_right: newm.append(m)
         tailgap=self.gaps[k] if k<len(self.gaps) else (self.gaps[k-1] if k>0 and self.gaps else None)      # last member has no following frame: new inner boundaries copy the previous one (2020 files: IndexError in rebuild)
         # gaps: inner boundaries get a copy of the frame that followed member k
+        if keep_right: tailgap=self.gaps[k-1]      # the frame before old member k holds ITS next-size/X1/X2: the new frame in front of it must copy that, not the frame after k
         frames=[bytearray(tailgap) for _ in range(len(parts)-(0 if keep_right else 1))] if tailgap is not None else []
         self.mem[k:k+1]=newm
         self.gaps[k:k]=frames
