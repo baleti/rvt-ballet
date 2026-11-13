@@ -1,0 +1,38 @@
+"""A string growth that crosses the 128 KB member cap re-chunks into the NEXT member; the span check judges the two adjacent changed members as one block.
+Fails without the fix (member_span on member 3), passes with it; a flip far from the splice in either member, or a change in an undeclared member, is still refused. Synthetic, no real files."""
+import sys, types
+from savegate.adapters import RvtAdapter
+
+CAP = 1000
+def mk(members): return [{'raw': m, 'pos': i, 'end': i + 1} for i, m in enumerate(members)]
+
+def run(src, out, monkeypatch, dm=(3, 4), span=300):
+    cfb, rvtw, wlpart = (types.ModuleType(n) for n in ('cfb', 'rvtw', 'wlpart'))
+    for n, m in (('cfb', cfb), ('rvtw', rvtw), ('wlpart', wlpart)): monkeypatch.setitem(sys.modules, n, m)
+    class S:
+        def __init__(s, d): s.data = d
+    class FakeCFB:
+        def __init__(s, b): s.b = b
+        def streams(s): return {'Partitions/1': S(s.b)}
+    class FakePart:
+        table = {}
+        def __init__(s, st): s.mem = mk(FakePart.table[st]); s.st = types.SimpleNamespace(payload=b'\0' * 64)
+    cfb.CFB = FakeCFB; rvtw.Stream = lambda d: d; wlpart.Partition = FakePart
+    FakePart.table = {b'A': src, b'B': out}
+    a = object.__new__(RvtAdapter); a._verify_bufs = (b'A', b'B')
+    return [b for b in a.extra_checks({'dirty_members': {'Partitions/1': list(dm)}, 'member_span_max': span}) if b[0] in ('member_span', 'dirty_members')]
+
+def base():
+    body = bytes(range(256)) * 8
+    return [b'm0' * 10, b'm1' * 10, b'm2' * 10, body[:CAP], body[:CAP], b'm5' * 10]
+
+def grown(shift):      # 80 bytes inserted near the start of member 3; the overflow moves into member 4
+    s = base(); m3 = s[3][:100] + b'X' * 80 + s[3][100:]; m4 = m3[CAP:] + s[4]; return s[:3] + [m3[:CAP], m4] + s[5:]
+
+def test_chain_accepted(monkeypatch): assert run(base(), grown(80), monkeypatch) == []
+def test_flip_in_member4_refused(monkeypatch):
+    o = grown(80); r = bytearray(o[4]); r[-500] ^= 1; o[4] = bytes(r); assert run(base(), o, monkeypatch)
+def test_flip_in_member3_refused(monkeypatch):
+    o = grown(80); r = bytearray(o[3]); r[900] ^= 1; o[3] = bytes(r); assert run(base(), o, monkeypatch)
+def test_undeclared_member_refused(monkeypatch):
+    o = grown(80); o[5] = b'zz' * 10; assert run(base(), o, monkeypatch)
