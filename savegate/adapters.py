@@ -825,6 +825,13 @@ class RvtAdapter:
                 if n_ * 2 + 4 > len(d_): errs.append('TransmissionData: length prefix does not fit the stream')
                 else: _ET.fromstring(d_[4:4 + 2 * n_].decode('utf-16le').split('?>', 1)[1].rstrip('\x00\r\n '))
             except Exception as ex: errs.append('TransmissionData: XML does not parse (%s)' % str(ex)[:60])
+        # c5x-fam2020 2026-11-14: PartAtom = plain (unframed) UTF-8 XML, no checksum; a single flipped character ('</Default_Elevation>' -> '</Default_Elevati/n>') passed every other check (6 of 6 accepted flips in PartAtom text). Revit 2025/2026 opened such a file clean, so this is hygiene, not a proven Revit failure. 785 of 785 genuine local files parse, 0 false positives
+        pa_ = S.get('PartAtom')
+        if pa_ is not None and pa_.data[:5] == b'<?xml':
+            try:
+                import xml.etree.ElementTree as _ETp
+                _ETp.fromstring(bytes(pa_.data).rstrip(b'\x00\r\n '))
+            except Exception as ex: errs.append('PartAtom: XML does not parse (%s)' % str(ex)[:60])
         # c6x-rvtread queue 105: fixed header fields of Contents (bytes 5-7 = 0, 8-11 = 1, 13-15 = 0 in all 78 corpus files 2017-2026). A single flipped bit in 5, 6, 9, 10 or 11 makes offline Revit 2024 refuse the file ('needs to be recovered' / 'saved by a later version'); no checksum covers them. Byte 0 (magic) flips open fine and are not tested.
         c = S.get('Contents')
         if c is not None: errs += _rvt_contents_damage(c.data)
