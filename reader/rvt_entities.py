@@ -11,13 +11,12 @@ except Exception: _F = None
 
 M2FT = 0.3048
 def false_eh(f):
-    """misaligned ElementHeader candidate (reader accuracy, items 101/101c): category, family and owner view read as one positive multiple of 65536, or an id in the
-    unsigned 32-bit wrap window 0xFFFE0000..0xFFFFFFFF; real headers carry negative built-in category ids / small element ids. Mirrored in rvt-core src/extract.rs false_eh."""
+    """misaligned ElementHeader candidate (reader accuracy, item 101): category, family and owner view read as one positive multiple of 65536 (2018 ProjectPhase 86961).
+    NOT a wrap-window rule: in 4-byte-id years -1 is stored as 0xFFFFFFFF, so large unsigned ids are legitimate. Mirrored in rvt-core src/extract.rs false_eh."""
     try:
         g = lambda n: int(f.get(n)) if f.get(n) is not None else None
         c, fa, o = g('m_categroryId'), g('m_familyId'), g('m_ownerViewId')
-        if c is not None and c > 0 and c % 65536 == 0 and c == fa == o: return True
-        return any(v is not None and 0xFFFE0000 <= v < 1 << 32 for v in (c, fa, o, g('m_designOptionId')))
+        return c is not None and c > 0 and c % 65536 == 0 and c == fa == o
     except Exception: return False
 
 def rtf_text(b):
