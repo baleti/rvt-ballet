@@ -781,6 +781,13 @@ def params(path, geom=None):
                         g_ = [y_ - x_ for x_, y_ in zip(pr_, pr_[1:]) if y_ - x_ > 1e-6]
                         if g_: _setp(o_['params'], 'Centerline Spacing', 'Double', max(g_))
                 except Exception: pass
+    if _CUR_YR[0] >= 2026 and not os.environ.get('RVT_NOSHAPENAME'):          # RebarShape 2026 export: Shape Name = Type Name, Rotation At Start/End = Hook Rotation At Start/End (42 of 42 on Snowdon Structural; parameters absent from older exports)
+        for o_ in out.values():
+            if o_['class'] != 'RebarShape': continue
+            pp_ = o_['params']
+            if isinstance(pp_.get('Type Name'), str) and not any(k_.split('|')[0] == 'Shape Name' for k_ in pp_): _setp(pp_, 'Shape Name', 'String', pp_['Type Name'])
+            for n_, k_ in (('Rotation At Start', 'Hook Rotation At Start'), ('Rotation At End', 'Hook Rotation At End')):
+                if isinstance(pp_.get(k_), float) and not any(kk_.split('|')[0] == n_ for kk_ in pp_): _setp(pp_, n_, 'Double', pp_[k_])
     _circuit_params(out, recs); _wire_params(out, recs); _fi_circuit_params(out, recs); _fi_system_params(out, recs); _hub_params(out, recs, _file_year(path))
     # round ducts (type Family Name 'Round Duct'): Area = pi d L and a Diameter, not the rectangular 2 (w + h) L
     for o_ in out.values():
