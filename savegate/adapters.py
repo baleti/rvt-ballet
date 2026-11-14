@@ -825,6 +825,12 @@ class RvtAdapter:
                 if n_ * 2 + 4 > len(d_): errs.append('TransmissionData: length prefix does not fit the stream')
                 else: _ET.fromstring(d_[4:4 + 2 * n_].decode('utf-16le').split('?>', 1)[1].rstrip('\x00\r\n '))
             except Exception as ex: errs.append('TransmissionData: XML does not parse (%s)' % str(ex)[:60])
+        # c5x-fam2020 2026-11-14: BasicFileInfo carries the Revit year twice, as the leading u32-length-prefixed UTF-16 string and in the 'Format: YYYY' line; Revit reads this stream first (version check). A changed 'Format:' year (2026 -> 2025/2027/2016) was ACCEPTED by every other check. Both present and different = damaged (1597 of 1597 local files agree, 78 older-layout files have no match and are skipped; the 6 disagreeing files are deliberate year-relabel tests)
+        bf_ = S.get('BasicFileInfo')
+        if bf_ is not None:
+            import re as _rey
+            _bd = bytes(bf_.data); _y1 = _rey.match(rb'.{0,24}?\x04\x00\x00\x00((?:\d\x00){4})', _bd, _rey.S); _y2 = _rey.search(rb'o\x00r\x00m\x00a\x00t\x00:\x00 \x00((?:\d\x00){4})', _bd)
+            if _y1 and _y2 and _y1.group(1) != _y2.group(1): errs.append('BasicFileInfo: leading year %s differs from the Format: year %s' % (_y1.group(1)[::2].decode(), _y2.group(1)[::2].decode()))
         # c5x-fam2020 2026-11-14: PartAtom = plain (unframed) UTF-8 XML, no checksum; a single flipped character ('</Default_Elevation>' -> '</Default_Elevati/n>') passed every other check (6 of 6 accepted flips in PartAtom text). Revit 2025/2026 opened such a file clean, so this is hygiene, not a proven Revit failure. 785 of 785 genuine local files parse, 0 false positives
         pa_ = S.get('PartAtom')
         if pa_ is not None and pa_.data[:5] == b'<?xml':
