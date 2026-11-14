@@ -10,6 +10,16 @@ try: sys.path.append(os.path.expanduser('~/src/rvt-core/python')); import rvt_fa
 except Exception: _F = None
 
 M2FT = 0.3048
+def false_eh(f):
+    """misaligned ElementHeader candidate (reader accuracy, items 101/101c): category, family and owner view read as one positive multiple of 65536, or an id in the
+    unsigned 32-bit wrap window 0xFFFE0000..0xFFFFFFFF; real headers carry negative built-in category ids / small element ids. Mirrored in rvt-core src/extract.rs false_eh."""
+    try:
+        g = lambda n: int(f.get(n)) if f.get(n) is not None else None
+        c, fa, o = g('m_categroryId'), g('m_familyId'), g('m_ownerViewId')
+        if c is not None and c > 0 and c % 65536 == 0 and c == fa == o: return True
+        return any(v is not None and 0xFFFE0000 <= v < 1 << 32 for v in (c, fa, o, g('m_designOptionId')))
+    except Exception: return False
+
 def rtf_text(b):
     t = b.decode('cp1252', 'ignore') if isinstance(b, (bytes, bytearray)) else str(b)
     t = re.sub(r'\{\\\*[^{}]*\}', '', t); t = re.sub(r'\{\\fonttbl.*?\}\}', '', t, flags=re.S); t = re.sub(r'\{\\colortbl[^}]*\}', '', t)
@@ -112,7 +122,7 @@ def extract(path, extra=(), only_ids=None, want_all=False, slim=None):
                     if eid in leh: break
                     try: r, q = dec.record(CHUNK, i, short)
                     except Exception: continue
-                    if r.get('complete') and not r.get('error') and r['id'] == eid: leh[eid] = r['fields']; break
+                    if r.get('complete') and not r.get('error') and r['id'] == eid and not false_eh(r['fields']): leh[eid] = r['fields']; break
         return list(lrecs.items()), list(leh.items())
     global CHUNK, CAND, _WORK
     _WORK = work
