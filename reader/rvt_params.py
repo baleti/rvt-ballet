@@ -862,6 +862,11 @@ def params(path, geom=None):
                 m_ = re.search(r'^EID\((\d+)\)$', str(v_))
                 k_ = str(int(m_.group(1)) - (1 << 64) if m_ and int(m_.group(1)) >= 1 << 63 else (int(m_.group(1)) if m_ else v_))
                 if k_ in sp_['map']: _setp(o_['params'], 'Family Name', 'String', sp_['map'][k_])
+    if not os.environ.get('RVT_NOTEXTALIGN'):        # TextNote Horizontal Align: m_flags & 0x1C0 (bit6 left 64, bit7 center 128, bit8 right 256; the low-2-bit variant failed on 2020 rst_advanced) (c7x-rvtread 162)
+        for e_, o_ in out.items():
+            if o_['class'] == 'TextNote' and e_ in recs and 'Horizontal Align|Integer' not in o_['params']:
+                f_ = recs[e_]['fields'].get('m_flags')
+                if isinstance(f_, int) and not isinstance(f_, bool) and (f_ & 0x1C0) in (64, 128, 256): _setp(o_['params'], 'Horizontal Align', 'Integer', f_ & 0x1C0)
     _circuit_params(out, recs); _wire_params(out, recs); _fi_circuit_params(out, recs); _fi_system_params(out, recs); _hub_params(out, recs, _file_year(path))
     # round ducts (type Family Name 'Round Duct'): Area = pi d L and a Diameter, not the rectangular 2 (w + h) L
     for o_ in out.values():
