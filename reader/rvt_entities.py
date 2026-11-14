@@ -17,7 +17,8 @@ def false_eh(f):
         g = lambda n: int(f.get(n)) if f.get(n) is not None else None
         c, fa, o = g('m_categroryId'), g('m_familyId'), g('m_ownerViewId')
         if c is not None and c > 0 and c % 65536 == 0 and c == fa == o: return True
-        return fa is not None and (1 << 31) < fa < (1 << 32) - 1      # family id between 2^31 and 0xFFFFFFFF(-1): 2023 rst_basic 1372251, Arch_Link 262548; 0 legitimate in 12 files / 190k headers
+        d = g('m_designOptionId')
+        return any(v is not None and (1 << 31) < v < (1 << 32) - 1 for v in (fa, o, d))      # family / owner view / design option id between 2^31 and 0xFFFFFFFF(-1): 2023 rst_basic 1372251 (original and after an edit), Arch_Link 262548; 0 legitimate in 12 files / 190k headers
     except Exception: return False
 
 def rtf_text(b):
