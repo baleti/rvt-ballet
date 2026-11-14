@@ -718,6 +718,23 @@ def params(path, geom=None):
                 for k_ in [k_ for k_ in o_['params'] if k_.split('|')[0] == 'Slope']:
                     v_ = o_['params'][k_]
                     if isinstance(v_, float) and v_ < 0: o_['params'][k_] = -v_          # MEP runs: Revit's Slope is never negative (the 2020-2026 corpus has 0 negative pipe / duct slopes among ~12,000)
+    if not os.environ.get('RVT_NOFLOORSLOPE'):          # Floor Slope = tan(m_angle) of the sketch line with m_definingCurve == 1 (VarSketch.m_curveObjIdxMap); 0 when none. 2024/2026 Structural 29 of 31 floors, 0 counterexamples in 2020-2022 Floors/Ceilings (2 sloped floors with no defining line stay wrong)
+        import re as _re_
+        for vs_, vr_ in recs.items():
+            vf_ = vr_['fields']
+            if 'm_curveObjIdxMap' not in vf_ or 'm_userId' not in vf_: continue
+            m_ = _re_.search(r'(\d+)', str(vf_.get('m_userId')))
+            o_ = out.get(int(m_.group(1))) if m_ else None
+            if not o_ or o_['class'] != 'Floor': continue
+            ang_ = []
+            for it_ in vf_.get('m_curveObjIdxMap') or []:
+                try: ce_ = int(_re_.search(r'(\d+)', str(it_['first'])).group(1))
+                except Exception: continue
+                cd_ = (recs.get(ce_) or {}).get('fields', {}).get('m_data')
+                ud_ = (cd_.get('m_oUserData') or {}) if isinstance(cd_, dict) else {}
+                ud_ = ud_.get('obj', ud_) if isinstance(ud_, dict) else {}
+                if isinstance(ud_, dict) and ud_.get('m_definingCurve') == 1 and isinstance(ud_.get('m_angle'), float): ang_.append(ud_['m_angle'])
+            if any(k_.split('|')[0] == 'Slope' for k_ in o_['params']) or not o_['params']: _setp(o_['params'], 'Slope', 'Double', math.tan(ang_[0]) if ang_ else 0.0)
     _circuit_params(out, recs); _wire_params(out, recs); _fi_circuit_params(out, recs); _fi_system_params(out, recs); _hub_params(out, recs, _file_year(path))
     # round ducts (type Family Name 'Round Duct'): Area = pi d L and a Diameter, not the rectangular 2 (w + h) L
     for o_ in out.values():
