@@ -842,6 +842,12 @@ def params(path, geom=None):
             if o_['class'] != 'MaterialElem': continue
             for n_ in ('Minimum tensile strength', 'Minimum yield stress'):
                 if not any(k_.split('|')[0] == n_ for k_ in o_['params']): _setp(o_['params'], n_, 'Double', 0.0)
+    if not os.environ.get('RVT_NOFAMNAME'):          # Family Name of classes that carry ONE value in every Revit export that lists it (family_name_const.json, built by build_family_name_const.py from the GT of 66 exports, classes seen in >= 2 files; leave-one-out on 2026/2024 Structural: 161/427 and 160/410 of the missing values, 0 wrong)
+        try: _fn_ = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'family_name_const.json')))
+        except Exception: _fn_ = {}
+        for o_ in out.values():
+            v_ = _fn_.get(o_['class'])
+            if v_ is not None and not any(k_.split('|')[0] == 'Family Name' for k_ in o_['params']): _setp(o_['params'], 'Family Name', 'String', v_)
     _circuit_params(out, recs); _wire_params(out, recs); _fi_circuit_params(out, recs); _fi_system_params(out, recs); _hub_params(out, recs, _file_year(path))
     # round ducts (type Family Name 'Round Duct'): Area = pi d L and a Diameter, not the rectangular 2 (w + h) L
     for o_ in out.values():
