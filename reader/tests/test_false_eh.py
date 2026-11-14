@@ -7,3 +7,5 @@ def test_wrap_ids_legit_in_4byte_years(): assert not false_eh(H(4292967184, 4294
 def test_real_builtin(): assert not false_eh(H(-2000112, -1, -1))
 def test_small_ids(): assert not false_eh(H(1234, 5678, 90, -1))
 def test_missing_fields(): assert not false_eh({})
+def test_family_window(): assert false_eh(H(0, 4294901760, 3276799, 37027840))
+def test_family_minus1_ok(): assert not false_eh(H(4292967184, 4294967295, 4294967295, 4294967295))
