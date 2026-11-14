@@ -117,11 +117,11 @@ def extract(path, extra=(), only_ids=None, want_all=False, slim=None):
     global CHUNK, CAND, _WORK
     _WORK = work
     damaged = {}
-    for pn in sorted(x for x in ['/'.join(e) for e in o.listdir(streams=True)] if x.startswith('Partitions/')):
+    for pn in sorted(x for x in ['/'.join(e) for e in o.listdir(streams=True)] if x.startswith('Partitions/')):      # (CHUNK below carries 4 pad bytes: the first record of a partition has its id at offset 0, c5x-rvtread 87/90; same pad in rvt-core decoder.rs extract_stored/extract_chunk)
         _raw = o.openstream(pn).read(); _nb = T.damaged_members(_raw)
         if _nb: damaged[pn] = _nb
         if _nb and os.environ.get('RVT_STRICT'): raise ValueError('damaged gzip member(s) in %s: %d' % (pn, _nb))
-        CHUNK = T.joined(_raw); CAND = S.header_candidates(CHUNK, idarr, W) if os.environ.get('RVT_OLDCAND') else S.header_candidates_tagged(CHUNK, idarr, W, wanted | {EH})
+        CHUNK = b'\0\0\0\0' + bytes(T.joined(_raw)); CAND = S.header_candidates(CHUNK, idarr, W) if os.environ.get('RVT_OLDCAND') else S.header_candidates_tagged(CHUNK, idarr, W, wanted | {EH})
         if NW > 1 and len(CAND) > 4000:
             step = max(2000, (len(CAND) + NW * 64 - 1) // (NW * 64)); rngs = [(k, min(k + step, len(CAND))) for k in range(0, len(CAND), step)]
             with mp.get_context('fork').Pool(NW, maxtasksperchild=64) as pool:
