@@ -572,6 +572,9 @@ def _rvt_elemtable_damage(S, buf):
             for T in tails:
                 if t > T and (t - T) % rw == 0 and (t - T) // rw <= 8: return ['Global/ElemTable: %d row(s) of trailing data after the counted rows (count %d lowered?)' % ((t - T) // rw, n)]
                 if any(t == T - k * rw for k in range(1, 9)): return ['Global/ElemTable: the count %d claims more rows than the table holds (count raised?)' % n]      # Revit 2024 refuses a count raised by one as well (CorruptModelException)
+        for rw, tails in ((28, (19, 451)), (40, (24,))):      # c3x-rvtread 2026-11-14: reached only when no layout matched exactly. A count off by more than 8 rows (e.g. +1000) fell through every check above although the length fits a known layout exactly with a different count
+            for T in tails:
+                if len(a) - 6 - T >= 0 and (len(a) - 6 - T) % rw == 0 and (len(a) - 6 - T) // rw != n: return ['Global/ElemTable: the count %d does not match the %d rows the table holds (%d-byte rows, tail %d)' % (n, (len(a) - 6 - T) // rw, rw, T)]
     except Exception: pass      # an unparsable table is reported by the other checks
     return []
 
