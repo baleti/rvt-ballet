@@ -37,3 +37,14 @@ def test_modify_only_global_latest_zero_append_refused(tmp_path):
     c = cfb.CFB(out); st = c.streams()['Global/Latest']; st.data = bytes(st.data) + bytes(16)
     cfb.write(c, str(tmp_path / 'm.bin')); bad = open(tmp_path / 'm.bin', 'rb').read()
     assert bad != out and chk(bad)
+
+@pytest.mark.skipif(not all(os.path.exists(p) for p in DEL + ADD), reason='local pair absent')
+@pytest.mark.parametrize('pair,m', [(DEL, {'deleted': ['el:147505', 'el:233172']}), (ADD, {'added': ['el:1028040']})])
+def test_add_delete_global_latest_resize_refused(tmp_path, pair, m):
+    import sys; sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); import cfb
+    src, out = open(pair[0], 'rb').read(), open(pair[1], 'rb').read()
+    def chk(o):
+        a = RvtAdapter(); a._verify_bufs = [src, o]; return [x for x in a.extra_checks(m) if x[0] == 'latest_size']
+    assert chk(out) == []
+    c = cfb.CFB(out); st = c.streams()['Global/Latest']; st.data = bytes(st.data) + bytes(16)
+    cfb.write(c, str(tmp_path / 'm.bin')); assert chk(open(tmp_path / 'm.bin', 'rb').read())

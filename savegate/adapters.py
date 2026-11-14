@@ -1122,6 +1122,12 @@ class RvtAdapter:
                 _a, _b = (_c.CFB(x).streams() for x in bufs)
                 if 'Global/Latest' in _a and 'Global/Latest' in _b and bytes(_a['Global/Latest'].data) != bytes(_b['Global/Latest'].data): pre = pre + [('latest_bytes', 'Global/Latest differs from the source though the edit only modifies elements')]
             except Exception: pass
+        if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted')) and 'Global/Latest' not in manifest.get('allow_changed_streams', ()):      # c7x-fam2020 11-14 item 315: add/delete keep the Global/Latest stream SIZE (padding absorbs the id-list change): 100+ writer and Revit-own add outputs over 20 sources, 0 size changes; a +16 append changes it
+            try:
+                import cfb as _c
+                _a, _b = (_c.CFB(x).streams() for x in bufs)
+                if 'Global/Latest' in _a and 'Global/Latest' in _b and len(_a['Global/Latest'].data) != len(_b['Global/Latest'].data): pre = pre + [('latest_size', 'Global/Latest changed size (%d -> %d) though add/delete never resizes it' % (len(_a['Global/Latest'].data), len(_b['Global/Latest'].data)))]
+            except Exception: pass
         if len(bufs) == 2: pre = pre + self._record_identity(bufs, manifest)
         if len(bufs) == 2: pre = pre + self._header_ids(bufs)
         if dm is None or len(bufs) != 2: return pre
