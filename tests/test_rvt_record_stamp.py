@@ -72,3 +72,12 @@ def test_elemtable_28byte_row_id_flip_detected():
     body[6 + 28 * 5] ^= 1
     st.data = s.build(P[:i] + rvtw.gz_member(bytes(body), P[i:i + 10])); f = tempfile.mkdtemp() + '/m.rvt'; cfb.write(c, f)
     assert any('repeat its element id' in x for x in adapters.RvtAdapter().source_damage(open(f, 'rb').read()))
+
+
+def test_partition_header_record_count_flip_detected():
+    """the u32 at partition payload offset 14 = number of records in the first document minus one (146 of 146 genuine parseable partition streams, both id widths); one flipped bit there (page ECC re-stamped, no other change) passed every check before."""
+    import cfb, rvtw
+    raw = open(F, 'rb').read(); assert adapters.RvtAdapter().source_damage(raw) == []
+    c = cfb.CFB(raw); ss = c.streams(); pn = sorted(k for k in ss if k.startswith('Partitions/'))[0]; s = rvtw.Stream(ss[pn].data); P = bytearray(s.payload); P[14] ^= 1
+    ss[pn].data = s.build(bytes(P)); f = tempfile.mkdtemp() + '/m.rfa'; cfb.write(c, f)
+    assert any('record count in the partition header' in x for x in adapters.RvtAdapter().source_damage(open(f, 'rb').read()))

@@ -357,11 +357,11 @@ class DwgAdapter:
         return 'ok %s %d objects' % (m.version, len(m.objs))
 
 
-def _record_stamp_bad(j, strict=False):
+def _record_stamp_bad(j, strict=False, hdrcount=None):
     """c7x-fam2020 2026-11-13: every partition record carries a 32-bit stamp = Adler-32 of its body (137 of 137 sampled real rfa/rvt files, all records). A flipped stamp with the member re-deflated and gzip CRC + page ECC re-stamped passed every other check. Walks the joined member payload like the reader (header list, then R and Z record lists per document) with 8- then 4-byte ids; if neither width parses the whole stream structurally the check stays silent (other checks own that). Returns the first mismatching record id or None; strict=True (16-byte record headers, 2024-2026: 137 of 137 genuine streams walk with 8-byte ids) returns -1 when the walk fails, i.e. a record length or id field was damaged (flipping one record-length bit with gzip CRC and page ECC re-stamped passed every check). The 2022 layout is not strict (1 of 22 genuine 2022 streams does not walk)."""
     import zlib as _z, struct
     for W in (8, 4):
-        p = 0; neg = (1 << (8 * W)) - 1; bad = None; n = len(j); okwalk = True
+        p = 0; neg = (1 << (8 * W)) - 1; bad = None; n = len(j); okwalk = True; r0 = None
         try:
             while p + W + 4 <= n:
                 first = (p == 0)
@@ -371,7 +371,7 @@ def _record_stamp_bad(j, strict=False):
                     idv = int.from_bytes(j[p:p + W], 'little'); L, = struct.unpack_from('<I', j, p + W); p += W + 4 + L
                     if p > n: raise ValueError
                     if idv == neg: break
-                prev = 0
+                prev = 0; nr = 0
                 for _r in 'RZ':
                     while True:
                         g, = struct.unpack_from('<I', j, p); p += 4
@@ -379,13 +379,17 @@ def _record_stamp_bad(j, strict=False):
                         if p + W + 8 + L > n: raise ValueError
                         if bad is None and g != prev: bad = -2      # the 4-byte field before a record is the body length of the previous record (154 of 154 genuine partition streams, both id widths)
                         prev = L
+                        if _r == 'R': nr += 1
                         if bad is None and _z.adler32(j[p + W + 8:p + W + 8 + L]) != st: bad = idv
                         p += W + 8 + L
                         if idv == neg: break
+                if r0 is None: r0 = nr
                 if p + 4 >= n or j[p:p + 4] == b'\0\0\0\0' and p + 4 + W + 4 > n: break
         except (ValueError, struct.error, IndexError):
             okwalk = False
-        if okwalk: return bad
+        if okwalk:
+            if bad is None and hdrcount is not None and r0 is not None and r0 > 3 and hdrcount != r0 - 1: return -3      # u32 at payload offset 14 = records of the first document minus one (146 of 146 genuine parseable streams)
+            return bad
     return -1 if strict else None
 
 
@@ -866,8 +870,9 @@ class RvtAdapter:
                             errs.append('%s member %d: frame length does not match the member' % (n, k)); break
                     if not errs and sum(len(m['raw']) for m in _mem) < (96 << 20):
                         _strict = _first_member_record_sizes({n: type('E', (), {'data': d})()}) == {16}
-                        _bad = _record_stamp_bad(b''.join(bytes(m['raw']) for m in _mem), _strict)
-                        if _bad == -2: errs.append('%s: a record is preceded by a length that is not the previous record body length (the 4-byte field before each record was damaged)' % n)
+                        _bad = _record_stamp_bad(b''.join(bytes(m['raw']) for m in _mem), _strict, struct.unpack_from('<I', P, 14)[0] if len(P) >= 44 else None)
+                        if _bad == -3: errs.append('%s: the record count in the partition header does not match the first document (header damaged)' % n)
+                        elif _bad == -2: errs.append('%s: a record is preceded by a length that is not the previous record body length (the 4-byte field before each record was damaged)' % n)
                         elif _bad == -1: errs.append('%s: the record walk fails (a record length or id field is damaged)' % n)
                         elif _bad is not None: errs.append('%s: record %d has a stamp that is not the Adler-32 of its body' % (n, _bad))
                 else:
