@@ -559,6 +559,9 @@ def _rvt_elemtable_damage(S, buf):
             t = len(a) - 6 - rw * n
             for T in tails:
                 if t == T:      # a known layout with the right count
+                    _z = {19: (0, 1, 2, 3, 10, 14, 15, 16, 17, 18), 24: (0, 1, 2, 3, 10, 11, 15, 16, 17, 18, 19, 20, 21, 22, 23)}.get(T)      # c3x-rvtread 2026-11-14: tail bytes that are 0 in 63 (19-byte tail) / 27 (24-byte tail) genuine files; a flipped one was accepted
+                    if _z and any(a[len(a) - T + j] for j in _z): return ['Global/ElemTable: tail byte(s) that are zero in every genuine file are non-zero (the tail was damaged)']
+                    if T == 24 and a[len(a) - T + 4:len(a) - T + 8] != b'\xff\xff\xff\xff': return ['Global/ElemTable: tail sentinel is not ffffffff (the tail was damaged)']
                     if rw == 40:      # c7x-fam2020 2026-11-14: a 40-byte row whose bytes 8..11 are zero repeats its id at offset 20 (382059 rows of 55 genuine files: 0 exceptions; the rows with other shapes are not judged). One id bit flipped with gzip CRC and page ECC re-stamped passed every check.
                         for q in range(n):
                             r = 6 + 40 * q

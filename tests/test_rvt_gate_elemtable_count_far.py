@@ -20,3 +20,16 @@ def _damage(dl):
 def test_untouched_rebuild_passes(): assert _damage(0) == []
 @pytest.mark.parametrize('dl', [1, -1, 9, -9, 1000, -1000])
 def test_count_off_refused(dl): assert _damage(dl)
+
+def _flip(off):
+    sys.path.insert(0, WL); import cfb, rvtw, tempfile
+    c = cfb.CFB(open(fs[0], 'rb').read()); e = c.streams()['Global/ElemTable']; s = rvtw.Stream(e.data); p = s.payload; i = p.find(b'\x1f\x8b')
+    do = zlib.decompressobj(31); raw = bytearray(do.decompress(p[i:])); tail = do.unused_data
+    raw[off if off >= 0 else len(raw) + off] ^= 1
+    co = zlib.compressobj(9, zlib.DEFLATED, 31); gz = co.compress(bytes(raw)) + co.flush()
+    e.data = s.build(p[:i] + gz + tail); q = tempfile.mktemp(suffix='.rte'); cfb.write(c, q)
+    try: return RvtAdapter().source_damage(open(q, 'rb').read())
+    finally: os.unlink(q)
+
+@pytest.mark.parametrize('off', [-1, -5, -19])
+def test_tail_flip_refused(off): assert _flip(off)
