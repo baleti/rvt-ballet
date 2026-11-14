@@ -116,6 +116,14 @@ def list_backups(path):
 def make_backup(path, keep=20, max_bytes=0, expect_sha=None):
     """copy `path` into the backup store, verify by hash, return backup path. Raises DiskError when no store works."""
     src_hash = sha256_retry(path)
+    for _n, _p, _sz in list_backups(path)[:1]:      # newest backup already holds exactly these bytes (repeated no-op saves): reuse it instead of filling the history with duplicates
+        if _n.endswith('-' + src_hash[:8]):
+            try:
+                if sha256_file(_p) == src_hash:
+                    if expect_sha and src_hash != expect_sha:
+                        raise Conflict('%s changed on disk while it was being saved; nothing was replaced (a copy of that version is kept as %s)' % (path, _p))
+                    return _p
+            except OSError: pass
     stamp = next_stamp(path)
     name = '%s.%s-%s' % (_bn(path), stamp, src_hash[:8])
     last = None
