@@ -832,6 +832,15 @@ class RvtAdapter:
                 import xml.etree.ElementTree as _ETp
                 _ETp.fromstring(bytes(pa_.data).rstrip(b'\x00\r\n '))
             except Exception as ex: errs.append('PartAtom: XML does not parse (%s)' % str(ex)[:60])
+        # c5x-fam2020 2026-11-14: RevitPreview4.0 = serialized field schema (u32 length + name 'm_...' records) in front of the PNG; PNG CRC rules do not cover it and a flipped length byte (0x0d -> 0x4d before 'm_widthInFeet') was accepted. Every 'm_' name must be preceded by its u32 length (572 of 572 genuine local files, 52 distinct header forms, 0 flagged)
+        rp_ = S.get('RevitPreview4.0')
+        if rp_ is not None:
+            _d = bytes(rp_.data); _i = _d.find(b'\x89PNG')
+            if _i > 0:
+                import re as _re
+                for _m in _re.finditer(rb'm_[A-Za-z0-9]+', _d[:_i]):
+                    if _m.start() < 4 or struct.unpack_from('<I', _d, _m.start() - 4)[0] != len(_m.group()):
+                        errs.append('RevitPreview4.0: header field-name length prefix does not match %r at %d' % (_m.group()[:24], _m.start())); break
         # c6x-rvtread queue 105: fixed header fields of Contents (bytes 5-7 = 0, 8-11 = 1, 13-15 = 0 in all 78 corpus files 2017-2026). A single flipped bit in 5, 6, 9, 10 or 11 makes offline Revit 2024 refuse the file ('needs to be recovered' / 'saved by a later version'); no checksum covers them. Byte 0 (magic) flips open fine and are not tested.
         c = S.get('Contents')
         if c is not None: errs += _rvt_contents_damage(c.data)
