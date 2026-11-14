@@ -1124,6 +1124,10 @@ class RvtAdapter:
                 import cfb as _c
                 _a, _b = (_c.CFB(x).streams() for x in bufs)
                 if 'Global/Latest' in _a and 'Global/Latest' in _b and bytes(_a['Global/Latest'].data) != bytes(_b['Global/Latest'].data): pre = pre + [('latest_bytes', 'Global/Latest differs from the source though the edit only modifies elements')]
+                _al = manifest.get('allow_changed_streams', ())      # item 316: every other non-partition stream too (raw bytes, so a tail append after a gzip member is seen): 0 differing streams in 6 of 6 real modify pairs
+                for _k in sorted(_a.keys() | _b.keys()):
+                    if _k.startswith('Partitions/') or _k == 'Global/Latest' or _k in _al or _k in manifest.get('frozen_except', ()): continue
+                    if _k not in _a or _k not in _b or bytes(_a[_k].data) != bytes(_b[_k].data): pre = pre + [('stream_bytes', '%s differs from the source though the edit only modifies elements' % _k)]
             except Exception: pass
         if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted')) and 'Global/Latest' not in manifest.get('allow_changed_streams', ()):      # c7x-fam2020 11-14 item 315: add/delete keep the Global/Latest stream SIZE (padding absorbs the id-list change): 100+ writer and Revit-own add outputs over 20 sources, 0 size changes; a +16 append changes it
             try:
