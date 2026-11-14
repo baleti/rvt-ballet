@@ -739,6 +739,19 @@ def params(path, geom=None):
                 v_ = {round(a_, 9) for a_ in fb_ if isinstance(a_, float) and abs(a_ - 0.08314123188844122) > 1e-12}
                 if len(v_) == 1 and len(fb_) >= 3 and abs(next(iter(v_))) > 1e-9 and all(isinstance(a_, float) and abs(a_ - next(iter(v_))) < 1e-8 or (isinstance(a_, float) and abs(a_ - 0.08314123188844122) < 1e-12 and False) for a_ in fb_): ang_ = [next(iter(v_))]
             if any(k_.split('|')[0] == 'Slope' for k_ in o_['params']) or not o_['params']: _setp(o_['params'], 'Slope', 'Double', math.tan(ang_[0]) if ang_ else 0.0)
+    if not os.environ.get('RVT_NOBEAMSLOPE'):          # sketch lines of a 3D (m_b3D == 1) JoistSystem/BeamSystem report Defines Beam System Slope = 1 (11 GT files 2020-2026: 0 missed; Snowdon 2024-2026 one extra direction-edge line per file)
+        import re as _re2_
+        for vs_, vr_ in recs.items():
+            vf_ = vr_['fields']
+            if 'm_curveObjIdxMap' not in vf_ or 'm_userId' not in vf_: continue
+            m_ = _re2_.search(r'(\d+)', str(vf_.get('m_userId')))
+            ow_ = recs.get(int(m_.group(1))) if m_ else None
+            if not ow_ or ow_.get('class') not in ('JoistSystem', 'BeamSystem') or ow_['fields'].get('m_b3D') != 1: continue
+            for it_ in vf_.get('m_curveObjIdxMap') or []:
+                try: ce_ = int(_re2_.search(r'(\d+)', str(it_['first'])).group(1))
+                except Exception: continue
+                o_ = out.get(ce_)
+                if o_ and o_['class'] == 'CurveElem': _setp(o_['params'], 'Defines Beam System Slope', 'Integer', 1)
     _circuit_params(out, recs); _wire_params(out, recs); _fi_circuit_params(out, recs); _fi_system_params(out, recs); _hub_params(out, recs, _file_year(path))
     # round ducts (type Family Name 'Round Duct'): Area = pi d L and a Diameter, not the rectangular 2 (w + h) L
     for o_ in out.values():
