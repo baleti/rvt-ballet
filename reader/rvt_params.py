@@ -550,6 +550,10 @@ def params(path, geom=None):
             nv_ = F.named_values({}, cap, sym_)
             for k_ in ('Height', 'Diameter', 'Depth', 'h', 'd'):
                 if k_ in nv_ and isinstance(nv_[k_][0], float) and nv_[k_][0] > 0: dep_ = nv_[k_][0]; break
+        if dep_ is None and sid_ is not None and not os.environ.get('RVT_NOSYMDEPTH'):          # symbols without named values (2026 Snowdon steel sections: 479 of 479 members): the depth is the symbol's own Height parameter
+            sp_ = (out.get(int(sid_)) or {}).get('params', {})
+            for k_ in ('Height|Double', 'Depth|Double', 'd|Double', 'Diameter|Double'):
+                if isinstance(sp_.get(k_), float) and sp_[k_] > 0: dep_ = sp_[k_]; break
         if abs(so_ - eo_) < 1e-6 and dep_ is not None and zj_ in (0, 1, 2):
             zo_ = p_.get('z Offset Value|Double', p_.get('z Offset Value')); z_ = re_ + so_ + (zo_ if isinstance(zo_, float) else 0.0)          # the instance's z offset (e.g. 0.1837 on the 50x200 timbers) shifts the member line
             top_, bot_ = {0: (z_, z_ - dep_), 1: (z_ + dep_ / 2, z_ - dep_ / 2), 2: (z_ + dep_, z_)}[zj_]
