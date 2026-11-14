@@ -226,6 +226,11 @@ def params(path, geom=None):
                         xyz_ = (o_.get(k_) or {}).get('m_xyz')
                         if isinstance(xyz_, list) and any(isinstance(v_, float) and abs(v_) > 1e-9 for v_ in xyz_): ld_ = 1
                 if not (inl_ and any(k_.split('|')[0] == 'Leader Line' for k_ in d)): _setp(d, 'Leader Line', 'Integer', ld_)          # stored parameter value wins (2024 Snowdon: 88 tags exact from the slot, offsets disagree); the offsets fill files without one (2025 Snowdon, 3880 values)
+        if c == 'IndependentTag' and not os.environ.get('RVT_NOLEADER26') and not isinstance(((f.get('m_taggedEntitiesCell') or {}).get('m_taggedEntities')) if isinstance(f.get('m_taggedEntitiesCell'), dict) else None, list):          # 2026 layout: Leader Line = references[0].m_isLeaderEnabled (794 of 794 on Snowdon Structural; the offset heuristic gave 27 wrong)
+            try:
+                il_ = f['m_cellList']['obj']['m_cells'][0]['obj']['m_references'][0]['obj']['m_isLeaderEnabled']
+                if il_ in (0, 1): _setp(d, 'Leader Line', 'Integer', il_)
+            except Exception: pass
         if c == 'IndependentTag':                                        # Leader Type = m_taggedEntitiesCell.m_leaderEndCondition (1063 of 1063, 2024 Snowdon Electrical)
             tc2_ = f.get('m_taggedEntitiesCell') or {}; tc2_ = tc2_.get('obj') or tc2_
             if not tc2_:
