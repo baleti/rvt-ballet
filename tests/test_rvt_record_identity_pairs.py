@@ -24,3 +24,16 @@ def test_delete_declared_ok_and_under_declared_refused():
 def test_modify_declared_ok_and_other_element_refused():
     assert _chk(MOD, {'modified': ['el:159330', 'el:159377']}) == []
     assert _chk(MOD, {'modified': ['el:159330']})
+
+@pytest.mark.skipif(not all(os.path.exists(p) for p in MOD), reason='local pair absent')
+def test_modify_only_global_latest_zero_append_refused(tmp_path):
+    """c7x-fam2020 11-14: Global/Latest +16 zero bytes (Revit 2021/2024 refuse it, ECC cannot see it) must be refused for a modify-only edit; the genuine pair stays clean."""
+    import sys; sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); import cfb
+    src, out = open(MOD[0], 'rb').read(), open(MOD[1], 'rb').read()
+    m = {'modified': ['el:159330', 'el:159377']}
+    def chk(o):
+        a = RvtAdapter(); a._verify_bufs = [src, o]; return [x for x in a.extra_checks(m) if x[0] == 'latest_bytes']
+    assert chk(out) == []
+    c = cfb.CFB(out); st = c.streams()['Global/Latest']; st.data = bytes(st.data) + bytes(16)
+    cfb.write(c, str(tmp_path / 'm.bin')); bad = open(tmp_path / 'm.bin', 'rb').read()
+    assert bad != out and chk(bad)

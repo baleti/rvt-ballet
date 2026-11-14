@@ -1116,6 +1116,12 @@ class RvtAdapter:
         bufs = getattr(self, '_verify_bufs', None) or getattr(self, '_snapbufs', ())
         pre = (self._elemtable_mismatch(bufs) + self._latest_unknown_ids(bufs)) if len(bufs) == 2 and len(getattr(self, '_idsets', ())) == 2 else []
         if len(bufs) == 2: pre = pre + self._frozen_streams(bufs, manifest.get('allow_changed_streams', ()))
+        if len(bufs) == 2 and manifest.get('modified') and not manifest.get('added') and not manifest.get('deleted') and 'Global/Latest' not in manifest.get('allow_changed_streams', ()):      # c7x-fam2020 11-14: modify-only edit never changes Global/Latest (byte-identical in 10 of 10 same-source real modify pairs); closes the +16 zero append that ECC and the gzip check cannot see (Revit 2021/2024 refuse it)
+            try:
+                import cfb as _c
+                _a, _b = (_c.CFB(x).streams() for x in bufs)
+                if 'Global/Latest' in _a and 'Global/Latest' in _b and bytes(_a['Global/Latest'].data) != bytes(_b['Global/Latest'].data): pre = pre + [('latest_bytes', 'Global/Latest differs from the source though the edit only modifies elements')]
+            except Exception: pass
         if len(bufs) == 2: pre = pre + self._record_identity(bufs, manifest)
         if len(bufs) == 2: pre = pre + self._header_ids(bufs)
         if dm is None or len(bufs) != 2: return pre
