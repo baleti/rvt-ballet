@@ -371,11 +371,14 @@ def _record_stamp_bad(j, strict=False):
                     idv = int.from_bytes(j[p:p + W], 'little'); L, = struct.unpack_from('<I', j, p + W); p += W + 4 + L
                     if p > n: raise ValueError
                     if idv == neg: break
+                prev = 0
                 for _r in 'RZ':
                     while True:
-                        p += 4
+                        g, = struct.unpack_from('<I', j, p); p += 4
                         idv = int.from_bytes(j[p:p + W], 'little'); st, L = struct.unpack_from('<II', j, p + W)
                         if p + W + 8 + L > n: raise ValueError
+                        if bad is None and g != prev: bad = -2      # the 4-byte field before a record is the body length of the previous record (154 of 154 genuine partition streams, both id widths)
+                        prev = L
                         if bad is None and _z.adler32(j[p + W + 8:p + W + 8 + L]) != st: bad = idv
                         p += W + 8 + L
                         if idv == neg: break
@@ -855,7 +858,8 @@ class RvtAdapter:
                     if not errs and sum(len(m['raw']) for m in _mem) < (96 << 20):
                         _strict = _first_member_record_sizes({n: type('E', (), {'data': d})()}) == {16}
                         _bad = _record_stamp_bad(b''.join(bytes(m['raw']) for m in _mem), _strict)
-                        if _bad == -1: errs.append('%s: the record walk fails (a record length or id field is damaged)' % n)
+                        if _bad == -2: errs.append('%s: a record is preceded by a length that is not the previous record body length (the 4-byte field before each record was damaged)' % n)
+                        elif _bad == -1: errs.append('%s: the record walk fails (a record length or id field is damaged)' % n)
                         elif _bad is not None: errs.append('%s: record %d has a stamp that is not the Adler-32 of its body' % (n, _bad))
                 else:
                     i = P.find(rvtw.GZ)

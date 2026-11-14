@@ -12,10 +12,10 @@ def _flip_first_stamp(field='stamp'):
     p = P.find(rvtw.GZ)
     while p >= 0:
         d = zlib.decompressobj(-15); body = bytearray(d.decompress(P[p + 10:])); end = len(P) - len(d.unused_data) + 8
-        for o in range(0, len(body) - 20):
+        for o in range(8 if field == 'gap' else 0, len(body) - 20):
             s_, L = struct.unpack_from('<II', body, o + 8)
             if 0 < L < 3000 and o + 16 + L <= len(body) and zlib.adler32(bytes(body[o + 16:o + 16 + L])) == s_:
-                body[o + (8 if field == 'stamp' else 12)] ^= 1      # stamp low bit, or the record length low bit
+                body[o + {'stamp': 8, 'len': 12, 'gap': -4}[field]] ^= 1      # stamp / record length / the 4-byte previous-length field before the record
                 m = rvtw.gz_member(bytes(body), P[p:p + 10], target_deflate_len=end - p - 18)
                 if len(m) != end - p: break
                 st.data = s.build(P[:p] + m + P[end:]); f = tempfile.mkdtemp() + '/m.rfa'; cfb.write(c, f)
@@ -37,3 +37,9 @@ def test_flipped_record_length_detected():
     """one record-length bit (member re-deflated to the same size, gzip CRC + ECC re-stamped) misaligns the record walk: passed every check before (2024-2026 layout only)."""
     out = _flip_first_stamp('len')
     assert any('record walk fails' in x or 'Adler-32' in x for x in adapters.RvtAdapter().source_damage(out))
+
+
+def test_flipped_previous_length_field_detected():
+    """the 4-byte field before each record = body length of the previous record (154 of 154 genuine partition streams); one flipped bit there with CRC + ECC re-stamped passed every check before."""
+    out = _flip_first_stamp('gap')
+    assert any('previous record body length' in x or 'record walk fails' in x for x in adapters.RvtAdapter().source_damage(out))
