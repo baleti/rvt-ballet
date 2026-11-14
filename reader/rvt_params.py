@@ -726,7 +726,7 @@ def params(path, geom=None):
             m_ = _re_.search(r'(\d+)', str(vf_.get('m_userId')))
             o_ = out.get(int(m_.group(1))) if m_ else None
             if not o_ or o_['class'] != 'Floor': continue
-            ang_ = []
+            ang_ = []; fb_ = []
             for it_ in vf_.get('m_curveObjIdxMap') or []:
                 try: ce_ = int(_re_.search(r'(\d+)', str(it_['first'])).group(1))
                 except Exception: continue
@@ -734,6 +734,10 @@ def params(path, geom=None):
                 ud_ = (cd_.get('m_oUserData') or {}) if isinstance(cd_, dict) else {}
                 ud_ = ud_.get('obj', ud_) if isinstance(ud_, dict) else {}
                 if isinstance(ud_, dict) and ud_.get('m_definingCurve') == 1 and isinstance(ud_.get('m_angle'), float): ang_.append(ud_['m_angle'])
+                if isinstance(ud_, dict) and 'm_projectionType' in ud_ and ud_.get('m_bDirectionEdge') == 0: fb_.append(ud_.get('m_angle'))
+            if not ang_:          # slope given by the boundary lines themselves (floors 0.03 and 0.12 on 2024 Structural): all boundary lines share one angle; 0.08314123188844122 (= atan 1/12) is the unset default and means flat
+                v_ = {round(a_, 9) for a_ in fb_ if isinstance(a_, float) and abs(a_ - 0.08314123188844122) > 1e-12}
+                if len(v_) == 1 and len(fb_) >= 3 and abs(next(iter(v_))) > 1e-9 and all(isinstance(a_, float) and abs(a_ - next(iter(v_))) < 1e-8 or (isinstance(a_, float) and abs(a_ - 0.08314123188844122) < 1e-12 and False) for a_ in fb_): ang_ = [next(iter(v_))]
             if any(k_.split('|')[0] == 'Slope' for k_ in o_['params']) or not o_['params']: _setp(o_['params'], 'Slope', 'Double', math.tan(ang_[0]) if ang_ else 0.0)
     _circuit_params(out, recs); _wire_params(out, recs); _fi_circuit_params(out, recs); _fi_system_params(out, recs); _hub_params(out, recs, _file_year(path))
     # round ducts (type Family Name 'Round Duct'): Area = pi d L and a Diameter, not the rectangular 2 (w + h) L
