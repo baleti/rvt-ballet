@@ -562,6 +562,7 @@ def _rvt_elemtable_damage(S, buf):
                     if rw == 40:      # c7x-fam2020 2026-11-14: a 40-byte row whose bytes 8..11 are zero repeats its id at offset 20 (382059 rows of 55 genuine files: 0 exceptions; the rows with other shapes are not judged). One id bit flipped with gzip CRC and page ECC re-stamped passed every check.
                         for q in range(n):
                             r = 6 + 40 * q
+                            if any(a[r + 4:r + 8]) or any(a[r + 24:r + 28]) or any(a[r + 36:r + 40]): return ['Global/ElemTable: row %d has non-zero bytes in a field that is zero in every genuine row (+4, +24, +36; 288897 rows of 18 Autodesk 2024-2026 files, 0 exceptions; c5x-rvttype 2026-11-14: a duplicate-type output with 0xEE there was accepted)' % q]
                             if a[r:r + 8] != a[r + 20:r + 28] and not any(a[r + 8:r + 12]): return ['Global/ElemTable: row %d does not repeat its element id at offset 20 (the row id was damaged)' % q]
                     if rw == 28:      # c7x-fam2020 2026-11-14: a 28-byte row (2018-2023) repeats its id (u32) at offset 4: 190500 rows of 82 genuine files, 0 exceptions
                         for q in range(n):
