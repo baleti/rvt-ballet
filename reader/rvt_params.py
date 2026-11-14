@@ -834,6 +834,14 @@ def params(path, geom=None):
                 if not any(kk_.split('|')[0] == n_ for kk_ in pp_): _setp(pp_, n_, 'ElementId', ps_[i_] if len(ps_) > i_ and ps_[i_] < 1 << 40 else -1)
             for n_, k_ in (('Rotation At Start', 'Hook Rotation At Start'), ('Rotation At End', 'Hook Rotation At End')):
                 if isinstance(pp_.get(k_), float) and not any(kk_.split('|')[0] == n_ for kk_ in pp_): _setp(pp_, n_, 'Double', pp_[k_])
+    if _CUR_YR[0] >= 2026 and not os.environ.get('RVT_NOSHEET26'):          # 2026 export: a view that is on no sheet reports Sheet Name '---' (DBViewPlan 22, DBViewSection 10, DBView3d 12, DBViewProject, system navigator on Snowdon Structural)
+        for o_ in out.values():
+            if o_['class'] in ('DBViewPlan', 'DBViewSection', 'DBView3d', 'DBViewProject', 'RbsDbViewSystemNavigator') and not any(k_.split('|')[0] == 'Sheet Name' for k_ in o_['params']): _setp(o_['params'], 'Sheet Name', 'String', '---')
+    if not os.environ.get('RVT_NOMATZERO'):          # MaterialElem without a structural asset: Minimum tensile strength / Minimum yield stress = 0 (23 of 23 missing on Snowdon Structural 2024-2026)
+        for o_ in out.values():
+            if o_['class'] != 'MaterialElem': continue
+            for n_ in ('Minimum tensile strength', 'Minimum yield stress'):
+                if not any(k_.split('|')[0] == n_ for k_ in o_['params']): _setp(o_['params'], n_, 'Double', 0.0)
     _circuit_params(out, recs); _wire_params(out, recs); _fi_circuit_params(out, recs); _fi_system_params(out, recs); _hub_params(out, recs, _file_year(path))
     # round ducts (type Family Name 'Round Duct'): Area = pi d L and a Diameter, not the rectangular 2 (w + h) L
     for o_ in out.values():
