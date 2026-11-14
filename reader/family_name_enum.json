@@ -1,0 +1,43 @@
+{
+"ConceptualConstructionType": {
+"-2003414": "Mass Roof",
+"-2003417": "Mass Opening",
+"-2003418": "Mass Shade",
+"-2003421": "Mass Walls",
+"-2003422": "Mass Floors",
+"-2003423": "Mass Windows and Skylights",
+"4292963873": "Mass Windows and Skylights",
+"4292963874": "Mass Floors",
+"4292963875": "Mass Walls",
+"4292963878": "Mass Shade",
+"4292963879": "Mass Opening",
+"4292963882": "Mass Roof"
+},
+"DBViewType": {
+"102": "3D View",
+"103": "Walkthrough",
+"104": "Rendering",
+"105": "Schedule",
+"106": "Cost Report",
+"107": "Sheet",
+"108": "Drafting View",
+"109": "Floor Plan",
+"111": "Ceiling Plan",
+"112": "Section",
+"113": "Detail View",
+"114": "Elevation",
+"115": "Loads Report",
+"116": "Pressure Loss Report",
+"117": "Legend",
+"118": "Panel Schedule",
+"119": "Graphical Column Schedule",
+"120": "Structural Plan",
+"121": "Analysis Report"
+},
+"DimensionStyle": {
+"0": "Linear Dimension Style",
+"1": "Angular Dimension Style",
+"2": "Radial Dimension Style",
+"9": "Diameter Dimension Style"
+}
+}

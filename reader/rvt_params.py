@@ -848,6 +848,15 @@ def params(path, geom=None):
         for o_ in out.values():
             v_ = _fn_.get(o_['class'])
             if v_ is not None and not any(k_.split('|')[0] == 'Family Name' for k_ in o_['params']): _setp(o_['params'], 'Family Name', 'String', v_)
+        try: _fe_ = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'family_name_enum.json')))          # classes whose Family Name follows one stored enum field (build_family_name_enum.py; 0 conflicts over every GT file with the class)
+        except Exception: _fe_ = {}
+        _ff_ = {'DBViewType': 'm_systemFamilyIdx', 'ConceptualConstructionType': 'm_massSurfaceSubCategoryId', 'DimensionStyle': 'm_dimensionStyleType'}
+        for e_, o_ in out.items():
+            c_ = o_['class']
+            if c_ in _ff_ and e_ in recs and not any(k_.split('|')[0] == 'Family Name' for k_ in o_['params']):
+                v_ = recs[e_]['fields'].get(_ff_[c_]); m_ = re.search(r'\((\d+)\)', str(v_))
+                k_ = str(int(m_.group(1)) - (1 << 64) if m_ and int(m_.group(1)) >= 1 << 63 else (int(m_.group(1)) if m_ else v_))
+                if k_ in _fe_.get(c_, {}): _setp(o_['params'], 'Family Name', 'String', _fe_[c_][k_])
     _circuit_params(out, recs); _wire_params(out, recs); _fi_circuit_params(out, recs); _fi_system_params(out, recs); _hub_params(out, recs, _file_year(path))
     # round ducts (type Family Name 'Round Duct'): Area = pi d L and a Diameter, not the rectangular 2 (w + h) L
     for o_ in out.values():
