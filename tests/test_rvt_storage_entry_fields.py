@@ -25,3 +25,9 @@ def test_partition_name_flagged():
     off = base + 9 * 128; assert bytes(b[off:off + 2]) in (b'6\0', b'7\0', b'5\0', b'4\0', b'1\0', b'2\0', b'3\0', b'8\0', b'9\0')
     b[off] ^= 0x10
     assert any('Partitions member name' in x or 'directory' in x for x in adapters.RvtAdapter().source_damage(bytes(b)))
+@pytest.mark.skipif(not os.path.exists(F), reason='no corpus sample')
+def test_partition_renamed_to_other_number_flagged():
+    b = bytearray(open(F, 'rb').read()); ss = 1 << struct.unpack_from('<H', b, 30)[0]
+    base = (struct.unpack_from('<I', b, 48)[0] + 1) * ss; off = base + 9 * 128; assert bytes(b[off:off + 4]) == b'6\x001\x00'
+    b[off + 2] ^= 1   # '61' -> '60' (a small number, so it occurs in the table by chance)
+    assert any('Partitions/60' in e for e in adapters.RvtAdapter().source_damage(bytes(b)))
