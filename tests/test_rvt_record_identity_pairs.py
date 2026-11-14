@@ -83,3 +83,33 @@ def test_modify_partition_zero_append_refused(tmp_path):
     c = cfb.CFB(out); S = c.streams(); k = 'Partitions/13'
     st = rvtw.Stream(S[k].data); st.payload = bytes(st.payload) + bytes(16); S[k].data = st.build(st.payload)
     cfb.write(c, str(tmp_path / 'm.bin')); assert chk(open(tmp_path / 'm.bin', 'rb').read())
+
+
+@pytest.mark.skipif(not all(os.path.exists(p) for p in MOD), reason='local pair absent')
+def test_cfb_header_clsid_flip_refused():
+    """c7x-fam2020 11-14 item 332: a 1-bit flip in the CFB header CLSID (bytes 8..23) passed validate and every other check; genuine pair stays clean."""
+    src, out = open(MOD[0], 'rb').read(), open(MOD[1], 'rb').read()
+    m = {'modified': ['el:159330', 'el:159377']}
+    def chk(o):
+        a = RvtAdapter(); a._verify_bufs = [src, o]
+        try: return [x for x in a.extra_checks(m) if x[0] == 'cfb_header']
+        except Exception: return ['raised']      # a container the other checks cannot even parse is a refusal in the real gate
+    assert chk(out) == []
+    for off in (8, 23, 26, 30, 56):
+        bad = bytearray(out); bad[off] ^= 1; assert chk(bytes(bad)), off
+
+
+@pytest.mark.skipif(not all(os.path.exists(p) for p in MOD), reason='local pair absent')
+def test_cfb_dir_entry_flip_refused():
+    """c7x-fam2020 11-14 item 332: 1-bit flips in the root directory entry name/CLSID were accepted; genuine pair clean."""
+    import struct
+    src, out = open(MOD[0], 'rb').read(), open(MOD[1], 'rb').read()
+    m = {'modified': ['el:159330', 'el:159377']}
+    def chk(o):
+        a = RvtAdapter(); a._verify_bufs = [src, o]
+        try: return [x for x in a.extra_checks(m) if x[0] == 'cfb_dir_entry']
+        except Exception: return ['raised']      # a container the other checks cannot even parse is a refusal in the real gate
+    assert chk(out) == []
+    base = (struct.unpack_from('<I', out, 48)[0] + 1) * (1 << struct.unpack_from('<H', out, 30)[0])
+    for off in (0, 10, 40, 66, 80, 95, 96, 128 + 5, 128 * 7 + 70, 128 * 20 + 100, 128 * 31 + 3):
+        bad = bytearray(out); bad[base + off] ^= 1; assert chk(bytes(bad)), off

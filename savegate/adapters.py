@@ -1155,6 +1155,13 @@ class RvtAdapter:
                     if _k.startswith('Partitions/') or _k in ('Global/Latest', 'Global/ElemTable') or _k in _al or _k in manifest.get('frozen_except', ()): continue
                     if _k not in _a or _k not in _b or bytes(_a[_k].data) != bytes(_b[_k].data): pre = pre + [('stream_bytes', '%s differs from the source though add/delete never touches it' % _k)]
             except Exception: pass
+        if len(bufs) == 2 and bytes(bufs[0][:8]) == bytes(bufs[1][:8]) == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1':      # c7x-fam2020 11-14 item 332: CFB header bytes 0..44 (CLSID, version, byte order, shifts) and 52..60 (transaction signature, mini cutoff) are identical in 3 of 3 Revit-validated source/output pairs (only dir start, mini-FAT start and DIFAT differ); a 1-bit flip in the CLSID was accepted by every other check
+            if bytes(bufs[0][:44]) != bytes(bufs[1][:44]) or bytes(bufs[0][52:60]) != bytes(bufs[1][52:60]): pre = pre + [('cfb_header', 'CFB header fields (CLSID, version, shifts, mini cutoff) differ from the source though an edit never changes them')]
+            try:      # same for EVERY directory entry (name, type, colour, tree links, CLSID, state bits, times: bytes 0..116; start sector and size are checked elsewhere): identical in 3 of 3 Revit-validated pairs (32 entries each); cfbflip accepted 397+ of 512 1-bit flips in the first directory sector
+                import cfb as _c
+                _d = [_c.CFB(bytes(_b)).entries for _b in bufs]
+                if len(_d[0]) != len(_d[1]) or any(x.raw[:116] != y.raw[:116] for x, y in zip(*_d)): pre = pre + [('cfb_dir_entry', 'a CFB directory entry (name, type, tree links, CLSID, state, times) differs from the source though an edit never changes them')]
+            except Exception: pass
         if len(bufs) == 2: pre = pre + self._record_identity(bufs, manifest)
         if len(bufs) == 2: pre = pre + self._header_ids(bufs)
         if dm is None or len(bufs) != 2: return pre
