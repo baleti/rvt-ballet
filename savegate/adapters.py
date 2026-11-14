@@ -554,7 +554,12 @@ def _rvt_elemtable_damage(S, buf):
         for rw, tails in ((28, (19, 451)), (40, (24,))):
             t = len(a) - 6 - rw * n
             for T in tails:
-                if t == T: return []      # a known layout with the right count
+                if t == T:      # a known layout with the right count
+                    if rw == 40:      # c7x-fam2020 2026-11-14: a 40-byte row whose bytes 8..11 are zero repeats its id at offset 20 (382059 rows of 55 genuine files: 0 exceptions; the rows with other shapes are not judged). One id bit flipped with gzip CRC and page ECC re-stamped passed every check.
+                        for q in range(n):
+                            r = 6 + 40 * q
+                            if a[r:r + 8] != a[r + 20:r + 28] and not any(a[r + 8:r + 12]): return ['Global/ElemTable: row %d does not repeat its element id at offset 20 (the row id was damaged)' % q]
+                    return []
             for T in tails:
                 if t > T and (t - T) % rw == 0 and (t - T) // rw <= 8: return ['Global/ElemTable: %d row(s) of trailing data after the counted rows (count %d lowered?)' % ((t - T) // rw, n)]
                 if any(t == T - k * rw for k in range(1, 9)): return ['Global/ElemTable: the count %d claims more rows than the table holds (count raised?)' % n]      # Revit 2024 refuses a count raised by one as well (CorruptModelException)

@@ -43,3 +43,18 @@ def test_flipped_previous_length_field_detected():
     """the 4-byte field before each record = body length of the previous record (154 of 154 genuine partition streams); one flipped bit there with CRC + ECC re-stamped passed every check before."""
     out = _flip_first_stamp('gap')
     assert any('previous record body length' in x or 'record walk fails' in x for x in adapters.RvtAdapter().source_damage(out))
+
+
+def test_elemtable_row_id_flip_detected():
+    """c7x-fam2020 2026-11-14: a 2024+ ElemTable row (40 bytes, bytes 8..11 zero) repeats its id at offset 20 (0 exceptions in 382059 rows of 55 genuine files); one id bit flipped with gzip CRC + ECC re-stamped passed every check."""
+    import cfb, rvtw
+    G = os.path.expanduser('~/rvt-research/corpus/2024/71_Construction-DefaultMetric.rte')
+    if not os.path.exists(G): pytest.skip('no 2024 Autodesk template')
+    raw = open(G, 'rb').read(); assert adapters.RvtAdapter().source_damage(raw) == []
+    c = cfb.CFB(raw); st = c.streams()['Global/ElemTable']; s = rvtw.Stream(st.data); P = s.payload; i = P.find(rvtw.GZ)
+    body = bytearray(zlib.decompressobj(-15).decompress(P[i + 10:])); n = struct.unpack_from('<I', body, 2)[0]
+    if len(body) - 6 - 40 * n not in range(0, 64): pytest.skip('not the 40-byte layout')
+    q = next(q for q in range(n) if not any(body[6 + 40 * q + 8:6 + 40 * q + 12]))
+    body[6 + 40 * q] ^= 1
+    st.data = s.build(P[:i] + rvtw.gz_member(bytes(body), P[i:i + 10])); f = tempfile.mkdtemp() + '/m.rte'; cfb.write(c, f)
+    assert any('repeat its element id' in x for x in adapters.RvtAdapter().source_damage(open(f, 'rb').read()))
