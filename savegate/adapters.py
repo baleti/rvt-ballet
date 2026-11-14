@@ -1044,6 +1044,23 @@ class RvtAdapter:
                     if len(d['H']) == len(d['R']):
                         n = sum(1 for h, r in zip(d['H'], d['R']) if h[0] != r[0])
                         if n: bad.append(('header_id', '%s: %d element header(s) carry an id different from their record (e.g. %d)' % (k, n, next(h[0] for h, r in zip(d['H'], d['R']) if h[0] != r[0]))))
+            try:      # c5x-rvttype 2026-11-14: a record the partition parser finds in the OUTPUT but not in the source must have an ElemTable row (the reader's own element set comes FROM the table, so orphan records were invisible: a dup-type output with no ElemTable rows was accepted)
+                import struct as _s, zlib as _z
+                def _tids(buf, S):
+                    P = bytes(rvtw.Stream(S['Global/ElemTable'].data).payload); i = P.find(rvtw.GZ); a_ = _z.decompressobj(-15).decompress(P[i + 10:]); n_ = _s.unpack_from('<I', a_, 2)[0]
+                    if 0 <= len(a_) - 6 - 40 * n_ < 64: return {_s.unpack_from('<Q', a_, 6 + 40 * q)[0] for q in range(n_)}
+                    return None
+                tb_ = _tids(bufs[1], sb)
+                if tb_ is not None:
+                    for k in sb:
+                        if not k.startswith('Partitions/') or (k in sa and sa[k].data == sb[k].data): continue
+                        try:
+                            rb_ = {r[0] for d in PT.parse_joined(bytes(T.joined(bytes(sb[k].data))), 8) for r in d['R']}
+                            ra_ = {r[0] for d in PT.parse_joined(bytes(T.joined(bytes(sa[k].data))), 8) for r in d['R']} if k in sa else set()
+                        except Exception: continue
+                        orphan = sorted(i for i in rb_ - ra_ if i > 0 and i not in tb_)
+                        if orphan: bad.append(('header_id', '%s: %d new element record(s) have no Global/ElemTable row (e.g. %d)' % (k, len(orphan), orphan[0])))
+            except Exception: pass
             return bad
         except Exception: return []
 
@@ -1051,9 +1068,9 @@ class RvtAdapter:
         """c7x-fam2020 11-14 (item 300): with a modify-only edit declared (el:<id> list, no add/delete), every partition record whose id is NOT declared must be byte-identical
         in the output, and no record may appear or vanish. Closes the 'undecoded record bit flip' escape (35 of 40 random flips were accepted) without any writer opt-in.
         Writer outputs checked: parameter and move edits change exactly the declared record (4 of 4 pairs). Partitions that do not parse on either side are skipped."""
-        if manifest.get('added') or manifest.get('deleted') or not manifest.get('modified'): return []
+        if manifest.get('added') or not (manifest.get('modified') or manifest.get('deleted')): return []      # add edits: not covered yet (new records, owner lists)
         want = set()
-        for x in manifest['modified']:
+        for x in list(manifest.get('modified') or ()) + list(manifest.get('deleted') or ()):
             t = str(x).split(':')[-1]
             if t.isdigit(): want.add(int(t))
             else: return []      # a declared non-element target: stay with the old behaviour
