@@ -1,6 +1,6 @@
 """KNOWN ESCAPE (c4x-perf item 87): with an edit declared, the RVT gate tolerates every Partitions/* stream change and relies on the element view
 (decoded fields/params/geometry). A 1-bit flip in record bytes the reader does not decode (container CRC/ECC/frames rebuilt) changes no element, so it passes.
-Measured 11 of 12 random flips on the 2024 writer scene. xfail until the element view hashes raw record bytes (needs an element->byte-span map)."""
+Measured 11 of 12 random flips on the 2024 writer scene (c7x-fam2020 11-14, seeds 0..39: 35 of 40 accepted; seed 0 passes by luck, so the xpass is not a fix). xfail until the element view hashes raw record bytes (needs an element->byte-span map)."""
 import os, sys, random, pytest
 import savegate as sg
 from savegate.adapters import RvtAdapter
