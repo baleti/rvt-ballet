@@ -1138,6 +1138,14 @@ class RvtAdapter:
                 _a, _b = (_c.CFB(x).streams() for x in bufs)
                 if 'Global/Latest' in _a and 'Global/Latest' in _b and len(_a['Global/Latest'].data) != len(_b['Global/Latest'].data): pre = pre + [('latest_size', 'Global/Latest changed size (%d -> %d) though add/delete never resizes it' % (len(_a['Global/Latest'].data), len(_b['Global/Latest'].data)))]
             except Exception: pass
+        if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted')):      # c7x-fam2020 11-14 item 321: add/delete change only Global/ElemTable, Global/Latest and partitions in the 5 real writer add/delete pairs (Revit-own add re-saves change many more, they never reach an in-place save); every other stream must stay raw identical, so a tail append is seen
+            try:
+                import cfb as _c
+                _a, _b = (_c.CFB(x).streams() for x in bufs); _al = manifest.get('allow_changed_streams', ())
+                for _k in sorted(_a.keys() | _b.keys()):
+                    if _k.startswith('Partitions/') or _k in ('Global/Latest', 'Global/ElemTable') or _k in _al or _k in manifest.get('frozen_except', ()): continue
+                    if _k not in _a or _k not in _b or bytes(_a[_k].data) != bytes(_b[_k].data): pre = pre + [('stream_bytes', '%s differs from the source though add/delete never touches it' % _k)]
+            except Exception: pass
         if len(bufs) == 2: pre = pre + self._record_identity(bufs, manifest)
         if len(bufs) == 2: pre = pre + self._header_ids(bufs)
         if dm is None or len(bufs) != 2: return pre
