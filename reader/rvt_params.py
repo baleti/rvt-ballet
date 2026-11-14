@@ -786,6 +786,12 @@ def params(path, geom=None):
             if o_['class'] != 'RebarShape': continue
             pp_ = o_['params']
             if isinstance(pp_.get('Type Name'), str) and not any(k_.split('|')[0] == 'Shape Name' for k_ in pp_): _setp(pp_, 'Shape Name', 'String', pp_['Type Name'])
+            try:          # Type At Start / End = the first / second element id of the shape's family type table (42 of 42), -1 when the table is empty
+                tt_ = recs[next(e_ for e_, oo_ in out.items() if oo_ is o_)]['fields'].get('m_oFamilyTypeTable') or {}; tt_ = tt_.get('obj', tt_) if isinstance(tt_, dict) else {}
+                ps_ = [int(re.search(r'\((\d+)\)', str(q_.get('m_elemId'))).group(1)) for q_ in tt_['m_pairs'][0]['params']['m_params']]
+            except Exception: ps_ = []
+            for n_, i_ in (('Type At Start', 0), ('Type At End', 1)):
+                if not any(kk_.split('|')[0] == n_ for kk_ in pp_): _setp(pp_, n_, 'ElementId', ps_[i_] if len(ps_) > i_ and ps_[i_] < 1 << 40 else -1)
             for n_, k_ in (('Rotation At Start', 'Hook Rotation At Start'), ('Rotation At End', 'Hook Rotation At End')):
                 if isinstance(pp_.get(k_), float) and not any(kk_.split('|')[0] == n_ for kk_ in pp_): _setp(pp_, n_, 'Double', pp_[k_])
     _circuit_params(out, recs); _wire_params(out, recs); _fi_circuit_params(out, recs); _fi_system_params(out, recs); _hub_params(out, recs, _file_year(path))
