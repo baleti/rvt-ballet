@@ -853,7 +853,13 @@ def params(path, geom=None):
         for e_, o_ in out.items():
             sp_ = _fe_.get(o_['class'])
             if sp_ and e_ in recs and not any(k_.split('|')[0] == 'Family Name' for k_ in o_['params']):
-                v_ = recs[e_]['fields'].get(sp_['field']); m_ = re.search(r'^EID\((\d+)\)$', str(v_))
+                if 'path' in sp_:
+                    v_ = recs[e_]['fields']
+                    try:
+                        for pk_ in sp_['path']: v_ = v_[pk_]
+                    except Exception: v_ = None
+                else: v_ = recs[e_]['fields'].get(sp_['field'])
+                m_ = re.search(r'^EID\((\d+)\)$', str(v_))
                 k_ = str(int(m_.group(1)) - (1 << 64) if m_ and int(m_.group(1)) >= 1 << 63 else (int(m_.group(1)) if m_ else v_))
                 if k_ in sp_['map']: _setp(o_['params'], 'Family Name', 'String', sp_['map'][k_])
     _circuit_params(out, recs); _wire_params(out, recs); _fi_circuit_params(out, recs); _fi_system_params(out, recs); _hub_params(out, recs, _file_year(path))
