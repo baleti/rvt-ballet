@@ -884,7 +884,7 @@ class RvtAdapter:
                         if unk: errs.append('%s: schema identifier(s) not found in any reference file: %s' % (n, ', '.join(sorted(unk)[:5])))
                     try: fmt_parser.parse(raw)
                     except Exception as ex: errs.append('%s: schema does not parse (%s)' % (n, str(ex)[:120]))
-            if d[:5] == b'<?xml' or d[:2] == b'\x1f\x8b': continue
+            if (d[:5] == b'<?xml' or d[:2] == b'\x1f\x8b') and n not in ('Formats/Latest', 'Global/Latest'): continue      # c7x-rvtread queue 118: Formats/Latest and Global/Latest ARE ECC-paged although they start with the gzip magic; their page ECC held in 226 of 226 genuine files, and a directory size flip that resizes the last page (2022/2024 Formats/Latest +-16) made the last page fail ECC unnoticed
             full = len(d) // rvtw.PAGE_STORED
             pg = [d[i * rvtw.PAGE_STORED:(i + 1) * rvtw.PAGE_STORED] for i in range(full)]
             try: ok = ecc.check_many(pg) if pg else []      # one vectorised sweep (10x faster on a 28 MB project); same verdicts as ecc.check

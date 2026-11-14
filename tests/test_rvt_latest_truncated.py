@@ -20,3 +20,12 @@ def test_formats_latest_size_flip_flagged():
 
 def test_clean_not_flagged():
     assert not adapters.RvtAdapter().source_damage(open(F, 'rb').read())
+
+F24 = os.path.expanduser('~/rvt-research/corpus/2024/71_Construction-DefaultMetric.rte')
+@pytest.mark.skipif(not os.path.exists(F24), reason='no corpus sample')
+def test_formats_latest_size_grown_flagged_by_page_ecc():
+    """c7x-rvtread queue 118: 2024 Construction Formats/Latest directory size +16 (173230 -> 173246): the last ECC page no longer verifies; the page check used to skip this stream because it starts with the gzip magic."""
+    b = bytearray(open(F24, 'rb').read())
+    c = cfb.CFB(bytes(b)); idx = [i for i, e in enumerate(c.entries) if e.name == 'Latest']
+    off = _entry_off(b, idx[-1]) + 120; b[off] ^= 0x10
+    assert any('ECC' in e for e in adapters.RvtAdapter().source_damage(bytes(b)))
