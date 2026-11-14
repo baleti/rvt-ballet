@@ -250,6 +250,12 @@ def params(path, geom=None):
         if c == 'IndependentTag' and not os.environ.get('RVT_NOHOSTCOUNT') and not any(k_.split('|')[0] == 'Host Count' for k_ in d):          # Host Count is listed only for multi-host tags = number of tagged entities (Snowdon 2024 Structural: 31 of 31, single-host tags 763 of 763 unlisted)
             te_ = ((f.get('m_taggedEntitiesCell') or {}).get('m_taggedEntities')) if isinstance(f.get('m_taggedEntitiesCell'), dict) else None
             if isinstance(te_, list) and len(te_) > 1: _setp(d, 'Host Count', 'Integer', len(te_))
+            elif not isinstance(te_, list) and not os.environ.get('RVT_NOHOSTCOUNT26'):          # 2026 layout: the references sit in m_cellList cells (m_references), 31 of 31 on Snowdon Structural 2026
+                try:
+                    for c_ in (f.get('m_cellList') or {}).get('obj', {}).get('m_cells') or []:
+                        rf_ = (c_.get('obj') or {}).get('m_references')
+                        if isinstance(rf_, list) and len(rf_) > 1: _setp(d, 'Host Count', 'Integer', len(rf_)); break
+                except Exception: pass
         if c == 'SpanDirectionSymbol' and not os.environ.get('RVT_NOSPANLT') and not any(k_.split('|')[0] == 'Leader Type' for k_ in d): _setp(d, 'Leader Type', 'Integer', 0)          # 0 in all 41 span direction symbols of the 66 exports (2020-2026)
         if c == 'Floor' and _CUR_YR[0] >= 2024 and not os.environ.get('RVT_NOFLOORHA') and not any(k_.split('|')[0] == 'Has Association' for k_ in d): _setp(d, 'Has Association', 'Integer', 0)          # Revit lists 0 for 37 of 37 floors in the 2024-2026 exports (2023 has 5 ones of 85: not applied)
         if c == 'FamilySymbol' and not os.environ.get('RVT_NOCOUPLER'):          # rebar coupler symbols: Bar Size / End Treatment 1,2 are stored as element ids of built-in params -1154639/-1154640/-1154652/-1154653 (38 symbols, Snowdon 2024 Structural); Mass is then 0
