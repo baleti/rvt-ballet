@@ -687,6 +687,7 @@ def _rvt_contents_damage(h):
                 try:
                     _o = zlib.decompressobj(-15); _r = _o.decompress(h[j + 18:]); _t = _o.unused_data[:8]
                     if len(_t) != 8 or struct.unpack('<II', _t) != (zlib.crc32(_r) & 0xffffffff, len(_r) & 0xffffffff): errs.append('Contents: gzip block crc/size mismatch')
+                    if len(_o.unused_data) - 8 > 57: errs.append('Contents: %d bytes after the gzip block (genuine files carry up to 57; Revit 2020 refuses a stream declared longer than its data)' % (len(_o.unused_data) - 8))      # c7x-fam2020 11-14: 2982 of 2985 genuine local files have 42..57, the three Revit-refused size+16 files (2018/2019/2020) have 64/66
                 except Exception as ex: errs.append('Contents: gzip block does not inflate (%s)' % str(ex)[:60])
     return errs
 
