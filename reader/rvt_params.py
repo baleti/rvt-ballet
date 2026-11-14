@@ -648,6 +648,35 @@ def params(path, geom=None):
                     if isinstance(nm_, str): _setp(o_['params'], 'Physical Material Asset', 'String', nm_)
                     break
         except Exception: pass
+    if not os.environ.get('RVT_NOFABRIC'):          # FabricSheetType (2026 Snowdon Structural, 23 of 23 types): Width = (major wires - 1) x major spacing, Length = (minor wires - 1) x minor spacing, Overall Length/Width add the overhangs, reinforcement area = pi d^2/4 / spacing (d = wire type Nominal Diameter), Sheet Mass per Unit Area = Sheet Mass / (Overall Width x Overall Length), Physical Material Asset from the material
+        for eid_, o_ in out.items():
+            if o_['class'] != 'FabricSheetType' or eid_ not in recs: continue
+            pp_ = o_['params']; f_ = recs[eid_]['fields']
+            def _has(n_): return any(k_.split('|')[0] == n_ for k_ in pp_)
+            try:
+                for n_, k_ in (('Minor Start Overhang', 'm_minorStartOverhang'), ('Minor End Overhang', 'm_minorEndOverhang'), ('Major Start Overhang', 'm_majorStartOverhang'), ('Major End Overhang', 'm_majorEndOverhang')):
+                    if not _has(n_) and isinstance(f_.get(k_), float): _setp(pp_, n_, 'Double', f_[k_])
+                MN_, mN_, MS_, mS_ = f_.get('m_majorNumberOfWires'), f_.get('m_minorNumberOfWires'), f_.get('m_majorSpacing'), f_.get('m_minorSpacing')
+                g_ = lambda n_: next((v_ for k_, v_ in pp_.items() if k_.split('|')[0] == n_ and isinstance(v_, float)), None)
+                if isinstance(MN_, int) and isinstance(MS_, float) and MN_ > 0 and not _has('Width'): _setp(pp_, 'Width', 'Double', (MN_ - 1) * MS_)
+                if isinstance(mN_, int) and isinstance(mS_, float) and mN_ > 0 and not _has('Length'): _setp(pp_, 'Length', 'Double', (mN_ - 1) * mS_)
+                w_, l_ = g_('Width'), g_('Length')
+                if w_ is not None and not _has('Overall Width') and g_('Minor Start Overhang') is not None and g_('Minor End Overhang') is not None: _setp(pp_, 'Overall Width', 'Double', w_ + g_('Minor Start Overhang') + g_('Minor End Overhang'))
+                if l_ is not None and not _has('Overall Length') and g_('Major Start Overhang') is not None and g_('Major End Overhang') is not None: _setp(pp_, 'Overall Length', 'Double', l_ + g_('Major Start Overhang') + g_('Major End Overhang'))
+                ow_, ol_, sm_ = g_('Overall Width'), g_('Overall Length'), g_('Sheet Mass')
+                if ow_ and ol_ and sm_ is not None and not _has('Sheet Mass per Unit Area'): _setp(pp_, 'Sheet Mass per Unit Area', 'Double', sm_ / (ow_ * ol_))
+                for pre_, wk_, sp_ in (('Major', 'Major Direction Wire Type', mS_ if False else MS_), ('Minor', 'Minor Direction Wire Type', mS_)):
+                    wid_ = pp_.get(wk_); d_ = (out.get(wid_) or {}).get('params', {}).get('Nominal Diameter') if isinstance(wid_, int) else None
+                    if isinstance(d_, float) and isinstance(sp_, float) and sp_ > 0 and not _has(pre_ + ' Reinforcement Area'): _setp(pp_, pre_ + ' Reinforcement Area', 'Double', math.pi * d_ * d_ / 4 / sp_)
+                mat_ = pp_.get('Material')
+                if isinstance(mat_, int) and not _has('Physical Material Asset'):
+                    mt_ = recs[mat_]['fields'].get('m_pMaterial'); mt_ = mt_.get('obj', mt_)
+                    for s_ in ((mt_ or {}).get('m_assetMap') or {}).get('m_sharedAssetIdMap') or []:
+                        if (((s_.get('first') or {}).get('m_value') or {}).get('m_guid')) == '2df6c9ede4489e4aabb922c8664c012c':
+                            pp2_ = out.get(_sid(s_.get('second')), {}).get('params', {}); nm_ = pp2_.get('Property Set Name|String', pp2_.get('Property Set Name', pp2_.get('Name')))
+                            if isinstance(nm_, str): _setp(pp_, 'Physical Material Asset', 'String', nm_)
+                            break
+            except Exception: pass
     for eid_, o_ in out.items():                                      # System Classification of a run = the classification of its system type (m_basicSystemType enum, 15 values measured on 4 MEP files)
         if o_['class'] not in ('RbsDuctCurve', 'RbsPipeCurve', 'RbsFlexDuctCurve', 'RbsFlexPipeCurve'): continue
         st_ = o_['params'].get('System Type|ElementId', o_['params'].get('System Type'))
