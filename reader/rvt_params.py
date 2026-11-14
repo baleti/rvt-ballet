@@ -867,6 +867,22 @@ def params(path, geom=None):
             if o_['class'] == 'TextNote' and e_ in recs and 'Horizontal Align|Integer' not in o_['params']:
                 f_ = recs[e_]['fields'].get('m_flags')
                 if isinstance(f_, int) and not isinstance(f_, bool) and (f_ & 0x1C0) in (64, 128, 256): _setp(o_['params'], 'Horizontal Align', 'Integer', f_ & 0x1C0)
+    if not os.environ.get('RVT_NOREFPLANESUB'):      # RefPlane Subcategory = m_subcategoryId, -1 means the built-in Reference Planes subcategory -2000530 (134/134 on 2024 Facades, 16/16 2026 Structural; c7x-rvtread 164)
+        for e_, o_ in out.items():
+            if o_['class'] == 'RefPlane' and e_ in recs and 'Subcategory|ElementId' not in o_['params']:
+                try: v_ = int(recs[e_]['fields'].get('m_subcategoryId'))
+                except Exception: continue
+                if v_ >= 1 << 63: v_ -= 1 << 64
+                _setp(o_['params'], 'Subcategory', 'ElementId', v_ if v_ > 0 else (-2000530 if v_ == -1 else v_))
+    if not os.environ.get('RVT_NODUCTFAM'):          # AbsDuctType Family Name from which default MultiShape transitions exist: rect<->oval only = Rectangular, oval<->round only = Round, both = Oval; no answer when neither (0 wrong, c7x-rvtread 160)
+        for e_, o_ in out.items():
+            if o_['class'] == 'AbsDuctType' and e_ in recs and 'Family Name|String' not in o_['params']:
+                f_ = recs[e_]['fields']
+                def _set(n_):
+                    try: return int(f_.get(n_)) not in (-1, (1 << 64) - 1)
+                    except Exception: return False
+                r_ = {(True, True): 'Oval Duct', (True, False): 'Rectangular Duct', (False, True): 'Round Duct'}.get((_set('m_idDefaultMultiShapeRectToOval'), _set('m_idDefaultMultiShapeOvalToRound')))
+                if r_: _setp(o_['params'], 'Family Name', 'String', r_)
     _circuit_params(out, recs); _wire_params(out, recs); _fi_circuit_params(out, recs); _fi_system_params(out, recs); _hub_params(out, recs, _file_year(path))
     # round ducts (type Family Name 'Round Duct'): Area = pi d L and a Diameter, not the rectangular 2 (w + h) L
     for o_ in out.values():
