@@ -883,6 +883,13 @@ def params(path, geom=None):
                     except Exception: return False
                 r_ = {(True, True): 'Oval Duct', (True, False): 'Rectangular Duct', (False, True): 'Round Duct'}.get((_set('m_idDefaultMultiShapeRectToOval'), _set('m_idDefaultMultiShapeOvalToRound')))
                 if r_: _setp(o_['params'], 'Family Name', 'String', r_)
+    if not os.environ.get('RVT_NOTILENAME'):         # TilePatternType Type Name from m_oTilePattern.m_revitPatternId (built-in pattern index 0..16; 17 ids, 0 conflicts over 42 GT files; c7x-rvtread 165)
+        _TN_ = ['_No Pattern', 'Rectangle', 'Triangle (bent)', 'Rhomboid', 'Hexagon', '1/2 Step', '1/3 Step', 'Triangle Checkerboard (bent)', 'Rectangle Checkerboard', 'Rhomboid Checkerboard', 'Triangle Step (bent)', 'Arrows', 'Zig Zag', 'Octagon', 'Octagon Rotate', 'Triangle (flat)', 'Triangle Checkerboard (flat)']
+        for e_, o_ in out.items():
+            if o_['class'] == 'TilePatternType' and e_ in recs and 'Type Name|String' not in o_['params']:
+                try: i_ = int(recs[e_]['fields']['m_oTilePattern']['obj']['m_revitPatternId'])
+                except Exception: continue
+                if 0 <= i_ < len(_TN_): _setp(o_['params'], 'Type Name', 'String', _TN_[i_])
     _circuit_params(out, recs); _wire_params(out, recs); _fi_circuit_params(out, recs); _fi_system_params(out, recs); _hub_params(out, recs, _file_year(path))
     # round ducts (type Family Name 'Round Duct'): Area = pi d L and a Diameter, not the rectangular 2 (w + h) L
     for o_ in out.values():
