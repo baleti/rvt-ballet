@@ -778,6 +778,8 @@ class RvtAdapter:
         for need in ('BasicFileInfo', 'Formats/Latest', 'Global/Latest', 'Global/ElemTable', 'Global/PartitionTable', 'Global/History', 'Global/DocumentIncrementTable', 'Global/ContentDocuments', 'Contents', 'TransmissionData'):      # the last three exist in 11446 of 11446 genuine local files (RevitPreview4.0: 11222, ProjectInformation: 398 only, so those stay optional)
             if need not in S: errs.append('required stream %s is missing (directory entry damaged?)' % need)
         if not any(n.startswith('Partitions/') for n in S): errs.append('no Partitions/* stream')
+        _pn = [n for n in S if n.startswith('Partitions/') and not n[11:].isdigit()]
+        if _pn: errs.append('Partitions member name is not a decimal number (damaged directory entry name)')      # c7x-rvtread queue 92d: name byte flip of a partition entry ('61' -> '&1') was accepted; all digits in 248 of 248 corpus+real files
         try:      # the declared size must need exactly the sectors of its chain (a 'bytes after size are zero padding' test was tried and removed: real Revit .rvt leave non-zero bytes after the size in RevitPreview4.0, Contents, ElemTable, 20 of the .rvt/.rte/.rfa corpus files)
             cc = cfb.CFB(bytes(buf))
             _seen = {}      # c7x-rvtread queue 91b: a mini-FAT/FAT entry redirected into ANOTHER stream's chain (2026 template, mini-FAT entry 100: 101 -> 117) passed every size check and Revit 2026 refuses it (CorruptModelException): no sector may belong to two chains
