@@ -390,6 +390,10 @@ def params(path, geom=None):
         if c == 'SpotElevation' and not os.environ.get('RVT_NOSPOTZ') and isinstance(f.get('m_refPnts'), list) and f['m_refPnts'] and not any(k_.split('|')[0] == 'Single/Upper Value' for k_ in d):          # 2024 Snowdon Structural: reference-point z (152 of 315 exact, 121 are 2.5 in lower for an unknown reason), negative z shows 0 (30 of 30)
             z_ = f['m_refPnts'][0][2] if isinstance(f['m_refPnts'][0], list) and len(f['m_refPnts'][0]) > 2 else None
             if isinstance(z_, float): _setp(d, 'Single/Upper Value', 'Double', z_ if z_ >= 0 else 0.0)
+        if c == 'CurveElem' and not os.environ.get('RVT_NOEXTWALL') and not any(k_.split('|')[0] == 'Extend into wall (to core)' for k_ in d):          # ModelLine: 0 -> 1, 1 -> 0 on m_data.m_oAssocProp.m_endFaceVersion (0 counterexamples in 11 files 2020-2024 + 2026, 1500+ values)
+            try: efv_ = f['m_data']['m_oAssocProp']['obj']['m_endFaceVersion']
+            except Exception: efv_ = None
+            if efv_ in (0, 1): _setp(d, 'Extend into wall (to core)', 'Integer', 1 - efv_)
         tf_ = _TYPEID_FIELD.get(c)
         if tf_ and not os.environ.get('RVT_NOTYPEFIELD') and isinstance(f.get(tf_), int) and f[tf_] < 1 << 62 and not any(k_.split('|')[0] == 'Type Id' for k_ in d):          # classes whose parameter sets carry no Type Id: it is the record's own type field (WallSweep 51, ProfileRoof 49, SweepHost 37, StairsPath 22, StairsSupport 16, ArcWall 14, HVAC loads report 24 missing in c38)
             for nm_ in ('Type', 'Type Id', 'Family', 'Family and Type'): _setp(d, nm_, 'ElementId', f[tf_])
