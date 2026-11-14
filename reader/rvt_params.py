@@ -752,6 +752,22 @@ def params(path, geom=None):
                 except Exception: continue
                 o_ = out.get(ce_)
                 if o_ and o_['class'] == 'CurveElem': _setp(o_['params'], 'Defines Beam System Slope', 'Integer', 1)
+    if not os.environ.get('RVT_NOJOISTSPACING'):          # JoistSystem Centerline Spacing: layout rule 1 = m_spacing (16 of 16 on 2024 Structural); rule 3 = largest gap between the held beams measured across the first beam (57 of 59; the shorter gaps are edge/extra beams)
+        for e_, o_ in out.items():
+            if o_['class'] != 'JoistSystem' or e_ not in recs or any(k_.split('|')[0] == 'Centerline Spacing' for k_ in o_['params']): continue
+            f_ = recs[e_]['fields']; rule_ = f_.get('m_layoutRule')
+            if rule_ == 1 and isinstance(f_.get('m_spacing'), float): _setp(o_['params'], 'Centerline Spacing', 'Double', f_['m_spacing'])
+            elif rule_ == 3:
+                try:
+                    hb_ = f_.get('m_heldBeams') or []
+                    pts_ = [b_['m_ends'][0] for b_ in hb_ if b_.get('m_ends')]
+                    a_, b2_ = hb_[0]['m_ends'][0], hb_[0]['m_ends'][1]
+                    dx_, dy_ = b2_[0] - a_[0], b2_[1] - a_[1]; L_ = math.hypot(dx_, dy_)
+                    if L_ > 1e-9:
+                        pr_ = sorted(p_[0] * (-dy_ / L_) + p_[1] * (dx_ / L_) for p_ in pts_)
+                        g_ = [y_ - x_ for x_, y_ in zip(pr_, pr_[1:]) if y_ - x_ > 1e-6]
+                        if g_: _setp(o_['params'], 'Centerline Spacing', 'Double', max(g_))
+                except Exception: pass
     _circuit_params(out, recs); _wire_params(out, recs); _fi_circuit_params(out, recs); _fi_system_params(out, recs); _hub_params(out, recs, _file_year(path))
     # round ducts (type Family Name 'Round Duct'): Area = pi d L and a Diameter, not the rectangular 2 (w + h) L
     for o_ in out.values():
