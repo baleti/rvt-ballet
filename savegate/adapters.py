@@ -641,6 +641,7 @@ def _rvt_partition_names_damage(S):
         a = zlib.decompressobj(-15).decompress(P[i + 10:])
         if len(a) < 6: return []
         miss = [p for p in parts if struct.pack('<I', p) not in a]
+        if max(parts) > 0 and struct.unpack_from('<H', a, 2)[0] != max(parts) + 1: return ['Partitions/%d: Global/DocumentIncrementTable count %d is not partition number + 1 (stream renamed or table damaged)' % (max(parts), struct.unpack_from('<H', a, 2)[0])]      # c7x-rvtread queue 92f: renaming 61 -> 60 passed the occurrence test (small integers occur by chance); the table's u16 at 2 equals max partition number + 1 in 251 of 251 corpus+real files with a non-zero partition number
         if miss: return ['Partitions/%d: this partition number does not occur in Global/DocumentIncrementTable (stream renamed or table damaged)' % miss[0]]
     except Exception: pass
     return []
@@ -829,6 +830,7 @@ class RvtAdapter:
         if c is not None: errs += _rvt_contents_damage(c.data)
         try: _refS = cfb.CFB(bytes(ref)).streams() if ref is not None else None
         except Exception: _refS = None
+        _h18 = {}
         for n, e in S.items():
             if n in rvtw.PLAIN or n.startswith('\x05'): continue      # OLE property-set streams are plain
             d = e.data
@@ -864,6 +866,10 @@ class RvtAdapter:
                     if len(P) >= 44 and any(P[k] != 0 for k in _PART_HDR_ZERO) or len(P) >= 44 and P[36] != 101:      # c6x-rvtread 2026-11-12: 27 of the 44 header bytes of a partition payload are constant (26 x 0, byte 36 = 101) in all 12016 partitions of 11446 real+corpus files; a flip at offset 1 (page ECC re-stamped) is REFUSED by Revit 2024 (CorruptModelException) and no checksum noticed
                         errs.append('%s: the 44-byte partition header differs from every genuine file at a constant byte' % n)
                     _mem = wlpart.Partition(rvtw.Stream(d)).mem
+                    if len(P) >= 44:      # c7x-fam2020 2026-11-14: header word at offset 18 follows the file's schema (same Global/Latest size gives the same value) and is equal in every partition of a file: 18 of 18 multi-partition genuine files (14 corpus projects + 4 sample files)
+                        _w18 = struct.unpack_from('<I', P, 18)[0]
+                        if _h18 and _w18 not in _h18.values(): errs.append('%s: the partition header differs from the other partitions of this file at offset 18' % n)
+                        _h18[n] = _w18
                     for k, m in enumerate(_mem):
                         raw = bytes(m['raw']); crc, isz = struct.unpack('<II', P[m['pos']:m['end']][-8:])
                         if crc != zlib.crc32(raw) & 0xffffffff or isz != len(raw): errs.append('%s member %d: crc/size mismatch' % (n, k))

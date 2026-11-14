@@ -81,3 +81,16 @@ def test_partition_header_record_count_flip_detected():
     c = cfb.CFB(raw); ss = c.streams(); pn = sorted(k for k in ss if k.startswith('Partitions/'))[0]; s = rvtw.Stream(ss[pn].data); P = bytearray(s.payload); P[14] ^= 1
     ss[pn].data = s.build(bytes(P)); f = tempfile.mkdtemp() + '/m.rfa'; cfb.write(c, f)
     assert any('record count in the partition header' in x for x in adapters.RvtAdapter().source_damage(open(f, 'rb').read()))
+
+
+def test_partition_header_word18_must_match_other_partitions():
+    """header word at offset 18 is equal in every partition of a genuine multi-partition file; one flipped bit in the second partition (page ECC re-stamped) passed every check before."""
+    import cfb, rvtw
+    G = os.path.expanduser('~/rvt-research/corpus/2019/12_rst_basic_sample_project.rvt')
+    if not os.path.exists(G): pytest.skip('no 2019 Autodesk sample project')
+    raw = open(G, 'rb').read(); ss = cfb.CFB(raw).streams(); pns = sorted(k for k in ss if k.startswith('Partitions/'))
+    if len(pns) < 2: pytest.skip('single partition')
+    assert adapters.RvtAdapter().source_damage(raw) == []
+    c = cfb.CFB(raw); ss = c.streams(); s = rvtw.Stream(ss[pns[1]].data); P = bytearray(s.payload); P[18] ^= 1
+    ss[pns[1]].data = s.build(bytes(P)); f = tempfile.mkdtemp() + '/m.rvt'; cfb.write(c, f)
+    assert any('offset 18' in x for x in adapters.RvtAdapter().source_damage(open(f, 'rb').read()))
