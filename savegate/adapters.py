@@ -357,8 +357,8 @@ class DwgAdapter:
         return 'ok %s %d objects' % (m.version, len(m.objs))
 
 
-def _record_stamp_bad(j):
-    """c7x-fam2020 2026-11-13: every partition record carries a 32-bit stamp = Adler-32 of its body (137 of 137 sampled real rfa/rvt files, all records). A flipped stamp with the member re-deflated and gzip CRC + page ECC re-stamped passed every other check. Walks the joined member payload like the reader (header list, then R and Z record lists per document) with 8- then 4-byte ids; if neither width parses the whole stream structurally the check stays silent (other checks own that). Returns the first mismatching record id or None."""
+def _record_stamp_bad(j, strict=False):
+    """c7x-fam2020 2026-11-13: every partition record carries a 32-bit stamp = Adler-32 of its body (137 of 137 sampled real rfa/rvt files, all records). A flipped stamp with the member re-deflated and gzip CRC + page ECC re-stamped passed every other check. Walks the joined member payload like the reader (header list, then R and Z record lists per document) with 8- then 4-byte ids; if neither width parses the whole stream structurally the check stays silent (other checks own that). Returns the first mismatching record id or None; strict=True (16-byte record headers, 2024-2026: 137 of 137 genuine streams walk with 8-byte ids) returns -1 when the walk fails, i.e. a record length or id field was damaged (flipping one record-length bit with gzip CRC and page ECC re-stamped passed every check). The 2022 layout is not strict (1 of 22 genuine 2022 streams does not walk)."""
     import zlib as _z, struct
     for W in (8, 4):
         p = 0; neg = (1 << (8 * W)) - 1; bad = None; n = len(j); okwalk = True
@@ -383,7 +383,7 @@ def _record_stamp_bad(j):
         except (ValueError, struct.error, IndexError):
             okwalk = False
         if okwalk: return bad
-    return None
+    return -1 if strict else None
 
 
 def _first_member_record_sizes(streams):
@@ -751,6 +751,7 @@ class RvtAdapter:
                     nl_ = struct.unpack_from('<H', e_, 64)[0]; l_, r_, c_ = struct.unpack_from('<3I', e_, 68)
                     if e_[67] not in (0, 1) or nl_ % 2 or not 2 <= nl_ <= 64 or e_[nl_ - 2:nl_] != b'\0\0' or any(e_[nl_:64]) or any(e_[:nl_ - 2][i_:i_ + 2] == b'\0\0' for i_ in range(0, nl_ - 2, 2)): _bad += 1
                     elif any(v_ != 0xFFFFFFFF and v_ >= len(_de) for v_ in (l_, r_, c_)): _bad += 1
+                    elif e_[66] == 1 and (any(e_[96:100]) or struct.unpack_from('<I', e_, 116)[0] or any(e_[120:128])): _bad += 1      # c7x-rvtread queue 92: storage entry with state bits, start sector or size set (2026/2022 sweep: accepted by every other rule)
                     elif e_[66] == 2 and (c_ != 0xFFFFFFFF or any(e_[80:116]) or struct.unpack_from('<I', e_, 124)[0]): _bad += 1
                 if _bad: errs.append('directory: %d entr%s with a damaged name length / colour / padding / sibling id, or a stream entry with child, CLSID, state, times or size high bits set' % (_bad, 'y' if _bad == 1 else 'ies'))
         except Exception: pass
@@ -852,8 +853,10 @@ class RvtAdapter:
                         if k + 1 < len(_mem) and _mem[k + 1]['pos'] - m['end'] >= 6 and struct.unpack_from('<I', P, m['end'] + 2)[0] != m['end'] - m['pos'] + 8:      # the frame behind each member repeats its compressed length + 8 (every gap of every partition of the real files); a restamped-ECC deflate corruption made the walker lose a member and nothing else noticed (7 of 40 flips)
                             errs.append('%s member %d: frame length does not match the member' % (n, k)); break
                     if not errs and sum(len(m['raw']) for m in _mem) < (96 << 20):
-                        _bad = _record_stamp_bad(b''.join(bytes(m['raw']) for m in _mem))
-                        if _bad is not None: errs.append('%s: record %d has a stamp that is not the Adler-32 of its body' % (n, _bad))
+                        _strict = _first_member_record_sizes({n: type('E', (), {'data': d})()}) == {16}
+                        _bad = _record_stamp_bad(b''.join(bytes(m['raw']) for m in _mem), _strict)
+                        if _bad == -1: errs.append('%s: the record walk fails (a record length or id field is damaged)' % n)
+                        elif _bad is not None: errs.append('%s: record %d has a stamp that is not the Adler-32 of its body' % (n, _bad))
                 else:
                     i = P.find(rvtw.GZ)
                     if i < 0: continue

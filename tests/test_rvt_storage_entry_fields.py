@@ -1,0 +1,15 @@
+"""c7x-rvtread queue 92: a directory STORAGE entry (type 1) with state bits, start sector or size set was accepted by the gate (2026 Construction template: Formats/Global/Partitions entries, xor 0x10 at state byte 96, start 116, size 120)."""
+import os, sys, struct, pytest
+sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]
+from savegate import adapters
+F = os.path.expanduser('~/rvt-research/corpus/2026/77_Construction-DefaultMetric.rte')
+@pytest.mark.skipif(not os.path.exists(F), reason='no corpus sample')
+@pytest.mark.parametrize('off', [96, 116, 120])
+def test_storage_entry_fields_flagged(off):
+    b = bytearray(open(F, 'rb').read()); ss = 1 << struct.unpack_from('<H', b, 30)[0]
+    base = (struct.unpack_from('<I', b, 48)[0] + 1) * ss; assert b[base + 128 + 66] == 1   # entry 1 = Formats
+    b[base + 128 + off] ^= 0x10
+    assert any('directory' in e for e in adapters.RvtAdapter().source_damage(bytes(b)))
+@pytest.mark.skipif(not os.path.exists(F), reason='no corpus sample')
+def test_clean_not_flagged():
+    assert not adapters.RvtAdapter().source_damage(open(F, 'rb').read())
