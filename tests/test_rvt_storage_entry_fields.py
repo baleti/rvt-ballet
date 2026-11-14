@@ -13,3 +13,8 @@ def test_storage_entry_fields_flagged(off):
 @pytest.mark.skipif(not os.path.exists(F), reason='no corpus sample')
 def test_clean_not_flagged():
     assert not adapters.RvtAdapter().source_damage(open(F, 'rb').read())
+@pytest.mark.skipif(not os.path.exists(F), reason='no corpus sample')
+def test_root_state_flagged():
+    b = bytearray(open(F, 'rb').read()); ss = 1 << struct.unpack_from('<H', b, 30)[0]
+    base = (struct.unpack_from('<I', b, 48)[0] + 1) * ss; b[base + 96] ^= 0x10
+    assert any('directory' in e for e in adapters.RvtAdapter().source_damage(bytes(b)))
