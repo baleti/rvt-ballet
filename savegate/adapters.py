@@ -781,6 +781,18 @@ class RvtAdapter:
         if not any(n.startswith('Partitions/') for n in S): errs.append('no Partitions/* stream')
         _pn = [n for n in S if n.startswith('Partitions/') and not n[11:].isdigit()]
         if _pn: errs.append('Partitions member name is not a decimal number (damaged directory entry name)')      # c7x-rvtread queue 92d: name byte flip of a partition entry ('61' -> '&1') was accepted; all digits in 248 of 248 corpus+real files
+        try:      # c7x-rvtread queue 117: Formats/Latest size -16 (2022 Precast, directory size low byte flip) shortens the last ECC page, the payload loses 22 bytes and the last gzip member is incomplete; Revit 2022 hangs/crashes (reproduced twice, clean control opens). Every gzip member found in Formats/Latest and Global/Latest must inflate to its end: 0 of 226 genuine corpus+real files flagged.
+            import zlib as _z
+            for _n in ('Formats/Latest', 'Global/Latest'):
+                if _n not in S: continue
+                _P = rvtw.Stream(S[_n].data).payload; _p = _P.find(b'\x1f\x8b\x08')
+                while _p >= 0:
+                    _o = _z.decompressobj(31)
+                    try: _o.decompress(_P[_p:])
+                    except _z.error: _o = None
+                    if _o is None or not _o.eof: errs.append('%s: a gzip member is incomplete or damaged (stream truncated, directory size damaged?)' % _n); break
+                    _p = _P.find(b'\x1f\x8b\x08', len(_P) - len(_o.unused_data))
+        except Exception: pass
         try:      # the declared size must need exactly the sectors of its chain (a 'bytes after size are zero padding' test was tried and removed: real Revit .rvt leave non-zero bytes after the size in RevitPreview4.0, Contents, ElemTable, 20 of the .rvt/.rte/.rfa corpus files)
             cc = cfb.CFB(bytes(buf))
             _seen = {}      # c7x-rvtread queue 91b: a mini-FAT/FAT entry redirected into ANOTHER stream's chain (2026 template, mini-FAT entry 100: 101 -> 117) passed every size check and Revit 2026 refuses it (CorruptModelException): no sector may belong to two chains
