@@ -768,6 +768,7 @@ def params(path, geom=None):
         for e_, o_ in out.items():
             if o_['class'] != 'JoistSystem' or e_ not in recs or any(k_.split('|')[0] == 'Centerline Spacing' for k_ in o_['params']): continue
             f_ = recs[e_]['fields']; rule_ = f_.get('m_layoutRule')
+            if _CUR_YR[0] >= 2026 and f_.get('m_b3D') in (0, 1) and not os.environ.get('RVT_NONONPLANAR') and not any(k_.split('|')[0] == 'Non-planar' for k_ in o_['params']): _setp(o_['params'], 'Non-planar', 'Integer', f_['m_b3D'])          # 2026 only (parameter absent from 2020-2025 exports): 76 of 76 on Snowdon Structural
             if rule_ == 1 and isinstance(f_.get('m_spacing'), float): _setp(o_['params'], 'Centerline Spacing', 'Double', f_['m_spacing'])
             elif rule_ == 3:
                 try:
