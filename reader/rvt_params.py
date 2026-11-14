@@ -609,6 +609,14 @@ def params(path, geom=None):
     for eid_, o_ in out.items():          # LinearDimString Total Length = sum of the segment values (Snowdon 2024: 81 of 90 multi-segment strings are the sum; the learned map gave the first segment)
         if o_['class'] != 'LinearDimString' or os.environ.get('RVT_NODIMSUM'): continue
         try:
+            eqi_ = recs[eid_]['fields'].get('m_ArrEqualityFormulaInfo_DimEqSegInfoArr') or {}; eq_ = (eqi_.get('m_arr') or []) if eqi_.get('m_isLazy') == 1 else []
+            if eq_ and not os.environ.get('RVT_NODIMEQ') and ((eq_[0].get('m_values') or [{}])[0].get('m_value') == -1.0):          # equality (EQ) dimension: Revit reports -(number of segments) as Total Length and -1 as Value (Snowdon 2024: 7 of 7)
+                ns_ = len(recs[eid_]['fields']['m_ArrSegInfo'])
+                _setp(o_['params'], 'Total Length', 'Double', float(-ns_))
+                if ns_ == 1: _setp(o_['params'], 'Value', 'Double', -1.0)
+                continue
+        except Exception: pass
+        try:
             sg_ = [x_.get('m_lockedValue') for x_ in recs[eid_]['fields']['m_ArrSegInfo']]
             if len(sg_) > 1 and all(isinstance(x_, float) for x_ in sg_): _setp(o_['params'], 'Total Length', 'Double', sum(sg_))
         except Exception: pass
