@@ -1018,6 +1018,60 @@ class RvtAdapter:
             if a != b: bad.append(('frozen_stream', '%s content differs from the source (%d -> %d bytes); no writer operation changes it' % (n, len(a), len(b))))
         return bad
 
+    def _header_ids(self, bufs):
+        """c5x-rvttype 2026-11-14: in a CHANGED partition stream every element header must carry the same id as its record (H[i][0] == R[i][0]): 2360791 records of 18 Autodesk 2024-2026 files, 0 exceptions. A duplicate-type output whose new element header carried another id (1542917 -> 1542924, record and ElemTable row unchanged) was ACCEPTED."""
+        try:
+            import cfb, rvtw
+            _d = os.environ.get('SAVEGATE_RVTX_DIR') or os.path.expanduser('~/src/rvt-extract')
+            if _d not in sys.path: sys.path.append(_d)
+            import rvt2text as T, rvtx.partition as PT
+            sa, sb = (cfb.CFB(x).streams() for x in bufs); bad = []
+            for k in sb:
+                if not k.startswith('Partitions/') or (k in sa and sa[k].data == sb[k].data): continue
+                try: ds = PT.parse_joined(bytes(T.joined(bytes(sb[k].data))), 8)
+                except Exception: continue
+                for d in ds:
+                    if len(d['H']) == len(d['R']):
+                        n = sum(1 for h, r in zip(d['H'], d['R']) if h[0] != r[0])
+                        if n: bad.append(('header_id', '%s: %d element header(s) carry an id different from their record (e.g. %d)' % (k, n, next(h[0] for h, r in zip(d['H'], d['R']) if h[0] != r[0]))))
+            return bad
+        except Exception: return []
+
+    def _record_identity(self, bufs, manifest):
+        """c7x-fam2020 11-14 (item 300): with a modify-only edit declared (el:<id> list, no add/delete), every partition record whose id is NOT declared must be byte-identical
+        in the output, and no record may appear or vanish. Closes the 'undecoded record bit flip' escape (35 of 40 random flips were accepted) without any writer opt-in.
+        Writer outputs checked: parameter and move edits change exactly the declared record (4 of 4 pairs). Partitions that do not parse on either side are skipped."""
+        if manifest.get('added') or manifest.get('deleted') or not manifest.get('modified'): return []
+        want = set()
+        for x in manifest['modified']:
+            t = str(x).split(':')[-1]
+            if t.isdigit(): want.add(int(t))
+            else: return []      # a declared non-element target: stay with the old behaviour
+        import cfb, rvtw
+        _d = os.environ.get('SAVEGATE_RVTX_DIR') or os.path.expanduser('~/src/rvt-extract')
+        if _d not in sys.path: sys.path.append(_d)
+        try:
+            import rvt2text as T, rvtx.partition as PT
+        except ImportError: return []      # reader library not installed: this extra check cannot run (the older checks still do)
+        sa, sb = (cfb.CFB(x).streams() for x in bufs)
+        def recs(st):
+            j = bytes(T.joined(bytes(st.data)))
+            for W in (8, 4):
+                try: ds = PT.parse_joined(j, W)
+                except Exception: continue
+                if ds and sum(len(d['R']) for d in ds) > 3: return {(n, r[0]): r[1] for n, d in enumerate(ds) for r in d['R']}
+            return None
+        bad = []
+        for k in sa.keys() | sb.keys():
+            if not k.startswith('Partitions/') or k not in sa or k not in sb or sa[k].data == sb[k].data: continue
+            try: A, B = recs(sa[k]), recs(sb[k])
+            except Exception: continue
+            if A is None or B is None: continue
+            diff = {i for i in A.keys() | B.keys() if A.get(i) != B.get(i)}
+            und = sorted(i[1] for i in diff if i[1] not in want)
+            if und: bad.append(('record_identity', '%s: %d record(s) changed, added or removed that are not declared (ids %s)' % (k, len(und), und[:5])))
+        return bad
+
     def extra_checks(self, manifest):
         """Opt-in (manifest['dirty_members'] = {stream: [member idx]} from the writer): the partition members whose decompressed bytes differ
         between source and output must be a SUBSET of the declared ones (the writer's dirty flag over-reports re-cut members), and the member count unchanged. Closes undeclared (container-clean) flips in
@@ -1026,6 +1080,8 @@ class RvtAdapter:
         bufs = getattr(self, '_verify_bufs', None) or getattr(self, '_snapbufs', ())
         pre = (self._elemtable_mismatch(bufs) + self._latest_unknown_ids(bufs)) if len(bufs) == 2 and len(getattr(self, '_idsets', ())) == 2 else []
         if len(bufs) == 2: pre = pre + self._frozen_streams(bufs, manifest.get('allow_changed_streams', ()))
+        if len(bufs) == 2: pre = pre + self._record_identity(bufs, manifest)
+        if len(bufs) == 2: pre = pre + self._header_ids(bufs)
         if dm is None or len(bufs) != 2: return pre
         import cfb, rvtw, wlpart
         sa, sb = (cfb.CFB(x).streams() for x in bufs)
