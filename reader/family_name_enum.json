@@ -1,5 +1,14 @@
 {
+"CompoundCeilingType": {
+"field": "m_isThick",
+"map": {
+"0": "Basic Ceiling",
+"1": "Compound Ceiling"
+}
+},
 "ConceptualConstructionType": {
+"field": "m_massSurfaceSubCategoryId",
+"map": {
 "-2003414": "Mass Roof",
 "-2003417": "Mass Opening",
 "-2003418": "Mass Shade",
@@ -12,8 +21,11 @@
 "4292963878": "Mass Shade",
 "4292963879": "Mass Opening",
 "4292963882": "Mass Roof"
+}
 },
 "DBViewType": {
+"field": "m_systemFamilyIdx",
+"map": {
 "102": "3D View",
 "103": "Walkthrough",
 "104": "Rendering",
@@ -33,11 +45,95 @@
 "119": "Graphical Column Schedule",
 "120": "Structural Plan",
 "121": "Analysis Report"
+}
 },
 "DimensionStyle": {
+"field": "m_dimensionStyleType",
+"map": {
 "0": "Linear Dimension Style",
 "1": "Angular Dimension Style",
 "2": "Radial Dimension Style",
 "9": "Diameter Dimension Style"
+}
+},
+"FloorAttributes": {
+"field": "m_footingType",
+"map": {
+"0": "Floor",
+"1": "Foundation Slab"
+}
+},
+"ImageSymbol": {
+"field": "m_flags",
+"map": {
+"0": "Raster image",
+"1": "PDF image"
+}
+},
+"MEPSystemZoneElementType": {
+"field": "m_geometricDefinition",
+"map": {
+"0": "Sketch-Based",
+"2": "Space-Based"
+}
+},
+"RbsCableTrayType": {
+"field": "m_bBranchTypeTee",
+"map": {
+"0": "Cable Tray without Fittings",
+"1": "Cable Tray with Fittings"
+}
+},
+"RbsConduitType": {
+"field": "m_bWithFitting",
+"map": {
+"0": "Conduit without Fittings",
+"1": "Conduit with Fittings"
+}
+},
+"RebarBendingDetailType": {
+"field": "m_displayMode",
+"map": {
+"0": "Bending Detail Realistic",
+"1": "Bending Detail Schematic"
+}
+},
+"SpotElevationStyle": {
+"field": "m_dimensionStyleType",
+"map": {
+"10": "Alignment Station Labels",
+"4": "Spot Elevations",
+"5": "Spot Coordinates",
+"8": "Spot Slopes"
+}
+},
+"StairsLandingType": {
+"field": "m_hasMonolithicSupport",
+"map": {
+"0": "Non-Monolithic Landing",
+"1": "Monolithic Landing"
+}
+},
+"StairsPathType": {
+"field": "m_stairsPathDirection",
+"map": {
+"0": "Fixed Up Direction",
+"1": "Automatic Up/Down Direction"
+}
+},
+"StairsRunType": {
+"field": "m_hasMonolithicSupport",
+"map": {
+"0": "Non-Monolithic Run",
+"1": "Monolithic Run"
+}
+},
+"StairsType": {
+"field": "m_constructionMethod",
+"map": {
+"0": "Assembled Stair",
+"1": "Cast-In-Place Stair",
+"2": "Precast Stair"
+}
 }
 }
