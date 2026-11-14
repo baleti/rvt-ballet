@@ -1138,6 +1138,15 @@ class RvtAdapter:
                 _a, _b = (_c.CFB(x).streams() for x in bufs)
                 if 'Global/Latest' in _a and 'Global/Latest' in _b and len(_a['Global/Latest'].data) != len(_b['Global/Latest'].data): pre = pre + [('latest_size', 'Global/Latest changed size (%d -> %d) though add/delete never resizes it' % (len(_a['Global/Latest'].data), len(_b['Global/Latest'].data)))]
             except Exception: pass
+        if len(bufs) == 2 and (manifest.get('modified') or manifest.get('deleted')) and not manifest.get('added'):      # c7x-fam2020 11-14 item 322: the writer re-cuts a changed partition at the SAME payload length (zero padding absorbs the difference): 35 of 35 changed partitions of real modify/delete outputs. Zero bytes appended to a partition payload are invisible to the reader (they follow the last gzip member), so the length is the only handle. Add edits may grow a partition (1 of 53 did) and are not judged here.
+            try:
+                import cfb as _c, rvtw as _w
+                _a, _b = (_c.CFB(x).streams() for x in bufs)
+                for _k in sorted(_a.keys() & _b.keys()):
+                    if not _k.startswith('Partitions/') or _k in manifest.get('allow_changed_streams', ()) or bytes(_a[_k].data) == bytes(_b[_k].data): continue
+                    _la, _lb = len(_w.Stream(_a[_k].data).payload), len(_w.Stream(_b[_k].data).payload)
+                    if _la != _lb: pre = pre + [('partition_size', '%s payload length changed (%d -> %d) though the edit never resizes a partition' % (_k, _la, _lb))]
+            except Exception: pass
         if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted')):      # c7x-fam2020 11-14 item 321: add/delete change only Global/ElemTable, Global/Latest and partitions in the 5 real writer add/delete pairs (Revit-own add re-saves change many more, they never reach an in-place save); every other stream must stay raw identical, so a tail append is seen
             try:
                 import cfb as _c

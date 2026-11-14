@@ -71,3 +71,15 @@ def test_add_delete_other_stream_tail_append_refused(tmp_path, pair, m, stream):
     assert chk(out) == []
     c = cfb.CFB(out); st = c.streams()[stream]; st.data = bytes(st.data) + bytes(16)
     cfb.write(c, str(tmp_path / 'm.bin')); assert chk(open(tmp_path / 'm.bin', 'rb').read())
+
+@pytest.mark.skipif(not all(os.path.exists(p) for p in MOD), reason='local pair absent')
+def test_modify_partition_zero_append_refused(tmp_path):
+    """c7x-fam2020 item 322: zero bytes appended to a changed partition payload were accepted (record_identity and all stream checks blind to the tail)."""
+    import sys; sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); import cfb, rvtw
+    src, out = open(MOD[0], 'rb').read(), open(MOD[1], 'rb').read(); m = {'modified': ['el:159330', 'el:159377']}
+    def chk(o):
+        a = RvtAdapter(); a._verify_bufs = [src, o]; return [x for x in a.extra_checks(m) if x[0] == 'partition_size']
+    assert chk(out) == []
+    c = cfb.CFB(out); S = c.streams(); k = 'Partitions/13'
+    st = rvtw.Stream(S[k].data); st.payload = bytes(st.payload) + bytes(16); S[k].data = st.build(st.payload)
+    cfb.write(c, str(tmp_path / 'm.bin')); assert chk(open(tmp_path / 'm.bin', 'rb').read())
