@@ -559,6 +559,10 @@ def _rvt_elemtable_damage(S, buf):
                         for q in range(n):
                             r = 6 + 40 * q
                             if a[r:r + 8] != a[r + 20:r + 28] and not any(a[r + 8:r + 12]): return ['Global/ElemTable: row %d does not repeat its element id at offset 20 (the row id was damaged)' % q]
+                    if rw == 28:      # c7x-fam2020 2026-11-14: a 28-byte row (2018-2023) repeats its id (u32) at offset 4: 190500 rows of 82 genuine files, 0 exceptions
+                        for q in range(n):
+                            r = 6 + 28 * q
+                            if a[r:r + 4] != a[r + 4:r + 8]: return ['Global/ElemTable: row %d does not repeat its element id at offset 4 (the row id was damaged)' % q]
                     return []
             for T in tails:
                 if t > T and (t - T) % rw == 0 and (t - T) // rw <= 8: return ['Global/ElemTable: %d row(s) of trailing data after the counted rows (count %d lowered?)' % ((t - T) // rw, n)]

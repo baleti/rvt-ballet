@@ -58,3 +58,17 @@ def test_elemtable_row_id_flip_detected():
     body[6 + 40 * q] ^= 1
     st.data = s.build(P[:i] + rvtw.gz_member(bytes(body), P[i:i + 10])); f = tempfile.mkdtemp() + '/m.rte'; cfb.write(c, f)
     assert any('repeat its element id' in x for x in adapters.RvtAdapter().source_damage(open(f, 'rb').read()))
+
+
+def test_elemtable_28byte_row_id_flip_detected():
+    """2018-2023 ElemTable rows are 28 bytes and repeat the id (u32) at offset 4 (190500 rows of 82 genuine files, 0 exceptions); one id bit flipped with gzip CRC + ECC re-stamped passed every check."""
+    import cfb, rvtw
+    G = os.path.expanduser('~/rvt-research/corpus/2020/18_rst_basic_sample_project.rvt')
+    if not os.path.exists(G): pytest.skip('no 2020 Autodesk sample')
+    raw = open(G, 'rb').read(); assert adapters.RvtAdapter().source_damage(raw) == []
+    c = cfb.CFB(raw); st = c.streams()['Global/ElemTable']; s = rvtw.Stream(st.data); P = s.payload; i = P.find(rvtw.GZ)
+    body = bytearray(zlib.decompressobj(-15).decompress(P[i + 10:])); n = struct.unpack_from('<I', body, 2)[0]
+    if len(body) - 6 - 28 * n not in (19, 451): pytest.skip('not the 28-byte layout')
+    body[6 + 28 * 5] ^= 1
+    st.data = s.build(P[:i] + rvtw.gz_member(bytes(body), P[i:i + 10])); f = tempfile.mkdtemp() + '/m.rvt'; cfb.write(c, f)
+    assert any('repeat its element id' in x for x in adapters.RvtAdapter().source_damage(open(f, 'rb').read()))
