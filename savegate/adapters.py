@@ -692,6 +692,16 @@ def _rvt_contents_damage(h):
                 except Exception as ex: errs.append('Contents: gzip block does not inflate (%s)' % str(ex)[:60])
     return errs
 
+def _rec_keys(ds):
+    """{(chain, doc index, id, occurrence): body} over the H, R and Z chains of parsed partition documents"""
+    out = {}
+    for n, d in enumerate(ds):
+        for ch in 'HRZ':
+            seen = {}
+            for r in d[ch]:
+                o = seen.get(r[0], 0); seen[r[0]] = o + 1; out[(ch, n, r[0], o)] = r[1]
+    return out
+
 class RvtAdapter:
     name = 'rvt'
     def __init__(self, lib=None, elements_fn=None):
@@ -1059,16 +1069,24 @@ class RvtAdapter:
             for W in (8, 4):
                 try: ds = PT.parse_joined(j, W)
                 except Exception: continue
-                if ds and sum(len(d['R']) for d in ds) > 3: return {(n, r[0]): r[1] for n, d in enumerate(ds) for r in d['R']}
+                if ds and sum(len(d['R']) for d in ds) > 3: return _rec_keys(ds), PT.serialize(ds, W)[0] == j      # second value: the A (previous length) and stamp (adler) fields are canonical
             return None
         bad = []
         for k in sa.keys() | sb.keys():
             if not k.startswith('Partitions/') or k not in sa or k not in sb or sa[k].data == sb[k].data: continue
-            try: A, B = recs(sa[k]), recs(sb[k])
-            except Exception: continue
-            if A is None or B is None: continue
+            try: A = recs(sa[k])
+            except Exception: continue      # the source itself does not parse: nothing to compare
+            if A is None: continue
+            A, canon_a = A
+            try: B = recs(sb[k])
+            except Exception as ex: B = None; _why = type(ex).__name__
+            if B is not None:
+                B, canon_b = B
+                if canon_a and not canon_b: bad.append(('record_identity', '%s: previous-length (A) or stamp fields of the output records are not canonical (the source is)' % k))
+            if B is None:      # the source parsed but the output does not: a damaged length or id field (seed 20 of the flip test raised struct.error and was waved through)
+                bad.append(('record_identity', '%s parses in the source but not in the output' % k)); continue
             diff = {i for i in A.keys() | B.keys() if A.get(i) != B.get(i)}
-            und = sorted(i[1] for i in diff if i[1] not in want)
+            und = sorted(i[2] for i in diff if i[2] not in want)
             if und: bad.append(('record_identity', '%s: %d record(s) changed, added or removed that are not declared (ids %s)' % (k, len(und), und[:5])))
         return bad
 
