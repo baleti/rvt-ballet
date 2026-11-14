@@ -6,7 +6,7 @@ F = os.path.expanduser('~/rvt-samples/racbasicsamplefamily-2025.rfa')
 pytestmark = pytest.mark.skipif(not os.path.exists(F), reason='no Autodesk sample')
 
 
-def _flip_first_stamp():
+def _flip_first_stamp(field='stamp'):
     import cfb, rvtw
     raw = open(F, 'rb').read(); c = cfb.CFB(raw); ss = c.streams(); pn = sorted(k for k in ss if k.startswith('Partitions/'))[0]; st = ss[pn]; s = rvtw.Stream(st.data); P = s.payload
     p = P.find(rvtw.GZ)
@@ -15,7 +15,7 @@ def _flip_first_stamp():
         for o in range(0, len(body) - 20):
             s_, L = struct.unpack_from('<II', body, o + 8)
             if 0 < L < 3000 and o + 16 + L <= len(body) and zlib.adler32(bytes(body[o + 16:o + 16 + L])) == s_:
-                body[o + 8] ^= 1
+                body[o + (8 if field == 'stamp' else 12)] ^= 1      # stamp low bit, or the record length low bit
                 m = rvtw.gz_member(bytes(body), P[p:p + 10], target_deflate_len=end - p - 18)
                 if len(m) != end - p: break
                 st.data = s.build(P[:p] + m + P[end:]); f = tempfile.mkdtemp() + '/m.rfa'; cfb.write(c, f)
@@ -31,3 +31,9 @@ def test_genuine_sample_clean():
 def test_flipped_record_stamp_detected():
     out = _flip_first_stamp()
     assert any('Adler-32' in x for x in adapters.RvtAdapter().source_damage(out))
+
+
+def test_flipped_record_length_detected():
+    """one record-length bit (member re-deflated to the same size, gzip CRC + ECC re-stamped) misaligns the record walk: passed every check before (2024-2026 layout only)."""
+    out = _flip_first_stamp('len')
+    assert any('record walk fails' in x or 'Adler-32' in x for x in adapters.RvtAdapter().source_damage(out))
