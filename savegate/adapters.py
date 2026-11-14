@@ -1068,9 +1068,10 @@ class RvtAdapter:
         """c7x-fam2020 11-14 (item 300): with a modify-only edit declared (el:<id> list, no add/delete), every partition record whose id is NOT declared must be byte-identical
         in the output, and no record may appear or vanish. Closes the 'undecoded record bit flip' escape (35 of 40 random flips were accepted) without any writer opt-in.
         Writer outputs checked: parameter and move edits change exactly the declared record (4 of 4 pairs). Partitions that do not parse on either side are skipped."""
-        if manifest.get('added') or not (manifest.get('modified') or manifest.get('deleted')): return []      # add edits: not covered yet (new records, owner lists)
+        if not (manifest.get('modified') or manifest.get('deleted') or manifest.get('added')): return []
+        adds = bool(manifest.get('added'))      # an add may create records of any id (a view adds sub-elements), but must not touch or drop an existing one: Revit-validated ADD outputs (wall, view) add only new H/R/Z records, 0 changed (3 pairs)
         want = set()
-        for x in list(manifest.get('modified') or ()) + list(manifest.get('deleted') or ()):
+        for x in list(manifest.get('modified') or ()) + list(manifest.get('deleted') or ()) + list(manifest.get('added') or ()):
             t = str(x).split(':')[-1]
             if t.isdigit(): want.add(int(t))
             else: return []      # a declared non-element target: stay with the old behaviour
@@ -1103,7 +1104,7 @@ class RvtAdapter:
             if B is None:      # the source parsed but the output does not: a damaged length or id field (seed 20 of the flip test raised struct.error and was waved through)
                 bad.append(('record_identity', '%s parses in the source but not in the output' % k)); continue
             diff = {i for i in A.keys() | B.keys() if A.get(i) != B.get(i)}
-            und = sorted(i[2] for i in diff if i[2] not in want)
+            und = sorted(i[2] for i in diff if i[2] not in want and not (adds and i not in A))
             if und: bad.append(('record_identity', '%s: %d record(s) changed, added or removed that are not declared (ids %s)' % (k, len(und), und[:5])))
         return bad
 
