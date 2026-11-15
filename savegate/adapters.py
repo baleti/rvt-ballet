@@ -1328,6 +1328,7 @@ class RvtAdapter:
                     if i in _chain: ra = b''.join(bytes(A.mem[t]['raw']) for t in _chain[i]); rb = b''.join(bytes(B.mem[t]['raw']) for t in _chain[i])
                     else: ra, rb = A.mem[i]['raw'], B.mem[i]['raw']
                     if len(ra) >= 1 << 22 or len(rb) >= 1 << 22: continue
+                    if i not in _chain and len(ra) != len(rb) and (manifest.get('member_raw_sha256') or {}).get(k, {}).get(str(i)) == __import__('hashlib').sha256(bytes(rb)).hexdigest(): continue      # a string growth re-lays one member out (header cksum/len + offset fixups over tens of KB, measured 31 KB on a 2026 Site member): the member is pinned byte-exactly to the writer's own output by member_raw_sha256, so the single-window rule adds nothing; a flip changes the hash and is refused by member_digest
                     pre = 0; m_ = min(len(ra), len(rb))
                     while pre < m_ and ra[pre] == rb[pre]: pre += 1
                     suf = 0
