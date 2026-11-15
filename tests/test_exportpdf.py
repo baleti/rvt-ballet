@@ -31,3 +31,8 @@ def test_unknown_set_lists_available():
 
 
 def test_safe_name(): assert X.safe_name("A/1 x") == "A_1_x"
+
+
+def test_2021_layout():
+    f = F([{"class": "ViewSheetSet", "id": 1, "fields": {"m_name": "S", "m_sViewSheetIds": [13, 16]}}])
+    assert X.set_members(f, "S") == [13, 16]

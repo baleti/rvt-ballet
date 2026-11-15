@@ -19,7 +19,9 @@ def set_members(f, name):
     sets = {}
     for r in f.recs('ViewSheetSet'):
         fl = r['fields']
-        sets[str(ob(fl.get('m_name')))] = _ids(path(fl, 'm_orderedViewSheetList', 'm_dbDrawingIds'))
+        lst = path(fl, 'm_orderedViewSheetList', 'm_dbDrawingIds')
+        if lst is None: lst = fl.get('m_sViewSheetIds')          # 2021 files: DBDrawing ids under m_sViewSheetIds
+        sets[str(ob(fl.get('m_name')))] = _ids(lst)
     for n, m in sets.items():
         if n.strip().lower() == name.strip().lower(): return m
     raise KeyError('no sheet set %r; available: %s' % (name, ', '.join(sorted(sets)) or 'none'))
