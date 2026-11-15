@@ -140,3 +140,19 @@ def test_gap_framing_flip_refused(tmp_path, pair, m):
     c = cfb.CFB(out); st = c.streams()['Partitions/13']; s = rvtw.Stream(bytes(st.data)); p = wlpart.Partition(s)
     pl = bytearray(s.payload); pl[p.mem[300]['pos'] - 20] ^= 0xff; st.data = s.build(bytes(pl))
     cfb.write(c, str(tmp_path / 'm.bin')); assert chk(open(tmp_path / 'm.bin', 'rb').read())
+
+@pytest.mark.skipif(not all(os.path.exists(p) for p in ADD + MOD + DEL), reason='local pair absent')
+@pytest.mark.parametrize('pair,m,k', [(ADD, {'added': ['el:1028040']}, 'Partitions/20'), (MOD, {'modified': ['el:159330', 'el:159377']}, 'Partitions/13'), (DEL, {'deleted': ['el:147505', 'el:233172']}, 'Partitions/13')])
+@pytest.mark.parametrize('idx,back', [(5, 10), (300, 20), (300, 3)])
+def test_gap_derived_flip_refused(tmp_path, pair, m, k, idx, back):
+    """c7x-fam2020 item 369: a flipped byte in a framing record (length field or constant column) is refused on add, modify and delete outputs."""
+    import sys; sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); import cfb, rvtw, wlpart
+    src, out = open(pair[0], 'rb').read(), open(pair[1], 'rb').read()
+    def chk(o):
+        a = RvtAdapter(); a._verify_bufs = [src, o]; return [x for x in a.extra_checks(m) if x[0] in ('gap_derived', 'gap_framing')]
+    assert chk(out) == []
+    c = cfb.CFB(out); st = c.streams()[k]; s = rvtw.Stream(bytes(st.data)); p = wlpart.Partition(s)
+    pl = bytearray(s.payload); pl[p.mem[idx]['pos'] - back] ^= 0xff; st.data = s.build(bytes(pl))
+    cfb.write(c, str(tmp_path / 'm.bin'))
+    r = chk(open(tmp_path / 'm.bin', 'rb').read())
+    assert r, 'flip in a framing record between two unchanged members must be refused'

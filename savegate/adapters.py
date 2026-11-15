@@ -1160,6 +1160,27 @@ class RvtAdapter:
                     _bad = [_i for _i in range(len(_pa.gaps)) if bytes(_pa.gaps[_i]) != bytes(_pb.gaps[_i]) and not ({_i - 1, _i, _i + 1} & _md)]
                     if _bad: pre = pre + [('gap_framing', '%s: framing record(s) %s changed though no neighbouring member did' % (_k, _bad[:5]))]
             except Exception: pass
+        if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted') or manifest.get('modified')):      # c7x-fam2020 11-15 item 369: framing records of a changed partition stay self-consistent: u32 at +2 and +20 = adjacent member length + 8 (0 bad in 598 modify and 3 add partitions, 2024+2025), and every column constant across the SOURCE's 32-byte records keeps that value in the output; closes the add-edit side of gap_framing (Revit 2024 refused a flipped framing byte)
+            try:
+                import cfb as _c, rvtw as _w, wlpart as _wl, struct as _st
+                _a, _b = (_c.CFB(x).streams() for x in bufs)
+                for _k in sorted(_a.keys() & _b.keys()):
+                    if not _k.startswith('Partitions/') or _k in manifest.get('allow_changed_streams', ()) or bytes(_a[_k].data) == bytes(_b[_k].data): continue
+                    _sa, _sb = _w.Stream(_a[_k].data), _w.Stream(_b[_k].data); _pa, _pb = _wl.Partition(_sa), _wl.Partition(_sb)
+                    _ga = [bytes(g) for g in _pa.gaps if len(g) == 32]
+                    _cc = [j for j in range(32) if len(_ga) > 20 and len({g[j] for g in _ga}) == 1]
+                    _bad = []
+                    for _i in range(1, len(_pb.mem) - 1):
+                        _g = bytes(_pb.gaps[_i])
+                        if len(_g) != 32: continue
+                        _f = _st.unpack('<HIHIIIIII', _g); _m, _n = _pb.mem[_i], _pb.mem[_i + 1]
+                        if _f[1] != _m['end'] - _m['pos'] + 8 or _f[5] != _n['end'] - _n['pos'] + 8 or any(_g[j] != _ga[0][j] for j in _cc): _bad.append(_i)
+                    import hashlib as _hl      # item 371: Revit 2024 refused 2 of 3 add outputs with a flipped content-derived framing byte (col 12) that the length rules cannot see; a framing record between two members that both exist unchanged (consecutive) in the source must equal the source's record: 0 differences over 2580 matched pairs (wall add 1566, view add 1005, plus modify)
+                    _h = lambda _s, _p: [_hl.md5(bytes(_s.payload[_m['pos']:_m['end']])).digest() for _m in _p.mem]
+                    _ha, _hb = _h(_sa, _pa), _h(_sb, _pb); _d = {(_ha[_i], _ha[_i + 1]): bytes(_pa.gaps[_i]) for _i in range(len(_ha) - 1) if _i < len(_pa.gaps)}
+                    _bad += [_j for _j in range(min(len(_hb) - 1, len(_pb.gaps))) if _d.get((_hb[_j], _hb[_j + 1])) not in (None, bytes(_pb.gaps[_j]))]
+                    if _bad: pre = pre + [('gap_derived', '%s: %d framing record(s) inconsistent with their members or with the constant fields of the source (first %s)' % (_k, len(_bad), _bad[:5]))]
+            except Exception: pass
         if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted') or manifest.get('modified')):      # c7x-fam2020 11-15 item 353: bytes after the last gzip member of a changed partition = the source's own tail followed by zeros only (3 of 3 Revit-validated add/modify/delete pairs); a 0xff flip inside that zero part passed every other check and Revit 2024 did not open it (2 of 2 so far)
             try:
                 import cfb as _c, rvtw as _w, wlpart as _wl
