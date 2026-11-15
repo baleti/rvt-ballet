@@ -6,7 +6,7 @@ from .reader import File, INVALID
 _FQ = [p for p in os.environ.get("RVT_FQ_PATHS", "~/rvt-fq:~/rvt-ballet-big/core:~/rvt-ballet-big/vendor").split(":")]; _FQ = [os.path.expanduser(p) for p in _FQ]
 SHEET_CLASSES = ("PenWidthTableElem LinePatternElem FillPatternElem CategoryElem GStyleElem FontElem TextNoteAttributes TagNoteAttributes ProjectPhase AllProjectPhases "
                  "PhaseFilterElem ParameterFilterElement SelectionFilterElement Viewer Viewer3d ModelClipBox DBViewType DBViewTypeAreaPlan ViewportAttributes Viewport GCSViewport "
-                 "ScheduleInstance FamilyInstance FamilySymbol").split()
+                 "ScheduleInstance FamilyInstance FamilySymbol ViewSheetSet").split()
 
 
 OWNED = ("FamilyInstance", "Viewport", "GCSViewport", "ScheduleInstance")
