@@ -553,7 +553,7 @@ def test_unsupported_message_names_alternatives():
 
 @pytest.mark.parametrize('year', ['2016', '2017', '2018', '2019', '2022'])
 def test_rvt_other_years_refused_with_clear_message(year, tmp_path):
-    seed = os.environ.get('SG_RVT_SEED', '/tmp/sgcl3/2024_a.rte')       # writer-made synthetic scene, local only
+    seed = os.environ.get('SG_RVT_SEED') or next((p for p in ('/tmp/sgcl3/2024_a.rte', os.path.expanduser('~/rvt-research/write-lab/scenes/2024_house3.rte')) if os.path.exists(p)), '/tmp/sgcl3/2024_a.rte')       # writer-made synthetic scene, local only
     if not os.path.exists(seed): pytest.skip('no synthetic RVT seed (SG_RVT_SEED)')
     cfb = pytest.importorskip('cfb', reason='write-lab module, local only')
     from savegate.adapters import pick_adapter
@@ -802,7 +802,7 @@ def test_rvt_relabelled_year_refused(tmp_path):
     import re
     """c5x-rvtwrite2: a 2022 file whose year field was changed to 2024 (build stamp still 2021) was accepted for in-place save; the build-stamp cross-check refuses it"""
     cfb = pytest.importorskip('cfb', reason='write-lab module, local only')
-    seed = os.environ.get('SG_RVT_SEED', '/tmp/sgcl3/2024_a.rte')
+    seed = os.environ.get('SG_RVT_SEED') or next((p for p in ('/tmp/sgcl3/2024_a.rte', os.path.expanduser('~/rvt-research/write-lab/scenes/2024_house3.rte')) if os.path.exists(p)), '/tmp/sgcl3/2024_a.rte')
     if not os.path.exists(seed): pytest.skip('no synthetic RVT seed (SG_RVT_SEED)')
     from savegate.adapters import pick_adapter
     c = cfb.CFB(open(seed, 'rb').read()); e = c.streams()['BasicFileInfo']
