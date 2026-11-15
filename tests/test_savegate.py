@@ -303,7 +303,7 @@ def test_rvt_container_verify(tmp_path):
     c = cfb.CFB(same); e = c.streams()['Global/Latest']; e.data = e.data[:-1] + bytes([e.data[-1] ^ 1])
     cfb.write(c, str(tmp_path / 'mod.bin')); mod = open(tmp_path / 'mod.bin', 'rb').read()
     with pytest.raises(sg.VerifyFailed): sg.save(doc, mod, {})        # undeclared stream change
-    assert sg.save(doc, mod, {'modified': ['stream:Global/Latest']}).ok
+    assert sg.save(doc, mod, {'modified': ['stream:Global/Latest'], 'allow_changed_streams': ['Global/Latest']}).ok
     with pytest.raises(Exception): sg.save(doc, b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' + b'\0' * 600, {})
 
 
