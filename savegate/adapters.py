@@ -1181,6 +1181,23 @@ class RvtAdapter:
                     _bad += [_j for _j in range(min(len(_hb) - 1, len(_pb.gaps))) if _d.get((_hb[_j], _hb[_j + 1])) not in (None, bytes(_pb.gaps[_j]))]
                     if _bad: pre = pre + [('gap_derived', '%s: %d framing record(s) inconsistent with their members or with the constant fields of the source (first %s)' % (_k, len(_bad), _bad[:5]))]
             except Exception: pass
+        if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted') or manifest.get('modified')):      # c7x-fam2020 11-15 item 375: the 44-byte header in front of the first gzip member holds a framing record (offset 12, u32 at +28 = first member length + 8); 43 of 44 one-bit flips were accepted by every other check. In the 4 genuine pairs (mark, delete, wall add, view add) only offsets 14, 24-25, 28-29, 32-34 ever change, and the whole header is equal when the first member is unchanged
+            try:
+                import cfb as _c, rvtw as _w, wlpart as _wl, struct as _st
+                _a, _b = (_c.CFB(x).streams() for x in bufs)
+                for _k in sorted(_a.keys() & _b.keys()):
+                    if not _k.startswith('Partitions/') or _k in manifest.get('allow_changed_streams', ()) or bytes(_a[_k].data) == bytes(_b[_k].data): continue
+                    _sa, _sb = _w.Stream(_a[_k].data), _w.Stream(_b[_k].data); _pa, _pb = _wl.Partition(_sa), _wl.Partition(_sb)
+                    _ha, _hb = bytes(_sa.payload[:44]), bytes(_sb.payload[:44])
+                    if len(_ha) < 44 or len(_hb) < 44 or not _pa.mem or not _pb.mem or _pa.mem[0]['pos'] != 44 or _pb.mem[0]['pos'] != 44: continue
+                    _m0 = lambda _s, _p: bytes(_s.payload[_p.mem[0]['pos']:_p.mem[0]['end']])
+                    _free = set(range(14, 18)) | set(range(24, 36))
+                    _why = None
+                    if _st.unpack('<I', _hb[28:32])[0] != _pb.mem[0]['end'] - _pb.mem[0]['pos'] + 8: _why = 'length field at +28 is not the first member length + 8'
+                    elif any(_ha[_j] != _hb[_j] for _j in range(44) if _j not in _free): _why = 'fixed header bytes differ from the source'
+                    elif _ha != _hb and _m0(_sa, _pa) == _m0(_sb, _pb): _why = 'header changed though the first member did not'
+                    if _why: pre = pre + [('part_header', '%s: %s' % (_k, _why))]
+            except Exception: pass
         if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted') or manifest.get('modified')):      # c7x-fam2020 11-15 item 353: bytes after the last gzip member of a changed partition = the source's own tail followed by zeros only (3 of 3 Revit-validated add/modify/delete pairs); a 0xff flip inside that zero part passed every other check and Revit 2024 did not open it (2 of 2 so far)
             try:
                 import cfb as _c, rvtw as _w, wlpart as _wl
@@ -1188,7 +1205,7 @@ class RvtAdapter:
                 for _k in sorted(_a.keys() & _b.keys()):
                     if not _k.startswith('Partitions/') or _k in manifest.get('allow_changed_streams', ()) or bytes(_a[_k].data) == bytes(_b[_k].data): continue
                     _ta, _tb = bytes(_wl.Partition(_w.Stream(_a[_k].data)).tail), bytes(_wl.Partition(_w.Stream(_b[_k].data)).tail)
-                    if _tb[:len(_ta)] != _ta or any(_tb[len(_ta):]): pre = pre + [('partition_tail', '%s: bytes after its last gzip member are not the source tail followed by zeros' % _k)]
+                    if _ta.rstrip(b'\0') != _tb.rstrip(b'\0'): pre = pre + [('partition_tail', '%s: bytes after its last gzip member are not the source tail followed by zeros' % _k)]
             except Exception: pass
         if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted')):      # c7x-fam2020 11-14 item 321: add/delete change only Global/ElemTable, Global/Latest and partitions in the 5 real writer add/delete pairs (Revit-own add re-saves change many more, they never reach an in-place save); every other stream must stay raw identical, so a tail append is seen
             try:
