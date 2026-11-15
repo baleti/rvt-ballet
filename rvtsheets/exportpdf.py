@@ -58,7 +58,7 @@ def main(argv=None):
         chosen = [next((s for s in allsh if str(s['number']) == w), None) for w in want]
         if None in chosen: sys.exit('sheet number not found: %s' % want[chosen.index(None)])
     else:
-        f = m.decoder().f
+        f = m.decoder()[0].f
         try: dr = set_members(f, a.set_name)
         except KeyError as ex: sys.exit(str(ex.args[0]))
         chosen, miss = sheets_for_drawings(f, allsh, dr)
