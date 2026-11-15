@@ -36,3 +36,14 @@ def test_flip_in_member3_refused(monkeypatch):
     o = grown(80); r = bytearray(o[3]); r[900] ^= 1; o[3] = bytes(r); assert run(base(), o, monkeypatch)
 def test_undeclared_member_refused(monkeypatch):
     o = grown(80); o[5] = b'zz' * 10; assert run(base(), o, monkeypatch)
+
+def grown3(n):      # the same insertion cascades through members 3, 4 AND 5 (each re-cut at the cap)
+    s = base(); s[5] = bytes(range(256)) * 4 + s[5][:0]; blob = s[3] + s[4] + s[5]; blob = blob[:100] + b'X' * n + blob[100:]
+    return s[:3] + [blob[:CAP], blob[CAP:2 * CAP], blob[2 * CAP:]]
+
+def base3():
+    s = base(); s[5] = bytes(range(256)) * 4; return s
+
+def test_three_member_cascade_accepted(monkeypatch): assert run(base3(), grown3(80), monkeypatch, dm=(3, 4, 5)) == []
+def test_three_member_cascade_flip_refused(monkeypatch):
+    o = grown3(80); r = bytearray(o[5]); r[-200] ^= 1; o[5] = bytes(r); assert run(base3(), o, monkeypatch, dm=(3, 4, 5))

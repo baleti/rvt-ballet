@@ -1301,12 +1301,14 @@ class RvtAdapter:
                 _ds = sorted(diff & want)      # a length change that crosses the 128 KB member cap moves bytes into the NEXT member: judge a run of adjacent changed members as one concatenated block (c5x-fam2020: Model value >= 40 chars)
                 _skip = set(); _chain = {}
                 for i in _ds:
-                    if i in _skip or i + 1 not in diff or i + 1 not in want: continue
-                    if len(A.mem[i]['raw']) == len(B.mem[i]['raw']) and len(A.mem[i + 1]['raw']) == len(B.mem[i + 1]['raw']): continue
-                    _chain[i] = (i, i + 1); _skip.add(i + 1)
+                    if i in _skip: continue
+                    j = i      # a longer string can cascade the 128 KB re-cut through SEVERAL adjacent members (measured 85-87 on a 2024 template): judge the run of adjacent changed members as one block when any member of the run changed length
+                    while j + 1 in diff and j + 1 in want and j + 1 < len(A.mem) and j + 1 < len(B.mem): j += 1
+                    if not any(len(A.mem[t]['raw']) != len(B.mem[t]['raw']) for t in range(i, j + 1)): j = i
+                    if j > i: _chain[i] = tuple(range(i, j + 1)); _skip.update(range(i + 1, j + 1))
                 for i in _ds:
                     if i in _skip: continue
-                    if i in _chain: ra = bytes(A.mem[i]['raw']) + bytes(A.mem[i + 1]['raw']); rb = bytes(B.mem[i]['raw']) + bytes(B.mem[i + 1]['raw'])
+                    if i in _chain: ra = b''.join(bytes(A.mem[t]['raw']) for t in _chain[i]); rb = b''.join(bytes(B.mem[t]['raw']) for t in _chain[i])
                     else: ra, rb = A.mem[i]['raw'], B.mem[i]['raw']
                     if len(ra) >= 1 << 22 or len(rb) >= 1 << 22: continue
                     pre = 0; m_ = min(len(ra), len(rb))
