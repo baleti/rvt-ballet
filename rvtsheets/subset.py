@@ -33,7 +33,10 @@ class SubsetFile(File):
             for r in self.bycls.get(c, []):
                 h = hdr.get(r["id"])
                 if h and h[1] is not None: r["fields"]["m_ownerDBViewId"] = h[1]
-        self.eh = {e: {"m_categoryId": h[0], "m_ownerDBViewId": h[1]} for e, h in hdr.items() if h}
+        self.eh = {e: {"m_categroryId": h[0], "m_categoryId": h[0], "m_ownerViewId": h[1], "m_ownerDBViewId": h[1], "m_viewRules": {"m_nVisibleViewFlags": (h[4] if len(h) > 4 else None)}} for e, h in hdr.items() if h}       # ElementInfo reads the reader's misspelt m_categroryId / m_ownerViewId
         self.G = G
 
-    def tagname(self, tag): return None
+    def tagname(self, tag):
+        """class name of a record tag (File.classes[tag - 12]; fastquery's G['cnames'] is keyed by the same tag)"""
+        try: return self.G['cnames'].get(int(tag))
+        except Exception: return None
