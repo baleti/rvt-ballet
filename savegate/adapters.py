@@ -1349,9 +1349,13 @@ class RvtAdapter:
         return {k for k in getattr(self, '_keys', ()) if k.startswith(('stream:Partitions/', 'stream:Global/'))}
 
     def validate(self, buf):
-        import cfb
-        c = cfb.CFB(buf)
-        s = c.streams()
+        import cfb, struct
+        try:
+            c = cfb.CFB(buf)
+            s = c.streams()
+        except VerifyFailed: raise
+        except (AssertionError, IndexError, KeyError, struct.error, ValueError) as e:     # c1x-rvtread: a truncated/corrupt container used to surface as a bare AssertionError with no message
+            raise VerifyFailed('output is not a readable compound file (corrupt or truncated): %s' % (str(e) or type(e).__name__))
         for need in ('BasicFileInfo',):
             if need not in s: raise VerifyFailed('stream %s missing in output' % need)
         if len(buf) != (c.nsectors + 1) * c.ss + (512 - c.ss if c.major == 3 else 0) and len(buf) % c.ss:
