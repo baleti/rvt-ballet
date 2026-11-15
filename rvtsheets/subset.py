@@ -9,11 +9,18 @@ SHEET_CLASSES = ("PenWidthTableElem LinePatternElem FillPatternElem CategoryElem
                  "ScheduleInstance FamilyInstance FamilySymbol ViewSheetSet").split()
 
 
-OWNED = ("FamilyInstance", "Viewport", "GCSViewport", "ScheduleInstance")
+# classes a view draw reads beyond the sheet metadata (model elements, annotations, view-owned elements); found by comparing SubsetFile draws with the stock reader on
+# the Snowdon 2025 sample (view-shown classes missing from the first list: dimensions, spot elevations, shaft openings, arc walls, ...)
+MODEL_CLASSES = ("SWall ArcWall Floor Ceiling CeilingAndFloor Roof RoofBase RoofSoffit RoomElem Level Grid TextNote StairsElement StairsRun StairsPathElement Railing CurveElem "
+                 "FilledRegion IndependentTag RoomTag KeynoteTag Section Callout InteriorElev InteriorElevArrow RefPlane Mullion CurtainGrid ImageInstance Opening ShaftOpening "
+                 "ExtentElem CeilingGrid LinearDimString AngularDim RadialDim SpotElevation SpotSlope SpotCoordinate SpanDirectionSymbol BasePoint CoordinateSystemDisplayElem "
+                 "ElementGroup ContFooting JoistSystem BeamSystemTag ModelClipBox").split()
+
+OWNED = ("FamilyInstance", "Viewport", "GCSViewport", "ScheduleInstance", "Viewer3d")
 
 
 class SubsetFile(File):
-    def __init__(self, fn, classes=SHEET_CLASSES, prefixes=("DBView",), log=None):
+    def __init__(self, fn, classes=SHEET_CLASSES, prefixes=("DBView",), suffixes=("Attributes",), log=None):
         for p in _FQ:
             if os.path.isdir(p) and p not in sys.path: sys.path.insert(0, p)
         os.environ.setdefault("RVT_NO_CAP", "1")
@@ -21,7 +28,7 @@ class SubsetFile(File):
         FI._reduce = lambda c, rec: {"id": rec["id"], "fields": rec["fields"]}          # whole records (the stock reducer keeps a few fields per class; forked workers inherit this)
         self.fn = os.path.abspath(fn); self._g = None
         want = set(classes)
-        recs, hdr, G = FQ.classes(self.fn, lambda c: c in want or any(c.startswith(p) for p in prefixes),
+        recs, hdr, G = FQ.classes(self.fn, lambda c: c in want or any(c.startswith(p) for p in prefixes) or any(c.endswith(q) for q in suffixes),      # *Attributes: grid / level / text / line-style attribute records
                                   header_ids=lambda r: [e for (e, c) in r if c in OWNED], log=log)
         self.W = G.get("W"); self.idbits = 64 if (self.W or 4) == 8 else 32
         self.classes = []
