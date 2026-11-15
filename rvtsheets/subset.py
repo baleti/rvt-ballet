@@ -16,7 +16,7 @@ MODEL_CLASSES = ("SWall ArcWall Floor Ceiling CeilingAndFloor Roof RoofBase Roof
                  "ExtentElem CeilingGrid LinearDimString AngularDim RadialDim SpotElevation SpotSlope SpotCoordinate SpanDirectionSymbol BasePoint CoordinateSystemDisplayElem "
                  "ElementGroup ContFooting JoistSystem BeamSystemTag ModelClipBox").split()
 
-OWNED = ("FamilyInstance", "Viewport", "GCSViewport", "ScheduleInstance", "Viewer3d")
+OWNED = ("FamilyInstance", "Viewport", "GCSViewport", "ScheduleInstance", "Viewer3d") + tuple(MODEL_CLASSES)      # classes whose ElementHeader (category, owner view, view flags) is fetched
 
 
 class SubsetFile(File):
