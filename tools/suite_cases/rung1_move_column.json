@@ -1,0 +1,13 @@
+{
+  "category": "1. Move / rotate / resize",
+  "item": "column",
+  "case": "move structural column +1 ft x via rvtedit mv (writer), column without curve driver",
+  "years": {"2024": "~/rvt-research/corpus/2024/43_Snowdon_Towers_Sample_Structural.rvt",
+            "2026": "Revit-saved 2026 Snowdon Structural (c2x-diff/c4xaw26/base.rvt)"},
+  "pick": "column 606069 (CC24x24, category Structural Columns, 3 dependents: FamilyInstance, Floor, IndependentTag)",
+  "edit": {"op": "mv:606069:1:0:0", "tool": "rvtedit.py SRC OUT mv:606069:1:0:0"},
+  "refusals_expected": {"beam 606873 (FamInstCurveDriver)": "NotImplementedError, no file (tests/test_move_curvedriven.py)", "floor 621720": "NotImplementedError no origin fields"},
+  "oracle": "tools/rvt_vm_probe.py YEAR OUT 606069: open ok, cmp 0/0, no dialogs",
+  "readback": "PROBE 606069 location x = base x + 1, y,z equal, BB x min/max +1; offline rvt_diff: only FamilyInstance.m_instOrigin#1 and Trf.m_or#1 changed",
+  "status": "2026 PASS (2026-11-15: P x -70 -> -69, BB -71..-69 -> -70..-68); 2024 original: file saved, VM verdict pending (ddmin/probe_col24.out)"
+}
