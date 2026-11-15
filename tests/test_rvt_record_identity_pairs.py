@@ -113,3 +113,17 @@ def test_cfb_dir_entry_flip_refused():
     base = (struct.unpack_from('<I', out, 48)[0] + 1) * (1 << struct.unpack_from('<H', out, 30)[0])
     for off in (0, 10, 40, 66, 80, 95, 96, 128 + 5, 128 * 7 + 70, 128 * 20 + 100, 128 * 31 + 3):
         bad = bytearray(out); bad[base + off] ^= 1; assert chk(bytes(bad)), off
+
+@pytest.mark.skipif(not all(os.path.exists(p) for p in ADD + MOD + DEL), reason='local pair absent')
+@pytest.mark.parametrize('pair,m', [(ADD, {'added': ['el:1028040']}), (MOD, {'modified': ['el:159330', 'el:159377']}), (DEL, {'deleted': ['el:147505', 'el:233172']})])
+def test_partition_trailer_flip_refused(tmp_path, pair, m):
+    """c7x-fam2020 item 353: a byte flipped inside the zero part of a changed partition's trailer was accepted by every check (Revit 2024 failed to open such files)."""
+    import sys; sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); import cfb, rvtw
+    src, out = open(pair[0], 'rb').read(), open(pair[1], 'rb').read()
+    def chk(o):
+        a = RvtAdapter(); a._verify_bufs = [src, o]; return [x for x in a.extra_checks(m) if x[0] == 'partition_tail']
+    assert chk(out) == []
+    a0, b0 = cfb.CFB(src).streams(), cfb.CFB(out).streams()
+    k = next(k for k in b0 if k.startswith('Partitions/') and k in a0 and bytes(a0[k].data) != bytes(b0[k].data))
+    c = cfb.CFB(out); st = c.streams()[k]; s = rvtw.Stream(bytes(st.data)); pl = bytearray(s.payload); pl[-30] ^= 0xff; st.data = s.build(bytes(pl))
+    cfb.write(c, str(tmp_path / 'm.bin')); assert chk(open(tmp_path / 'm.bin', 'rb').read())

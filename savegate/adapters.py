@@ -1147,6 +1147,15 @@ class RvtAdapter:
                     _la, _lb = len(_w.Stream(_a[_k].data).payload), len(_w.Stream(_b[_k].data).payload)
                     if _la != _lb: pre = pre + [('partition_size', '%s payload length changed (%d -> %d) though the edit never resizes a partition' % (_k, _la, _lb))]
             except Exception: pass
+        if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted') or manifest.get('modified')):      # c7x-fam2020 11-15 item 353: bytes after the last gzip member of a changed partition = the source's own tail followed by zeros only (3 of 3 Revit-validated add/modify/delete pairs); a 0xff flip inside that zero part passed every other check and Revit 2024 did not open it (2 of 2 so far)
+            try:
+                import cfb as _c, rvtw as _w, wlpart as _wl
+                _a, _b = (_c.CFB(x).streams() for x in bufs)
+                for _k in sorted(_a.keys() & _b.keys()):
+                    if not _k.startswith('Partitions/') or _k in manifest.get('allow_changed_streams', ()) or bytes(_a[_k].data) == bytes(_b[_k].data): continue
+                    _ta, _tb = bytes(_wl.Partition(_w.Stream(_a[_k].data)).tail), bytes(_wl.Partition(_w.Stream(_b[_k].data)).tail)
+                    if _tb[:len(_ta)] != _ta or any(_tb[len(_ta):]): pre = pre + [('partition_tail', '%s: bytes after its last gzip member are not the source tail followed by zeros' % _k)]
+            except Exception: pass
         if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted')):      # c7x-fam2020 11-14 item 321: add/delete change only Global/ElemTable, Global/Latest and partitions in the 5 real writer add/delete pairs (Revit-own add re-saves change many more, they never reach an in-place save); every other stream must stay raw identical, so a tail append is seen
             try:
                 import cfb as _c
