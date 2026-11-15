@@ -1147,6 +1147,19 @@ class RvtAdapter:
                     _la, _lb = len(_w.Stream(_a[_k].data).payload), len(_w.Stream(_b[_k].data).payload)
                     if _la != _lb: pre = pre + [('partition_size', '%s payload length changed (%d -> %d) though the edit never resizes a partition' % (_k, _la, _lb))]
             except Exception: pass
+        if len(bufs) == 2 and (manifest.get('modified') or manifest.get('deleted')) and not manifest.get('added'):      # c7x-fam2020 11-15 item 367: the framing record in front of each gzip member carries lengths and content-derived fields; a changed record needs a changed member next to it (genuine mark and door+tag-delete pairs: 13 differing records, 0 without a differing neighbour member); Revit 2024 did not open a file with one flipped byte in an otherwise untouched record (gap3), the gate accepted it
+            try:
+                import cfb as _c, rvtw as _w, wlpart as _wl
+                _a, _b = (_c.CFB(x).streams() for x in bufs)
+                for _k in sorted(_a.keys() & _b.keys()):
+                    if not _k.startswith('Partitions/') or _k in manifest.get('allow_changed_streams', ()) or bytes(_a[_k].data) == bytes(_b[_k].data): continue
+                    _sa, _sb = _w.Stream(_a[_k].data), _w.Stream(_b[_k].data); _pa, _pb = _wl.Partition(_sa), _wl.Partition(_sb)
+                    if len(_pa.mem) != len(_pb.mem) or len(_pa.gaps) != len(_pb.gaps): continue      # re-chunked: other rules
+                    _mb = lambda _s, _p, _i: bytes(_s.payload[_p.mem[_i]['pos']:_p.mem[_i]['end']])
+                    _md = {_i for _i in range(len(_pa.mem)) if _mb(_sa, _pa, _i) != _mb(_sb, _pb, _i)}
+                    _bad = [_i for _i in range(len(_pa.gaps)) if bytes(_pa.gaps[_i]) != bytes(_pb.gaps[_i]) and not ({_i - 1, _i, _i + 1} & _md)]
+                    if _bad: pre = pre + [('gap_framing', '%s: framing record(s) %s changed though no neighbouring member did' % (_k, _bad[:5]))]
+            except Exception: pass
         if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted') or manifest.get('modified')):      # c7x-fam2020 11-15 item 353: bytes after the last gzip member of a changed partition = the source's own tail followed by zeros only (3 of 3 Revit-validated add/modify/delete pairs); a 0xff flip inside that zero part passed every other check and Revit 2024 did not open it (2 of 2 so far)
             try:
                 import cfb as _c, rvtw as _w, wlpart as _wl

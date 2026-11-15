@@ -127,3 +127,16 @@ def test_partition_trailer_flip_refused(tmp_path, pair, m):
     k = next(k for k in b0 if k.startswith('Partitions/') and k in a0 and bytes(a0[k].data) != bytes(b0[k].data))
     c = cfb.CFB(out); st = c.streams()[k]; s = rvtw.Stream(bytes(st.data)); pl = bytearray(s.payload); pl[-30] ^= 0xff; st.data = s.build(bytes(pl))
     cfb.write(c, str(tmp_path / 'm.bin')); assert chk(open(tmp_path / 'm.bin', 'rb').read())
+
+@pytest.mark.skipif(not all(os.path.exists(p) for p in MOD + DEL), reason='local pair absent')
+@pytest.mark.parametrize('pair,m', [(MOD, {'modified': ['el:159330', 'el:159377']}), (DEL, {'deleted': ['el:147505', 'el:233172']})])
+def test_gap_framing_flip_refused(tmp_path, pair, m):
+    """c7x-fam2020 item 367: one flipped byte in the framing record of an untouched member (Revit 2024 did not open it) passed every check."""
+    import sys; sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); import cfb, rvtw, wlpart
+    src, out = open(pair[0], 'rb').read(), open(pair[1], 'rb').read()
+    def chk(o):
+        a = RvtAdapter(); a._verify_bufs = [src, o]; return [x for x in a.extra_checks(m) if x[0] == 'gap_framing']
+    assert chk(out) == []
+    c = cfb.CFB(out); st = c.streams()['Partitions/13']; s = rvtw.Stream(bytes(st.data)); p = wlpart.Partition(s)
+    pl = bytearray(s.payload); pl[p.mem[300]['pos'] - 20] ^= 0xff; st.data = s.build(bytes(pl))
+    cfb.write(c, str(tmp_path / 'm.bin')); assert chk(open(tmp_path / 'm.bin', 'rb').read())
