@@ -729,6 +729,7 @@ VGS = os.path.expanduser('~/rvt-research/vg-scenes')
 @pytest.mark.parametrize('name', ['2024_vg_worksets.rvt', '2026_vg_worksets.rvt', '2024_vg_link_target.rvt'])
 def test_rvt_writer_noedit_is_stream_and_directory_identical(name, tmp_path):
     """c3x-rvtgap: load + save with NO edit through the write-lab editor: every stream byte-identical and every directory entry (name, type, colour, tree links, CLSID, state, times) equal; only the container layout (sector order, free tail, FAT, header pointers) may differ"""
+    if not os.path.exists(os.path.join(VGS, name)): pytest.skip('vg scene %s absent (local only)' % name)
     sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab'))
     cfb = pytest.importorskip('cfb'); wledit = pytest.importorskip('wledit')
     o = str(tmp_path / 'o.rvt'); wledit.Editor(os.path.join(VGS, name)).save(o)
