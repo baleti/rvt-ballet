@@ -57,8 +57,11 @@ def open_doc(path, adapter=None, cfg=None, journal=True):
     cfg = cfg or Config()
     path = os.path.realpath(path)      # a symlink/junction to the drawing: edit the real file, keep the link (rename would replace the link itself)
     from .ioretry import read_bytes
-    buf = read_bytes(path)
-    st = os.stat(long_path(path))
+    for _try in range(5):      # stat before AND after the read: a file replaced/appended during the read must not get the NEW mtime paired with the OLD bytes
+        st0 = os.stat(long_path(path)); buf = read_bytes(path); st = os.stat(long_path(path))
+        if (st0.st_size, st0.st_mtime_ns) == (st.st_size, st.st_mtime_ns) and len(buf) == st.st_size: break
+        time.sleep(0.2 * (_try + 1))
+    else: raise Conflict('%s changed while it was being loaded (still being saved by another program?): nothing was loaded' % os.path.basename(path))
     from .guard import Fingerprint
     fp = Fingerprint(len(buf), st.st_mtime_ns, hashlib.sha256(buf).hexdigest())
     ad, ver = pick_adapter(buf, adapter)
