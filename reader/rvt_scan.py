@@ -56,7 +56,9 @@ def check_required_streams(o):
     if miss or not any(n.startswith('Partitions/') for n in names): raise ValueError('corrupt CFB directory: required stream(s) missing: %s' % (', '.join(miss) or 'Partitions/*'))
 
 def load(path):
-    o = olefile.OleFileIO(path)
+    try: o = olefile.OleFileIO(path)
+    except OSError: raise
+    except (ValueError, IndexError, OverflowError, MemoryError, __import__('struct').error) as e_: raise ValueError('corrupt CFB: container header/FAT unreadable (%s: %s)' % (type(e_).__name__, e_))
     check_not_truncated(o, path)
     check_required_streams(o)
     check_fat_consistent(o)
