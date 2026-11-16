@@ -524,6 +524,7 @@ def _rvt_meta_damage(get):
         miss = [] if old_ else [l_ for l_ in lab_a if l_ + ':' not in t]
         if not old_ and 'Locale When Saved:' not in t: miss += [l_ for l_ in lab_b if l_ + ':' not in t]
         if miss: errs.append('BasicFileInfo: label %s missing (text damaged)' % miss[0][:30])
+        if not old_ and not (bf[-2:] == b'\r\n' or bf[-4:] == b'\r\x00\n\x00' or bf[-3:-1] == b'\r\n'): errs.append('BasicFileInfo: text does not end with CR LF (cut short)')      # c1x-rvtread item 172: 1..20 byte tail cuts of BasicFileInfo were NOT flagged by source_damage (no ECC on this stream); 400 of 400 genuine local files end with CR LF
         G_ = r'([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'      # the value redundancies below hold in 11368 / 11363 of the genuine local files
         mi_, cmi_ = re.search(r'\nModel Identity: ' + G_ + r'(?=[\r\u0a0d])', t), re.search(r'Central Model Identity: ' + G_ + r'\r', t)
         if '\nModel Identity:' in t and 'Central Model Identity:' in t and not (mi_ and cmi_ and mi_.group(1) == cmi_.group(1)): errs.append('BasicFileInfo: Model Identity and Central Model Identity differ or are malformed')
