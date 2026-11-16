@@ -798,13 +798,15 @@ class RvtAdapter:
                     elif e_[66] == 1 and (any(e_[96:100]) or struct.unpack_from('<I', e_, 116)[0] or any(e_[120:128])): _bad += 1      # c7x-rvtread queue 92: storage entry with state bits, start sector or size set (2026/2022 sweep: accepted by every other rule)
                     elif e_[66] == 2 and (c_ != 0xFFFFFFFF or any(e_[80:116]) or struct.unpack_from('<I', e_, 124)[0]): _bad += 1
                 if _bad: errs.append('directory: %d entr%s with a damaged name length / colour / padding / sibling id, or a stream entry with child, CLSID, state, times or size high bits set' % (_bad, 'y' if _bad == 1 else 'ies'))
-                _cb = 0      # c1x-rvtread item 183/184: every regular (size >= 4096) stream chain must hold ceil(size/sector) sectors and end with ENDOFCHAIN; a last FAT entry flipped to free/FAT-sector was accepted by validate and source_damage (0 of 300 genuine local files differ)
+                _cb = 0; _own = set()      # c1x-rvtread item 183/184: every regular (size >= 4096) stream chain must hold ceil(size/sector) sectors and end with ENDOFCHAIN; a last FAT entry flipped to free/FAT-sector was accepted by validate and source_damage (0 of 300 genuine local files differ)
                 for e_ in _de:
                     if len(e_) == 128 and e_[66] == 2:
                         _sz = struct.unpack_from('<I', e_, 120)[0]; _s2 = struct.unpack_from('<I', e_, 116)[0]
                         if _sz < 4096: continue
                         _n2 = 0
-                        while _s2 < 0xFFFFFFFA and _n2 <= len(_fat): _n2 += 1; _s2 = _fat[_s2] if _s2 < len(_fat) else 0xFFFFFFFB
+                        while _s2 < 0xFFFFFFFA and _n2 <= len(_fat):
+                            if (0, _s2) in _own: _cb += 1; break      # cross-linked chains (c1x-rvtread item 187)
+                            _own.add((0, _s2)); _n2 += 1; _s2 = _fat[_s2] if _s2 < len(_fat) else 0xFFFFFFFB
                         if _s2 != 0xFFFFFFFE or _n2 != -(-_sz // _ssz): _cb += 1
                 _mf = []; _s3 = struct.unpack_from('<I', _hd, 60)[0]; _g3 = 0      # mini-stream chains (size < 4096, 64-byte sectors) need the same ENDOFCHAIN rule (14/14 last-entry flips accepted before)
                 while _s3 < 0xFFFFFFFA and _g3 <= len(_fat): _mf += struct.unpack_from('<%dI' % (_ssz // 4), _b, (_s3 + 1) * _ssz); _s3 = _fat[_s3]; _g3 += 1
@@ -813,7 +815,9 @@ class RvtAdapter:
                         _sz = struct.unpack_from('<I', e_, 120)[0]; _s2 = struct.unpack_from('<I', e_, 116)[0]
                         if _sz == 0 or _sz >= 4096: continue
                         _n2 = 0
-                        while _s2 < 0xFFFFFFFA and _n2 <= len(_mf): _n2 += 1; _s2 = _mf[_s2] if _s2 < len(_mf) else 0xFFFFFFFB
+                        while _s2 < 0xFFFFFFFA and _n2 <= len(_mf):
+                            if (1, _s2) in _own: _cb += 1; break
+                            _own.add((1, _s2)); _n2 += 1; _s2 = _mf[_s2] if _s2 < len(_mf) else 0xFFFFFFFB
                         if _s2 != 0xFFFFFFFE or _n2 != -(-_sz // 64): _cb += 1
                 if _cb: errs.append('container: %d stream FAT chain(s) do not end with ENDOFCHAIN after ceil(size/sector) sectors (last FAT entry damaged)' % _cb)
         except Exception: pass
