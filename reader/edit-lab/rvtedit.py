@@ -2,7 +2,7 @@
     ed=Edit(src); ed.set_string(eid,old,new); ed.delete(eid,...); ed.save(dst)
 Findings: Gen.locate's 'zone' heuristic also matches 21-byte tag-0x100 (L=1) byte patterns that are not records (a Wall id appears 8 times);
 deleting them breaks the record chain -> zone candidates with L<2 are dropped here."""
-import sys,os; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,os,re; sys.path.insert(0,'~/rvt-research/write-lab')
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import rvtgen_e as rvtgen
 def _modify_span(e,eid,edits,which=0):
@@ -355,6 +355,8 @@ class Edit:
     def set_num(self,eid,pid,value,kind='Double'):
         """overwrite an EXISTING stored Double/Int parameter value (signed parameter id pid) in the element's own parameter set"""
         import struct
+        if kind=='Double' and os.environ.get('RVTEDIT_SETNUM_GEOM')!='1' and (lambda c: not c.endswith(('Type','Attributes','Attr','Sym')) and any(k in c for k in ('Wall','Floor','Roof','Ceiling','Sweep')))(self.g.e.trace(eid)[2]['class'] or ''):      # c4x-rvtdiff 2026-11-15: Revit-made wall height change regenerates Envelope/GNode/FaceHist (witness wiso2); a bare parameter write saved a wall whose height param said 15 and geometry said 12
+            raise NotImplementedError('numeric parameter %d of wall/floor %d refused: its dimensions/offsets drive stored geometry (floor offset: Floor.m_bottom/m_top and 5 Plane.m_origin shift with it, witness floor_off) that Revit regenerates (RVTEDIT_SETNUM_GEOM=1 to force)'%(pid,eid))
         log=self.g.e.trace(eid)[3]; want='EID(%d)'%(pid & ((1<<64)-1))
         for k,l in enumerate(log):
             if l[1]=='ParamValue%s.m_paramId'%kind and l[4]==want:
@@ -436,6 +438,60 @@ class Edit:
         self.delete(*ids)
         for v in un: self.set_field(v,'DBView.m_sheetViewportElemId',b'\xff'*8,'8s')
         return ids,un
+    @staticmethod
+    def _category(T):
+        """signed BuiltInCategory id of the element (ElementHeader.m_categroryId), None if absent"""
+        import re
+        for n,o,e,v in T['hlog']:
+            if n=='ElementHeader.m_categroryId':
+                m=re.search(r'(\d+)',str(v))
+                if m:
+                    x=int(m.group(1)); return x-(1<<64) if x>=(1<<63) else x
+        return None
+    def _nested_children(self,T,eid):
+        """child ids in FamilyInstance.m_subInstTable of the template record T of FamilyInstance eid: [u32 count][(u64 id, i32)*count]
+        (the decoded log value is truncated at 60 characters, so read the record bytes); nested sub-components that Revit moves/rotates together with it"""
+        import struct
+        W=self.g.W; out=[]
+        for n,o,e,v in T['log']:
+            if n=='FamilyInstance.m_subInstTable':
+                b=T['rec'][o:e]
+                if len(b)>=4:
+                    cnt=struct.unpack_from('<I',b,0)[0]; st=W+4
+                    out=[int.from_bytes(b[4+k*st:4+k*st+W],'little') for k in range(cnt) if 4+k*st+W<=len(b)]
+        return [x for x in out if 0<x<(1<<62)]
+    @staticmethod
+    def _category(T):
+        """signed BuiltInCategory id of the element (ElementHeader.m_categroryId), None if absent"""
+        import re
+        for n,o,e,v in T['hlog']:
+            if n=='ElementHeader.m_categroryId':
+                m=re.search(r'(\d+)',str(v))
+                if m:
+                    x=int(m.group(1)); return x-(1<<64) if x>=(1<<63) else x
+        return None
+    def _generated_owner(self,T,eid):
+        """(class,id) of the element that owns this FamilyInstance as a generated/nested part: FamilyInstance.m_superInstanceId (nested sub-component of a parent
+        instance; Revit-made move of 301619 moved its parent window and 3 siblings) or FamilyInstance.m_ownerElemId (railing balusters), else None.
+        A header id list (joins, chains) is NOT ownership: joined beams/columns move alone in Revit (verified)."""
+        g=self.g; log=g.e.trace(eid)[3]
+        for fld in ('FamilyInstance.m_superInstanceId','FamilyInstance.m_ownerElemId'):
+            for l in log:
+                if l[1]==fld:
+                    m=re.search(r'EID\((\d+)\)',str(l[4])); o=int(m.group(1)) if m else None
+                    if o is not None and o<(1<<62) and o!=eid:
+                        try: return g.e.trace(o)[2]['class'],o
+                        except Exception: return 'FamilyInstance',o
+        return None
+    def _wall_host_dir(self,T):
+        """GLine.m_dirVec of the straight wall hosting template T (InsertableInst.m_hostId), else None"""
+        import re,ast
+        _h=[v for n,o,e,v in T['log'] if n=='InsertableInst.m_hostId']
+        m=re.search(r'(\d+)',str(_h[0])) if _h else None
+        if not m or int(m.group(1))<=0: return None
+        try: _d=[l[4] for l in self.g.e.trace(int(m.group(1)))[3] if l[1]=='GLine.m_dirVec']
+        except Exception: return None
+        return (ast.literal_eval(_d[0]) if isinstance(_d[0],str) else _d[0]) if _d else None
     def _shifted(self,T,dx,dy,dz):
         """(hdr,rec,item) of template T translated by (dx,dy,dz): every (x,y,z) double triple inside the cached outline shifts (header, zone item), the
         record's origin fields (FamilyInstance.m_instOrigin, Trf.m_or) shift, the spatial pick key is recomputed. Learnt from a Revit MoveElement save."""
@@ -448,6 +504,8 @@ class Edit:
             Lr={n:(o,e) for n,o,e,_ in T['log']}; anchors=[tuple(bb[0::3][:0]) ]
             anchors=[(x,y,z) for x in (bb[0],bb[3]) for y in (bb[1],bb[4]) for z in (bb[2],bb[5])]
             if 'FamilyInstance.m_instOrigin' in Lr: anchors.append(struct.unpack_from('<3d',T['rec'],Lr['FamilyInstance.m_instOrigin'][0]))
+            if 'Trf.m_or' in Lr and Lr['Trf.m_or'][1]-Lr['Trf.m_or'][0]==24: anchors.append(struct.unpack_from('<3d',T['rec'],Lr['Trf.m_or'][0]))      # c1x-rvtdiff 2026-11-16: hosted instances keep m_instOrigin at the OLD point after a first move (only Trf.m_or follows), so a second move missed the cached origin triple in the zone item (door 301609 +0.5/-0.5 left 18.5)
+        _tiny=1e-200 if (T['cls']=='FamilyInstance' and os.environ.get('RVTEDIT_MOVE_TINY')!='0') else 1e-9      # c4x-rvtdiff 2026-11-15: door 301609 outline corners carry z=-8.9e-16; the 1e-9 filter skipped those triples and left zone-item corners stale (16.3333 vs Revit 16.8333); denormals from small integers (~1e-312) stay excluded
         def shift(buf):
             b=bytearray(buf); o=self.g.W+8; n=0      # never touch the leading [id][stamp][length] words (small integers there decode as denormal doubles inside the box)
             if bb is None: return b,0      # no cached outline (annotation-like): only the record's origin fields move
@@ -458,12 +516,39 @@ class Edit:
                 else: o+=1
             return b,n
         hdr,nh=shift(T['hdr']); item,ni=shift(T['item'])
+        if bb is not None and os.environ.get('RVTEDIT_MOVE_MINMAX')!='0':      # c4x-rvtdiff 2026-11-15: the min corner of Outline.m_minmax can carry a ~1e-16 coordinate (door 301609: z=-8.9e-16) that the heuristic above treats as noise, leaving the header's box min x stale (16.3333 while Revit's own move gives 16.8333); shift both corner triples explicitly when the heuristic left them alone
+            _ho=hl['Outline.m_minmax'][0]; hdr=bytearray(hdr)
+            for k in (0,3):
+                if struct.unpack_from('<3d',hdr,_ho+8*k)==struct.unpack_from('<3d',T['hdr'],_ho+8*k):
+                    _x,_y,_z=struct.unpack_from('<3d',T['hdr'],_ho+8*k); struct.pack_into('<3d',hdr,_ho+8*k,_x+dx,_y+dy,_z+dz); nh+=1
+            hdr=bytes(hdr)
         rec=bytearray(T['rec']); nr=0
+        _io=[struct.unpack_from('<3d',T['rec'],o) for n,o,e,v in T['log'] if n=='FamilyInstance.m_instOrigin' and e-o==24]; _tr=[struct.unpack_from('<3d',T['rec'],o) for n,o,e,v in T['log'] if n=='Trf.m_or' and e-o==24]
+        _hw=self._wall_host_dir(T)      # c4x-rvtdiff 2026-11-15: Revit-made door move (house3 301609) leaves FamilyInstance.m_instOrigin at 18.0 while Trf.m_or goes 18.0 -> 18.5; the two were EQUAL before (host wall starts at the origin) so the 'differs' test below misses it: any instance hosted on a straight wall keeps m_instOrigin
+        _hosted=bool(_io and _tr and max(abs(a-b) for a,b in zip(_io[0],_tr[0]))>1e-6) and os.environ.get('RVTEDIT_MOVE_INSTORIGIN')!='1' or (_hw is not None and os.environ.get('RVTEDIT_MOVE_INSTORIGIN')!='1')      # c4x-rvtdiff 2026-11-15: hosted instances (windows/doors) store m_instOrigin=(0,0,0) (host-relative) while Trf.m_or is the world position; adding the world delta to m_instOrigin made the two fields disagree. Move Trf.m_or only
         for n,o,e,v in T['log']:
             if n in ('FamilyInstance.m_instOrigin','Trf.m_or') and e-o==24:
+                if _hosted and n=='FamilyInstance.m_instOrigin': continue
                 x,y,z=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x+dx,y+dy,z+dz); nr+=1
+        _hp=[(o,e) for n,o,e,v in T['log'] if n=='InsertableInst.m_hostParam' and e-o==8]; _hid=[v for n,o,e,v in T['log'] if n=='InsertableInst.m_hostId']
+        import re as _re; _hm=_re.search(r'(\d+)',str(_hid[0])) if _hid else None; _h0=int(_hm.group(1)) if _hm else None
+        _hostmoved=_h0 is not None and _h0 in self.__dict__.get('_moved_eids',set())      # c1x-rvtmove 2026-11-16: Revit-made move of host wall 593220 keeps the hosted window's m_hostParam unchanged (distance along the host from its start; both moved); skip the shift when the host was moved earlier in the same session (give the wall op first)
+        if _hp and _hid and not _hostmoved and not self.__dict__.get('_nohp') and os.environ.get('RVTEDIT_MOVE_HOSTPARAM')!='0':      # c4x-rvtdiff 2026-11-15: Revit-made door move (house3 301609) changes InsertableInst.m_hostParam 18.0 -> 18.5 together with Trf.m_or; m_hostParam is the distance along the host wall from GLine.m_origin (window 593207: 5.1369 = -96.8646 - -102.0014), so shift it by the move's component along GLine.m_dirVec
+            _dv=_hw
+            if _dv is not None:
+                _nn=(_dv[0]**2+_dv[1]**2+_dv[2]**2)**.5
+                _a=(dx*_dv[0]+dy*_dv[1]+dz*_dv[2])/_nn
+                if abs(_a)>1e-12:
+                    o,e=_hp[0]; struct.pack_into('<d',rec,o,struct.unpack_from('<d',rec,o)[0]+_a); nr+=1
         if not nr and bb is not None and T['cls'] in ('SWall',):      # walls: location line / plane origins are stored as plain points inside the outline
             rec,nr=shift(bytes(rec)); rec=bytearray(rec)
+            for n,o,e,v in T['log']:      # c1x-rvtdiff 2026-11-15: the wall's location line GLine.m_origin lies outside the cached outline margin and was skipped by the heuristic (Revit-made wmv6 shifts it)
+                if n=='GLine.m_origin' and e-o==24 and bytes(rec[o:e])==bytes(T['rec'][o:e]):
+                    x,y,z=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x+dx,y+dy,z+dz); nr+=1
+        if not nr and T['cls']=='WallSweep':      # c1x-rvtmove 2026-11-16: Revit-made +1 ft move of an unjoined host wall (Facades 2024 593220) shifts its WallSweep 593222 only in the two GLine.m_origin points (plus the header box); the hosted sweep follows its wall
+            for n,o,e,v in T['log']:
+                if n=='GLine.m_origin' and e-o==24:
+                    x,y,z=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x+dx,y+dy,z+dz); nr+=1
         if not nr: raise NotImplementedError('move: class %s has no known origin fields in its record'%T['cls'])
         item=genlib.restamp(bytes(genlib.rekey_item(item,T,bytes(hdr))),self.g.W)
         return bytes(hdr),bytes(rec),item,(nh,nr,ni)
@@ -474,6 +559,42 @@ class Edit:
         _mv=self.__dict__.setdefault('_moved_eids',set())
         if eid in _mv: raise RuntimeError('element %d was already moved in this edit session: a second move is computed from the ORIGINAL record, not the first result (+1 then -1 ft left x=-1), so give the net delta in one move'%eid)
         _mv.add(eid); T=g.template(eid)
+        if T['cls']=='SWall' and os.environ.get('RVTEDIT_MOVE_WALL_DEPS')!='1':      # c4x-rvtdiff 2026-11-15: Revit moves hosted/cutting instances and dimensions with their wall (or rolls the move back); this writer moves the wall record only, so refuse when such dependents exist
+            _bad=[(i,c) for i,c in ((i,self.g.e.trace(i)[2]['class']) for i in self.dependents(eid)) if c in ('FamilyInstance','LinearDimString')]
+            if _bad: _mv.discard(eid); raise NotImplementedError('move of wall %d refused: %d dependent(s) the writer would leave stale (hosted/cutting family instances, dimensions; first %s); Revit itself moves or rejects these (RVTEDIT_MOVE_WALL_DEPS=1 to force)'%(eid,len(_bad),_bad[:3]))
+        if T['cls']=='SWall' and os.environ.get('RVTEDIT_MOVE_WALL_TOUCH')!='1':      # c1x-rvtmove 2026-11-16: Revit-made +1 ft move of Facades 2024 wall 802680 auto-joined neighbour 802687 (EndParam, join tweak, +1 element); the writer cannot reproduce that, so refuse when another wall lies within 1 ft of the swept box (tools/rvt_wall_touch.py)
+            try:
+                import sys as _s; _s.path.insert(0,os.path.join(os.path.expanduser('~/src/rvt-viewer'),'tools')); from rvt_wall_touch import neighbours as _nb
+                _n=_nb(self.src,eid,(dx,dy,dz))
+            except Exception: _n=[]
+            if _n: _mv.discard(eid); raise NotImplementedError('move of wall %d refused: wall(s) %s lie within 1 ft of its swept position; Revit auto-joins touching walls and rewrites them, the writer would not (RVTEDIT_MOVE_WALL_TOUCH=1 to force)'%(eid,_n[:3]))
+        if T['cls'] in ('BaseRailing','BaseRailingSym') and os.environ.get('RVTEDIT_MOVE_RAILING')!='1':      # c4x-rvtdiff 2026-11-16: the writer changed only Trf.m_or of the railing; its path sketch (VarSketch), top rail and balusters (dependents) stayed behind
+            _mv.discard(eid); raise NotImplementedError('move of %s %d refused: its path sketch, top rail and balusters are separate records that Revit moves with it (RVTEDIT_MOVE_RAILING=1 to force)'%(T['cls'],eid))
+        if self._category(T)==-2000280 and os.environ.get('RVTEDIT_MOVE_TITLEBLOCK')!='1':      # c4x-rvtdiff 2026-11-16: Revit-made move/rotate of a title block committed but changed NO element (tb_mv, tb_rot); the writer saved a moved title block
+            _mv.discard(eid); raise NotImplementedError('move of title block %d refused: Revit treats it as a no-op (RVTEDIT_MOVE_TITLEBLOCK=1 to force)'%eid)
+        if T['cls']=='FamilyInstance' and os.environ.get('RVTEDIT_MOVE_GENERATED')!='1' and not self.__dict__.get('_asm'):      # c4x-rvtdiff 2026-11-16: balusters/posts follow their railing; nested sub-components follow their parent instance
+            _own=self._generated_owner(T,eid)
+            if _own and _own[0]!='FamilyInstance': _mv.discard(eid); raise NotImplementedError('move of %d refused: generated by / nested in %s %d (RVTEDIT_MOVE_GENERATED=1 to force)'%(eid,_own[0],_own[1]))
+            _par=_own[1] if _own else eid; _kids=self._nested_children(g.template(_par) if _par!=eid else T,_par)
+            if (_own or _kids) and _kids:
+                _pc=self._category(g.template(_par) if _par!=eid else T); _verified=(_pc in (-2000014,-2000023))      # Windows/Doors parents: VM-verified (house3 2024 window 301612 + 4 nested generic models: opens clean, readback == Revit-made move)
+                if os.environ.get('RVTEDIT_MOVE_NESTED')!='1' and not (_verified and os.environ.get('RVTEDIT_MOVE_NESTED')!='0'): _mv.discard(eid); raise NotImplementedError('move of %d refused: it is part of a nested assembly (parent %d, %d sub-component(s) %s) that Revit moves together (RVTEDIT_MOVE_NESTED=1 moves the whole assembly: parent hostParam+Trf, children Trf only; VM-verified only for window/door parents, which move by default)'%(eid,_par,len(_kids),_kids[:4]))
+                self.__dict__['_asm']=True
+                try:
+                    _mv.discard(eid); self.move(_par,dx,dy,dz)      # parent: normal hosted logic (hostParam + Trf)
+                    self.__dict__['_nohp']=True
+                    for _k in _kids:
+                        _mv.discard(_k); self.move(_k,dx,dy,dz)      # children: Trf only (witness gm_mv: no hostParam change on the children)
+                finally: self.__dict__['_asm']=False; self.__dict__['_nohp']=False
+                self.__dict__.setdefault('_asm_moved',[]).append((eid,_par,list(_kids),dx,dy,dz)); _mv.add(eid); return
+        if T['cls']=='FamilyInstance' and os.environ.get('RVTEDIT_MOVE_CURVEDRIVEN')!='1':      # c4x-rvtdiff 2026-11-15: Revit-made move of a joined beam lengthens it, changes setbacks and swaps in a new derived symbol (not a rigid translate); the writer only moves the origin, so refuse curve-driven instances
+            if any(l[1]=='FamInstCurveDriver.m_setbacks' for l in self.g.e.trace(eid)[3]): _mv.discard(eid); raise NotImplementedError('move of curve-driven family instance %d (beam/brace) refused: Revit resizes it and re-points a derived symbol, the writer would leave a rigid stale copy (RVTEDIT_MOVE_CURVEDRIVEN=1 to force)'%eid)
+        if T['cls']=='FamilyInstance' and os.environ.get('RVTEDIT_MOVE_HOSTED_OFFWALL')!='1':      # c4x-rvtdiff 2026-11-15: Revit opens a window moved perpendicular to its host wall clean and keeps it there (Facades 2024: +0.5 ft off a 0.83 ft wall put it outside the wall face), so the writer must not save it; only motion along the wall (GLine.m_dirVec) and vertically is allowed
+            _dv=self._wall_host_dir(T)      # None unless the host is a straight wall (columns/levels/other hosts are not constrained here)
+            if _dv is not None:
+                _n=(_dv[0]**2+_dv[1]**2)**.5
+                _perp=abs(-dx*_dv[1]+dy*_dv[0])/_n if _n>1e-9 else 0.0
+                if _perp>1e-6: _mv.discard(eid); raise NotImplementedError('move of hosted instance %d refused: %.4f ft of the move is perpendicular to its host wall (Revit would keep it off the wall); move along the wall or vertically (RVTEDIT_MOVE_HOSTED_OFFWALL=1 to force)'%(eid,_perp))
         if T['cls']=='SWall':      # template() guesses a small unrelated record for walls; the wall's own zone item is the one locate() reports
             z=g.locate(eid)['zone']; assert len(z)==1; T['item']=bytes(g.bj[z[0][0]+4:z[0][0]+z[0][1]])
         try: hdr,rec,item,cnt=self._shifted(T,dx,dy,dz)
@@ -504,8 +625,6 @@ class Edit:
         import struct,math,genlib
         a=math.radians(deg); co,si=math.cos(a),math.sin(a); co,si=(round(co) if abs(co-round(co))<1e-12 else co),(round(si) if abs(si-round(si))<1e-12 else si); L={n:(o,e) for n,o,e,_ in T['log']}      # multiples of 90 deg give exact 0/+-1 like Revit (cos 90 deg = 6.1e-17 otherwise)
         io=L['FamilyInstance.m_instOrigin'][0]; ox,oy,oz=struct.unpack_from('<3d',T['rec'],io); cx=ox if cx is None else cx; cy=oy if cy is None else cy
-            if 'Trf.m_or' in Lr and Lr['Trf.m_or'][1]-Lr['Trf.m_or'][0]==24: anchors.append(struct.unpack_from('<3d',T['rec'],Lr['Trf.m_or'][0]))      # c1x-rvtdiff 2026-11-16: hosted instances keep m_instOrigin at the OLD point after a first move (only Trf.m_or follows), so a second move missed the cached origin triple in the zone item (door 301609 +0.5/-0.5 left 18.5)
-        _tiny=1e-200 if (T['cls']=='FamilyInstance' and os.environ.get('RVTEDIT_MOVE_TINY')!='0') else 1e-9      # c4x-rvtdiff 2026-11-15: door 301609 outline corners carry z=-8.9e-16; the 1e-9 filter skipped those triples and left zone-item corners stale (16.3333 vs Revit 16.8333); denormals from small integers (~1e-312) stay excluded
         hl={n:(o,e) for n,o,e,_ in T['hlog']}
         nobb='Outline.m_minmax' not in hl      # 2020/2022 header variant (m_pBBox null): no cached outline to rotate, only the record (RefDir, Trf) changes, as in _shifted
         if nobb: ho=0; bb=(ox,oy,oz,ox,oy,oz)
@@ -571,11 +690,26 @@ class Edit:
     def rotate(self,eid,deg):
         import rvtgen_e
         g=self.g
+        if deg%360==0: self._chk(eid); return      # c1x-rvtdiff 2026-11-15: a full-turn rotate is a strict no-op (0 deg used to rewrite the header outline with ulp noise)
         _mv=self.__dict__.setdefault('_moved_eids',set())
         if eid in _mv: raise RuntimeError('element %d was already moved/rotated in this edit session: edits of one element do not compose (each is computed from the ORIGINAL record); give the net change in one call'%eid)
         _mv.add(eid); T=g.template(eid)
-        if T['cls']=='SWall': raise NotImplementedError('rotate of walls not implemented (curve/profile points and outline need rotating; needs a Revit-made reference diff); refusing')
-        hdr,rec,item=self._rotated(T,deg)
+        if T['cls']=='SWall':      # c1x-rvtmove 2026-11-15: isolated straight wall only (Revit witness c1xwiso26, 2026: 1 element changed, 10 numeric fields + outline box, record length unchanged); opt-in until the Revit VM has opened it
+            if os.environ.get('RVTBALLET_ENABLE_WALLROTATE')!='1': raise NotImplementedError('rotate of walls is switched off (set RVTBALLET_ENABLE_WALLROTATE=1 for isolated straight walls); refusing')
+            hdr,rec,item=self._rotated_wall(T,deg)
+        elif T['cls']=='FamilyInstance' and os.environ.get('RVTEDIT_ROTATE_HOSTED')!='1' and self._wall_host_dir(T) is not None:      # c4x-rvtdiff 2026-11-15: Revit-made rotate:301609:30 of a wall-hosted door committed but changed NO element (door_rot BASE->AFTER 0 changed); the writer used to save a rotated door Revit never produces
+            _mv.discard(eid); raise NotImplementedError('rotate of wall-hosted instance %d refused: Revit leaves a hosted instance on its host (witness door_rot, no change)'%eid)
+        elif T['cls'].endswith('Wall'): raise NotImplementedError('rotate of %s refused: only isolated straight walls (SWall) have a verified rotation'%T['cls'])
+        elif T['cls']!='FamilyInstance' and os.environ.get('RVTEDIT_ROTATE_ANYCLASS')!='1': _mv.discard(eid); raise NotImplementedError('rotate of %s refused: only FamilyInstance (non-hosted) and isolated straight walls have a verified rotation'%T['cls'])      # c4x-rvtdiff 2026-11-15: Floor rotate used to die on a missing m_instOrigin field
+        elif T['cls']=='FamilyInstance' and os.environ.get('RVTEDIT_MOVE_GENERATED')!='1' and self._nested_children(T,eid):      # c4x-rvtdiff 2026-11-16: parent side of the nested rule (Revit moves/rotates the whole assembly)
+            _k=self._nested_children(T,eid); _mv.discard(eid); raise NotImplementedError('rotate of %d refused: it has %d nested sub-component(s) %s that Revit rotates with it (RVTEDIT_MOVE_GENERATED=1 to force)'%(eid,len(_k),_k[:4]))
+        elif self._category(T)==-2000280 and os.environ.get('RVTEDIT_MOVE_TITLEBLOCK')!='1':      # c4x-rvtdiff 2026-11-16: see move
+            _mv.discard(eid); raise NotImplementedError('rotate of title block %d refused: Revit treats it as a no-op (RVTEDIT_MOVE_TITLEBLOCK=1 to force)'%eid)
+        elif T['cls']=='FamilyInstance' and os.environ.get('RVTEDIT_MOVE_GENERATED')!='1' and self._generated_owner(T,eid):      # c4x-rvtdiff 2026-11-16: same as move: balusters follow their railing
+            _oc,_own=self._generated_owner(T,eid); _mv.discard(eid); raise NotImplementedError('rotate of %d refused: generated by %s %d (balusters/posts follow their railing; RVTEDIT_MOVE_GENERATED=1 to force)'%(eid,_oc,_own))
+        elif os.environ.get('RVTEDIT_ROTATE_CURVEDRIVEN')!='1' and any(l[1]=='FamInstCurveDriver.m_setbacks' for l in g.e.trace(eid)[3]):      # c4x-rvtdiff 2026-11-15: the writer rotated only Trf/RefDir of a beam, leaving its location curve and derived symbol stale (same reason as the move guard)
+            _mv.discard(eid); raise NotImplementedError('rotate of curve-driven family instance %d (beam/brace) refused: writer would rotate only the transform and leave the location curve stale (RVTEDIT_ROTATE_CURVEDRIVEN=1 to force)'%eid)
+        else: hdr,rec,item=self._rotated(T,deg)
         if len(rec)==len(T['rec']):      # same length: merge into the record editor like move (a whole-record replace here raced the other edits of the record, e.g. a parameter insertion, at the same key and truncated it)
             i0=g.e.trace(eid)[1]; ed=[]; a,b=T['rec'],rec; k=0
             while k<len(a):
@@ -589,6 +723,49 @@ class Edit:
         else: g.replace_existing(eid,hdr=hdr,rec=rec)
         start=g.bj.find(T['item']); pt=g.pt; old=T['item']
         g.edits=getattr(g,'edits',[])+[(start,lambda: rvtgen_e._spans(pt,start,old,item))]
+    def _rotated_wall(self,T,deg):
+        """(hdr,rec,item) of an ISOLATED straight SWall rotated by deg about the vertical axis through the centre of its outline box (the midpoint of a straight wall). Points inside the outline (+2 ft margin) rotate,
+        unit vectors rotate, the outline box (header and its two copies in the item) is the tight box of the rotated solid corners, symmetric about the pivot. Matches Revit's own RotateElement of an isolated wall
+        to float rounding (witness c1xwiso26). Refused unless the record shows no joins, embeds, constraints, join tweaks, lock."""
+        import struct,math,genlib,re
+        W=self.g.W; vals={n:(o,e,v) for n,o,e,v in T['log']}
+        def empty(n): return n in vals and vals[n][1]-vals[n][0]==4 and str(vals[n][2]) in ('[]','None','0','()')
+        need=('Element.m_constrInfo','VWall.m_embeddedTo','CurveDriver.m_sideJoins','CurveDriver.m_controlJoinsSet','VWallDriver.m_noJoinAtMidEnds','WallJoinTweakGStep.m_affectedEdgesTags','WallJoinTweakGStep.m_idGeomJoined','WallJoinTweakGStep.m_healingParents')
+        bad=[n for n in need if not empty(n)]
+        if bad or ('Element.m_locked' in vals and str(vals['Element.m_locked'][2]) not in ('0','False')) or 'GLine.m_origin' not in vals or sum(1 for n,o,e,v in T['log'] if n=='Plane.m_origin')<4:
+            raise NotImplementedError('rotate of this wall refused: not an isolated straight wall (joins/embeds/constraints/lock present or no straight location line: %s)'%(bad or 'layout'))
+        hl={n:(o,e) for n,o,e,_ in T['hlog']}
+        if 'Outline.m_minmax' not in hl: raise NotImplementedError('rotate of wall refused: no cached outline in the header')
+        ho=hl['Outline.m_minmax'][0]; bb=struct.unpack_from('<6d',T['hdr'],ho); eps=2.0
+        th=math.radians(deg); c,s=math.cos(th),math.sin(th); c=round(c) if abs(c-round(c))<1e-12 else c; s=round(s) if abs(s-round(s))<1e-12 else s
+        px,py=(bb[0]+bb[3])/2,(bb[1]+bb[4])/2
+        P=lambda x,y:(px+c*(x-px)-s*(y-py), py+s*(x-px)+c*(y-py)); V=lambda x,y:(c*x-s*y,s*x+c*y)
+        isbb=lambda x,y: any(abs(x-X)<1e-9 for X in (bb[0],bb[3])) and any(abs(y-Y)<1e-9 for Y in (bb[1],bb[4]))
+        solid=[]
+        def xf(buf):
+            b=bytearray(buf); o=W+8
+            while o<=len(b)-24:
+                x,y,z=struct.unpack_from('<3d',b,o)
+                if x==x and y==y and z==z and all(w==0.0 or abs(w)>1e-9 for w in (x,y,z)) and abs(x)+abs(y)+abs(z)>0:
+                    if abs(x)<=1 and abs(y)<=1 and abs(z)<=1 and abs(x*x+y*y+z*z-1)<1e-9:
+                        nx,ny=V(x,y); struct.pack_into('<3d',b,o,nx,ny,z); o+=24; continue
+                    if bb[0]-eps<=x<=bb[3]+eps and bb[1]-eps<=y<=bb[4]+eps and bb[2]-eps<=z<=bb[5]+eps:
+                        if not isbb(x,y): solid.append(P(x,y))
+                        nx,ny=P(x,y); struct.pack_into('<3d',b,o,nx,ny,z); o+=24; continue
+                o+=1
+            return b
+        rec=xf(T['rec']); item=xf(T['item'])
+        if not solid: raise NotImplementedError('rotate of wall refused: no solid corners found in the record')
+        hx=max(abs(p[0]-px) for p in solid); hy=max(abs(p[1]-py) for p in solid); nb=struct.pack('<6d',px-hx,py-hy,bb[2],px+hx,py+hy,bb[5])
+        old=struct.pack('<6d',*bb); k=-1; nrep=0
+        while True:
+            k=bytes(T['item']).find(old,k+1)
+            if k<0: break
+            item[k:k+48]=nb; nrep+=1
+        if nrep<1: raise NotImplementedError('rotate of wall refused: the outline box was not found in the item')
+        hdr=bytearray(T['hdr']); hdr[ho:ho+48]=nb
+        item=genlib.restamp(bytes(genlib.rekey_item(item,T,bytes(hdr))),W)
+        return bytes(hdr),bytes(rec),item
     def _tgen(self,tid):
         """Gen holding the template element tid (its own partition); the receiving partition is self.g's"""
         pn=self.g.e.trace(tid)[0]
@@ -837,7 +1014,7 @@ class Edit:
         import struct,genlib,genlib2,re
         g=self.g; W=g.W; Ts=[self._tgen(i).template(i) for i in ids]
         selfvp=[t['tid'] for t in Ts if t['cls']=='Viewport']
-        nids=[]
+        _nd=set(); nids=[]
         for _ in ids: nids.append(g.nextid); g.nextid+=1
         m=dict(zip(ids,nids)); dropb=[self._pkid(x) for x in drop]
         for t,nid in zip(Ts,nids):
@@ -850,11 +1027,12 @@ class Edit:
             struct.pack_into('<I',hdr,W,len(hdr)-W-4)
             rec[4:4+self.g.W]=nid.to_bytes(self.g.W,'little')
             L={n:(o,e) for n,o,e,_ in t['log']}
-            todo=[(f,new) for f,new in names if f in L]
+            todo=[(f,new) for f,new in names if f in L and f not in _nd]; _nd.update(f for f,_ in todo)      # c9x-rvtadd: name goes into the FIRST record with the field only (extended sheet group has a 2nd DBView)
             for fld,new in sorted(todo,key=lambda kv:-L[kv[0]][0]):
                 o,e=L[fld]; rec[o:e]=_u16(new)
             if t['cls']=='DBDrawing':
-                o,e=L['DBDrawing.m_viewports']; rec[o:e]=struct.pack('<I',len(selfvp))+b''.join(self._pkid(m[v]) for v in selfvp)
+                o,e=L['DBDrawing.m_viewports']; _mine=[int(x) for x in re.findall(r'EID\((\d+)\)',str({n:v for n,o,e,v in t['log']}['DBDrawing.m_viewports']))]; _sv=[v for v in selfvp if v in _mine] if len([1 for t_ in Ts if t_['cls']=='DBDrawing'])>1 else selfvp
+                rec[o:e]=struct.pack('<I',len(_sv))+b''.join(self._pkid(m[v]) for v in _sv)
             for pb in dropb: assert rec.find(pb)<0,'dropped id still in %s record'%t['cls']
             rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),self.g.W)
             r=bytearray(self._newrow(t,nid))
@@ -952,11 +1130,19 @@ class Edit:
             assert byc.get(c),'sheet %d: no %s in its cascade'%(sheet_id,c)
             out.append(byc[c][0])
         return out
+    def _revsched_group(self,sheet_id,base):
+        t=self.g.e.trace; cas=sorted(i for i in self.cascade(sheet_id) if i not in base); byc={}
+        for i in cas: byc.setdefault(t(i)[2]['class'],[]).append(i)
+        si=byc['ScheduleInstance'][0]; assert t(si-4)[2]['class']=='DBViewSchedule' and [t(si-4+k)[2]['class'] for k in (1,2,3)]==['Viewer','Viewport','DBDrawing'],'revision schedule group not consecutive'
+        sty=[i for i in cas if t(i)[2]['class'] in ('FontElem','CategoryElem','GStyleElem')]; assert len(sty)==4,sty
+        return list(range(si-4,si+1))+sty
     def add_sheet(self,sheet_id,number,name,grp=6):
         """new EMPTY sheet = clone of the 6-element group [ViewSheet,Viewer,self-Viewport,DBDrawing,SketchPlane,TitleBlock] that starts at sheet_id (an existing sheet of the
         project, ids consecutive), the placed viewports are dropped from the clone (DBDrawing list, header deletion lists), number/name replaced. Returns the new sheet id."""
         if not os.environ.get('RVT_SHEET_ADD_EXPERIMENT'): raise SystemExit('REFUSED: sheet ADD output is CorruptModel in Revit 2024 on Revit-saved projects (Snowdon Structural, clones of S100 and S001, c9x-rvtadd 2026-11-11); only verified on write-lab seed scenes. Set RVT_SHEET_ADD_EXPERIMENT=1 to build anyway (experiment, never for real files)')
-        ids=self._sheet_group(sheet_id,grp); Ts=[self._tgen(i).template(i) for i in ids]
+        ids=self._sheet_group(sheet_id,grp)
+        if os.environ.get('RVT_SHEET_REVSCHED'): ids=ids+self._revsched_group(sheet_id,ids)      # c9x-rvtadd: Revit also creates the revision-schedule group of the title block
+        Ts=[self._tgen(i).template(i) for i in ids]
         return self._clone_group(ids,self._placed(Ts),(('DBViewDrafting.m_sheetNumber',number),('DBView.m_viewName',name)))[0]
     VIEW_CLASSES=('ExtentElem','Viewer','SunAndShadowSettings','SunAnnotationElem','Viewport','DBDrawing','SketchGrid','SketchPlane')
     def add_view(self,view_id,name):
@@ -1175,9 +1361,14 @@ if __name__=='__main__':
         elif k=='delf': print('deleted floor',ed.delete_floor(int(a[0])))
         elif k=='dele': ids=ed.owned_set(int(a[0])); print('deleting',ids); ed.delete(*ids)
         elif k=='rot': ed.rotate(int(a[0]),float(a[1]))
-        elif k=='mv': print(ed.move(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
+        elif k=='mv':
+            try: print(ed.move(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
+            except NotImplementedError as _x:      # c4x-rvtdiff 2026-11-15: guard refusals ('... refused: ...') exit 4 with a clean REFUSED line instead of a traceback
+                if 'refused' not in str(_x): raise
+                sys.stderr.write('REFUSED: %s\n'%_x); sys.exit(4)
         elif k=='deps': print('dependents',int(a[0]),[(i,ed.g.e.trace(i)[2]['class']) for i in ed.dependents(int(a[0]))]); sys.exit(0)
         elif k=='del': ed.delete(*[int(x) for x in a[0].split(',')])
+        else: sys.stderr.write('refusing: unknown operation name %r (nothing written; an unknown name used to be ignored and an unedited copy saved)\n'%k); sys.exit(4)
     ed.save(dst)
     if os.environ.get('RVTEDIT_GATE','0')!='0':      # save gate (rvt-ballet): structural self-check of the written file; refuse (delete the output, exit 2) on any problem. RVTEDIT_GATE=strict also checks added/deleted counts
         import selfcheck
