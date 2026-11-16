@@ -28,3 +28,13 @@ def test_emptied_core_stream_refused(name, tmp_path):
     p = str(tmp_path / 'e.rvt'); cfb.write(c, p); e = open(p, 'rb').read()
     with pytest.raises(VerifyFailed): a.validate(e)
     assert a.source_damage(e)
+
+@pytest.mark.parametrize('name', ['Formats/Latest', 'Global/History', 'Contents', 'TransmissionData', 'BasicFileInfo'])
+def test_half_cut_core_stream_refused(name, tmp_path):
+    import sys
+    sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab')]
+    try: import cfb
+    except ImportError: pytest.skip('no write-lab cfb')
+    b = _sample(); c = cfb.CFB(b); st = c.streams()[name]; st.data = bytes(st.data)[:len(st.data) // 2]
+    p = str(tmp_path / 'h.rvt'); cfb.write(c, p)
+    with pytest.raises(VerifyFailed): RvtAdapter().validate(open(p, 'rb').read())

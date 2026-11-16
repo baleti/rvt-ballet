@@ -1394,6 +1394,9 @@ class RvtAdapter:
                         raise VerifyFailed('%s member %d holds %d bytes, above the %d Revit limit' % (n, k, len(m['raw']), lim))
         except VerifyFailed: raise
         except Exception as ex: raise VerifyFailed('partition framing of the output could not be checked: %s %s' % (type(ex).__name__, ex))
+        _dm = self.source_damage(buf)      # c1x-rvtread item 146: every check that refuses a damaged SOURCE must also refuse an OUTPUT (half-cut core streams passed validate 10/10 though source_damage flags all 10)
+        _dm = [m for m in _dm if not m.startswith('Global/ElemTable')]      # 6 of 15 genuine local .rfa trip the ElemTable table/tail rule in source_damage (item 146): open gap, rule owner must fix before it can gate outputs
+        if _dm: raise VerifyFailed('output is damaged (%d problem(s), first: %s)' % (len(_dm), _dm[0]))
         return 'ok %d streams' % len(s)
 
 
