@@ -555,12 +555,19 @@ def _rvt_elemtable_damage(S, buf):
         a = zlib.decompressobj(-15).decompress(P[i + 10:])
         if len(a) < 6: return []
         n = struct.unpack_from('<I', a, 2)[0]
-        for rw, tails in ((28, (19, 451)), (40, (24,))):
+        for rw, tails in ((28, (19, 451)), (40, (24, 184))):
             t = len(a) - 6 - rw * n
             for T in tails:
+                _skip4 = False
                 if t == T:      # a known layout with the right count
-                    _z = {19: (0, 1, 2, 3, 10, 14, 15, 16, 17, 18), 24: (0, 1, 2, 3, 10, 11, 15, 16, 17, 18, 19, 20, 21, 22, 23)}.get(T)      # c3x-rvtread 2026-11-14: tail bytes that are 0 in 63 (19-byte tail) / 27 (24-byte tail) genuine files; a flipped one was accepted
-                    if _z and any(a[len(a) - T + j] for j in _z): return ['Global/ElemTable: tail byte(s) that are zero in every genuine file are non-zero (the tail was damaged)']
+                    if T == 184:      # c1x-rvtread item 148: 15 of 125 genuine local 2024 families end in 160 bytes of another table + the 24-byte tail; four real rows (id repeated at +20) there would be a lowered count
+                        _L = len(a) - 184
+                        if all(a[_L + 40 * k:_L + 40 * k + 8] == a[_L + 40 * k + 20:_L + 40 * k + 28] for k in range(4)): return ['Global/ElemTable: 4 row(s) of trailing data after the counted rows (count %d lowered?)' % n]
+                        T = 24; _skip4 = True
+                    _z = {19: (0, 1, 2, 3, 10, 15, 16, 17, 18), 24: (0, 1, 2, 3, 10, 11, 16, 17, 18, 19, 20, 21, 22, 23)}.get(T)      # c3x-rvtread 2026-11-14: tail bytes that are 0 in 63 (19-byte tail) / 27 (24-byte tail) genuine files; a flipped one was accepted
+                    _fl = {19: 14, 24: 15}.get(T)      # c1x-rvtread item 148: a 0/1 flag byte (T=19: 39 of 322 genuine local families carry 1; T=24: 13 of 115), anything else is damage
+                    if _fl is not None and a[len(a) - T + _fl] > 1: return ['Global/ElemTable: tail byte(s) that are zero in every genuine file are non-zero (the tail was damaged)']
+                    if _z and any(a[len(a) - T + j] for j in _z if not (_skip4 and j < 4)): return ['Global/ElemTable: tail byte(s) that are zero in every genuine file are non-zero (the tail was damaged)']
                     if T == 24 and a[len(a) - T + 4:len(a) - T + 8] != b'\xff\xff\xff\xff': return ['Global/ElemTable: tail sentinel is not ffffffff (the tail was damaged)']
                     if rw == 40:      # c7x-fam2020 2026-11-14: a 40-byte row whose bytes 8..11 are zero repeats its id at offset 20 (382059 rows of 55 genuine files: 0 exceptions; the rows with other shapes are not judged). One id bit flipped with gzip CRC and page ECC re-stamped passed every check.
                         for q in range(n):
@@ -1395,7 +1402,6 @@ class RvtAdapter:
         except VerifyFailed: raise
         except Exception as ex: raise VerifyFailed('partition framing of the output could not be checked: %s %s' % (type(ex).__name__, ex))
         _dm = self.source_damage(buf)      # c1x-rvtread item 146: every check that refuses a damaged SOURCE must also refuse an OUTPUT (half-cut core streams passed validate 10/10 though source_damage flags all 10)
-        _dm = [m for m in _dm if not m.startswith('Global/ElemTable')]      # 6 of 15 genuine local .rfa trip the ElemTable table/tail rule in source_damage (item 146): open gap, rule owner must fix before it can gate outputs
         if _dm: raise VerifyFailed('output is damaged (%d problem(s), first: %s)' % (len(_dm), _dm[0]))
         return 'ok %d streams' % len(s)
 

@@ -29,7 +29,7 @@ def test_emptied_core_stream_refused(name, tmp_path):
     with pytest.raises(VerifyFailed): a.validate(e)
     assert a.source_damage(e)
 
-@pytest.mark.parametrize('name', ['Formats/Latest', 'Global/History', 'Contents', 'TransmissionData', 'BasicFileInfo'])
+@pytest.mark.parametrize('name', ['Formats/Latest', 'Global/ElemTable', 'Global/History', 'Contents', 'TransmissionData', 'BasicFileInfo'])
 def test_half_cut_core_stream_refused(name, tmp_path):
     import sys
     sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab')]
