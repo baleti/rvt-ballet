@@ -798,6 +798,15 @@ class RvtAdapter:
                     elif e_[66] == 1 and (any(e_[96:100]) or struct.unpack_from('<I', e_, 116)[0] or any(e_[120:128])): _bad += 1      # c7x-rvtread queue 92: storage entry with state bits, start sector or size set (2026/2022 sweep: accepted by every other rule)
                     elif e_[66] == 2 and (c_ != 0xFFFFFFFF or any(e_[80:116]) or struct.unpack_from('<I', e_, 124)[0]): _bad += 1
                 if _bad: errs.append('directory: %d entr%s with a damaged name length / colour / padding / sibling id, or a stream entry with child, CLSID, state, times or size high bits set' % (_bad, 'y' if _bad == 1 else 'ies'))
+                _cb = 0      # c1x-rvtread item 183/184: every regular (size >= 4096) stream chain must hold ceil(size/sector) sectors and end with ENDOFCHAIN; a last FAT entry flipped to free/FAT-sector was accepted by validate and source_damage (0 of 300 genuine local files differ)
+                for e_ in _de:
+                    if len(e_) == 128 and e_[66] == 2:
+                        _sz = struct.unpack_from('<I', e_, 120)[0]; _s2 = struct.unpack_from('<I', e_, 116)[0]
+                        if _sz < 4096: continue
+                        _n2 = 0
+                        while _s2 < 0xFFFFFFFA and _n2 <= len(_fat): _n2 += 1; _s2 = _fat[_s2] if _s2 < len(_fat) else 0xFFFFFFFB
+                        if _s2 != 0xFFFFFFFE or _n2 != -(-_sz // _ssz): _cb += 1
+                if _cb: errs.append('container: %d stream FAT chain(s) do not end with ENDOFCHAIN after ceil(size/sector) sectors (last FAT entry damaged)' % _cb)
         except Exception: pass
         t = _cfb_tail(bytes(buf))     # c2x-crossplat: bytes after the last used sector are DROPPED by the rewrite (the DWG gate already refuses a tail); 5289 of 5289 genuine local Revit files have none
         if t: errs.append(t)
