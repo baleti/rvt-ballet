@@ -17,3 +17,14 @@ def test_renamed_core_stream_refused(leaf):
     m = bytearray(b); m[pos[0]] ^= 0x20
     with pytest.raises(VerifyFailed) as ei: a.validate(bytes(m))
     assert 'missing' in str(ei.value)
+
+@pytest.mark.parametrize('name', ['Formats/Latest', 'Global/ElemTable', 'Global/History', 'Global/ContentDocuments', 'Contents'])
+def test_emptied_core_stream_refused(name, tmp_path):
+    import sys
+    sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab')]
+    try: import cfb
+    except ImportError: pytest.skip('no write-lab cfb')
+    b = _sample(); a = RvtAdapter(); c = cfb.CFB(b); c.streams()[name].data = b''
+    p = str(tmp_path / 'e.rvt'); cfb.write(c, p); e = open(p, 'rb').read()
+    with pytest.raises(VerifyFailed): a.validate(e)
+    assert a.source_damage(e)

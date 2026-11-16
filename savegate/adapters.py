@@ -796,6 +796,7 @@ class RvtAdapter:
         # c6x-rvtread: a damaged directory/FAT entry can shorten a stream or make it vanish without any parse error (Precast 2024: 14 of 40 directory-sector bit flips changed the data silently; the writer would carry the damage over)
         for need in ('BasicFileInfo', 'Formats/Latest', 'Global/Latest', 'Global/ElemTable', 'Global/PartitionTable', 'Global/History', 'Global/DocumentIncrementTable', 'Global/ContentDocuments', 'Contents', 'TransmissionData'):      # the last three exist in 11446 of 11446 genuine local files (RevitPreview4.0: 11222, ProjectInformation: 398 only, so those stay optional)
             if need not in S: errs.append('required stream %s is missing (directory entry damaged?)' % need)
+            elif len(S[need].data) < 64: errs.append('core stream %s holds only %d bytes (emptied or cut; smallest genuine core stream is 82 bytes in 276 local files)' % (need, len(S[need].data)))      # c1x-rvtread item 145
         if not any(n.startswith('Partitions/') for n in S): errs.append('no Partitions/* stream')
         _pn = [n for n in S if n.startswith('Partitions/') and not n[11:].isdigit()]
         if _pn: errs.append('Partitions member name is not a decimal number (damaged directory entry name)')      # c7x-rvtread queue 92d: name byte flip of a partition entry ('61' -> '&1') was accepted; all digits in 248 of 248 corpus+real files
@@ -1359,6 +1360,7 @@ class RvtAdapter:
             raise VerifyFailed('output is not a readable compound file (corrupt or truncated): %s' % (str(e) or type(e).__name__))
         for need in ('BasicFileInfo', 'Formats/Latest', 'Global/Latest', 'Global/ElemTable', 'Global/PartitionTable', 'Global/History', 'Global/DocumentIncrementTable', 'Global/ContentDocuments', 'Contents', 'TransmissionData'):      # c1x-rvtread: same list as source_damage; a renamed/vanished core stream (directory name flip) used to pass validate ('ok 14 streams') for every stream but BasicFileInfo
             if need not in s: raise VerifyFailed('stream %s missing in output' % need)
+            if len(s[need].data) < 64: raise VerifyFailed('core stream %s holds only %d bytes in the output (emptied or cut; smallest genuine core stream is 82 bytes)' % (need, len(s[need].data)))
         if len(buf) != (c.nsectors + 1) * c.ss + (512 - c.ss if c.major == 3 else 0) and len(buf) % c.ss:
             raise VerifyFailed('container length is not sector aligned')
         _t = _cfb_tail(bytes(buf))      # c2x-crossplat: a writer output with whole unused sectors after the last used one (a short/long write) is not a file the writer meant to produce; 534 of 534 clean writer outputs checked have none
