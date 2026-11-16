@@ -805,6 +805,15 @@ class RvtAdapter:
         for need in ('BasicFileInfo', 'Formats/Latest', 'Global/Latest', 'Global/ElemTable', 'Global/PartitionTable', 'Global/History', 'Global/DocumentIncrementTable', 'Global/ContentDocuments', 'Contents', 'TransmissionData'):      # the last three exist in 11446 of 11446 genuine local files (RevitPreview4.0: 11222, ProjectInformation: 398 only, so those stay optional)
             if need not in S: errs.append('required stream %s is missing (directory entry damaged?)' % need)
             elif len(S[need].data) < 64: errs.append('core stream %s holds only %d bytes (emptied or cut; smallest genuine core stream is 82 bytes in 276 local files)' % (need, len(S[need].data)))      # c1x-rvtread item 145
+        try:      # c1x-rvtread item 161 (candidate, pending Revit verdict): footer after the last gzip member of Contents is >= 42 bytes in 451 of 451 genuine local rvt/rte; a cut-short footer was accepted
+            _c = S['Contents'].data
+            if len(_c) < 4096:
+                import zlib as _z2
+                _i = _c.rfind(b'\x1f\x8b\x08')
+                if _i >= 0:
+                    _d = _z2.decompressobj(-15); _d.decompress(_c[_i + 10:])
+                    if _d.eof and len(_d.unused_data) - 8 < 42: errs.append('Contents footer after the last gzip member is %d bytes (cut short; genuine files have at least 42)' % (len(_d.unused_data) - 8))
+        except Exception: pass
         if not any(n.startswith('Partitions/') for n in S): errs.append('no Partitions/* stream')
         _pn = [n for n in S if n.startswith('Partitions/') and not n[11:].isdigit()]
         if _pn: errs.append('Partitions member name is not a decimal number (damaged directory entry name)')      # c7x-rvtread queue 92d: name byte flip of a partition entry ('61' -> '&1') was accepted; all digits in 248 of 248 corpus+real files

@@ -30,5 +30,6 @@ def test_header_dir_sector_count_zero_refused():
     assert struct.unpack('<I', b[40:44])[0] >= 1
     b[40:44] = struct.pack('<I', 0)
     with pytest.raises(adapters.VerifyFailed): adapters.RvtAdapter().validate(bytes(b))
-    for pos in (0x10, 0x18, 0x24, 0x34):                       # VM-proven harmless: must stay accepted
-        g = bytearray(open(F, 'rb').read()); g[pos] ^= 1; assert adapters.RvtAdapter().validate(bytes(g)).startswith('ok')
+    for pos in (0x10, 0x18, 0x24, 0x34):                       # Revit tolerates these (VM 2026-11-02) but no genuine file differs: the gate refuses an output carrying them (strict cfbhdr rule, c1x-rvtread item 22)
+        g = bytearray(open(F, 'rb').read()); g[pos] ^= 1
+        with pytest.raises(adapters.VerifyFailed, match='container header'): adapters.RvtAdapter().validate(bytes(g))
