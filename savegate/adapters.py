@@ -1357,7 +1357,7 @@ class RvtAdapter:
         except VerifyFailed: raise
         except (AssertionError, IndexError, KeyError, struct.error, ValueError) as e:     # c1x-rvtread: a truncated/corrupt container used to surface as a bare AssertionError with no message
             raise VerifyFailed('output is not a readable compound file (corrupt or truncated): %s' % (str(e) or type(e).__name__))
-        for need in ('BasicFileInfo',):
+        for need in ('BasicFileInfo', 'Formats/Latest', 'Global/Latest', 'Global/ElemTable', 'Global/PartitionTable', 'Global/History', 'Global/DocumentIncrementTable', 'Global/ContentDocuments', 'Contents', 'TransmissionData'):      # c1x-rvtread: same list as source_damage; a renamed/vanished core stream (directory name flip) used to pass validate ('ok 14 streams') for every stream but BasicFileInfo
             if need not in s: raise VerifyFailed('stream %s missing in output' % need)
         if len(buf) != (c.nsectors + 1) * c.ss + (512 - c.ss if c.major == 3 else 0) and len(buf) % c.ss:
             raise VerifyFailed('container length is not sector aligned')
