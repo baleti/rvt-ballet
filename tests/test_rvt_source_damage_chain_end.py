@@ -15,3 +15,17 @@ def test_chain_end_flip_flagged():
         for val in (0xffffffff, 0xfffffffd):
             b = bytearray(raw); struct.pack_into('<I', b, (fats[last // (ss // 4)] + 1) * ss + 4 * (last % (ss // 4)), val)
             assert [d for d in A.source_damage(bytes(b)) if 'ENDOFCHAIN' in d]
+
+@pytest.mark.skipif(not F, reason='no corpus sample')
+def test_mini_chain_end_flip_flagged():
+    import olefile
+    raw = open(F, 'rb').read(); o = olefile.OleFileIO(F); ss = o.sectorsize; o.loadminifat()
+    nfat = struct.unpack_from('<I', raw, 44)[0]; fats = [struct.unpack_from('<I', raw, 76 + 4 * i)[0] for i in range(nfat)]
+    mf = []; s = o.first_mini_fat_sector
+    while s < 0xfffffffa: mf.append(s); s = o.fat[s]
+    A = adapters.RvtAdapter()
+    for p in [('BasicFileInfo',), ('Global', 'PartitionTable')]:
+        e = o.direntries[o._find('/'.join(p))]; s = e.isectStart; last = s
+        while s < 0xfffffffa: last = s; s = o.minifat[s]
+        b = bytearray(raw); struct.pack_into('<I', b, (mf[last // (ss // 4)] + 1) * ss + 4 * (last % (ss // 4)), 0xffffffff)
+        assert [d for d in A.source_damage(bytes(b)) if 'ENDOFCHAIN' in d]

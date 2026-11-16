@@ -806,6 +806,15 @@ class RvtAdapter:
                         _n2 = 0
                         while _s2 < 0xFFFFFFFA and _n2 <= len(_fat): _n2 += 1; _s2 = _fat[_s2] if _s2 < len(_fat) else 0xFFFFFFFB
                         if _s2 != 0xFFFFFFFE or _n2 != -(-_sz // _ssz): _cb += 1
+                _mf = []; _s3 = struct.unpack_from('<I', _hd, 60)[0]; _g3 = 0      # mini-stream chains (size < 4096, 64-byte sectors) need the same ENDOFCHAIN rule (14/14 last-entry flips accepted before)
+                while _s3 < 0xFFFFFFFA and _g3 <= len(_fat): _mf += struct.unpack_from('<%dI' % (_ssz // 4), _b, (_s3 + 1) * _ssz); _s3 = _fat[_s3]; _g3 += 1
+                for e_ in _de:
+                    if len(e_) == 128 and e_[66] == 2:
+                        _sz = struct.unpack_from('<I', e_, 120)[0]; _s2 = struct.unpack_from('<I', e_, 116)[0]
+                        if _sz == 0 or _sz >= 4096: continue
+                        _n2 = 0
+                        while _s2 < 0xFFFFFFFA and _n2 <= len(_mf): _n2 += 1; _s2 = _mf[_s2] if _s2 < len(_mf) else 0xFFFFFFFB
+                        if _s2 != 0xFFFFFFFE or _n2 != -(-_sz // 64): _cb += 1
                 if _cb: errs.append('container: %d stream FAT chain(s) do not end with ENDOFCHAIN after ceil(size/sector) sectors (last FAT entry damaged)' % _cb)
         except Exception: pass
         t = _cfb_tail(bytes(buf))     # c2x-crossplat: bytes after the last used sector are DROPPED by the rewrite (the DWG gate already refuses a tail); 5289 of 5289 genuine local Revit files have none
