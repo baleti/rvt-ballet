@@ -716,6 +716,12 @@ def _rec_keys(ds):
                 o = seen.get(r[0], 0); seen[r[0]] = o + 1; out[(ch, n, r[0], o)] = r[1]
     return out
 
+def _bigdifat(h):
+    """files over ~450 MB have more than 109 FAT sectors: the header DIFAT start/count then point at DIFAT sectors (3 genuine local files of 0.95-1.0 GB: nfat 228-241, 1 DIFAT sector); the 'DIFAT start = ENDOFCHAIN, count 0' constant only holds below that (c1x-rvtread item 190)"""
+    import struct
+    nf, ds, nd = struct.unpack_from('<I', h, 44)[0], struct.unpack_from('<I', h, 68)[0], struct.unpack_from('<I', h, 72)[0]
+    return nf > 109 and nd == -(-(nf - 109) // 1023) and ds < 0xFFFFFFFA
+
 class RvtAdapter:
     name = 'rvt'
     def __init__(self, lib=None, elements_fn=None):
@@ -762,12 +768,13 @@ class RvtAdapter:
         _hd = bytes(buf[:512]) if len(buf) >= 512 else b''
         if len(_hd) == 512 and _hd[:8] == bytes.fromhex('d0cf11e0a1b11ae1'):      # c6x-rvtread 2026-11-11: header fields that are CONSTANT in 11446 of 11446 genuine local files (a flip there passed the gate silently: 49 of 76 header bytes x 2 flips each were not flagged)
             _hv = (_hd[8:24] == bytes(16), struct.unpack_from('<H', _hd, 24)[0] == 62, struct.unpack_from('<H', _hd, 26)[0] == 4, struct.unpack_from('<H', _hd, 28)[0] == 0xFFFE,
-                   _hd[34:40] == bytes(6), struct.unpack_from('<I', _hd, 52)[0] == 0, struct.unpack_from('<I', _hd, 56)[0] == 4096, struct.unpack_from('<I', _hd, 68)[0] == 0xFFFFFFFE, struct.unpack_from('<I', _hd, 72)[0] == 0)
+                   _hd[34:40] == bytes(6), struct.unpack_from('<I', _hd, 52)[0] == 0, struct.unpack_from('<I', _hd, 56)[0] == 4096, (struct.unpack_from('<I', _hd, 68)[0] == 0xFFFFFFFE and struct.unpack_from('<I', _hd, 72)[0] == 0) or _bigdifat(_hd))
             if not all(_hv): errs.append('container header: a constant field (class id / version / byte order / reserved / transaction signature / mini-stream cutoff / DIFAT) differs from every genuine Revit file')
             try:      # counts that equal what the FAT/DIFAT say in 11446 of 11446 genuine local files: FAT sector count = used DIFAT entries, directory sector count = directory chain length, mini-FAT sector count = mini-FAT chain length
                 _nf, _nd, _ds, _ms, _nm = (struct.unpack_from('<I', _hd, o_)[0] for o_ in (44, 40, 48, 60, 64)); _dif = struct.unpack_from('<109I', _hd, 76)
                 _ssz = 1 << struct.unpack_from('<H', _hd, 30)[0]
-                if _nf != sum(1 for x_ in _dif if x_ != 0xFFFFFFFF): errs.append('container header: FAT / directory / mini-FAT sector counts disagree with the FAT and DIFAT')
+                if _nf > 109: pass      # DIFAT-chained file: the header lists only the first 109 FAT sectors, FAT-derived checks below are skipped (item 190)
+                elif _nf != sum(1 for x_ in _dif if x_ != 0xFFFFFFFF): errs.append('container header: FAT / directory / mini-FAT sector counts disagree with the FAT and DIFAT')
                 elif _ssz == 4096 and all(_hv):
                     _fat = []
                     for x_ in _dif[:_nf]: _fat += struct.unpack_from('<%dI' % (_ssz // 4), bytes(buf), (x_ + 1) * _ssz)
@@ -779,7 +786,7 @@ class RvtAdapter:
                         errs.append('container header: FAT / directory / mini-FAT sector counts disagree with the FAT and DIFAT')
             except Exception: pass      # an unparsable FAT is reported by the other checks
         try:      # c3x-rvtread 2026-11-11: directory-entry fields no reader checks but a flip changes the file: in 1500 of 1500 sampled genuine local files (19524 streams) every in-use entry has colour 0/1, name length = name + terminator, zero name padding, sibling/child ids inside the directory, and every STREAM entry has child = NOSTREAM, zero CLSID / state bits / timestamps and a zero size high dword (flips there were not flagged: 26 of 34 child, 34 of 34 CLSID/state/times, 34 of 34 colour)
-            if len(_hd) == 512 and all(_hv):
+            if len(_hd) == 512 and all(_hv) and struct.unpack_from('<I', _hd, 44)[0] <= 109:
                 _b = bytes(buf); _ssz = 1 << struct.unpack_from('<H', _hd, 30)[0]; _dif = struct.unpack_from('<109I', _hd, 76); _nf = struct.unpack_from('<I', _hd, 44)[0]
                 _fat = []
                 for x_ in _dif[:_nf]: _fat += struct.unpack_from('<%dI' % (_ssz // 4), _b, (x_ + 1) * _ssz)
