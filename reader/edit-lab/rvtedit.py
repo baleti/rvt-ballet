@@ -453,7 +453,7 @@ class Edit:
             if bb is None: return b,0      # no cached outline (annotation-like): only the record's origin fields move
             while o<=len(b)-24:
                 x,y,z=struct.unpack_from('<3d',b,o)
-                if x==x and y==y and z==z and all(w==0.0 or abs(w)>1e-9 for w in (x,y,z)) and bb[0]-eps<=x<=bb[3]+eps and bb[1]-eps<=y<=bb[4]+eps and bb[2]-eps<=z<=bb[5]+eps and abs(x)+abs(y)+abs(z)>0 and not abs(x*x+y*y+z*z-1)<1e-9 and (anchors is None or any(abs(x-a)<1e-7 and abs(y-b_)<1e-7 and abs(z-c)<1e-7 for a,b_,c in anchors)):      # unit vectors (identity-matrix rows in Trf copies) are directions, never points: Revit's own MoveElement leaves them alone
+                if x==x and y==y and z==z and all(w==0.0 or abs(w)>_tiny for w in (x,y,z)) and ((bb[0]-eps<=x<=bb[3]+eps and bb[1]-eps<=y<=bb[4]+eps and bb[2]-eps<=z<=bb[5]+eps) or (anchors is not None and any(x==a and y==b_ and z==c and (a or b_ or c) for a,b_,c in anchors))) and abs(x)+abs(y)+abs(z)>0 and not abs(x*x+y*y+z*z-1)<1e-9 and (anchors is None or any(abs(x-a)<1e-7 and abs(y-b_)<1e-7 and abs(z-c)<1e-7 for a,b_,c in anchors)):      # unit vectors (identity-matrix rows in Trf copies) are directions, never points: Revit's own MoveElement leaves them alone
                     struct.pack_into('<3d',b,o,x+dx,y+dy,z+dz); o+=24; n+=1
                 else: o+=1
             return b,n
@@ -504,6 +504,8 @@ class Edit:
         import struct,math,genlib
         a=math.radians(deg); co,si=math.cos(a),math.sin(a); co,si=(round(co) if abs(co-round(co))<1e-12 else co),(round(si) if abs(si-round(si))<1e-12 else si); L={n:(o,e) for n,o,e,_ in T['log']}      # multiples of 90 deg give exact 0/+-1 like Revit (cos 90 deg = 6.1e-17 otherwise)
         io=L['FamilyInstance.m_instOrigin'][0]; ox,oy,oz=struct.unpack_from('<3d',T['rec'],io); cx=ox if cx is None else cx; cy=oy if cy is None else cy
+            if 'Trf.m_or' in Lr and Lr['Trf.m_or'][1]-Lr['Trf.m_or'][0]==24: anchors.append(struct.unpack_from('<3d',T['rec'],Lr['Trf.m_or'][0]))      # c1x-rvtdiff 2026-11-16: hosted instances keep m_instOrigin at the OLD point after a first move (only Trf.m_or follows), so a second move missed the cached origin triple in the zone item (door 301609 +0.5/-0.5 left 18.5)
+        _tiny=1e-200 if (T['cls']=='FamilyInstance' and os.environ.get('RVTEDIT_MOVE_TINY')!='0') else 1e-9      # c4x-rvtdiff 2026-11-15: door 301609 outline corners carry z=-8.9e-16; the 1e-9 filter skipped those triples and left zone-item corners stale (16.3333 vs Revit 16.8333); denormals from small integers (~1e-312) stay excluded
         hl={n:(o,e) for n,o,e,_ in T['hlog']}
         nobb='Outline.m_minmax' not in hl      # 2020/2022 header variant (m_pBBox null): no cached outline to rotate, only the record (RefDir, Trf) changes, as in _shifted
         if nobb: ho=0; bb=(ox,oy,oz,ox,oy,oz)
