@@ -26,7 +26,7 @@ def test_signal_before_rename(tmp_path, sig):
         if flag.exists(): break
         time.sleep(0.05)
     assert flag.exists(), 'child never reached the commit point'
-    p.send_signal(sig); p.wait(30)
+    p.send_signal(sig); p.wait(120)      # the child sleeps 30 s at the commit point; 30 s here flaked under a 2 h loaded run (TimeoutExpired), a real hang still fails at 120
     assert f.read_bytes() == orig
     litter = [x for x in os.listdir(tmp_path) if x not in ('a.bin', 'c', 'j', 'flag')]
     sub = subprocess.run([sys.executable, '-c', CHILD.replace('time.sleep(30)', 'pass'), os.path.join(HERE, '..'), str(f), str(tmp_path / 'f2')], env=env, capture_output=True)
