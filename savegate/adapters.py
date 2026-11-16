@@ -1203,7 +1203,7 @@ class RvtAdapter:
                     _why = None
                     if _st.unpack('<I', _hb[28:32])[0] != _pb.mem[0]['end'] - _pb.mem[0]['pos'] + 8: _why = 'length field at +28 is not the first member length + 8'
                     elif any(_ha[_j] != _hb[_j] for _j in range(44) if _j not in _free): _why = 'fixed header bytes differ from the source'
-                    elif _ha != _hb and _m0(_sa, _pa) == _m0(_sb, _pb): _why = 'header changed though the first member did not'
+                    elif _ha != _hb and _m0(_sa, _pa) == _m0(_sb, _pb) and not (manifest.get('deleted') and not manifest.get('added') and _ha[:14] == _hb[:14] and _ha[18:] == _hb[18:] and _st.unpack('<I', _hb[14:18])[0] < _st.unpack('<I', _ha[14:18])[0]): _why = 'header changed though the first member did not'
                     if _why: pre = pre + [('part_header', '%s: %s' % (_k, _why))]
             except Exception: pass
         if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted') or manifest.get('modified')):      # c7x-fam2020 11-15 item 353: bytes after the last gzip member of a changed partition = the source's own tail followed by zeros only (3 of 3 Revit-validated add/modify/delete pairs); a 0xff flip inside that zero part passed every other check and Revit 2024 did not open it (2 of 2 so far)
