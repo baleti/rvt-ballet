@@ -208,6 +208,8 @@ def _save(doc, new_bytes, manifest, force, verify):
             if not force: check_unchanged(doc.path, doc.fingerprint, rehash=True)   # last check right before rename
             tb = time.time(); backup = make_backup(doc.path, cfg.backup_keep, cfg.backup_max_bytes, None if force else doc.fingerprint.sha256); rep.setdefault('timing', {})['backup'] = time.time() - tb
             if not force: check_unchanged(doc.path, doc.fingerprint, rehash=False)   # size+mtime re-stat after the backup (hash only if mtime moved): closes the window on Windows where the old-handle rescue below does not exist
+            if not os.path.isfile(long_path(backup)) or os.path.getsize(long_path(backup)) != os.path.getsize(long_path(doc.path)):     # the backup must still be there, whole, right before the original is replaced (no verified backup = no overwrite)
+                raise DiskError('the backup %s is missing or incomplete just before the replace; nothing was replaced, the file was not touched' % backup)
             if doc.journal: doc.journal.log('commit', backup=backup)
             old = None
             if os.name != 'nt' and not force:
@@ -221,6 +223,10 @@ def _save(doc, new_bytes, manifest, force, verify):
             if old is not None:
                 with old:
                     prev = old.read()
+                if not os.path.isfile(long_path(backup)):      # the backup vanished between its verification and the rename: the held handle still has the old bytes, store them again
+                    from .backup import backup_bytes as _bb
+                    try: nb = _bb(doc.path, prev); rep.setdefault('warnings', []).append('the backup %s disappeared during the save; the previous version was stored again as %s' % (backup, nb)); backup = nb
+                    except Exception as e3: rep.setdefault('warnings', []).append('the backup %s disappeared during the save and could not be re-created (%s)' % (backup, e3))
                 if hashlib.sha256(prev).hexdigest() != doc.fingerprint.sha256 and doc.fingerprint.sha256:     # changed in the last milliseconds before the rename
                     from .backup import backup_bytes
                     rep.setdefault('warnings', []).append('another program changed %s in the last moment before it was replaced; that version is kept as backup %s (RESTORE brings it back)' % (doc.path, backup_bytes(doc.path, prev)))
