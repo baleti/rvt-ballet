@@ -512,6 +512,8 @@ class ViewDrawer:
                 except Exception: self.stats['legend_error'] += 1
                 continue
             if info['cls'] == 'Section':
+                if -2000200 in self.vis.hidden_categories(self.vis.effective(v))[0] and (self.f.rec(eid) or {}).get('fields', {}).get('m_sectionCreationMethod') != 202:
+                    self.stats['section_markers_hidden_cat'] += 1; continue      # Sections category hidden in the view (V/G): Revit draws no section marker (officeC RCP / finishes / interior plans: 71 black markers over-drawn)
                 if (self.f.rec(eid) or {}).get('fields', {}).get('m_sectionCreationMethod') == 202:
                     from .annot import callout
                     try: prims += _hang(callout(self, eid, O, Mv, scale, res, vid)); self.stats['callouts'] += 1

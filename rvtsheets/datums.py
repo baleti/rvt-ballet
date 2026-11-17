@@ -216,19 +216,21 @@ class Datums:
                     if seg is None: continue
                     uv0, uv1 = seg
             cid = self.d.vis.info.info.get(eid, {}).get('cat', -2000220)
-            st = res.line(None, cid, 'proj', eid, annotation=True)
+            try: ov_ = res.overrides(eid, cid, [], None)      # view category / element overrides (officeC: Grids halftone -> grey 0xAA lines and heads)
+            except Exception: ov_ = {}
+            st = res.line(None, cid, 'proj', eid, annotation=True, ov=ov_)
             t = self.f.rec(self.f.eid(fl.get('m_attrId'))) or {'fields': {}}
             tf = t['fields']
             if r['class'] == 'Level':                      # level line style of the type (LevelAttributes.m_lineAndTextAttr category -> graphic style: 'Center' dash-dot in Revit's Residential / Commercial / rst basic pictures)
                 lc = self.f.rec(self.f.eid((tf.get('m_lineAndTextAttr') or {}).get('m_categoryId')))
                 gsl = (lc or {}).get('fields', {}).get('m_gstyleIds') or []
-                if gsl: st = res.line(self.f.eid(gsl[0]), cid, 'proj', eid, annotation=True)
+                if gsl: st = res.line(self.f.eid(gsl[0]), cid, 'proj', eid, annotation=True, ov=ov_)
             if r['class'] == 'Grid' and os.environ.get('RVT_GRID_TYPESTYLE', '1') == '1' and not tf.get('m_centerSegmentStyle'):
                 # grid type without a custom centre segment: the whole line takes the type's line style (GridAttributes.m_lineAndTextAttr category: Snowdon 'Str_Grid' pen 3 dash-dot,
                 # Revit's PDF draws every grid dash at 0.203 mm where the Grid category's object style is pen 1)
                 gc_ = self.f.rec(self.f.eid((tf.get('m_lineAndTextAttr') or {}).get('m_categoryId')))
                 gsl_ = (gc_ or {}).get('fields', {}).get('m_gstyleIds') or []
-                if gsl_: st = res.line(self.f.eid(gsl_[0]), cid, 'proj', eid, annotation=True)
+                if gsl_: st = res.line(self.f.eid(gsl_[0]), cid, 'proj', eid, annotation=True, ov=ov_)
             cseg = self.f.eid(tf.get('m_categoryForCenterSegment'))
             whole_ = r['class'] == 'Grid' and os.environ.get('RVT_GRID_TYPESTYLE', '1') == '1' and not tf.get('m_centerSegmentStyle')
             if cseg not in (None, INVALID) and not (whole_ and st.get('dash')):
@@ -275,7 +277,15 @@ class Datums:
                 # head family: +x along the outward line direction for levels, +y outward for grids (?)
                 if r['class'] == 'Grid': R = np.array([[d[1], d[0], 0], [-d[0], d[1], 0], [0, 0, 1]]).T * 0 + np.array([[-d[1], d[0], 0], [d[0], d[1], 0], [0, 0, 1]]).T
                 else: R = np.array([[d[0], -d[1], 0], [d[1], d[0], 0], [0, 0, 1]])
-                prims += self.head(sym, R * scale, np.array([pt[0], pt[1], 0.0]), vals, eid, res, scale, level=r['class'] == 'Level')
+                hp_ = self.head(sym, R * scale, np.array([pt[0], pt[1], 0.0]), vals, eid, res, scale, level=r['class'] == 'Level')
+                if ov_.get('halftone'):                   # halftone grid / level category: head lines, fills and label print in the 2/3-to-white grey (officeC PDFs: 0xAA)
+                    from .style import HALFTONE_MIX as H_
+                    m_ = lambda c_: [int(round(a_ + (255 - a_) * H_)) for a_ in c_]
+                    for q_ in hp_:
+                        if q_['t'] == 'line' and isinstance(q_.get('style'), dict): q_['style'] = dict(q_['style'], rgb=m_(q_['style']['rgb']), halftone=True)
+                        elif q_['t'] == 'fill': q_['color'] = m_(q_.get('color') or [0, 0, 0])
+                        elif q_['t'] == 'text': q_['color'] = int(round(255 * H_)) * 0x010101       # BGR int, grey
+                prims += hp_
         return prims
 
     def head(self, sid, R, o, vals, eid, res, scale, level=False):

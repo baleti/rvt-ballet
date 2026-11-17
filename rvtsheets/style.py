@@ -6,7 +6,7 @@ import math
 from .decode import FT_MM, SOLID_LINE
 from .reader import INVALID
 
-HALFTONE_MIX = 0.5            # Revit halftone default (Manage > Halftone/Underlay 50%) (?)
+HALFTONE_MIX = 2 / 3          # measured in officeC Revit PDFs: black halftone prints 0xAA (170), 128 -> 212, 192 -> 234, i.e. 2/3 of the way to white
 
 
 def pen_mm(doc, pen, scale, annotation=False):

@@ -31,6 +31,21 @@ def _text_path(txt, size, anchor, bold):
     return pen.getCommands()
 
 
+_PAPERS = [(1189, 841), (841, 594), (594, 420), (420, 297), (297, 210)]   # ISO A0..A4 (mm); Revit prints on the paper size, not on the title block extents
+
+
+def snap_paper(svg, tol=2.5):
+    """sheet SVG within `tol` mm of an ISO paper size (either orientation) -> same SVG on the exact paper (viewBox widened, content untouched)"""
+    m = re.match(r'<svg ([^>]*?)width="([\d.]+)mm" height="([\d.]+)mm" viewBox="0 0 ([\d.]+) ([\d.]+)"', svg)
+    if not m: return svg
+    w, h = float(m.group(2)), float(m.group(3))
+    for a, b in _PAPERS:
+        for pw, ph in ((a, b), (b, a)):
+            if abs(w - pw) <= tol and abs(h - ph) <= tol and (w, h) != (pw, ph):
+                return svg[:m.start(2)] + '%.2fmm" height="%.2fmm" viewBox="0 0 %.3f %.3f"' % (pw, ph, pw, ph) + svg[m.end():]
+    return svg
+
+
 def flatten_scaled_text(svg):
     """cairo's PDF backend squeezes text carrying a non-uniform scale (width factor: the glyph advances are not scaled): such strings become glyph outlines"""
     def rep(m):
@@ -61,7 +76,7 @@ def _svgs_to_pdf_browser(svg_files, out_pdf):
     tdir = tempfile.mkdtemp(prefix='svgpdf'); parts = []
     try:
         for i, f in enumerate(svg_files):
-            t = open(f, encoding='utf-8').read(); g = flatten_scaled_text(t)
+            t = open(f, encoding='utf-8').read(); g = snap_paper(flatten_scaled_text(t))
             if g != t: f = os.path.join(tdir, '%d.svg' % i); open(f, 'w', encoding='utf-8').write(g)
             parts.append(R.svg_to_pdf(f, os.path.join(tdir, '%d.pdf' % i)))
         if len(parts) == 1: data = open(parts[0], 'rb').read()
@@ -84,7 +99,7 @@ def svgs_to_pdf(svg_files, out_pdf):
     tdir = tempfile.mkdtemp(prefix='svgpdf'); files = []
     try:
         for i, f in enumerate(svg_files):
-            t = open(f, encoding='utf-8').read(); g = flatten_scaled_text(t)
+            t = open(f, encoding='utf-8').read(); g = snap_paper(flatten_scaled_text(t))
             if g != t: f = os.path.join(tdir, '%d.svg' % i); open(f, 'w', encoding='utf-8').write(g)
             files.append(f)
         subprocess.run(['rsvg-convert', '-f', 'pdf', '-o', tmp] + files, check=True, capture_output=True, timeout=600)
