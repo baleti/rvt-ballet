@@ -4,7 +4,7 @@
 # rvt-sheets pdf FILE OUT.pdf [SHEET_NUMBER...]               -> sheets as a multi-page vector PDF
 here=$(dirname "$(readlink -f "$0")")
 cmd=$1; shift
-PY="$here/.venv/bin/python"; [ -x "$PY" ] || PY=python      # remote-host (h1run --env rvt) has no .venv: python on PATH
+PY="$here/.venv/bin/python"; [ -x "$PY" ] || PY=$(command -v python || command -v python3)      # remote-host (h1run --env rvt) has no .venv: python on PATH
 case "$cmd" in
   serve) exec "$PY" -m rvtsheets.server "$@" ;;
   warm) PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m rvtsheets.warm "$@" ;;
