@@ -34,3 +34,22 @@ def test_backup_gone_inside_commit_is_recreated(tmp_path, monkeypatch):
     assert open(f, "rb").read() == b"new"
     bs = sg.list_backups(f); assert bs and open(bs[0][1], "rb").read() == b"orig" * 5000
     assert any("disappeared" in w for w in r.report.get("warnings", []))
+
+def test_backup_gone_inside_commit_no_held_handle(tmp_path, monkeypatch):
+    """Windows-like: the pre-commit handle cannot be opened, loaded bytes are the fallback"""
+    f = _setup(tmp_path, monkeypatch)
+    real = atomic.commit_temp
+    def ct(*a, **k):
+        _wipe(f); return real(*a, **k)
+    monkeypatch.setattr(atomic, "commit_temp", ct)
+    import builtins; ro = builtins.open
+    def fo(p, mode="r", *a, **k):
+        if mode == "rb" and os.path.realpath(str(p)) == os.path.realpath(f) and getattr(fo, "armed", False): raise OSError("simulated share lock")
+        return ro(p, mode, *a, **k)
+    monkeypatch.setattr(sg.core, "open", fo, raising=False)
+    with sg.open_doc(f, RawAdapter(), sg.Config(allow_overwrite=True, require_gate=False)) as d:
+        fo.armed = True
+        r = sg.save(d, b"new", {"modified": ["file"]})
+    assert open(f, "rb").read() == b"new"
+    bs = sg.list_backups(f); assert bs and open(bs[0][1], "rb").read() == b"orig" * 5000
+    assert any("disappeared" in w for w in r.report.get("warnings", []))

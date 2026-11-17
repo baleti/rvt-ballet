@@ -230,6 +230,10 @@ def _save(doc, new_bytes, manifest, force, verify):
                 if hashlib.sha256(prev).hexdigest() != doc.fingerprint.sha256 and doc.fingerprint.sha256:     # changed in the last milliseconds before the rename
                     from .backup import backup_bytes
                     rep.setdefault('warnings', []).append('another program changed %s in the last moment before it was replaced; that version is kept as backup %s (RESTORE brings it back)' % (doc.path, backup_bytes(doc.path, prev)))
+            if old is None and not os.path.isfile(long_path(backup)) and doc.fingerprint.sha256 and hashlib.sha256(doc.buf).hexdigest() == doc.fingerprint.sha256:     # no held handle (Windows): the loaded bytes were proven equal to the file by the rehash right before the rename
+                from .backup import backup_bytes as _bb2
+                try: nb = _bb2(doc.path, doc.buf); rep.setdefault('warnings', []).append('the backup %s disappeared during the save; the previous version was stored again as %s' % (backup, nb)); backup = nb
+                except Exception as e4: rep.setdefault('warnings', []).append('the backup %s disappeared during the save and could not be re-created (%s)' % (backup, e4))
         except BaseException:
             try: os.remove(long_path(tmp))
             except OSError: pass
