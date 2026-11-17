@@ -205,11 +205,18 @@ class Gen:
             ins=ins-4+hs+struct.unpack_from('<I',bj,ins-4+4+W+4)[0]+4
         hpos=0
         for _ in range(int(os.environ.get('HDR_SKIP','0'))): hpos+=self.W+4+struct.unpack_from('<I',bj,hpos+self.W)[0]+4
-        ops=[(q_item+4,lambda: pt.insert_at(q_item+4,items)),(ins,lambda: pt.insert_at(ins,recs)),(hpos,lambda: pt.insert_at(hpos,hdrs))]+list(getattr(self,'edits',[]))
+        _ins=(lambda p,d: pt.replace(p,0,d)) if os.environ.get('RVTGEN_INPLACE') else pt.insert_at      # c4x-rvtdiff EXPERIMENT: insert into the existing member, cascade() carries overflow (Revit layout); default unchanged
+        ops=[(q_item+4,lambda: _ins(q_item+4,items)),(ins,lambda: _ins(ins,recs)),(hpos,lambda: _ins(hpos,hdrs))]+list(getattr(self,'edits',[]))
         for off,fn in sorted(ops,key=lambda x:-x[0]): fn()
         pt.hdr_dn=n-len(getattr(self,'deleted',[]) or [])
         # ElemTable
         rows=self.rows
+        if os.environ.get('DITADD'):      # c9x-rvtadd: Revit-style new episode: DocumentIncrementTable + History entries, new rows get triple (ep+1)x3
+            import ditadd
+            _ep=[]
+            def _h(raw): _ep.append(ditadd.cur_episode(raw)); return ditadd.hist(raw)
+            e.global_edit('Global/History',_h); e.global_edit('Global/DocumentIncrementTable',ditadd.dit)
+            rows=self.rows=[bytes(bytearray(r)[:8])+struct.pack('<3I',*([_ep[0]+1]*3))+bytes(r[20:]) for r in self.rows]
         def fn(raw):
             cnt=struct.unpack_from('<I',raw,2)[0]; body=raw[6:]
             out=bytearray(raw[:6]); struct.pack_into('<I',out,2,cnt+len(rows)); out+=body[:cnt*self.RW]+b''.join(rows)+body[cnt*self.RW:]
@@ -223,6 +230,22 @@ class Gen:
             e.global_edit('Global/Latest',comp)
         for _kv in filter(None,os.environ.get('XGLOBALS','').split(';')):      # EXPERIMENT (bisect only): install raw Global streams taken from a Revit-made file, name=rawfile
             _n,_p=_kv.split('='); _raw=open(_p,'rb').read(); e.global_edit(_n,lambda raw,_r=_raw: _r)
+        if os.environ.get('XLATEST'):      # EXPERIMENT (bisect only): apply the single-save Latest header changes seen in a Revit-made 2026 file (orig->base): byte 83, 98 B build string at 211, 52878 field, 84 B tail
+            import adiff as _ad; _o=_ad.graw(os.environ['XLATEST'].split(',')[0],'Global/Latest'); _b=_ad.graw(os.environ['XLATEST'].split(',')[1],'Global/Latest')
+            def _lp(raw):
+                raw=bytearray(raw); ops=sorted(_ad.ops(_o,_b,maxda=3000,maxdb=20000),reverse=True)
+                for i0,i1,j0,j1 in ops:
+                    i1=i1 if i1 is not None else i0; j1=j1 if j1 is not None else j0
+                    old=_o[i0:i1]; sh=0
+                    if i0>170000: sh=16 if i0>180132 else 8      # our two 8 B id inserts at ~164368/~189664 shift later offsets
+                    if i0>170000:
+                        k=raw.find(old,i0); assert k>=0 and abs(k-(i0+sh))<64, (i0,k)
+                        raw[k:k+len(old)]=_b[j0:j1]
+                    else:
+                        assert bytes(raw[i0:i1])==old, i0
+                        raw[i0:i1]=_b[j0:j1]
+                return bytes(raw)
+            e.global_edit('Global/Latest',_lp)
         for _kv in filter(None,os.environ.get('XSTREAMS','').split(';')):      # EXPERIMENT (bisect only): copy whole CFB streams from a Revit-made file, name=file
             import cfb as _cfb; _n,_p=_kv.split('='); e.m.c.streams()[_n].data=_cfb.CFB(open(_p,'rb').read()).streams()[_n].data
         e.save(dst)
