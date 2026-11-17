@@ -20,12 +20,7 @@ def patch(path):
     b=b.replace(u(': '+str(ctr)+'\r\n'),u(': '+str(ctr+1)+'\r\n'))
     S['BasicFileInfo'].data=b
     k=bytearray(S['Contents'].data); k[87]=(k[87]+1)&255
-    import zlib
-    gi=bytes(k).find(b'\x1f\x8b\x08'); assert gi>=0
-    pl=bytearray(zlib.decompressobj(31).decompress(bytes(k[gi:])))      # plaintext carries a copy of the DocumentIncrementTable counter (last u32 = first tail counter)
-    struct.pack_into('<I',pl,len(pl)-4,struct.unpack_from('<I',pl,len(pl)-4)[0]+1)
-    co=zlib.compressobj(9,zlib.DEFLATED,-15); raw=co.compress(bytes(pl))+co.flush()
-    S['Contents'].data=bytes(k[:gi])+bytes(k[gi:gi+10])+raw+struct.pack('<II',zlib.crc32(bytes(pl))&0xffffffff,len(pl))
+    S['Contents'].data=bytes(k)      # the gzip plaintext tail counter must NOT be bumped for a sample-origin file: ctl2 (bumped) = CorruptModel 'saved by a later version of Revit'
     cfb.write(c,path+'.part'); import os; os.replace(path+'.part',path)
     return ctr,ns
 if __name__=='__main__': print(patch(sys.argv[1]))

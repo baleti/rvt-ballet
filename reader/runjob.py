@@ -1,4 +1,6 @@
 import sys, os, json, time, ssl, urllib.request
+try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception: pass
 port, f = sys.argv[1], sys.argv[2]
 tok = open(os.path.expandvars(r'%APPDATA%\revit-ballet\runtime\network\token')).read().strip()
 ctx = ssl._create_unverified_context()

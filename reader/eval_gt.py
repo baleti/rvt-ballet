@@ -34,7 +34,7 @@ def load_gt(tsv):
 def same(storage, gt, mine):
     try:
         if storage == 'Double': return math.isclose(float(gt), float(mine), rel_tol=1e-6, abs_tol=1e-9)
-        if storage == 'Integer': return int(gt) == int(mine)
+        if storage == 'Integer': return int(gt) == signed(int(mine), 4)      # c1x-rvtread 213: the file stores int32 as u32 (-1 = 4294967295)
         if storage == 'ElementId': return int(gt) == signed(int(mine) if not isinstance(mine, dict) else int(mine.get('m_id', -1)), 8)
         return str(gt) == str(mine)
     except Exception: return False

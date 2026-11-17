@@ -742,9 +742,17 @@ class Edit:
         P=lambda x,y:(px+c*(x-px)-s*(y-py), py+s*(x-px)+c*(y-py)); V=lambda x,y:(c*x-s*y,s*x+c*y)
         isbb=lambda x,y: any(abs(x-X)<1e-9 for X in (bb[0],bb[3])) and any(abs(y-Y)<1e-9 for Y in (bb[1],bb[4]))
         solid=[]
-        def xf(buf):
+        # c1x-rvtdiff 2026-11-16: named fields are transformed by their field-log offset (Facades 2024 wall 802667: GLine.m_origin lies 3 ft outside the outline box and unit vectors with 1e-15 noise failed the scan, so the scan alone left GLine/xVec unrotated while the planes rotated = inconsistent wall)
+        _ex={}
+        for _n,_o,_e,_v in T['log']:
+            if _e-_o==24 and _n in ('GLine.m_origin','Plane.m_origin'): _ex[_o]='P'
+            elif _e-_o==24 and _n in ('GLine.m_dirVec','Plane.m_xVec','Plane.m_yVec'): _ex[_o]='V'
+        def xf(buf,named=False):
             b=bytearray(buf); o=W+8
             while o<=len(b)-24:
+                if named and o in _ex:
+                    x,y,z=struct.unpack_from('<3d',b,o)
+                    nx,ny=(P(x,y) if _ex[o]=='P' else V(x,y)); struct.pack_into('<3d',b,o,nx,ny,z); o+=24; continue
                 x,y,z=struct.unpack_from('<3d',b,o)
                 if x==x and y==y and z==z and all(w==0.0 or abs(w)>1e-9 for w in (x,y,z)) and abs(x)+abs(y)+abs(z)>0:
                     if abs(x)<=1 and abs(y)<=1 and abs(z)<=1 and abs(x*x+y*y+z*z-1)<1e-9:
@@ -754,7 +762,7 @@ class Edit:
                         nx,ny=P(x,y); struct.pack_into('<3d',b,o,nx,ny,z); o+=24; continue
                 o+=1
             return b
-        rec=xf(T['rec']); item=xf(T['item'])
+        rec=xf(T['rec'],True); item=xf(T['item'])
         if not solid: raise NotImplementedError('rotate of wall refused: no solid corners found in the record')
         hx=max(abs(p[0]-px) for p in solid); hy=max(abs(p[1]-py) for p in solid); nb=struct.pack('<6d',px-hx,py-hy,bb[2],px+hx,py+hy,bb[5])
         old=struct.pack('<6d',*bb); k=-1; nrep=0

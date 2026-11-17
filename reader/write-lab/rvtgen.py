@@ -10,9 +10,9 @@ def _spans(pt,base,old,new):
     for tag,a0,a1,b0,b1 in reversed(difflib.SequenceMatcher(None,old,new,autojunk=False).get_opcodes()):
         if tag!='equal': pt.replace(base+a0,a1-a0,new[b0:b1])
 class Gen:
-    def __init__(self, seed):
+    def __init__(self, seed, part=None):
         self.e=wledit.Editor(seed); e=self.e; self.W=e.m.IDW; W=self.W
-        self.pn=list(e.m.parts)[0]; self.pt=e.part(self.pn); self.bj=e.m.parts[self.pn]['joined']
+        self.pn=part or list(e.m.parts)[0]; self.pt=e.part(self.pn); self.bj=e.m.parts[self.pn]['joined']
         self.hs=12+W; self.hsh=4+W+4; self.IDF='<I' if W==4 else '<Q'; self.RW=28 if W==4 else 40; self.CTR=8 if W==4 else 12
         self.EHT=struct.pack('<H',e.m.sch.by['ElementHeader']+12)
         er=self._et(); self.counter=struct.unpack_from('<I',er,len(er)-self.CTR)[0]; self.nextid=self.counter+1
@@ -165,7 +165,8 @@ class Gen:
         ins=q_rec+4
         for _ in range(int(os.environ.get('REC_SKIP','0'))):          # experiment: Revit saves recently touched elements first (GCSTracker, then new ones)
             ins=ins-4+hs+struct.unpack_from('<I',bj,ins-4+4+W+4)[0]+4
-        ops=[(q_item+4,lambda: pt.insert_at(q_item+4,items)),(ins,lambda: pt.insert_at(ins,recs)),(0,lambda: pt.insert_at(0,hdrs))]+list(getattr(self,'edits',[]))
+        _ins=(lambda p,d: pt.replace(p,0,d)) if os.environ.get('RVTGEN_INPLACE') else pt.insert_at      # c4x-rvtdiff EXPERIMENT: insert INTO the existing member and let cascade() carry the overflow forward (Revit's own layout: +1 member, not +2 new tiny ones); default unchanged
+        ops=[(q_item+4,lambda: _ins(q_item+4,items)),(ins,lambda: _ins(ins,recs)),(0,lambda: _ins(0,hdrs))]+list(getattr(self,'edits',[]))
         for off,fn in sorted(ops,key=lambda x:-x[0]): fn()
         pt.hdr_dn=n-len(getattr(self,'deleted',[]) or [])
         # ElemTable
