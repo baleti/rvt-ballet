@@ -604,8 +604,9 @@ class ViewDrawer:
                     prims += self.ann.contour_labels(eid, O, Mv, scale, res, _cru3(v))
                 except Exception: self.stats['contour_label_error'] += 1
                 continue
-            if info['owner'] == vid and info['cls'] == 'TextNote':
-                tp = self.text_note(eid, O, Mv, scale)
+            if info['owner'] == vid and (info['cls'] == 'TextNote' or info['cls'] == 'TagNote' and os.environ.get('RVT_FAMLABELS', '1') == '1'):
+                # TagNote = a label in a family's own view (.rfa: tag / head / title families): drawn with its sample text, as Revit's family editor does
+                tp = self.text_note(eid, O, Mv, scale, cls=info['cls'])
                 if tp:
                     prims.append(tp); self.stats['text_notes'] += 1
                     try: prims += self.text_note_leaders(eid, O, Mv, scale, res, info['cat'])
@@ -781,6 +782,13 @@ class ViewDrawer:
                     prims.append({'t': 'fill', 'loops': loops, 'color': [255, 255, 255], 'elem': eid, 'layer': 'mask'})
                 else:
                     prims.append({'t': 'fill', 'loops': loops, 'color': col if 'placer' in fl else fl.get('color'), 'pattern': pid, 'elem': eid, 'layer': 'symbolic_fill'})
+            if info['cls'] == 'FilledRegion' and pieces['solids'] and not pieces['fills'] and os.environ.get('RVT_FAMREGION', '1') == '1':
+                # filled / masking region drawn in a family's own view (.rfa drafting / plan views): its saved graphics are a planar
+                # solid, not fill pieces, so without this only its outline was drawn (section tails, filled arrows, spot targets)
+                try:
+                    fp_ = self.family_region_fill(eid, pieces['solids'], O, Mv, scale, res)
+                    if fp_: prims += fp_; self.stats['family_region_fill'] += 1
+                except Exception: self.stats['family_region_fill_error'] += 1
             for s in pieces['solids']:
                 if self._gs_hidden(ev, s.get('gs')): self.stats['hidden_subcategory_solids'] += 1; continue
                 if not self.drawable_gs(s.get('gs')):
@@ -1440,9 +1448,9 @@ class ViewDrawer:
         if c == -2000083: return False          # family reference lines (green dashed, unnamed in projects: 2020 Residential elevation tag)
         return c is None or c >= 0 or c in CAT_TYPES or str(c) in self.dec.cat_names
 
-    def text_note(self, eid, O, Mv, scale):
-        """TextNote record -> text prim in view coordinates (origin model, sizes paper -> model by the view scale)"""
-        r = self.f.rec(eid, 'TextNote')
+    def text_note(self, eid, O, Mv, scale, cls='TextNote'):
+        """TextNote (or family label TagNote) record -> text prim in view coordinates (origin model, sizes paper -> model by the view scale)"""
+        r = self.f.rec(eid, cls)
         if not r: return None
         fl = r['fields']
         raw = (fl.get('m_oSavedRtfData') or {}).get('obj', {}).get('m_arrRtfStream')
@@ -1451,7 +1459,7 @@ class ViewDrawer:
         font = self.doc['fonts'].get(tt.get('font')) or {}
         fl_ = fl.get('m_flags') or 0
         size = font.get('size') or 0.0078
-        if raw is not None:
+        if raw is not None and not (cls == 'TagNote' and font.get('size')):      # a label's RTF carries the rich-edit default (fs24), its type's font has the real size
             fs = gfx.rtf_runs(raw).get('fs')
             if fs: size = fs / 2 / 72 / 12 * 0.72          # first run's em size (half points) -> Revit text size
         org = ((np.asarray(fl['m_orig'], float) - O) @ Mv.T)[:2].tolist()
@@ -1668,6 +1676,46 @@ class ViewDrawer:
             out.append({'t': 'text', 'text': txt, 'origin': org.tolist(), 'x': [1.0, 0.0], 'size': size, 'font': font.get('name') or 'Arial', 'halign': halign, 'valign': 0,
                         'anchor': True, 'elem': eid, 'layer': 'text', 'part': 'text'})
         return out
+
+    def family_region_fill(self, eid, solids, O, Mv, scale, res):
+        """FilledRegion whose graphics are planar solids -> fill / hatch prims from its type (FilledRegionAttributes: m_fillPatternElemId,
+        m_lineAndTextAttr.m_categoryId = colour; the region's m_bMasking = white masking region)"""
+        from shapely.geometry import Polygon
+        from shapely.ops import unary_union
+        fl = (self.f.rec(eid) or {}).get('fields') or {}
+        pg = []
+        for s in solids:
+            T = self._tess(s)
+            if T is None or not len(T[0]): continue
+            for t in (np.asarray(T[0], float).reshape(-1, 3, 3) - O) @ Mv.T:
+                q = Polygon(t[:, :2])
+                if q.area > 0: pg.append(q)
+        if not pg: return []
+        u = unary_union(pg).buffer(0)
+        geoms = getattr(u, 'geoms', [u])
+        loops = []
+        for g_ in geoms:
+            if g_.is_empty: continue
+            loops.append([list(c) for c in g_.exterior.coords]); loops += [[list(c) for c in r.coords] for r in g_.interiors]
+        if not loops: return []
+        if fl.get('m_bMasking'):
+            return [{'t': 'fill', 'loops': loops, 'color': [255, 255, 255], 'elem': eid, 'layer': 'mask'}]
+        at = (self.f.rec(self.f.eid(fl.get('m_attrId'))) or {}).get('fields') or {}
+        pid = self.f.eid(at.get('m_fillPatternElemId'))
+        lt = at.get('m_lineAndTextAttr') or {}
+        col = None
+        try:                                                      # the type's colour = line colour of its own sub-category's graphics style (Solid Black / Solid Blue / white)
+            cr_ = (self.f.rec(self.f.eid(lt.get('m_categoryId'))) or {}).get('fields') or {}
+            gs_ = [self.f.eid(x) for x in (cr_.get('m_gstyleIds') or [])]
+            col = self._region_rgb(gs_[0], res) if gs_ else None
+        except Exception: col = None
+        col = col or [0, 0, 0]
+        pat = self.doc['fill_patterns'].get(pid) if pid not in (None, -1) else None
+        if pat is not None and not pat.get('solid'):
+            reg = patterns.region(loops)
+            if reg is None: return []
+            return [{'t': 'segs', 'segs': patterns.hatch(reg, pat, scale, view_rot=0.0), 'style': {'w': 0.1, 'rgb': col, 'dash': None}, 'elem': eid, 'layer': 'symbolic_fill'}]
+        return [{'t': 'fill', 'loops': loops, 'color': col, 'pattern': pid, 'elem': eid, 'layer': 'symbolic_fill'}]
 
     def _region_rgb(self, gs, res):
         st = res.line(gs, None, 'proj', None)

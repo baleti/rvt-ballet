@@ -649,7 +649,9 @@ class Visibility:
                 if self._origin_in_view(v, vol): out[eid] = None
                 else: why[eid] = 'origin_outside_view'
                 continue
-            if c == INVALID: why[eid] = 'no_category'; continue
+            if c == INVALID and not (e['cls'] == 'TagNote' and e['owner'] == vid and os.environ.get('RVT_FAMLABELS', '1') == '1'):      # family labels (TagNote) carry no category; shown in their own view
+                why[eid] = 'no_category'; continue
+            if c == INVALID: out[eid] = None; continue
             if not (e['vflags'] or 0) & 1: why[eid] = 'view_flags'; continue
             par = (self.cats.get(c) or {}).get('parent', INVALID)
             ct = CAT_TYPES.get(c) or CAT_TYPES.get(par)
