@@ -7,6 +7,8 @@ import os
 import numpy as np
 from .reader import ob, path, INVALID
 
+LEFT_PAD_H = float(os.environ.get('RVT_SCHED_LEFTPAD_H', '0.0063'))
+LEFT_PAD_B = float(os.environ.get('RVT_SCHED_LEFTPAD_B', '0.004'))
 LEFT_PAD = float(os.environ.get('RVT_SCHED_LEFTPAD', '0.004'))      # left text margin in a schedule cell (ft): Commercial cover sheet Revit PDF prints the sheet-list text 2.0 pt right of the old 0.004
 
 
@@ -309,7 +311,7 @@ class Schedules:
             maxl = max(1, int(hh / pitch + 0.05))
             if len(lines) > maxl:
                 lines = lines[:maxl]; lines[-1] = lines[-1].rstrip() + '...'
-            out.append({'t': 'text', 'text': '\n'.join(lines), 'origin': [x0 + LEFT_PAD, y - max(0.0, (hh - len(lines) * pitch) / 2) - 0.0005, 0], 'x': [1, 0, 0], 'size': hr['size'],
+            out.append({'t': 'text', 'text': '\n'.join(lines), 'origin': [x0 + LEFT_PAD_H, y - max(0.0, (hh - len(lines) * pitch) / 2) - 0.0005, 0], 'x': [1, 0, 0], 'size': hr['size'],
                         'font': hr['font'], 'bold': False, 'halign': 0, 'valign': 0, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
             if d.get('grid_lines', 1) and os.environ.get('RVT_SCHED_FIT', '1') == '1':
                 line((x0, y - hh), (x0 + W, y - hh)); line((x0, y), (x0, y - hh)); line((x0 + W, y), (x0 + W, y - hh))
@@ -377,7 +379,7 @@ class Schedules:
                 if nl > 1: rh = hb + (nl - 1) * bem * 1.22                      # a long value wraps inside its column and the row grows (Revit 'How Do I': two-line rows)
                 for f, v, c in zip(d['fields'], rows[i], cells):
                     if nl > 1 and c:
-                        out.append({'t': 'text', 'text': c, 'origin': [x + LEFT_PAD, y - (hb - bem) / 2 - 0.0005, 0], 'x': [1, 0, 0], 'size': bsize * 0.72 * self.em_k(d), 'font': bname,
+                        out.append({'t': 'text', 'text': c, 'origin': [x + LEFT_PAD_B, y - (hb - bem) / 2 - 0.0005, 0], 'x': [1, 0, 0], 'size': bsize * 0.72 * self.em_k(d), 'font': bname,
                                     'bold': bbold, 'halign': 0, 'valign': 0, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
                     else: text(c, x, y, f['width'], hb, d['fonts']['m_bodyTextTypeId'], halign=0)
                     x += f['width']
