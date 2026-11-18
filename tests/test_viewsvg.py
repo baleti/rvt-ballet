@@ -191,7 +191,7 @@ def test_text_escaping_font_alignment_and_transform(svg):
     assert node.get('{http://www.w3.org/XML/1998/namespace}space') == 'preserve'
     assert 'clip-path' not in node.attrib  # text_svg does not receive body's attributes.
     assert [n.text for n in node] == ['<A>&', 'B']
-    assert [n.attrib for n in node] == [{'x': '6.096', 'dy': '0.476'}, {'x': '6.096', 'dy': '1.291'}]
+    assert [n.attrib for n in node] == [{'x': '6.096', 'dy': '0.476'}, {'x': '6.096', 'dy': '1.217'}]
 
 
 @pytest.mark.parametrize('prim', [{'t': 'text', 'text': '', 'origin': [0, 0]}, {'t': 'text', 'text': 'A'}, {'t': 'image', 'uri': ''}, {'t': 'unknown'}])
@@ -269,13 +269,13 @@ def test_stipple_short_segments_become_midpoint_dots(svg, monkeypatch, enabled):
     assert nodes[-1].get('stroke-width') == '0.100'
 
 
-@pytest.mark.parametrize(('valign', 'dy'), [(0, '0.476'), (1, '-0.144'), (2, '-0.765')])
+@pytest.mark.parametrize(('valign', 'dy'), [(0, '0.476'), (1, '-0.125'), (2, '-0.728')])
 def test_anchored_multiline_text_baseline(svg, valign, dy):
     node, = elements(svg, [{'t': 'text', 'text': 'A\nB', 'origin': [0, 0],
                            'size': 0.1, 'anchor': True, 'valign': valign}])
     assert node.get('text-anchor') == 'start'
     assert node[0].attrib == {'x': '0.000', 'dy': dy}
-    assert node[1].attrib == {'x': '0.000', 'dy': '0.646'}
+    assert node[1].attrib == {'x': '0.000', 'dy': '0.609'}
 
 
 def test_hanging_text_estimated_width_and_multiline_height(svg):

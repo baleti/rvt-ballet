@@ -8,7 +8,7 @@ def line_pitch(font=None):
     return 1.26 if 'trebuchet' in (font or '').lower() and os.environ.get('RVT_TEXTBASE', '1') == '1' else LINE_PITCH
 
 
-LINE_PITCH = 1.22      # baseline-to-baseline distance in em (measured on the 2026 rosetta sheet export)
+LINE_PITCH = float(os.environ.get('RVT_LINE_PITCH', '1.15'))      # baseline-to-baseline distance in em (measured on the 2026 rosetta sheet export)
 SHEET_MIN_W = float(os.environ.get('RVT_SHEET_MIN_W', '0.13'))      # sheet-level hairlines (titleblock grids, schedule rules) never thinner than ~0.13 mm: Revit's PNG shows them 1 px black, 0.076 mm pens anti-alias to light grey
 EM = 1 / 0.72          # Revit 'Text Size' -> font em size (RTF \fs of 229 notes = 1.388 x type size)
 FONT_MAP = {'Arial': "Arial, 'Liberation Sans', Arimo, Helvetica, sans-serif", 'Arial Narrow': "'Arial Narrow', 'Liberation Sans Narrow', 'Nimbus Sans Narrow', sans-serif",
