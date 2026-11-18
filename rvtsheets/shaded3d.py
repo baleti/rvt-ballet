@@ -59,7 +59,9 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
             flat = 0.2 + 0.8 * float(np.clip(L2[2], 0, 1)) ** 1.5
             sm = np.asarray(soft, bool)
             shade = np.where(sm, flat + 0.3 * (shade - flat), shade)
-    col = np.clip(colors * (shade * gain)[:, None], 0, 255).astype(np.uint8)
+    g_ = np.full(len(shade), float(gain))
+    if plan and soft is not None and os.environ.get('RVT_PLAN_SOFTGAIN'): g_ = np.where(np.asarray(soft, bool), float(os.environ['RVT_PLAN_SOFTGAIN']), g_)      # terrain: its own gain
+    col = np.clip(colors * (shade * g_)[:, None], 0, 255).astype(np.uint8)
     # near-plane clipping: drop triangles with any vertex behind 0.1 ft (cheap; entourage rarely crosses the eye)
     keep = (D > 0.1).all(1)
     X, Y, D, col, alphas = X[keep], Y[keep], D[keep], col[keep], np.asarray(alphas, float)[keep]
