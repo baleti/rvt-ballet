@@ -5,6 +5,7 @@ cut plane), follow symbol instances with their transforms, and return world-spac
   texts / fills (2D symbolic content) like gfx.Collector.
 Condition semantics are hypotheses (see COND_RULES) checked against Revit's exports of the same views."""
 import math
+import os
 import numpy as np
 from .reader import ob
 from . import gfx
@@ -230,6 +231,17 @@ class Walker:
             fo = ob(fc) or {}
             pl = rvt_brep.plane_of(fo.get('m_pSurf')) if fo.get('m_pSurf') else None
             if pl: planes[fc.get('handle')] = pl
+        all_polys = {}
+        for ed in geo.get('m_pEdges') or []:                  # every boundary edge (also invisible ones: masking regions) for loops the reader cannot build (curved edges)
+            eo = ob(ed) if isinstance(ed, dict) else None
+            if not isinstance(eo, dict): continue
+            refs = [r.get('ref') if isinstance(r, dict) else None for r in eo.get('m_pFace') or []]
+            side = next((i for i, r in enumerate(refs) if r in planes), None); fl_ = eo.get('m_firstAndLastEdgePnts') or []
+            if side is None or len(fl_) < 2: continue
+            try:
+                uvs = [ob(fl_[0])['uv'][side]] + [ob(q)['uv'][side] for q in eo.get('m_interiorEdgePnts') or []] + [ob(fl_[1])['uv'][side]]
+                all_polys.setdefault(refs[side], []).append([rvt_brep.uv3d(planes[refs[side]], *uv) for uv in uvs])
+            except Exception: pass
         for ed in geo.get('m_pEdges') or []:
             eo = ob(ed) if isinstance(ed, dict) else None
             if not isinstance(eo, dict): continue
@@ -254,6 +266,9 @@ class Walker:
         for h, fo in zip(hs, faces):
             gf = ob(fo.get('m_pGFilling')) or {}
             loops = loops_by_h.get(h)
+            if loops and all_polys.get(h) and os.environ.get('RVT_FACE_EDGELOOPS', '1') == '1':
+                ch_ = [l for l in self._chain_loops(all_polys[h]) if np.linalg.norm(np.asarray(l[0]) - np.asarray(l[-1])) < 1e-6]
+                if len(ch_) > len(loops): loops = ch_; self.__dict__.setdefault('_edgeloop_fix', 0); self._edgeloop_fix += 1      # a face whose curved-edge loop the reader dropped (masking region with the building outline as a hole)
             if not loops and edge_polys.get(h):
                 loops = self._chain_loops(edge_polys[h])         # loops the reader could not build (curved edges): chained from the edge polylines
             if not loops: continue

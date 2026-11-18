@@ -64,6 +64,11 @@ def rtf_first(em, font=None):
     return em * (0.99 if 'trebuchet' in (font or '').lower() else 0.90)
 
 
+def _wrap_para(para, width, em, name, bold):
+    from .viewdraw import wrap_text
+    return wrap_text(para, width, em, name, bold).split('\n')
+
+
 def tspans(lines, dx, first, lh, runs=None):
     """one tspan per non-empty line; a blank line only advances the next line by one more pitch (an empty tspan's dy is dropped by SVG renderers)"""
     out = []; pend = 0
@@ -130,6 +135,7 @@ class SVG:
         if not p.get('text') or p.get('origin') is None: return
         size_mm = revit_pt((p.get('size') or 0.0098) * FT_MM * EM)
         x, y = self.P(p['origin'])
+        if os.environ.get('RVT_DBG_TEXT') and os.environ['RVT_DBG_TEXT'] in p['text']: print('DBGTEXT',{a:b for a,b in p.items() if a!='uri'},flush=True)
         ang = 0.0
         if p.get('x'): ang = -math.degrees(math.atan2(p['x'][1], p['x'][0]))
         lines = p['text'].split('\n')
@@ -161,7 +167,25 @@ class SVG:
             if bw > 1.0 and not p.get('nowrap') and p['text'].count(' ') >= 3:      # short labels ('Drawn By') overflow in a fallback font like Revit's does not wrap them
                 # rich text in a layout box (title block labels): lines wrap at the box width like Revit's text
                 from .viewdraw import wrap_text
+                lines0 = lines
                 lines = wrap_text('\n'.join(lines), bw / (p.get('width_scale') or 1.0 if os.environ.get('RVT_TB_WS', '1') == '1' else 1.0), size_mm, p.get('font') or 'Arial', bool(p.get('bold'))).split('\n')
+                if len(lines) != len(lines0) and os.environ.get('RVT_RTF_WRAPFIX', '1') == '1':
+                    if len(lines0) > 1 and tbx[1] > 0 and os.environ.get('RVT_TB_TEXTOFF', '1') == '1': lh = tbx[1] * FT_MM / len(lines)      # pitch = stored text height over the WRAPPED line count (General Notes: 14 lines, 6.75 pt at 6 pt)
+                    r0 = p.get('runs')
+                    if r0 and len(r0) == len(lines0) and [''.join(r[0] for r in rl) for rl in r0] == lines0:      # carry bold / italic runs over the wrapped lines
+                        nr = []
+                        for pi, para in enumerate(lines0):
+                            st = [(b_, i_) for t_, b_, i_ in r0[pi] for _ in t_]
+                            wl = _wrap_para(para, bw / (p.get('width_scale') or 1.0 if os.environ.get('RVT_TB_WS', '1') == '1' else 1.0), size_mm, p.get('font') or 'Arial', bool(p.get('bold')))
+                            pos = 0
+                            for ln in wl:
+                                seg = []
+                                for jj, ch in enumerate(ln):
+                                    sv = st[min(pos + jj, len(st) - 1)] if st else (False, False)
+                                    if seg and seg[-1][1:] == list(sv): seg[-1][0] += ch
+                                    else: seg.append([ch, sv[0], sv[1]])
+                                nr.append([tuple(x) for x in seg]); pos += len(ln) + 1
+                        if len(nr) == len(lines): p = dict(p); p['runs'] = nr
         fam = font_stack(p.get('font'))
         wt = ' font-weight="bold"' if p.get('bold') else ''
         it = ' font-style="italic"' if p.get('italic') else ''

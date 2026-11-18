@@ -1,4 +1,3 @@
-import os
 """2D saved graphics (partition channel 103 GElement trees) -> drawing primitives in the element's own coordinates (feet).
 Primitive dicts:
   {'t':'line','pts':[[x,y,z],...],'gs':gstyle}            polyline (lines, arcs sampled, polylines)
@@ -7,6 +6,7 @@ Primitive dicts:
   {'t':'image','symbol':id,'transform':(R,o),'scale':(sx,sy)}
 Each primitive also carries 'cond': list of view conditions met on the way down (GConditionDir/Int...), evaluated by the caller."""
 import math, re
+import os
 import numpy as np
 from .reader import ob
 
@@ -250,6 +250,13 @@ class Collector:
             pts = nurbs_points(o)
             if len(pts) > 1: self.prims.append(dict(p, t='line', pts=pts))
         elif cls == 'Geometry':
+            if os.environ.get('RVT_GEO_FILLS', '1') == '1' and self.__dict__.get('_geo_fills_ok', True):
+                for fc in o.get('m_pFaces') or []:             # filled-region faces of an annotation family (tag bubble circle): the GFilling hangs off the face, the node walk never reaches it
+                    fo = ob(fc) or {}
+                    gf = ob(fo.get('m_pGFilling')) or {}
+                    if not gf: continue
+                    loops = self.face_loops(fc)
+                    if loops: self.prims.append(dict(p, t='fill', loops=loops, pattern=self.f.eid(gf.get('m_patternId')), color=gf.get('m_fillColor'), placer=gf.get('m_placer'), fill_flags=gf.get('m_flags'), geo_face=True))
             return                     # B-rep holder (faces referenced by GFilling); solids handled by the 3D path
         else:
             self.unknown[cls] = self.unknown.get(cls, 0) + 1
@@ -266,10 +273,36 @@ class Collector:
                 if self.f.tagname(gn.get('ptr')) != 'Geometry': continue
                 g = gn['obj']
                 if any(isinstance(fc, dict) and fc.get('handle') == h for fc in g.get('m_pFaces') or []):
-                    for fr in rvt_brep.planar_faces(g):
-                        if fr['handle'] == h: return fr['loops']
+                    got = [fr for fr in rvt_brep.planar_faces(g) if fr['handle'] == h]
+                    if got and got[0]['loops'] and os.environ.get('RVT_FACE_EDGELOOPS', '1') != '1': return got[0]['loops']
+                    base = got[0]['loops'] if got else []
+                    ch = _edge_loops(g, h)                      # curved-edge loops the reader drops (circle / rounded tag outlines): chained from every boundary edge
+                    return ch if len(ch) > len(base) else base
         except Exception: pass
         return []
+
+
+def _edge_loops(geo, h):
+    """closed loops of face handle h chained from all its boundary edges (3D points in the face plane)"""
+    import rvt_brep
+    from .scene import Walker
+    planes = {}
+    for fc in geo.get('m_pFaces') or []:
+        fo = ob(fc) or {}
+        pl = rvt_brep.plane_of(fo.get('m_pSurf')) if fo.get('m_pSurf') else None
+        if pl: planes[fc.get('handle')] = pl
+    polys = []
+    for ed in geo.get('m_pEdges') or []:
+        eo = ob(ed) if isinstance(ed, dict) else None
+        if not isinstance(eo, dict): continue
+        refs = [r.get('ref') if isinstance(r, dict) else None for r in eo.get('m_pFace') or []]
+        side = next((i for i, r in enumerate(refs) if r == h and r in planes), None); fl_ = eo.get('m_firstAndLastEdgePnts') or []
+        if side is None or len(fl_) < 2: continue
+        try:
+            uvs = [ob(fl_[0])['uv'][side]] + [ob(q)['uv'][side] for q in eo.get('m_interiorEdgePnts') or []] + [ob(fl_[1])['uv'][side]]
+            polys.append([rvt_brep.uv3d(planes[h], *uv) for uv in uvs])
+        except Exception: pass
+    return [l for l in Walker._chain_loops(polys) if np.linalg.norm(np.asarray(l[0]) - np.asarray(l[-1])) < 1e-6] if polys else []
 
 
 def transform_pts(pts, R, o):

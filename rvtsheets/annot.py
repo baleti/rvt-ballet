@@ -778,7 +778,8 @@ class Tags:
                 sym = vals['Type Id']                              # elements whose type is only given by the 'Type Id' parameter (continuous footings: Description 'SF' + Width + Foundation Thickness = 'SF36"x18"')
             tsym = sym
             if sym not in (None, INVALID):
-                for k, v in self.params_of(sym).items(): vals.setdefault(k, v)
+                for k, v in self.params_of(sym).items():
+                    if vals.get(k) in (None, ''): vals[k] = v                # an empty instance value yields to the type's (ceiling Type Mark)
                 for k, v in self.symbol_params(sym).items(): raw.setdefault(k, v)
         o = ((np.asarray(pos, float) - O) @ Mv.T)
         R = np.eye(3) * scale
@@ -828,6 +829,9 @@ class Tags:
         if g and g.get('class') == 'GElement':
             col = gfx.Collector(self.f)
             coll = col.collect(g)
+            if os.environ.get('RVT_DBG_COLL') and tr and tr['class'] == 'PathOfTravel': print('DBGCOLL', eid, sid, [(p['t'], len(p.get('pts') or p.get('loops') or [])) for p in coll], [x for x in (g.get('short') or [])][:3] if False else '', flush=True); print('DBGGEO', [(h, g_['ptr']) for h, g_ in list(col.handles.items())[:40]] if hasattr(col, 'handles') else 'nohandles', flush=True)
+            if os.environ.get('RVT_TAG_REFLINES', '1') == '1':      # 2D annotation family: lines under a 'view direction perpendicular' condition (comp 0) are its reference lines, not drawn (drafting rule of scene.py; travel-distance tag crosshair)
+                coll = [p for p in coll if p['t'] == 'fill' or not any(isinstance(c_, dict) and c_.get('_class') == 'GConditionDir' and c_.get('m_comp') == 0 for c_ in (p.get('cond') or []))]
             lines_ = [p for p in coll if p['t'] == 'line']
             sp_ = self.params_of(sid)
             frame = False
@@ -843,7 +847,10 @@ class Tags:
                     pts = gfx.transform_pts(p['pts'], R, o)
                     out.append({'t': 'line', 'pts': [q[:2] for q in pts], 'style': (dict(res.line(p.get('gs'), None, 'proj', eid, annotation=True), rgb=[0, 0, 0]) if r['class'] == 'SpanDirectionSymbol' else res.line(p.get('gs'), None, 'proj', eid, annotation=True)), 'gs': p.get('gs'), 'elem': eid, 'layer': 'annotation'})
                 elif p['t'] == 'fill' and p.get('loops'):
-                    out.append({'t': 'fill', 'loops': [[q[:2] for q in gfx.transform_pts(l, R, o)] for l in p['loops']], 'color': p.get('color'), 'elem': eid, 'layer': 'symbolic_fill'})
+                    out.append({'t': 'fill', 'loops': [[q[:2] for q in gfx.transform_pts(l, R, o)] for l in p['loops']], 'color': ([255, 255, 255] if p.get('geo_face') and isinstance(p.get('color'), int) and p['color'] >= 1 << 24 else p.get('color')), 'elem': eid, 'layer': 'symbolic_fill'})
+                    if os.environ.get('RVT_TAG_FILLEDGE', '1') == '1' and r['class'] == 'IndependentTag':      # the filled region's outline (tag bubble circle): edges in the region's line style
+                        for l_ in p['loops']:
+                            out.append({'t': 'line', 'pts': [q[:2] for q in gfx.transform_pts(l_, R, o)], 'style': res.line(p.get('gs'), None, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'symbolic'})
                 elif p['t'] == 'text' and p.get('text') and p.get('origin') is not None:
                     # static family text (door tag 'x' between width and height): paper size x scale, rotated with the tag
                     q = dict(p); q['origin'] = gfx.transform_pts([p['origin']], R, o)[0][:2]
@@ -866,7 +873,7 @@ class Tags:
             for prm in lab.get('params') or []:
                 nm = prm.get('name') or ''
                 v = raw.get(prm.get('param')) if isinstance(prm.get('param'), int) and prm.get('param') < 0 else None
-                if v is None: v = vals.get(nm)
+                if v in (None, ''): v = vals.get(nm, v)           # instance parameter stored empty (ceiling Type Mark ''): fall back to the type's value (officeC ceiling tag 'C-04')
                 if v is None and nm and isinstance(prm.get('param'), int) and prm['param'] < 0 and os.environ.get('RVT_TAGBYNAME', '1') == '1':
                     # the label's built-in id is not stored on this element but another built-in parameter with the SAME NAME is (isolated footing: label 'Width' -1001558, family value under
                     # 'Width' -1001568; Revit resolves by name: 'Cap36"x36"x24"')
@@ -875,6 +882,11 @@ class Tags:
                         if k_ != prm['param'] and pn_.get(str(k_)) == nm and isinstance(x_, (int, float, str)) and not isinstance(x_, bool) and x_ not in ('', None) and not (isinstance(x_, int) and x_ > 1 << 24):
                             v = x_; break
                 if prm.get('param') == -1002001 and not v and tsym not in (None, INVALID): v = self.type_name(tsym)       # Type Name: the (master) symbol's own name
+                if v is None and nm == 'Length' and tr and tr['class'] == 'PathOfTravel' and os.environ.get('RVT_POT', '1') == '1':
+                    try:
+                        from .viewdraw import pot_points
+                        _pp = pot_points(tr); v = float(sum(np.linalg.norm(np.asarray(_pp[i + 1]) - np.asarray(_pp[i])) for i in range(len(_pp) - 1)))
+                    except Exception: v = None
                 if v is None and nm == 'Area' and tr and tr['class'] == 'RoomElem' and f_isarea(self, tr) and os.environ.get('RVT_AREA_POLY', '1') == '1': v = _area_of_scheme_region(self.d, tr)      # polygon of the boundary lines at their wall-finish offsets (RVT_AREA_POLY=0 off)
                 if v is None and nm == 'Area' and tr and tr['class'] == 'RoomElem':      # room area: Revit computes it from the boundary; here the floor face of the room volume
                     try:
@@ -904,6 +916,8 @@ class Tags:
                     if any(w in nm for w in ('Length', 'Width', 'Height', 'Elevation', 'Offset', 'Thickness', 'Depth', 'Perimeter')): v = units.fmt_length(v, {'m_bUseDefault': 1}, units.length_format(self.f))
                     elif 'Area' in nm: v = (('{:,} SF' if units.area_grouping(self.f) else '{} SF').format(int(round(v)))) if units.is_imperial(self.f) else ('%.2f m²' % (v * 0.09290304))
                     else: v = '%g' % v
+                if os.environ.get('RVT_DBG_TAG') == 'empty' and v in ('', None): print('DBGEMPTY', repr(nm), prm.get('param'), tr and tr['class'], tsym, tagged, flush=True)
+                if os.environ.get('RVT_DBG_TAG') == str(eid): print('DBGTAG', repr(nm), prm.get('param'), repr(v), 'tagged', tagged, tr and tr['class'], flush=True); print('DBGTAG2 tsym', tsym, {a:b for a,b in vals.items() if 'ark' in str(a) or 'Type' in str(a) or 'Name' in str(a)}, {a:b for a,b in raw.items() if isinstance(b,str)}, {a:b for a,b in self.symbol_params(tsym).items() if isinstance(b,str)} if tsym not in (None,INVALID) else None, flush=True)
                 parts.append((prm.get('prefix') or '') + label_str(v) + (prm.get('suffix') or ''))
                 seps.append('\n' if prm.get('linebreak') else ' ' * int(prm.get('spaces') if prm.get('spaces') is not None else 1))
             tt = self.doc['text_types'].get(lab['type']) or {}

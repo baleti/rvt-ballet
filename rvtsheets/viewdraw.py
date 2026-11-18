@@ -197,6 +197,19 @@ def wrap_text(txt, width, em, name, bold=False):
     return '\n'.join(out)
 
 
+def pot_points(rec):
+    """vertices (model feet) of a PathOfTravel's m_curveLoop (straight curves: origin + dir * param)"""
+    cl = ob(rec['fields'].get('m_curveLoop')) or {}; pts = []
+    for c in cl.get('m_curves') or []:
+        o = ob(c) or {}
+        org = o.get('m_origin'); dv = o.get('m_dirVec'); ep = o.get('m_endParams')
+        if org is None or dv is None or not ep or len(ep) < 2: continue
+        a = np.asarray(org, float) + np.asarray(dv, float) * ep[0]; b = np.asarray(org, float) + np.asarray(dv, float) * ep[1]
+        if not pts: pts.append(a.tolist())
+        pts.append(b.tolist())
+    return pts
+
+
 ANNO_FILTER_CLASSES = ('Section', 'LinearDimString', 'SpotElevation', 'InteriorElev', 'IndependentTag', 'BeamSystemTag', 'SpanDirectionSymbol', 'RoomTag', 'SpaceTag', 'AreaTag')
 
 
@@ -495,6 +508,10 @@ class ViewDrawer:
                 try: prims += self.stairs_path_text(eid, O, Mv, scale, v)
                 except Exception: self.stats['stairs_path_error'] += 1
                 continue
+            if info['cls'] == 'PathOfTravel' and os.environ.get('RVT_POT', '1') == '1':
+                try: prims += self.path_of_travel(eid, O, Mv, res, info['cat'], scale); self.stats['paths_of_travel'] += 1
+                except Exception: self.stats['pot_error'] += 1
+                continue
             if info['cls'] in ('LineLoad', 'AreaLoad') and os.environ.get('RVT_LINELOAD', '1') == '1':
                 try: prims += self.line_load(eid, v, O, Mv, scale, res, info['cat'])
                 except Exception: self.stats['line_load_error'] += 1
@@ -733,6 +750,8 @@ class ViewDrawer:
                 elif 'placer' in fl:
                     # solid / pattern-less fill inside a detail or annotation family: a masking region (white) that hides what is drawn
                     # before it in the view's draw order (2020 Residential 'at grade' vs Revit's DXF: lines cut where components overlap)
+                    if os.environ.get('RVT_NOMASK') == '1': self.stats['mask_skipped_exp'] += 1; continue
+                    if os.environ.get('RVT_DBG_FILL'): print('DBGFILL', eid, pid, repr(fl.get('color')), fl.get('edge_gs'), fl.get('fill_flags'), len(loops), min(len(l) for l in loops), repr(fl.get('placer'))[:120], flush=True)
                     prims.append({'t': 'fill', 'loops': loops, 'color': [255, 255, 255], 'elem': eid, 'layer': 'mask'})
                 else:
                     prims.append({'t': 'fill', 'loops': loops, 'color': col if 'placer' in fl else fl.get('color'), 'pattern': pid, 'elem': eid, 'layer': 'symbolic_fill'})
@@ -1543,6 +1562,22 @@ class ViewDrawer:
             if str(lp.get('name')) in ('Overhead 1/16"', 'Overhead'): return k
         return None
 
+    def path_of_travel(self, eid, O, Mv, res, cat, scale=50):
+        """Path of Travel (egress analysis): the polyline of its curve loop in the path's line style, with a node dot at every vertex"""
+        r = self.f.rec(eid, 'PathOfTravel'); fl = r['fields']
+        pts = pot_points(r)
+        if os.environ.get('RVT_DBG_POT'): print('DBGPOT', eid, len(pts), [[round(x, 2) for x in p[:2]] for p in pts], flush=True)
+        if len(pts) < 2: return []
+        P = [((np.asarray(p, float) - O) @ Mv.T)[:2].tolist() for p in pts]
+        st = res.line(self.f.eid(fl.get('m_lineStyle')), cat, 'proj', eid, annotation=True)
+        out = [{'t': 'line', 'pts': P, 'style': st, 'elem': eid, 'layer': 'annotation', 'part': 'line'}]
+        rgb = st.get('rgb') if isinstance(st, dict) else None
+        if os.environ.get('RVT_POT_DOTS', '1') == '1':       # start dot: diameter 2.5 mm paper (Revit overlay, 1:50); no dots at the bends
+            rr = 1.25 / 304.8 * scale
+            for q in P[:1]:
+                out.append({'t': 'fill', 'loops': [[[q[0] + rr * math.cos(a_ * math.pi / 12), q[1] + rr * math.sin(a_ * math.pi / 12)] for a_ in range(25)]], 'color': rgb if rgb else [0, 0, 0], 'elem': eid, 'layer': 'annotation_fill'})
+        return out
+
     def stairs_path(self, eid, v, O, Mv, scale, res, cat):
         """stair path (StairsPathElement): line along the run centre with an open 90 degree arrow (type's arrowhead) and UP / DN text.
         Rules read off Revit's DXF (Residential + Commercial, 7 views): the path stops m_distanceToCutMark (1/8" paper) before the break line;
@@ -1658,8 +1693,15 @@ class ViewDrawer:
         if getattr(self, '_mat', None) is None:
             try:
                 import rvt_materials
+                bc_ = getattr(self.f, 'bycls', None)
+                if bc_ is not None and bc_.get('MaterialElem'):         # subset file: the full-document context is not available, build the table from the loaded records
+                    class _Ctx: pass
+                    _c = _Ctx(); _c.recs = {r['id']: r for c_ in ('MaterialElem', 'AppearanceAssetElem') for r in bc_.get(c_, [])}
+                    rvt_materials._ctx = lambda file, _c=_c: _c
                 self._mat = rvt_materials.material_table(self.f.fn)
-            except Exception: self._mat = {}
+            except Exception as ex_:
+                self._mat = {}
+                import traceback, sys; sys.stderr.write('materials(): %r fn=%r\n' % (ex_, getattr(self.f, 'fn', None))); traceback.print_exc()
         return self._mat
 
     HOST_CATS = {-2000011, -2000032, -2000035, -2000038, -2000040}       # walls, floors, roofs, ceilings, ? (compound structures)
@@ -2165,6 +2207,7 @@ class ViewDrawer:
         for i, l in enumerate(order):
             m = mats.get(self.f.eid(l.get('m_materialId'))) or {}
             cp = (m.get('cut_pattern') or {}); pat = self.doc['fill_patterns'].get(cp.get('id')) if cp.get('id') is not None else None
+            if os.environ.get('RVT_DBG_WL'): print('DBGWL', eid, i, self.f.eid(l.get('m_materialId')), bool(m), repr(cp)[:80], pat is not None, len(mats), flush=True)
             if ov.get('cut_fg_visible') is False:        # cut pattern switched off by the view: Revit still prints the material's surface (model) pattern in the layer (Commercial typ. parapet 196813: 'Brick' courses)
                 cp = (m.get('surface_pattern') or {}); pat = self.doc['fill_patterns'].get(cp.get('id')) if cp.get('id') is not None else None
             # strip polygon in (ax, nr) coordinates then back to view coordinates

@@ -14,7 +14,7 @@ SHEET_CLASSES = ("PenWidthTableElem LinePatternElem FillPatternElem CategoryElem
 MODEL_CLASSES = ("SWall ArcWall Floor Ceiling CeilingAndFloor Roof RoofBase RoofSoffit RoomElem Level Grid TextNote StairsElement StairsRun StairsPathElement Railing CurveElem "
                  "FilledRegion IndependentTag RoomTag KeynoteTag Section Callout InteriorElev InteriorElevArrow RefPlane Mullion CurtainGrid ImageInstance Opening ShaftOpening "
                  "ExtentElem CeilingGrid LinearDimString AngularDim RadialDim SpotElevation SpotSlope SpotCoordinate SpanDirectionSymbol BasePoint CoordinateSystemDisplayElem "
-                 "ElementGroup ContFooting JoistSystem BeamSystemTag ModelClipBox").split()
+                 "ElementGroup ContFooting JoistSystem BeamSystemTag ModelClipBox CompoundCeilingType FloorAttributes BasicWallType PathOfTravel MaterialElem AppearanceAssetElem").split()
 
 OWNED = ("FamilyInstance", "Viewport", "GCSViewport", "ScheduleInstance", "Viewer3d") + tuple(MODEL_CLASSES)      # classes whose ElementHeader (category, owner view, view flags) is fetched
 
