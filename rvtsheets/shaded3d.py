@@ -74,6 +74,7 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
     zb = np.full((H, W), -1.0); img = np.zeros((H, W, 3), np.uint8)
     # background: sky gradient (top -> horizon), ground below the horizon when the camera is level-ish
     t = np.linspace(0, 1, H)[:, None, None]
+    if not horizon and not plan and os.environ.get('RVT_SKY_K', '0.6') != '0': t = np.clip(t / float(os.environ.get('RVT_SKY_K', '0.6')), 0, 1)      # Revit's sky reaches its horizon colour at about 60 percent of the image height
     img[:] = (np.array(sky[0]) * (1 - t) + np.array(sky[1]) * t).astype(np.uint8)
     if horizon and perspective:
         # per-row elevation of the camera ray: sky gradient (zenith -> horizon) above the horizon, ground colour below it
