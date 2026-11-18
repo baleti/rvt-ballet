@@ -242,7 +242,7 @@ class Collector:
             face = self.deref(o.get('m_pGFace'))
             loops = self.face_loops(face)
             self.prims.append(dict(p, t='fill', loops=loops, pattern=self.f.eid(o.get('m_patternId')), color=o.get('m_fillColor'), placer=o.get('m_placer'), fill_flags=o.get('m_flags')))
-        elif cls == 'GInstance':
+        elif cls == 'GInstance' or (cls == 'GComponentRef' and os.environ.get('RVT_COMPREF', '1') == '1'):      # a nested component reference carries the same instance info (symbol + transform)
             ii = ob(o.get('m_instanceInfo')) or {}
             t = ii.get('m_Trf') or {}
             self.prims.append(dict(p, t='instance', symbol=self.f.eid(ii.get('m_symbolId')), R=t.get('m_3x3'), o=t.get('m_or')))
@@ -260,6 +260,7 @@ class Collector:
             return                     # B-rep holder (faces referenced by GFilling); solids handled by the 3D path
         else:
             self.unknown[cls] = self.unknown.get(cls, 0) + 1
+            if os.environ.get('RVT_DBG_UNK') and cls in os.environ['RVT_DBG_UNK'].split(',') and self.unknown[cls] <= 2: print('DBGUNK', cls, repr(o)[:900], flush=True)
             UNKNOWN_CLASSES[cls] += 1
 
     def face_loops(self, face):
