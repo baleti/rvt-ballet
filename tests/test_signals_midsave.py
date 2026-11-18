@@ -2,7 +2,8 @@
 import os, sys, signal, subprocess, time, hashlib, pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHILD = r'''
-import os, sys, time
+import os, sys, time, signal
+signal.signal(signal.SIGINT, signal.default_int_handler); signal.signal(signal.SIGHUP, signal.SIG_DFL); signal.signal(signal.SIGTERM, signal.SIG_DFL)   # a parent started by nohup / as a background job hands down SIG_IGN, and the test would then sleep through the signal (30 s) and finish the save
 sys.path.insert(0, sys.argv[1])
 import savegate as sg
 from savegate import atomic
