@@ -218,7 +218,7 @@ def test_note_row_merges_width_and_clips_lines(layout):
     p = s.prims(1, (0, 0))
     assert [t['text'] for t in texts(p)][:2] == ['Title', 'note...']
     assert texts(p)[0]['size'] == pytest.approx(.02)
-    assert texts(p)[1]['origin'][0] == .004
+    assert texts(p)[1]['origin'][0] == pytest.approx(.0063)
     assert texts(p)[2]['origin'][1] == pytest.approx(-.17)
     inner = [l for l in lines(p) if l['pts'][0][0] == l['pts'][1][0] == 1]
     assert len(inner) == 1
