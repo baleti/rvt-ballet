@@ -79,7 +79,7 @@ static int64_t resync(const uint8_t *c, int64_t lo, int64_t hi, int64_t n, int n
         uint16_t t = u16(c + p + ro + 4);
         if (!(t >= 12 && t < nt)) continue;
         uint32_t L = u32(c + p + ro); int64_t E = p + ro + 4 + (int64_t)L;
-        if (E + 4 > n) { *weak = 1; continue; }
+        if (E + 4 > n) { if (idw(c + p + 4, W) < top) *weak = 1; continue; }     /* a real straddling record has a plausible id; random bytes rarely do (2025/2026: nt larger, so far more false uncheckable candidates) */
         if (u32(c + E) != L) continue;
         if (chain_ok(c, p, n, nt, top, 6, W)) return p;
     }
