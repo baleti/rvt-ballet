@@ -7,6 +7,7 @@ import os
 import numpy as np
 from .reader import ob, path, INVALID
 
+LINE_K = float(os.environ.get('RVT_SCHED_LINEK', '1.15'))      # wrapped-line pitch in em (Arial line box 1.15; was 1.22: Commercial cover sheet PDF 17.25 pt pitch at 12.5 pt text)
 LEFT_PAD_H = float(os.environ.get('RVT_SCHED_LEFTPAD_H', '0.0063'))
 LEFT_PAD_B = float(os.environ.get('RVT_SCHED_LEFTPAD_B', '0.004'))
 BIG_TEXT = 0.015      # ft: schedule text bigger than this (Sheet List 1/4 inch Arial) uses the wider left pad
@@ -309,7 +310,7 @@ class Schedules:
             y -= h
         from .viewdraw import wrap_text
         for hr in d.get('header_rows') or []:                                # merged note rows under the title (clipped to the row height with '...' like Revit)
-            em = hr['size'] / 0.72; pitch = em * 1.22; hh = hr['height'] or pitch
+            em = hr['size'] / 0.72; pitch = em * LINE_K; hh = hr['height'] or pitch
             lines = wrap_text(hr['text'], W - float(os.environ.get('RVT_SCHED_HDRINSET', '0.025')), em, hr['font']).split('\n')
             maxl = max(1, int(hh / pitch + 0.05))
             if len(lines) > maxl:
@@ -379,7 +380,7 @@ class Schedules:
                 x = x0
                 cells = [wrap_text(v, f['width'] - 0.008, bem, bname, bool(bbold)) for f, v in zip(d['fields'], rows[i])]
                 nl = max((c.count('\n') + 1 for c in cells), default=1)
-                if nl > 1: rh = hb + (nl - 1) * bem * 1.22                      # a long value wraps inside its column and the row grows (Revit 'How Do I': two-line rows)
+                if nl > 1: rh = hb + (nl - 1) * bem * LINE_K                      # a long value wraps inside its column and the row grows (Revit 'How Do I': two-line rows)
                 for f, v, c in zip(d['fields'], rows[i], cells):
                     if nl > 1 and c:
                         out.append({'t': 'text', 'text': c, 'origin': [x + LEFT_PAD_B, y - (hb - bem) / 2 - 0.0005, 0], 'x': [1, 0, 0], 'size': bsize * 0.72 * self.em_k(d), 'font': bname,

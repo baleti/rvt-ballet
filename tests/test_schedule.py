@@ -190,7 +190,7 @@ def test_wrapped_body_grows_by_extra_line_pitch(layout):
     s, d, rows = layout
     rows[:] = [['first\nsecond\nthird', 'peer'], ['next', 'row']]
     p = s.prims(1, (0, 0))
-    height = .1 + 2 * (.01 / .72) * 1.22
+    height = .1 + 2 * (.01 / .72) * 1.15
     assert lines(p)[0]['pts'][0][1] == pytest.approx(-height)
     assert texts(p)[2]['origin'][1] == pytest.approx(-height - .05)
     assert texts(p)[0]['valign'] == 0
@@ -329,7 +329,7 @@ def test_note_without_explicit_height_uses_one_line_pitch(layout):
     d['header_rows'] = [{'text': 'note', 'size': .01, 'font': 'Arial', 'height': None}]
     p = s.prims(1, (0, 0))
     assert texts(p)[0]['text'] == 'note'
-    assert texts(p)[1]['origin'][1] == pytest.approx(-.01/.72*1.22 - .05)
+    assert texts(p)[1]['origin'][1] == pytest.approx(-.01/.72*1.15 - .05)
 
 
 def test_gridless_minimum_body_pitch(layout):
