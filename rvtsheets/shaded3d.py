@@ -251,7 +251,12 @@ def _wall_exterior_material(drawer, eid):
 def _param_material_color(drawer, eid, mats):
     """colour of the material held in an element instance parameter (topography surfaces: Material = Site - Grass / Site - Sidewalk), None when absent"""
     try:
-        r = drawer.f.rec(eid, drawer.vis.info.info[eid]['cls']); pv = ((r['fields'].get('m_pParamValueSetElementId') or {}).get('obj') or {}).get('m_paramSet') or []
+        r = drawer.f.rec(eid, drawer.vis.info.info[eid]['cls'])
+        own = r['fields'].get('m_materialId')                      # model text (Text3dElem) and similar elements hold the material id directly
+        if own is not None:
+            mc = (mats.get(int(drawer.f.eid(own))) or {}).get('color')
+            if mc and any(mc): return mc
+        pv = ((r['fields'].get('m_pParamValueSetElementId') or {}).get('obj') or {}).get('m_paramSet') or []
         for q in pv:
             mc = (mats.get(int(drawer.f.eid(q.get('m_value')))) or {}).get('color')
             if mc and any(mc): return mc
@@ -289,7 +294,7 @@ def collect(drawer, vid, max_tris=2_000_000):
                 m = E.element_mesh(drawer.f.g, eid); tr = np.asarray(m.get('tris') or [], float).reshape(-1, 3, 3)
             except Exception: tr = np.zeros((0, 3, 3))
             if len(tr):
-                col = (PLANT_GREY if cid == -2001360 and os.environ.get('RVT_PLANT_GREY', '1') == '1' else ((_param_material_color(drawer, eid, mats) if os.environ.get('RVT_SITE_PARAMMAT', '1') == '1' else None) or (110, 150, 105))) if cid in SITE_CATS else (base.get('color') if base.get('color') and any(base.get('color')) else (170, 170, 170))
+                col = (PLANT_GREY if cid == -2001360 and os.environ.get('RVT_PLANT_GREY', '1') == '1' else ((_param_material_color(drawer, eid, mats) if os.environ.get('RVT_SITE_PARAMMAT', '1') == '1' else None) or (110, 150, 105))) if cid in SITE_CATS else ((_param_material_color(drawer, eid, mats) if os.environ.get('RVT_MESH_PARAMMAT', '1') == '1' else None) or (base.get('color') if base.get('color') and any(base.get('color')) else (170, 170, 170)))
                 cc = np.tile(np.asarray(col, float), (len(tr), 1))
                 try:                                          # per-triangle material of the element mesh (topography subregions: Site - Grass / Sidewalk, pads: Asphalt ...)
                     mt = m.get('mat') or []
