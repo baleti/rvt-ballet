@@ -4,6 +4,7 @@ m_bInstanceSchedule, m_showTitle, m_showHeaders, m_bFixedHeight, m_altScheduleTi
 (fixed height), title/header/body text types. Rows are computed from the elements of the category (instances or types), values from the
 reader's parameter values by parameter name. Layout: ScheduleInstance origin = top-left corner (checked against the oracle bbox)."""
 import os
+import re
 import numpy as np
 from .reader import ob, path, INVALID
 
@@ -201,6 +202,12 @@ class Schedules:
             r = self.f.rec(eid); h = tp.get(-1001300)
             el = (r or {'fields': {}})['fields'].get('m_elevation')
             if isinstance(h, (int, float)) and isinstance(el, (int, float)): v = float(el) + float(h)
+        if pid in (-1001300, -1001301) and (v is None or v == 0) and os.environ.get('RVT_SCHED_BBOXHW', '1') == '1':      # door / window size not stored (curtain-wall doors: size follows the panel): the family symbol's tight box (Commercial A-04 doors 101A-D: 8' - 0" x 2' - 10 3/4")
+            try:
+                ii = ob((self.f.rec(eid) or {'fields': {}})['fields'].get('m_pInstanceInfo')) or {}
+                sym = self.f.eid(ii.get('m_symbolId')); tb = (self.f.g.res.get(sym) or {}).get('tight')
+                if tb: v = float(tb[1][2] - tb[0][2]) if pid == -1001300 else float(tb[1][0] - tb[0][0])
+            except Exception: pass
         return v
 
     def _raw(self, eid):
@@ -378,7 +385,7 @@ class Schedules:
             rh = hb
             if i < len(rows):
                 x = x0
-                cells = [wrap_text(v, f['width'] - 0.008, bem, bname, bool(bbold)) for f, v in zip(d['fields'], rows[i])]
+                cells = [v if (isinstance(v, str) and re.fullmatch(r"[0-9 '\"/.-]+", v)) else wrap_text(v, f['width'] - 0.008, bem, bname, bool(bbold)) for f, v in zip(d['fields'], rows[i])]      # lengths and numbers never wrap: Revit lets them run into the next column
                 nl = max((c.count('\n') + 1 for c in cells), default=1)
                 if nl > 1: rh = hb + (nl - 1) * bem * LINE_K                      # a long value wraps inside its column and the row grows (Revit 'How Do I': two-line rows)
                 for f, v, c in zip(d['fields'], rows[i], cells):
