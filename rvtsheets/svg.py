@@ -8,6 +8,7 @@ def line_pitch(font=None):
     return 1.26 if 'trebuchet' in (font or '').lower() and os.environ.get('RVT_TEXTBASE', '1') == '1' else LINE_PITCH
 
 
+TB_LINE_PITCH = float(os.environ.get('RVT_TB_LINE_PITCH', '1.15'))
 LINE_PITCH = 1.22      # baseline-to-baseline distance in em (measured on the 2026 rosetta sheet export)
 SHEET_MIN_W = float(os.environ.get('RVT_SHEET_MIN_W', '0.13'))      # sheet-level hairlines (titleblock grids, schedule rules) never thinner than ~0.13 mm: Revit's PNG shows them 1 px black, 0.076 mm pens anti-alias to light grey
 EM = 1 / 0.72          # Revit 'Text Size' -> font em size (RTF \fs of 229 notes = 1.388 x type size)
@@ -140,7 +141,7 @@ class SVG:
         if p.get('x'): ang = -math.degrees(math.atan2(p['x'][1], p['x'][0]))
         lines = p['text'].split('\n')
         ha = {0: 'start', 1: 'middle', 2: 'end'}.get(p.get('halign') or 0, 'start')
-        lh = size_mm * line_pitch(p.get('font'))
+        lh = size_mm * (line_pitch(p.get('font')) if 'trebuchet' in (p.get('font') or '').lower() else TB_LINE_PITCH)      # sheet-level (title block) Arial text: 1.15 em (projectQ general notes 8 pt: 9.2 pt pitch)
         if p.get('anchor') and 'rtf' not in p:           # (a list-valued anchor = the control API's world point, not the alignment flag; saved-graphics rich text carries 'rtf')
             # notes/labels: origin is the anchor point on the alignment side; vertical: top / middle / bottom of the text block
             dx = 0.0
