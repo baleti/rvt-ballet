@@ -176,7 +176,14 @@ def text_svg(p, tx, scale):
         dx = {0: 0.0, 1: bw / 2, 2: bw}.get(p.get('halign') or 0, 0.0) if bw else 0.0
         first = rtf_first(size_mm, p.get('font'))
     from .svg import tspans
-    tsp = tspans(lines, dx, first, lh)
+    meas = None
+    if any('\t' in l_ for l_ in lines) and (p.get('halign') or 0) == 0:
+        try:
+            from .viewdraw import _font
+            f_ = _font(p.get('font') or 'Arial', bool(p.get('bold')))
+            if f_: meas = lambda t_: f_.getlength(t_) / 200.0 * size_mm
+        except Exception: meas = None
+    tsp = tspans(lines, dx, first, lh, measure=meas) if meas else tspans(lines, dx, first, lh)
     wt = ' font-weight="bold"' if p.get('bold') else ''
     c = p.get('color'); fill = ''
     if isinstance(c, int) and 0 < c < 1 << 24: fill = ' fill="#%02x%02x%02x"' % (c & 255, (c >> 8) & 255, (c >> 16) & 255)       # text colour (BGR int): the Help Button '?' is light grey on blue

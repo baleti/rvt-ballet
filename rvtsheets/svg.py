@@ -69,7 +69,7 @@ def _wrap_para(para, width, em, name, bold):
     return wrap_text(para, width, em, name, bold).split('\n')
 
 
-def tspans(lines, dx, first, lh, runs=None):
+def tspans(lines, dx, first, lh, runs=None, measure=None, tab_mm=12.7):
     """one tspan per non-empty line; a blank line only advances the next line by one more pitch (an empty tspan's dy is dropped by SVG renderers)"""
     out = []; pend = 0
     for i, l in enumerate(lines):
@@ -78,6 +78,14 @@ def tspans(lines, dx, first, lh, runs=None):
         dy = (first if not out else lh) + (pend * lh if out else pend * lh)
         if runs:
             inner = ''.join('<tspan%s%s>%s</tspan>' % (' font-weight="bold"' if b_ else '', ' font-style="italic"' if i_ else '', html.escape(t_)) for t_, b_, i_ in runs[i])
+        elif '\t' in l and measure and os.environ.get('RVT_TABSTOPS', '1') == '1':      # rich text tabs: default Riched20 stops every 0.5 in (projectQ build-up key: columns at 36 pt and 108 pt)
+            x = 0.0; parts = []
+            for k, seg in enumerate(l.split('\t')):
+                if k:
+                    x = (int(x / tab_mm + 1e-6) + 1) * tab_mm
+                if seg:
+                    parts.append('<tspan x="%.3f">%s</tspan>' % (dx + x, html.escape(seg))); x += measure(seg)
+            inner = ''.join(parts) or ' '
         else: inner = html.escape(l)
         out.append('<tspan x="%.3f" dy="%.3f">%s</tspan>' % (dx, dy, inner)); pend = 0
     return ''.join(out)
