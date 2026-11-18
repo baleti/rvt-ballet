@@ -11,6 +11,7 @@ from .reader import ob, path, INVALID
 LINE_K = float(os.environ.get('RVT_SCHED_LINEK', '1.15'))      # wrapped-line pitch in em (Arial line box 1.15; was 1.22: Commercial cover sheet PDF 17.25 pt pitch at 12.5 pt text)
 LEFT_PAD_H = float(os.environ.get('RVT_SCHED_LEFTPAD_H', '0.0063'))
 LEFT_PAD_B = float(os.environ.get('RVT_SCHED_LEFTPAD_B', '0.004'))
+PAD_EM = float(os.environ.get('RVT_SCHED_PADEM', '0.32'))      # left cell margin = 0.32 em of the cell text (Commercial A-04 3/32in text: 0.0026 ft, A-00 1/4in Sheet List: 0.0063-0.0067 ft)
 BIG_TEXT = 0.015      # ft: schedule text bigger than this (Sheet List 1/4 inch Arial) uses the wider left pad
 LEFT_PAD_BIG = float(os.environ.get('RVT_SCHED_LEFTPAD_BIG', '0.0063'))
 LEFT_PAD = float(os.environ.get('RVT_SCHED_LEFTPAD', '0.004'))      # left text margin in a schedule cell (ft): Commercial cover sheet Revit PDF prints the sheet-list text 2.0 pt right of the old 0.004
@@ -304,7 +305,7 @@ class Schedules:
             out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': gs_, 'cond': [], 'elem': sched_id, 'w_min': 0.457 if heavy is True and os.environ.get('RVT_SCHED_LW', '1') == '1' else 0.0})      # Revit PDFs (pt widths): schedule outline 1.3 pt = 0.457 mm (Commercial Door Schedule verticals, Snowdon Sheet Index), inner grid 0.24 pt = 0.085 mm black
         def text(s, x, yy, w, h, font, halign=1):
             size, name, bold = font
-            pad = LEFT_PAD if size < BIG_TEXT else LEFT_PAD_BIG
+            pad = PAD_EM * size if PAD_EM else (LEFT_PAD if size < BIG_TEXT else LEFT_PAD_BIG)
             size *= 0.72 * self.em_k(d)
             out.append({'t': 'text', 'text': s, 'origin': [x + (w / 2 if halign == 1 else pad), yy - h / 2, 0], 'x': [1, 0, 0], 'size': size, 'font': name, 'bold': bold,
                         'halign': halign, 'valign': 1, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})

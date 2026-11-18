@@ -179,7 +179,7 @@ def test_basic_layout_and_outline(layout):
     s, d, rows = layout
     p = s.prims(123, (2, 3))
     assert [t['text'] for t in texts(p)] == ['one', 'two']
-    assert texts(p)[0]['origin'] == pytest.approx([2.004, 2.95, 0])
+    assert texts(p)[0]['origin'] == pytest.approx([2.0032, 2.95, 0])
     assert texts(p)[0]['size'] == pytest.approx(.01)
     assert all(x['elem'] == 123 for x in p)
     assert [x['gs'] for x in lines(p)] == [10, 20, 10, 20]
