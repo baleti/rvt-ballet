@@ -18,7 +18,14 @@ static inline uint64_t u64(const uint8_t *p) { uint64_t v; memcpy(&v, p, 8); ret
 static inline uint64_t idw(const uint8_t *p, int W) { return W == 8 ? u64(p) : (uint64_t)u32(p); }
 #define IDNONE(W) ((W) == 8 ? UINT64_MAX : (uint64_t)0xffffffffu)
 
-/* payload bytes [a, a+n) of a CFB stream (sector chain) mapped at base -> dst; 0 ok, -1 out of range */
+/* pread mode (set_fd(fd >= 0), per process): stored bytes come from pread on fd instead of a whole-file mmap, so the file's pages stay in the
+   page cache and are never mapped into the process (RSS); contiguous sectors of the chain are read with one pread. set_fd(-1): mmap mode (base). */
+#include <unistd.h>
+static int g_fd = -1;
+int64_t set_fd(int64_t fd) { g_fd = (int)fd; return 0; }
+int64_t rvtframe_abi(void) { return 7; }      /* fastquery.py refuses a build with another number */
+
+/* payload bytes [a, a+n) of a CFB stream (sector chain) mapped at base (or read from g_fd) -> dst; 0 ok, -1 out of range */
 static int payload(const uint8_t *base, int64_t fsize, const int32_t *chain, int64_t nchain, int64_t ss, int64_t a, int64_t n, uint8_t *dst) {
     while (n > 0) {
         int64_t pg = a / PAGE_PAYLOAD, po = a % PAGE_PAYLOAD;
@@ -26,8 +33,18 @@ static int payload(const uint8_t *base, int64_t fsize, const int32_t *chain, int
         int64_t take = PAGE_PAYLOAD - po; if (take > ss - so) take = ss - so; if (take > n) take = n;
         if (k >= nchain || chain[k] < 0) return -1;
         int64_t fo = ((int64_t)chain[k] + 1) * ss + so;
+        if (g_fd >= 0) {      /* extend over following sectors that are contiguous in the file and inside the same page payload */
+            int64_t lim = PAGE_PAYLOAD - po; if (lim > n) lim = n;
+            while (take < lim && k + 1 < nchain && chain[k + 1] == chain[k] + 1) {
+                k++; int64_t more = ss; if (take + more > lim) more = lim - take; take += more;
+            }
+        }
         if (fo + take > fsize) return -1;
-        memcpy(dst, base + fo, take); dst += take; a += take; n -= take;
+        if (g_fd >= 0) {
+            int64_t got = 0;
+            while (got < take) { ssize_t r = pread(g_fd, dst + got, take - got, fo + got); if (r <= 0) return -1; got += r; }
+        } else memcpy(dst, base + fo, take);
+        dst += take; a += take; n -= take;
     }
     return 0;
 }
@@ -170,7 +187,7 @@ int64_t eh_candidates(const uint8_t *c, int64_t n, int eh, int W, const uint64_t
 }
 
 /* segment-header walk (== fastquery Stream.segments inner loop): from payload offset hdr while headers verify; out: 5 x int64 per segment
-   (payload offset of the gzip member, stored len, decoded len, channel, w0). Stops at the first header that does not verify (caller resyncs) or at cap.
+   (payload offset of the gzip member, stored len, decoded len, channel, w1). Stops at the first header that does not verify (caller resyncs) or at cap.
    *next = header position where it stopped. -> count */
 int64_t walk_segments(const uint8_t *base, int64_t fsize, const int32_t *chain, int64_t nchain, int64_t ss, int64_t hdr, int64_t T,
                       int64_t *out, int64_t cap, int64_t *next) {
@@ -180,7 +197,7 @@ int64_t walk_segments(const uint8_t *base, int64_t fsize, const int32_t *chain, 
         if (payload(base, fsize, chain, nchain, ss, hdr, 28, b)) break;
         uint32_t w[6]; memcpy(w, b, 24);
         if (!(b[24] == 0x1f && b[25] == 0x8b && b[26] == 8 && b[27] == 0) || !(18 <= w[2]) || !(hdr + 24 + (int64_t)w[2] <= T) || !(w[0] < 16) || !(w[3] > 0)) break;
-        out[5 * cnt] = hdr + 24; out[5 * cnt + 1] = w[2]; out[5 * cnt + 2] = w[3]; out[5 * cnt + 3] = w[4]; out[5 * cnt + 4] = w[0]; cnt++;
+        out[5 * cnt] = hdr + 24; out[5 * cnt + 1] = w[2]; out[5 * cnt + 2] = w[3]; out[5 * cnt + 3] = w[4]; out[5 * cnt + 4] = w[1]; cnt++;     /* c5: 5th column = w1 (records starting in the segment, + 1 for a run terminator) */
         hdr += 24 + (int64_t)w[2];
     }
     *next = hdr; return cnt;
@@ -239,4 +256,81 @@ int64_t walk_until(const uint8_t *base, int64_t fsize, const int32_t *chain, int
         if (hdr == -2) return -2;
     }
     return cnt;
+}
+
+/* c8x-rvtcold5: channel-101 ElementHeader framing with the record class.
+   Record: [u32 length of the previous record][id W][u32 L][u16 EH tag][u32 N][N x 22 bytes][...]; L counts from the EH tag; the class tag of the
+   element (== the tag of its channel-102 record, m_classDef.m_ref) is the u16 at 62 + 22 * N from the EH tag (W = 8; verified on 7.8M headers of 3 saves).
+   For every record whose id lies in the main part -> recs (3 x int64: segment index, id, class tag); cnt[j] (j < nmain) = records whose id lies in
+   segment j plus 1 if segment j holds the run terminator, so the caller can compare with the segment header's w1. Same resync and checks as frame102.
+   -> count, or <0: -1 weak resync, -2 run end, -3 tag/id, -4 chain, -5 past run end, -6 capacity, -7 class offset past the record */
+/* c7: stride 4 adds the header body offset B (EH tag position) as a 4th column; frame101 keeps the 3-column ABI */
+static int64_t frame101s(const uint8_t *c, int64_t n, const int64_t *bounds, int64_t nseg, int64_t nmain, const int64_t *segs,
+                 int eh, int nt, uint64_t top, int W, int64_t *recs, int64_t cap, int64_t *cnt_out, int stride) {
+    int ro = 4 + W, tsz = 4 + W + 8;            /* L offset (12 for W=8); terminator size (20 bytes for W=8: [prefix][id -1][L 0][4]) */
+    int64_t main_end = bounds[nmain], cnt = 0, sj = 0;
+    int64_t rs[1 << 12]; int64_t nrs = 0;
+    for (int64_t j = 0; j < nmain; j++) cnt_out[j] = 0;
+    for (int64_t i = 0; i < nseg; i++)
+        if (i == 0 || segs[2 * i] != segs[2 * (i - 1)] + segs[2 * (i - 1) + 1] + 24) { if (nrs >= (1 << 12)) return -6; rs[nrs++] = i; }
+    for (int64_t k = 0; k < nrs; k++) {
+        int64_t i = rs[k];
+        if (bounds[i] + 8 >= main_end) break;
+        int64_t run_end = k + 1 < nrs ? bounds[rs[k + 1]] : n, p = -1;
+        if (i == 0) {
+            int64_t j = 0;
+            while (p < 0 && j < nmain && (j == 0 || !(k + 1 < nrs && rs[k + 1] == j))) {
+                int64_t lo = bounds[j] > 4 ? bounds[j] : 4, m = bounds[j + 1] < n - 24 ? bounds[j + 1] : n - 24;
+                for (int64_t q = lo; q < m && p < 0; q++) {          /* first position whose chain verifies 6 hops (or to the chunk end, >= 2) */
+                    if (u16(c + q + ro + 4) != eh) continue;
+                    int good = 0; int64_t r = q; int ok = 1;
+                    for (int h = 0; h < 6; h++) {
+                        if (r + ro + 6 > n) break;
+                        uint64_t e = idw(c + r + 4, W); uint32_t L = u32(c + r + ro);
+                        if (e == IDNONE(W) && L == 0 && good >= 1) { good = 2; break; }    /* run terminator after a verified hop: the chain ends here */
+                        if (u16(c + r + ro + 4) != eh || e >= top) { ok = 0; break; }
+                        int64_t E = r + ro + 4 + (int64_t)L;
+                        if (E + 4 > n) break;
+                        if (u32(c + E) != L) { ok = 0; break; }
+                        good++; r = E;
+                    }
+                    if (ok && good >= 2) p = q;
+                }
+                j++;
+            }
+            if (p < 0) return -1;              /* every 101 segment starts records (w1 > 0): not finding one is a failure, never skipped */
+        } else p = bounds[i] + 4;
+        while (p + 4 < main_end) {
+            if (p + ro + 6 > run_end) {
+                if (run_end < n && p + 4 == run_end) break;
+                if (run_end == n) break;
+                return -2;
+            }
+            uint64_t e = idw(c + p + 4, W); uint32_t L = u32(c + p + ro); uint16_t t = u16(c + p + ro + 4);
+            while (sj + 1 < nseg && bounds[sj + 1] <= p + 4) sj++;
+            if (e == IDNONE(W) && p + tsz == run_end && L == 0) { if (sj < nmain) cnt_out[sj]++; break; }
+            if (t != eh || e >= top) return -3;
+            int64_t B = p + ro + 4, E = B + (int64_t)L;
+            if (E > n) return -2;             /* a header always ends inside the task (overlap) */
+            uint32_t N = u32(c + B + 2); int64_t ko = 62 + 22 * (int64_t)N;
+            if (N > 100000 || ko + 2 > (int64_t)L) return -7;
+            uint16_t cl = u16(c + B + ko);
+            if (!(cl >= 12 && cl < nt)) return -3;
+            if (cnt >= cap) return -6;
+            recs[stride * cnt] = sj; recs[stride * cnt + 1] = (int64_t)e; recs[stride * cnt + 2] = cl; if (stride > 3) recs[stride * cnt + 3] = B; cnt++;
+            if (sj < nmain) cnt_out[sj]++;
+            if (E + 4 <= run_end) { if (u32(c + E) != L) return -4; }
+            else if (run_end < n) return -5;
+            p = E;
+        }
+    }
+    return cnt;
+}
+int64_t frame101(const uint8_t *c, int64_t n, const int64_t *bounds, int64_t nseg, int64_t nmain, const int64_t *segs,
+                 int eh, int nt, uint64_t top, int W, int64_t *recs, int64_t cap, int64_t *cnt_out) {
+    return frame101s(c, n, bounds, nseg, nmain, segs, eh, nt, top, W, recs, cap, cnt_out, 3);
+}
+int64_t frame101b(const uint8_t *c, int64_t n, const int64_t *bounds, int64_t nseg, int64_t nmain, const int64_t *segs,
+                 int eh, int nt, uint64_t top, int W, int64_t *recs, int64_t cap, int64_t *cnt_out) {
+    return frame101s(c, n, bounds, nseg, nmain, segs, eh, nt, top, W, recs, cap, cnt_out, 4);
 }
