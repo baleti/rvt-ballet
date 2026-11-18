@@ -62,6 +62,8 @@ class Visibility:
     def shown_options(self, v):
         """design options visible in view v: the primary option of every set, replaced by the view's own choice per set (View > Design Options)"""
         chosen = set(self.primary_options)
+        for fo_ in [int(x) for x in os.environ.get('RVT_FORCE_OPT', '').split(',') if x]:      # experiment: force the shown option of its set
+            chosen = {o for o in chosen if self.option_set.get(o) != self.option_set.get(fo_)}; chosen.add(fo_)
         for st, opt in v.get('design_options') or []:
             chosen = {o for o in chosen if self.option_set.get(o) != st}
             if opt not in (None, INVALID): chosen.add(opt)
