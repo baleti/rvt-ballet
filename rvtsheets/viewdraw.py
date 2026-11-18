@@ -181,6 +181,32 @@ def _font(name, bold):
     return _FONTS[k]
 
 
+def _carry_runs(plain, styled, final):
+    """bold / italic runs per line of the (possibly wrapped) final text: per-character styles of the RTF paragraphs are walked in step with the final text
+    (wrapping only turns a space into a newline); None when nothing is bold or italic or the texts do not line up"""
+    if not styled: return None
+    orig = '\n'.join(''.join(t for t, _, _ in ln) for ln in styled)
+    if orig != plain: return None
+    st = [(b, i) for ln_i, ln in enumerate(styled) for t, b, i in ln for _ in t]
+    # styles aligned to orig characters (newlines between paragraphs get a dummy style)
+    chars = []; k = 0
+    for ln_i, ln in enumerate(styled):
+        for t, b, i in ln:
+            for _ in t: chars.append((b, i))
+        if ln_i < len(styled) - 1: chars.append((False, False))
+    ptr = 0; lines = [[]]
+    for c in final:
+        if c == '\n':
+            if ptr < len(orig) and orig[ptr] in ' \n': ptr += 1
+            lines.append([]); continue
+        if ptr >= len(orig) or orig[ptr] != c: return None
+        b, i = chars[ptr]; ptr += 1
+        if lines[-1] and lines[-1][-1][1] == b and lines[-1][-1][2] == i: lines[-1][-1] = (lines[-1][-1][0] + c, b, i)
+        else: lines[-1].append((c, b, i))
+    if not any(b or i for ln in lines for _, b, i in ln): return None
+    return lines
+
+
 def wrap_text(txt, width, em, name, bold=False):
     """word-wrap a text note to its width (model feet; em = rendered font size in model feet); measured with the system font of the same name
     (Liberation Sans is metric-compatible with Arial), 0.5 em per character when no font is found"""
@@ -1433,9 +1459,15 @@ class ViewDrawer:
         from .sheet import SheetComposer
         wid = (fl.get('m_lineWidth') or 0) * scale
         if wid and txt and not fl.get('m_bNoWrapping'): txt = wrap_text(txt, wid, size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')))
-        return {'t': 'text', 'text': txt, 'origin': org, 'x': x, 'size': size * scale, 'font': font.get('name') or 'Arial',
+        runs = None
+        if raw is not None and os.environ.get('RVT_VIEWTEXT_RUNS', '1') == '1':
+            try: runs = _carry_runs(gfx.rtf_text(raw), gfx.rtf_styled(raw), txt)
+            except Exception: runs = None
+        pr = {'t': 'text', 'text': txt, 'origin': org, 'x': x, 'size': size * scale, 'font': font.get('name') or 'Arial',
                 'bold': tt.get('bold'), 'italic': tt.get('italic'), 'halign': SheetComposer._halign(fl_), 'valign': SheetComposer._valign(fl_), 'anchor': True,
                 'elem': eid, 'layer': 'text', 'width': (fl.get('m_lineWidth') or 0) * scale, 'width_scale': tt.get('width_scale') or 1.0}
+        if runs: pr['runs'] = runs
+        return pr
 
     PART_DEFAULT = {'Grid': ('bubble', 'bubble'), 'Level': ('bubble', 'bubble'), 'IndependentTag': ('head', 'head'), 'RoomTag': ('head', 'head'), 'SpaceTag': ('head', 'head'),
                     'AreaTag': ('head', 'head'), 'InteriorElev': ('head', 'arrow'), 'Section': ('head', 'head'), 'SpotElevation': ('target', 'target'), 'TextNote': ('frame', 'frame')}

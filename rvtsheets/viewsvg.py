@@ -183,7 +183,9 @@ def text_svg(p, tx, scale):
             f_ = _font(p.get('font') or 'Arial', bool(p.get('bold')))
             if f_: meas = lambda t_: f_.getlength(t_) / 200.0 * size_mm
         except Exception: meas = None
-    tsp = tspans(lines, dx, first, lh, measure=meas) if meas else tspans(lines, dx, first, lh)
+    rr = p.get('runs') if p.get('runs') and len(p['runs']) == len(lines) else None
+    if rr: tsp = tspans(lines, dx, first, lh, runs=rr, measure=meas) if meas else tspans(lines, dx, first, lh, runs=rr)
+    else: tsp = tspans(lines, dx, first, lh, measure=meas) if meas else tspans(lines, dx, first, lh)
     wt = ' font-weight="bold"' if p.get('bold') else ''
     c = p.get('color'); fill = ''
     if isinstance(c, int) and 0 < c < 1 << 24: fill = ' fill="#%02x%02x%02x"' % (c & 255, (c >> 8) & 255, (c >> 16) & 255)       # text colour (BGR int): the Help Button '?' is light grey on blue

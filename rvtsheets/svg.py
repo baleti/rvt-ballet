@@ -76,7 +76,15 @@ def tspans(lines, dx, first, lh, runs=None, measure=None, tab_mm=12.7):
         if not l.strip() and i > 0 and i < len(lines) - 1 or (not l.strip() and i == 0):
             pend += 1; continue
         dy = (first if not out else lh) + (pend * lh if out else pend * lh)
-        if runs:
+        if runs and '\t' in l and measure and os.environ.get('RVT_TABSTOPS', '1') == '1':      # bold / italic runs and tab stops together
+            x = 0.0; parts = []
+            for t_, b_, i_ in runs[i]:
+                for k, seg in enumerate(t_.split('\t')):
+                    if k: x = (int(x / tab_mm + 1e-6) + 1) * tab_mm
+                    if seg:
+                        parts.append('<tspan x="%.3f"%s%s>%s</tspan>' % (dx + x, ' font-weight="bold"' if b_ else '', ' font-style="italic"' if i_ else '', html.escape(seg))); x += measure(seg) * (1.05 if b_ else 1.0)
+            inner = ''.join(parts) or ' '
+        elif runs:
             inner = ''.join('<tspan%s%s>%s</tspan>' % (' font-weight="bold"' if b_ else '', ' font-style="italic"' if i_ else '', html.escape(t_)) for t_, b_, i_ in runs[i])
         elif '\t' in l and measure and os.environ.get('RVT_TABSTOPS', '1') == '1':      # rich text tabs: default Riched20 stops every 0.5 in (projectQ build-up key: columns at 36 pt and 108 pt)
             x = 0.0; parts = []
