@@ -13,6 +13,8 @@ SHEET_FIELDS = {-1007400: 'm_viewName', -1007401: 'm_sheetNumber', -1007404: 'm_
 P_SCALE, P_DATESTAMP = -1007402, -1007403
 
 
+VIEWSCALE_DX = float(os.environ.get('RVT_VIEWSCALE_DX', '0.0042'))      # ft
+
 class Styler:
     """graphics style id -> stroke (mm), rgb, dash (mm); annotation (paper) pens"""
     def __init__(self, doc):
@@ -166,6 +168,8 @@ class SheetComposer:
         sym = self.dec.titleblock_symbol(sid)
         for lab in (sym or {}).get('labels', []):
             parts = [(prm.get('prefix') or '') + str(values.get(prm.get('name'), prm.get('sample') or '')) + (prm.get('suffix') or '') for prm in lab.get('params') or []]
+            if any(prm.get('name') == 'View Scale' for prm in lab.get('params') or []) and VIEWSCALE_DX:      # Revit prints the viewport title scale label 3.6 pt right of its stored origin (Commercial A-00 and A-04 PDFs, every scale label)
+                lab = dict(lab, origin=[lab['origin'][0] + VIEWSCALE_DX] + list(lab['origin'][1:]))
             out += self._place(self._note_prim(lab, ' '.join(parts)), R, o, eid)
         return out
 
