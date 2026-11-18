@@ -371,7 +371,7 @@ def plan_image(drawer, vid, width_px=2400, max_tris=2_000_000):
     eye = np.array([O[0], O[1], float(T[:, :, 2].max()) + 10.0]); fwd = np.array([0.0, 0.0, -1.0])
     half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2); ctr = ((b[0][0] + b[0][1]) / 2, (b[1][0] + b[1][1]) / 2)
     png, w, h = render(T, C, A, eye, X, Y, fwd, None, None, width_px, False, ortho_half=half, centre=ctr,
-                       sky=((255, 255, 255), (255, 255, 255)), gain=np.where(K == -2001340, float(os.environ.get('RVT_PLAN_TOPOGAIN', '1.12')), float(os.environ.get('RVT_PLAN_GAIN', '1.6'))), plan=True,
+                       sky=((255, 255, 255), (255, 255, 255)), gain=np.where(K == -2001340, float(os.environ.get('RVT_PLAN_TOPOGAIN', '1.05')), float(os.environ.get('RVT_PLAN_GAIN', '1.5'))), plan=True,
                        caster=~np.isin(K, [-2001340, -2001263, -2001360, -2000032, -2001392, -2001370]), soft=np.isin(K, [-2001340, -2001263]))      # ground-level categories (topography, pads, floors, sweeps) cast no shadow      # Revit's shaded plan shows material colours x ~1.5 on horizontal faces (Commercial site: Asphalt 170 -> white, Sidewalk 140 -> 200, Grass 78/100/75 -> 121/148/110)
     return png, w, h
 
