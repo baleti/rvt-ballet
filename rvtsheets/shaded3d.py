@@ -52,6 +52,10 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
     n[facing < 0] *= -1                                                          # two-sided shading
     L = np.asarray(sun, float); L = L / np.linalg.norm(L)
     shade = 0.45 + 0.55 * np.clip((n * L).sum(1), 0, 1) ** 0.8                  # ambient + diffuse
+    if perspective and not plan and tuple(sun) == (-0.4, -0.5, 0.75) and os.environ.get('RVT_CAMLIGHT', '1') == '1':      # fitted on Revit PDFs: the light is fixed to the camera (from upper left, in the image plane), not to the world
+        _p = [float(x) for x in os.environ.get('RVT_CAMLIGHT_P', '-0.77,0.64,-0.03,0.37,1.05,1.25').split(',')]
+        Lc = _p[0] * np.asarray(right, float) + _p[1] * np.asarray(up, float) + _p[2] * np.asarray(fwd, float); Lc = Lc / np.linalg.norm(Lc)
+        shade = _p[3] + _p[4] * np.clip((n * Lc).sum(1), 0, 1) ** _p[5]
     if plan:                                                                     # near-vertical light: flat faces brightest (x1.5), roof facets away from the sun darker (x1.17), as in Revit's shaded plan
         L2 = np.array([-0.19, 0.10, 0.975]); L2 /= np.linalg.norm(L2)
         shade = 0.2 + 0.8 * np.clip((n * L2).sum(1), 0, 1) ** 1.5
@@ -62,6 +66,10 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
     g_ = np.full(len(shade), 1.0) * np.asarray(gain, float)
     if plan and soft is not None and os.environ.get('RVT_PLAN_SOFTGAIN'): g_ = np.where(np.asarray(soft, bool), float(os.environ['RVT_PLAN_SOFTGAIN']), g_)      # terrain: its own gain
     col = np.clip(colors * (shade * g_)[:, None], 0, 255).astype(np.uint8)
+    _dbg = os.environ.get('RVT_SHADE_DEBUG')      # analysis aid: 'normal' paints the (viewer-facing) unit normal as colour, 'flat' the unshaded base colour
+    if _dbg == 'normal': col = np.clip((n + 1) * 127.5, 0, 255).astype(np.uint8)
+    elif _dbg == 'flat': col = np.clip(colors, 0, 255).astype(np.uint8)
+    elif _dbg == 'mask': col = np.full((len(colors), 3), 255, np.uint8)
     # near-plane clipping: drop triangles with any vertex behind 0.1 ft (cheap; entourage rarely crosses the eye)
     keep = (D > 0.1).all(1)
     X, Y, D, col, alphas = X[keep], Y[keep], D[keep], col[keep], np.asarray(alphas, float)[keep]
