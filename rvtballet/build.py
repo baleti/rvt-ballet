@@ -3,6 +3,7 @@ import os, sys, json, time, math, sqlite3, hashlib, colorsys, collections
 import numpy as np
 from . import reader, geom, glb, plat
 from .geom import Mesh
+from . import famforms
 
 FID_ORDER = ['solid', 'mesh', 'matched', 'param', 'approx', 'bbox', 'line', 'void', 'none']      # honesty ladder shown in the UI
 FID_LABEL = {'solid': 'decoded B-rep (true geometry from the element\'s own faces)', 'mesh': 'triangle mesh Revit saved with the element (true geometry; planar + cylindrical faces)', 'matched': 'rebuilt from stored data; extents agree with the bounding box Revit stored (IoU >= 0.97, or inside it spanning >= 93% of its two largest dimensions)', 'param': 'rebuilt from stored parameters (approximate: no joins/openings)', 'approx': 'footprint from stored curves, height range from the Revit bounding box (slopes not modelled)', 'bbox': 'placeholder at true bounding box', 'line': 'curve', 'void': 'no 3D solid in Revit either (void-only opening / reference family, Revit Volume 0): stored bounding box drawn as an outline', 'none': 'no geometry'}
@@ -816,6 +817,7 @@ def reader_brep_extra(ctx, e, GG):
     except Exception:
         return None
 
+BUILDERS.update(famforms.BUILDERS)      # family-editor forms from their stored definitions; only reached when the form has no saved graphics
 MESH_FIRST = {'SWall', 'ArcWall', 'Floor', 'Ceiling', 'ProfileRoof', 'FootPrintRoof', 'RoofSoffit', 'BuildingPad', 'RbsDuctCurve', 'RbsPipeCurve', 'RbsConduitCurve', 'CableTray', 'RbsFlexDuctCurve', 'RbsFlexPipeCurve'}      # saved-graphics meshes match Revit volumes within 2% far more often than the parametric rebuilds (2020 residential walls 92% vs 57%, roofs 100% vs 0%)
 
 _GUARD_GB = [2.5]
@@ -1155,7 +1157,7 @@ def _stream_has_materials(fm, todo):
 def prefetch_reader_meshes(ctx, els, prog=None, on_partial=None):
     """saved-graphics meshes of every element that takes them, decoded in forked workers (the reader document is built once in the parent and shared copy-on-write); partial results stream into the progressive display"""
     ctx._rm = None; out = {}; n = 0; last_p = time.time(); idx = {el['id']: i for i, el in enumerate(els)}
-    todo = [el['id'] for el in els if not (not el['cat'] or el['isType'] or (ctx.recs[el['id']]['class'] in ANALYTIC_CLASSES and ctx.recs[el['id']]['class'] not in MESH_FIRST) or (ctx.bbox(el['id']) is None and el['id'] in ctx.eh and ctx.recs[el['id']]['class'] not in MESH_FIRST))]
+    todo = [el['id'] for el in els if not (not el['cat'] or el['isType'] or (ctx.recs[el['id']]['class'] in ANALYTIC_CLASSES and ctx.recs[el['id']]['class'] not in MESH_FIRST) or (ctx.bbox(el['id']) is None and el['id'] in ctx.eh and ctx.recs[el['id']]['class'] not in MESH_FIRST and ctx.recs[el['id']]['class'] not in famforms.FORM_CLASSES))]      # family forms without a stored box (files not saved by Revit): rebuilt from their sketches (famforms)
     total = len(todo); nw = _mesh_workers(); pf = float(os.environ.get('RVT_PARTIAL_SECS', '12'))
     def account(e, r):
         nonlocal n, last_p
@@ -1221,7 +1223,7 @@ def element_mesh(ctx, e, r):
 
 def _element_mesh(ctx, e, r):
     if r['class'] in CONTAINER_CLASSES: return None
-    if (r['class'] not in ANALYTIC_CLASSES or r['class'] in MESH_FIRST) and (ctx.bbox(e) is not None or e not in ctx.eh or r['class'] in MESH_FIRST):
+    if (r['class'] not in ANALYTIC_CLASSES or r['class'] in MESH_FIRST) and (ctx.bbox(e) is not None or e not in ctx.eh or r['class'] in MESH_FIRST) and not (os.environ.get('RVT_FAMFORMS_ONLY') == '1' and r['class'] in famforms.FORM_CLASSES):      # RVT_FAMFORMS_ONLY=1: diagnostic, family forms from their definitions even where Revit saved the mesh
         rm = reader_mesh(ctx, e)
         if rm and r['class'] in MESH_FIRST and ctx.bbox(e) is None:          # no stored box to validate against: check the saved graphics against the parametric rebuild instead
             try:
