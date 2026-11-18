@@ -59,7 +59,7 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
             flat = 0.2 + 0.8 * float(np.clip(L2[2], 0, 1)) ** 1.5
             sm = np.asarray(soft, bool)
             shade = np.where(sm, flat + 0.3 * (shade - flat), shade)
-    g_ = np.full(len(shade), float(gain))
+    g_ = np.full(len(shade), 1.0) * np.asarray(gain, float)
     if plan and soft is not None and os.environ.get('RVT_PLAN_SOFTGAIN'): g_ = np.where(np.asarray(soft, bool), float(os.environ['RVT_PLAN_SOFTGAIN']), g_)      # terrain: its own gain
     col = np.clip(colors * (shade * g_)[:, None], 0, 255).astype(np.uint8)
     # near-plane clipping: drop triangles with any vertex behind 0.1 ft (cheap; entourage rarely crosses the eye)
@@ -344,7 +344,7 @@ def plan_image(drawer, vid, width_px=2400, max_tris=2_000_000):
     eye = np.array([O[0], O[1], float(T[:, :, 2].max()) + 10.0]); fwd = np.array([0.0, 0.0, -1.0])
     half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2); ctr = ((b[0][0] + b[0][1]) / 2, (b[1][0] + b[1][1]) / 2)
     png, w, h = render(T, C, A, eye, X, Y, fwd, None, None, width_px, False, ortho_half=half, centre=ctr,
-                       sky=((255, 255, 255), (255, 255, 255)), gain=float(os.environ.get('RVT_PLAN_GAIN', '1.6')), plan=True,
+                       sky=((255, 255, 255), (255, 255, 255)), gain=np.where(K == -2001340, float(os.environ.get('RVT_PLAN_TOPOGAIN', '1.1')), float(os.environ.get('RVT_PLAN_GAIN', '1.6'))), plan=True,
                        caster=~np.isin(K, [-2001340, -2001263, -2001360, -2000032, -2001392, -2001370]), soft=np.isin(K, [-2001340, -2001263]))      # ground-level categories (topography, pads, floors, sweeps) cast no shadow      # Revit's shaded plan shows material colours x ~1.5 on horizontal faces (Commercial site: Asphalt 170 -> white, Sidewalk 140 -> 200, Grass 78/100/75 -> 121/148/110)
     return png, w, h
 
