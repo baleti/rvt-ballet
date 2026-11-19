@@ -105,8 +105,18 @@ def one(year, port, src, tag, ops):
       try: print('[%s] JOURNAL tail (dialog text hunt):' % tag, guest.journal_tail(year, 80).replace('\r', '')[-3500:], flush=True)
       except Exception as e: print('[%s] journal_tail failed %r' % (tag, e), flush=True)
     wd = os.path.expanduser('~/c2x-diff/%s' % tag); os.makedirs(wd, exist_ok=True)
-    ok = 'SAVED after' in out and all(guest.get('C:/wl/out/%s_%s%s' % (tag, k, EXT(src)), os.path.join(wd, '%s%s' % (k, EXT(src))), int(os.environ.get('RVTDIFF_GET_TIMEOUT', '1200'))) for k in ('base', 'after'))
+    ok = 'SAVED after' in out and all(_pull(guest, tag, k, src, wd) for k in ('base', 'after'))
     return ok, wd
+
+def _pull(guest, tag, k, src, wd):
+    # a stalled lane gcp pull can leave a truncated file (seen 2026-11-19: 35.7 of 52.6 MB); accept a pull only if the compound file parses, else retry once
+    dst = os.path.join(wd, '%s%s' % (k, EXT(src)))
+    for attempt in (1, 2):
+        if guest.get('C:/wl/out/%s_%s%s' % (tag, k, EXT(src)), dst, int(os.environ.get('RVTDIFF_GET_TIMEOUT', '1200'))):
+            try:
+                import cfb; cfb.CFB(open(dst, 'rb').read()).streams(); return True
+            except Exception as e: print('[%s] pulled %s is not a valid compound file (%r), attempt %d' % (tag, k, e, attempt), flush=True)
+    return False
 
 def report(src, wd, nf):
     for n, (x, y) in {'ORIG->BASE': (src, wd + '/base' + EXT(src)), 'BASE->AFTER': (wd + '/base' + EXT(src), wd + '/after' + EXT(src)), 'ORIG->AFTER': (src, wd + '/after' + EXT(src))}.items():
