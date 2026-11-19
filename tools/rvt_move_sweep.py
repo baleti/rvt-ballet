@@ -16,8 +16,8 @@ for e in ids:
     try:
         op = edit.validate_op({'op': 'move', 'eid': e, 'dx': 0.5, 'dy': 0.25, 'dz': 0.0}); out = edit.apply_full(buf, [op])[0]
     except Exception as x: ref[(type(x).__name__ + ': ' + str(x))[:90].replace('\n', ' ')] += 1; continue
-    try: save._readback(buf, out, [op]); acc += 1
-    except Exception as x: bad.append((e, str(x)[:100]))
+    try: save._readback(buf, out, [op]); acc += 1; print('  ok', e, flush=True)
+    except Exception as x: bad.append((e, str(x)[:100])); print('  READBACK FAIL', e, str(x)[:100], flush=True)
 print('%s %s: tried %d accepted+readback-ok %d readback-FAIL %d refused %d' % (os.path.basename(F)[:12], CLS, len(ids), acc, len(bad), sum(ref.values())))
 for k, v in ref.most_common(5): print('  refused x%d: %s' % (v, k))
 for b in bad: print('  READBACK FAIL', b)
