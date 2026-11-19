@@ -1,7 +1,7 @@
 """Edit model for SAVE: a per-model list of ops replayed on the loaded bytes with the write-lab Editor (rvt-research/write-lab/wledit.py).
 Ops: {'op': 'set_string', 'eid': int, 'field': 'ParamValueAString.m_value' (default), 'value': str, 'match': optional old text}.
 The manifest handed to savegate declares exactly the edited elements ('el:<id>' keys), so verify fails if anything else changed."""
-import os, sys, tempfile
+import os, sys, tempfile, struct
 
 WL = os.path.expanduser(os.environ.get('RVTBALLET_WRITELAB', '~/rvt-research/write-lab'))
 EL = os.path.expanduser(os.environ.get('RVTBALLET_EDITLAB', '~/rvt-research/edit-lab'))      # rvtedit.Edit (rvtedit2): same ops plus numeric params, dependents, delete, move
@@ -303,7 +303,8 @@ def apply_full(buf, ops):
     d = tempfile.mkdtemp(prefix='rvtballet-edit-'); a = os.path.join(d, 'in.rvt'); b = os.path.join(d, 'out.rvt')
     try:
         with open(a, 'wb') as f: f.write(buf)
-        deleted = (_apply_rvtedit if BACKEND() == 'rvtedit' else _apply_wledit)(a, b, ops) or []
+        try: deleted = (_apply_rvtedit if BACKEND() == 'rvtedit' else _apply_wledit)(a, b, ops) or []
+        except struct.error as e: raise EditError('edit refused: the record layout of this file is not understood by the edit engine (%s; seen on workshared files with a short record); nothing was written' % e)
         with open(b, 'rb') as f: out = f.read()
         _check_member_limit(buf, out)
         _check_first_member(buf, out)
