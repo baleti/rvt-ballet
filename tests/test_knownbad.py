@@ -16,13 +16,12 @@ class T(unittest.TestCase):
         self.assertIn('known_bad', knownbad.mark({}, 2016, 'c', 'n', experimental=True))
         self.assertNotIn('known_bad', knownbad.mark({}, 2024, 'c', 'n'))
 
-    def test_shipped_registry_2020_pile_caps(self):
-        for n in ('Pile Cap - 2 Pile', 'Pile Cap - 4 Pile'):
-            self.assertTrue(knownbad.reason(2020, 'Structural Foundations', n), n)
-            self.assertTrue(knownbad.reason('2020', 'Structural Foundations', n), n)
-        for n in ('Pile Cap - 3 Pile', 'Pile Cap - 4 Pile 2'):
-            self.assertIsNone(knownbad.reason(2020, 'Structural Foundations', n), n)
-        self.assertIsNone(knownbad.reason(2021, 'Structural Foundations', 'Pile Cap - 4 Pile'))
+    def test_shipped_registry_2020_pile_caps_not_listed(self):
+        # the old pre-HEAD lift of these was rejected by Revit 2024; a fresh HEAD extraction of the same
+        # local project opens 12/12 (2026-11-14 pc2020src check), so they must not be marked known_bad
+        for n in ('Pile Cap - 2 Pile', 'Pile Cap - 4 Pile', 'Pile Cap - 3 Pile'):
+            for y in (2020, '2020', 2021):
+                self.assertIsNone(knownbad.reason(y, 'Structural Foundations', n), (y, n))
 
 
 if __name__ == '__main__': unittest.main()
