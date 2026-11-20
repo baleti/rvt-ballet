@@ -28,7 +28,7 @@ try:
         bk = [os.path.join(dp, f) for dp, _, fs in os.walk(D) for f in fs if ".savegate" in dp and os.path.getsize(os.path.join(dp, f)) > 1e6]
         okb = (not saved) or any(sha(b) == before for b in bk)
         chk = subprocess.run([BIN, "check", P], capture_output=True, text=True).returncode == 0
-        r2 = subprocess.run([BIN] + args, env=env, capture_output=True, text=True, timeout=3000)
+        r2 = subprocess.run([BIN] + args[:-1] + ["k9b"], env=env, capture_output=True, text=True, timeout=3000)
         ok = killed and okb and chk and r2.returncode == 0
         print(point, "killed", killed, "rc", r.returncode, "saved", saved, "backup==orig", okb, "check", chk, "next-edit-rc", r2.returncode, "OK" if ok else "FAIL", flush=True)
         if not ok: fails.append(point)
