@@ -84,6 +84,7 @@ def handle(saves, savemod, mid, src, body):
     """one command-bar edit line. Returns a JSON-able dict {ok, text, ...}; refusals are ok=False with the reason (never silent)."""
     line, eids = str(body.get('line', '')), body.get('eids') or []
     if not isinstance(eids, list) or not all(isinstance(e, int) and not isinstance(e, bool) for e in eids) or len(eids) > 5000: return {'ok': False, 'text': 'bad selection'}
+    eids = list(dict.fromkeys(eids))      # a repeated id would apply the same move twice
     try: verb, ops, text = parse(line, eids)
     except CmdError as e: return {'ok': False, 'text': str(e)}
     if not saves.available or not src: return {'ok': False, 'text': 'saving is not available for this model'}

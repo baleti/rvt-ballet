@@ -31,6 +31,16 @@ def parser():
         except g.CmdError as e: assert want in str(e), (line, str(e))
     try: g.parse('move 1 0 0', []); raise SystemExit('FAIL: no selection accepted')
     except g.CmdError as e: assert 'select something' in str(e)
+    class E: ops = []
+    class S:
+        available = True; info = lambda self, m, s: {'open': True}; edits = lambda self, m: E()
+    class M:
+        got = None
+        @staticmethod
+        def add_edits(ss, mid, src, ops): M.got = ops; return {'n': len(ops)}
+    from rvtballet import edit as _ed; os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
+    r = g.handle(S(), M, 'm', '/x', {'line': 'move 1 0 0', 'eids': [5, 5, 6, 5]}); assert r['ok'] and [o['eid'] for o in M.got] == [5, 6], (r, M.got)      # duplicate ids apply once
+    for bad in ([True], ['5'], [1.5]): assert not g.handle(S(), M, 'm', '/x', {'line': 'move 1 0 0', 'eids': bad})['ok']
     print('parser OK')
 
 async def e2e():
