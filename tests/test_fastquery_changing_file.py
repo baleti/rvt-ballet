@@ -27,3 +27,37 @@ def test_change_during_read(tmp_path):
     out, err = r.communicate(timeout=600)
     assert r.returncode == 0, (r.returncode, err[-300:])
     assert out == bo
+
+
+def _slow_base(tmp_path):
+    if not os.path.exists(SRC): pytest.skip('public corpus missing')
+    p = str(tmp_path / 'm.rvt'); shutil.copy(SRC, p)
+    t = time.time(); base = start(p, 0); bo, be = base.communicate(timeout=600); dur = time.time() - t
+    assert base.returncode == 0, be[-300:]
+    if dur < 1.0: pytest.skip('query too fast (%.2fs) to hit with a mid-read change' % dur)
+    return p, bo, dur
+
+
+def test_atomic_replace_during_read(tmp_path):
+    """savegate / Revit style save: a new file renamed over the path (new inode) while the query holds the old one open."""
+    p, bo, dur = _slow_base(tmp_path)
+    new = str(tmp_path / 'new.rvt'); shutil.copy(p, new)
+    q = start(p, 0); time.sleep(min(0.4, dur / 3)); os.replace(new, p)
+    out, err = q.communicate(timeout=600)
+    assert q.returncode == 75, (q.returncode, err[-300:])
+    new = str(tmp_path / 'new2.rvt'); shutil.copy(p, new)
+    r = start(p, 2); time.sleep(min(0.4, dur / 3)); os.replace(new, p)
+    out, err = r.communicate(timeout=600)
+    assert r.returncode == 0, (r.returncode, err[-300:])
+    assert out == bo
+
+
+def test_bytes_rewritten_in_place_during_read(tmp_path):
+    """in-place overwrite of 64 KB in the middle (same size), the same bytes written back: mtime moves, content equal."""
+    p, bo, dur = _slow_base(tmp_path)
+    size = os.path.getsize(p)
+    q = start(p, 0); time.sleep(min(0.4, dur / 3))
+    with open(p, 'r+b') as fh:
+        fh.seek(size // 2); blk = fh.read(65536); fh.seek(size // 2); fh.write(blk)
+    out, err = q.communicate(timeout=600)
+    assert q.returncode == 75, (q.returncode, err[-300:])
