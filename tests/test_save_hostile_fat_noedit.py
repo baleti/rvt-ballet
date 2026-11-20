@@ -42,6 +42,12 @@ for name, data in cases.items():
         dmg = save.source_damage(bytes(dd.buf))
         try: save.save_overwrite(s_, 'm', p, new_bytes=bytes(dd.buf), manifest={'modified': []}); res = 'SAVED damage=%s' % bool(dmg)
         except Exception as e: res = 'REFUSED(save) ' + type(e).__name__
+        dest = d + '/copy.rte'
+        try: save.save_as(s_, 'm', p, dest, new_bytes=bytes(dd.buf), manifest={'modified': []}); sa = 'SAVEAS_OK'
+        except Exception as e: sa = 'SAVEAS_REFUSED'
+        if sa == 'SAVEAS_OK' and dmg: bad.append((name, 'save_as wrote a copy of a damaged source'))
+        if sa == 'SAVEAS_REFUSED' and (os.path.exists(dest) or [f for f in os.listdir(d) if f not in ('src.rte', 'copy.rte')]): bad.append((name, 'leftover after refused save_as', os.listdir(d)))
+        res += ' ' + sa
         if res.startswith('SAVED') and not dmg: bad.append((name, 'hostile FAT accepted by source_damage and saved'))
     except Exception as e: res = 'REFUSED(load) ' + type(e).__name__
     if hashlib.sha256(open(p, 'rb').read()).hexdigest() != h0: bad.append((name, 'source modified'))
