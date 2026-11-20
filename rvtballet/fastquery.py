@@ -2317,10 +2317,43 @@ def _tsv(cols, rows, say):
     for r in rows: say('\t'.join('' if r.get(k) is None else (', '.join(map(str, r[k])) if isinstance(r[k], list) else str(r[k])) for k in cols))
 
 
+def levels_grids(path, workers=None, log=None):
+    """levels and grids only, the same lists scan() gives (same rules: last record wins, empty id-0 record and ElemTable +28 copies dropped), decoding only the
+    Level (full decoder: elevation sits behind the geometry stop) and Grid records instead of every ADMIN / view / group class. RVT_Q_LG=0 -> scan()."""
+    log = log or (lambda *a: None); workers = workers or _workers(); t0 = time.time()
+    import numpy as np
+    G = _setup(path, log); tag_of = {n: t for t, n in G['cnames'].items()}
+    spec = [{'tags': sorted(tag_of[n] for n in ('Level',) if n in tag_of), 'full': True}, {'tags': sorted(tag_of[n] for n in ('Grid',) if n in tag_of)}]
+    spec = [x for x in spec if x['tags']]
+    _G['sel_pick'] = 'last'
+    E = Engine(workers, log)
+    try:
+        segtab, tasks, res = E.walk_and_decode(spec, False)
+        full = {}
+        for key in sorted(res):
+            for k, v in res[key][0]: full[k] = v
+    finally: E.close()
+    owned = G['owned']
+    def has_owner(e):
+        k = int(np.searchsorted(owned, np.uint64(e))); return k < len(owned) and int(owned[k]) == e
+    by = collections.defaultdict(list)
+    for (eid, c), r in full.items():
+        if eid == 0 and not any(v not in (None, '', 0) for v in r['fields'].values()): continue
+        if c in ('Level', 'Grid') and has_owner(eid): continue
+        by[c].append(r)
+    out = {}
+    out['levels'] = sorted([{'id': r['id'], 'name': r['fields'].get('m_text', ''), 'elevation_ft': ((_ob(r['fields'].get('m_pSurface')) or {}).get('m_origin') or [None] * 3)[2]} for r in by['Level']],
+                           key=lambda l: (l['elevation_ft'] is None, l['elevation_ft'] if l['elevation_ft'] is not None else 0, l['name'], l['id']))
+    out['grids'] = sorted(r['fields'].get('m_text', '') for r in by['Grid'])
+    log('levels_grids: %d levels, %d grids, %.2fs' % (len(out['levels']), len(out['grids']), time.time() - t0))
+    return out
+
+
 def _summary(a, say, log):
     import json
     if a.cmd == 'sheets':
         r = {'sheets': sheets(a.file, workers=a.workers or None, log=log)}
+    elif a.cmd in ('levels', 'grids') and os.environ.get("RVT_Q_LG", "1") == "1": r = levels_grids(a.file, workers=a.workers or None, log=log)
     else: r = scan(a.file, log=log, want_elements=a.cmd == 'elements', counts=a.cmd in ('counts', 'elements'), workers=a.workers or None)
     if _G.get('damaged'): print('rvt-ballet: WARNING: %d compressed blocks of this file fail their checksum: the file looks damaged and the result may be incomplete' % _G['damaged'], file=sys.stderr)
     if a.cmd == 'sheets':
