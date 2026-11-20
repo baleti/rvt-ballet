@@ -81,7 +81,7 @@ def verdict(c, o, exp, allowed, emit=print):
 def guest_run(guest, year, f, loc, par, tag, wd, tries=3, ed=(), twin='', timeout=0):
     """one open of f in the guest; returns j1 text or None (infrastructure)"""
     base = tag + os.path.splitext(f)[1]
-    cs = open(CS).read().replace('__FILE__', 'C:/wl/' + base).replace('__TAG__', tag).replace('__LOCIDS__', ','.join(loc)).replace('__TWIN__', twin).replace('__KEEP__', '1' if os.environ.get('RVT_JUDGE1_KEEP_SAVED') else '0').replace('__EDIDS__', ','.join(str(x) for x in ed)).replace('__PARITEMS__', RS.join(par)).replace('__IDT__', 'long' if year >= 2024 else 'int')
+    cs = open(CS).read().replace('__FILE__', 'C:/wl/' + base).replace('__TAG__', tag).replace('__SCREEN__', '1' if os.environ.get('RVT_JUDGE1_SCREEN') else '0').replace('__LOCIDS__', ','.join(loc)).replace('__TWIN__', twin).replace('__KEEP__', '1' if os.environ.get('RVT_JUDGE1_KEEP_SAVED') else '0').replace('__EDIDS__', ','.join(str(x) for x in ed)).replace('__PARITEMS__', RS.join(par)).replace('__IDT__', 'long' if year >= 2024 else 'int')
     # Revit 2020-2023 API has no ElementId(long) constructor (CS1503 compile error): the id type is per year
     for k in range(tries):
         port = guest.fresh(year)
@@ -151,6 +151,22 @@ def judge_batch(cases, wd):
     with guest.vmlock() as lk:
         t_acq = time.time(); print('LOCK lane=%s wait=%.0fs' % (os.path.basename(guest.RD.rstrip('/')), t_acq - t_enq), flush=True)
         _arm_watchdog(len(cases), len({c['year'] for c in cases}), guest.RD)
+        if os.environ.get('RVT_JUDGE1_SCREEN'):      # SCREEN mode (batch judge): audit-open + close only, no control, no dump, no SaveAs/reopen. Verdict = opens / does not open (CorruptModel text kept). One row per file, written at once.
+            import json as _j
+            for c in cases:
+                t0 = time.time(); osha = sha(c['out']); txt = guest_run(guest, c['year'], c['out'], [], [], 'j1s%s' % osha[:8], wd)
+                if not txt: code, why = 3, 'INFRA no Revit output'
+                elif 'RESULT ok screen' in txt: code, why = 0, 'SCREEN opens (audit open + close; no readback)'
+                else:
+                    m = re.search(r'RESULT fail (.*)', txt); code, why = 1, 'SCREEN rejected: %s' % ((m.group(1) if m else 'no RESULT')[:220])
+                    for k in ('EXFULL', 'DETACH_RETRY'):
+                        mm = re.search(r'^%s (.*)$' % k, txt, re.M)
+                        if mm: why += ' | %s %s' % (k, mm.group(1)[:80])
+                pr = parse(txt or ''); why += ' [open %s ms, total %s ms, sec %.0f, sha %s]' % (pr['t_open'], pr['t_total'], time.time() - t0, osha[:12])
+                print('CASE', c['name'], ['PASS', 'FAIL', 'NOORACLE', 'INFRA'][code], why, flush=True); res.append((c, code, why))
+                open(os.path.expanduser(os.environ.get('RVT_JUDGE1_SCREEN_LEDGER', '~/demo-state/rvt-edit/judge1-screen.jsonl')), 'a').write(_j.dumps({'ts': time.strftime('%Y-%m-%d %H:%M:%S'), 'year': c['year'], 'name': c['name'], 'out_sha': osha[:16], 'verdict': ['PASS', 'FAIL', 'NOORACLE', 'INFRA'][code], 'why': why[:300], 'sec': round(time.time() - t0, 1), 'lane': os.path.basename(guest.RD.rstrip('/'))}) + '\n')
+            print('LOCK held=%.0fs cases=%d (screen)' % (time.time() - t_acq, len(cases)), flush=True)
+            return res
         ctltxt = {}
         for (year, osha), (loc, par) in sorted(ctl.items()):
             loc = sorted(loc, key=int); par = sorted(par)

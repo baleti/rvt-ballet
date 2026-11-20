@@ -41,6 +41,8 @@ try {
   var oo = new OpenOptions(); oo.Audit = true;
   d = app.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(file), oo);
   log.AppendLine("T_OPEN " + sw.ElapsedMilliseconds);
+  if ("__SCREEN__" == "1") { log.AppendLine("SCREEN open-only"); d.Close(false); d = null; log.AppendLine("T_TOTAL " + sw.ElapsedMilliseconds); log.AppendLine("RESULT ok screen"); }
+  else {
   if (twin.Length > 0) {
     phase = "twin"; phaseNow = "twin";
     using (var tr = new Transaction(d, "twin")) { var fo = tr.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new TwinFailPre()); fo.SetClearAfterRollback(true); tr.SetFailureHandlingOptions(fo); tr.Start();
@@ -119,13 +121,14 @@ try {
   foreach (var x in d1.Where(x => !s2.Contains(x)).Take(5)) log.AppendLine("  ORIG " + x); foreach (var x in d2.Where(x => !s1.Contains(x)).Take(5)) log.AppendLine("  SAVED " + x);
   log.AppendLine("T_TOTAL " + sw.ElapsedMilliseconds);
   log.AppendLine("RESULT ok");
+  }
 } catch (Exception ex) { log.AppendLine("RESULT fail phase=" + phase + " " + ex.GetType().Name + ": " + ex.Message.Replace("\r", " ").Replace("\n", " ")); try { if (d != null) d.Close(false); } catch {}
   // c6x-corruptdiag 2026-11-20: capture everything Revit offers on a failed open (full ToString with stack, inner chain, journal tail, Application event log, DetachFromCentral retry)
   try { log.AppendLine("EXFULL " + ex.ToString().Replace("\r", " ").Replace("\n", " | ")); for (var ie = ex.InnerException; ie != null; ie = ie.InnerException) log.AppendLine("EXINNER " + ie.GetType().FullName + ": " + ie.Message.Replace("\r", " ").Replace("\n", " ")); } catch {}
   try { var jd = System.IO.Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), "Autodesk", "Revit"); var jf = new System.IO.DirectoryInfo(jd).GetFiles("journal.*.txt", System.IO.SearchOption.AllDirectories).OrderByDescending(x => x.LastWriteTime).FirstOrDefault();
     if (jf != null) { string[] jl; using (var fs = new System.IO.FileStream(jf.FullName, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite)) using (var sr = new System.IO.StreamReader(fs)) jl = sr.ReadToEnd().Split('\n'); log.AppendLine("JOURNAL " + jf.Name + " lines=" + jl.Length); foreach (var l in jl.Skip(Math.Max(0, jl.Length - 80))) log.AppendLine("J " + l.TrimEnd()); } } catch (Exception je) { log.AppendLine("JOURNAL unavailable " + je.Message); }
   try { using (var el = new System.Diagnostics.EventLog("Application")) { int n = 0; for (int i = el.Entries.Count - 1; i >= 0 && n < 15; i--) { var en = el.Entries[i]; if ((DateTime.Now - en.TimeGenerated).TotalMinutes > 30) break; log.AppendLine("EVT " + en.TimeGenerated.ToString("s") + " " + en.Source + " " + en.EntryType + " " + (en.Message ?? "").Replace("\r", " ").Replace("\n", " ").Substring(0, Math.Min(300, (en.Message ?? "").Length))); n++; } } } catch (Exception ee) { log.AppendLine("EVT unavailable " + ee.Message); }
-  if (phase == "open") { try { var o2 = new OpenOptions(); o2.DetachFromCentralOption = DetachFromCentralOption.DetachAndPreserveWorksets; var d3 = app.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(file), o2); log.AppendLine("DETACH_RETRY opened"); d3.Close(false); } catch (Exception de) { log.AppendLine("DETACH_RETRY " + de.GetType().Name + ": " + de.Message.Replace("\r", " ").Replace("\n", " ")); } }
+  if (phase == "open" && "__SCREEN__" != "1") { try { var o2 = new OpenOptions(); o2.DetachFromCentralOption = DetachFromCentralOption.DetachAndPreserveWorksets; var d3 = app.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(file), o2); log.AppendLine("DETACH_RETRY opened"); d3.Close(false); } catch (Exception de) { log.AppendLine("DETACH_RETRY " + de.GetType().Name + ": " + de.Message.Replace("\r", " ").Replace("\n", " ")); } }
 }
 app.FailuresProcessing -= fh;
 try { UIApp.DialogBoxShowing -= dh; } catch {}
