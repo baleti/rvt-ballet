@@ -678,11 +678,11 @@ def _rvtedit_pass(a, b, ops):
                     if any(str(x[1]).startswith('LinearDimString') for x in ed.g.e.trace(o['eid'])[3]) or ed.g.e.trace(o['eid'])[2].get('class') == 'LinearDimString': raise EditError('element %d is a dimension: Revit does not honour a moved dimension record, so the move is refused' % o['eid'])
                     _cls = ed.g.e.trace(o['eid'])[2].get('class')
                     if _cls == 'Viewport' and os.environ.get('RVTBALLET_ENABLE_VIEWPORTMOVE') == '1': _move_viewport(ed, o); continue
-                    if _cls == 'RvtLinkInstance' and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # Revit VM readback: 2024 HVAC and 2026 Structural (origin 1,0,0, other links unchanged); other years not verified
+                    if _cls == 'RvtLinkInstance' and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # Revit VM readback: 2024 HVAC, 2025 Structural and 2026 Structural (origin 1,0,0, other links unchanged); other years not verified
                         import re as _re, cfb as _cfb
                         try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
                         except Exception: _fy = 0
-                        if _fy not in (2024, 2026): raise EditError('element %d: Revit link instance move is only verified on Revit 2024/2026 files (this file is %s): refused' % (o['eid'], _fy or 'unknown'))
+                        if _fy not in (2024, 2025, 2026): raise EditError('element %d: Revit link instance move is only verified on Revit 2024/2025/2026 files (this file is %s): refused' % (o['eid'], _fy or 'unknown'))
                     elif _cls not in MOVE_VM_VERIFIED and os.environ.get('RVTBALLET_MOVE_ANY') != '1': raise EditError('element %d is a %s: moving this class has no Revit-verified implementation (verified: %s), so the move is refused' % (o['eid'], _cls, ', '.join(sorted(MOVE_VM_VERIFIED))))
                     ed.move(o['eid'], o['dx'], o['dy'], o['dz'])
                 except NotImplementedError as ne:
