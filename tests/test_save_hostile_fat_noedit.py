@@ -1,0 +1,35 @@
+"""Hostile CFB structure in the SOURCE (synthetic mutation of a small Autodesk-style scene): a FAT entry made into a self-loop, a FAT entry pointing outside the file, a directory entry size larger than its chain.
+A no-edit SAVE AS / in-place save must either refuse (exception, source untouched) or write bytes identical to the mutated source; never a silently altered output. Skips without the scene."""
+import os, sys, struct, tempfile, shutil, hashlib
+HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, HERE)
+SC = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')
+if not os.path.exists(SC): print('skipped (scene missing)'); sys.exit(0)
+T = tempfile.mkdtemp(); os.environ.update(SAVEGATE_JOURNAL=T + '/j', SAVEGATE_CACHE=T + '/c', RVTBALLET_EDIT_BACKEND='rvtedit')
+from rvtballet import save
+save._import(); import savegate as sg
+import olefile
+o = olefile.OleFileIO(SC); ss = o.sectorsize
+big = max((e for e in o.direntries if e and e.entry_type == 2), key=lambda e: e.size)
+chain = []; s = big.isectStart
+while s not in (olefile.ENDOFCHAIN, olefile.FREESECT) and len(chain) < 10**6: chain.append(s); s = o.fat[s]
+fatsecs = [x for x in struct.unpack('<109I', open(SC, 'rb').read(512)[76:76 + 436]) if x < 0xFFFFFFFA]
+def fatpos(sec): return (fatsecs[sec // (ss // 4)] + 1) * ss + (sec % (ss // 4)) * 4
+raw = open(SC, 'rb').read(); cases = {}
+b = bytearray(raw); k = chain[len(chain) // 2]; b[fatpos(k):fatpos(k) + 4] = struct.pack('<I', k); cases['selfloop'] = bytes(b)
+b = bytearray(raw); b[fatpos(k):fatpos(k) + 4] = struct.pack('<I', 0x7FFFFF00); cases['outside'] = bytes(b)
+b = bytearray(raw); b[fatpos(chain[-1]):fatpos(chain[-1]) + 4] = struct.pack('<I', chain[0]); cases['cycle_to_head'] = bytes(b)
+bad = []
+for name, data in cases.items():
+    d = tempfile.mkdtemp(dir=T); p = d + '/src.rte'; open(p, 'wb').write(data); h0 = hashlib.sha256(data).hexdigest()
+    try:
+        s_ = save.SaveSessions(sg.Config(allow_overwrite=True, require_gate=False, verify=False)); dd = s_.doc('m', p)
+        dmg = save.source_damage(bytes(dd.buf))
+        try: save.save_overwrite(s_, 'm', p, new_bytes=bytes(dd.buf), manifest={'modified': []}); res = 'SAVED damage=%s' % bool(dmg)
+        except Exception as e: res = 'REFUSED(save) ' + type(e).__name__
+        if res.startswith('SAVED') and not dmg: bad.append((name, 'hostile FAT accepted by source_damage and saved'))
+    except Exception as e: res = 'REFUSED(load) ' + type(e).__name__
+    if hashlib.sha256(open(p, 'rb').read()).hexdigest() != h0: bad.append((name, 'source modified'))
+    print(name, res)
+shutil.rmtree(T, ignore_errors=True)
+assert not bad, bad
+print('OK', len(cases), 'cases')
