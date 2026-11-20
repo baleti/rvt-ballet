@@ -43,7 +43,7 @@ async def one_class(c, models, k, src, cls, pr, ix):
     applied = []; refused = {}; used = set()
     _pf = [int(x) for x in os.environ.get('CP_PREFER_EIDS', '').split(',') if x.strip()]      # known placed, dependent-free elements first (HVAC 2024: 1557 of 1577 instances are risky, 10 of the 20 gate-free ones sit at origin 0,0,0 and are refused, c1x-rvtmatrix item 209)
     if _pf: ids = [e for e in _pf if e in ids] + [e for e in ids if e not in _pf]
-    for kind in ('set_string', 'set_num', 'move', 'set_field'):
+    for kind in [k9 for k9 in ('set_string', 'set_num', 'move', 'set_field') if not os.environ.get('CP_KINDS') or k9 in os.environ['CP_KINDS'].split(',')]:      # CP_KINDS=set_string: one accepted op per process (each accepted edit retains ~0.6 GB, c6x queue 21)
         tried = 0; skip = set(); nrisky = 0
         for eid in ids:
             if nrisky >= int(os.environ.get('CP_MAX_RISKY', '300')): break
