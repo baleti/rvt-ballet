@@ -13,9 +13,20 @@ async def main(src):
     models = server.Models(); md = tempfile.mkdtemp(dir=_T); models.m['m'] = {'dir': md, 'name': 'f', 'src': work}
     async with TestClient(TestServer(server.make_app(models)), timeout=aiohttp.ClientTimeout(total=None)) as c:
         t = time.time(); assert (await (await c.get('/api/m/m/saveinfo')).json()).get('open'); t_open = time.time() - t
+        nref = 0; why = ''
         for e in ids:
-            r = await c.post('/api/m/m/edit', json={'op': 'move', 'eid': e, 'dx': 1.0, 'dy': 0.0, 'dz': 0.0})
+            r = await c.post('/api/m/m/edit', json=({'op': 'set_string', 'eid': e, 'param': 'Mark', 'value': 'rs79'} if os.environ.get('MODE') == 'mark' else {'op': 'move', 'eid': e, 'dx': 1.0, 'dy': 0.0, 'dz': 0.0}))
             if r.status == 200: break
+            nref += 1; why = (await r.text())[:80]
+        stg = []
+        async def poll():
+            while True:
+                try: j = await (await c.get('/api/m/m/saveprogress')).json()
+                except Exception: j = {}
+                if j.get('busy') and (not stg or stg[-1][0] != j.get('stage')): stg.append((j.get('stage'), j.get('elapsed')))
+                await asyncio.sleep(2)
+        pt = asyncio.ensure_future(poll()) if os.environ.get('STAGES') else None
         t = time.time(); r = await c.post('/api/m/m/saveas', json={'dest': os.path.join(_T, 'o.rvt')}); j = await r.json(); t_save = time.time() - t
-    print(json.dumps({'status': r.status, 'index_s': round(t_ix, 1), 'open_s': round(t_open, 1), 'saveas_s': round(t_save, 1), 'total_s': round(time.time() - t0, 1)}))
+    if pt: pt.cancel(); print('STAGES (name, seconds since save start at first sight):', stg)
+    print(json.dumps({'status': r.status, 'index_s': round(t_ix, 1), 'open_s': round(t_open, 1), 'saveas_s': round(t_save, 1), 'total_s': round(time.time() - t0, 1), 'moves_refused_before_accept': nref, 'last_refusal': why, 'saveas_body': str(j)[:120]}))
 asyncio.run(main(sys.argv[1]))
