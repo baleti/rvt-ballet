@@ -14,12 +14,14 @@ R = S.SegPart(ref, pn)
 def fr(j):
     o = 24 if j == 0 else 12; fb = R.frame_before(j)[1]; return struct.unpack_from('<I', fb, o)[0], struct.unpack_from('<I', fb, o + 8)[0]
 (x1a, x2a), (x1b, x2b) = fr(rk), fr(rk + 1)
+f1 = lambda j: struct.unpack_from('<I', R.frame_before(j)[1], 8)[0] if j else None      # piece code of the frame in front of the member (4 ordinary, 6/7/5 first/middle/last piece of a mid-record cut); Revit rejects wrong codes (c5x-opusdiag 2026-11-20)
 ed = wledit.Editor(src); pt = ed.part(pn); m = pt.mem[k]; raw = bytes(m['raw'])
 assert len(raw) == len(R.member_raw(rk)) + len(R.member_raw(rk + 1)) and raw == R.member_raw(rk) + R.member_raw(rk + 1), 'member %d is not the concatenation of ref members %d and %d' % (k, rk, rk + 1)
 la = len(R.member_raw(rk))
 x2a += cut - la; x2b -= cut - la      # X2 = member length minus a constant per frame: follow the moved cut
 pt.add_member_after(k)
 m['raw'] = bytearray(raw[:cut]); m['dirty'] = True; m['x1set'] = x1a; m['x2'] = x2a
-n = pt.mem[k + 1]; n['raw'] = bytearray(raw[cut:]); n['dirty'] = True; n['x1set'] = x1b; n['x2'] = x2b
+if f1(rk) is not None: m['f1'] = f1(rk)
+n = pt.mem[k + 1]; n['raw'] = bytearray(raw[cut:]); n['dirty'] = True; n['x1set'] = x1b; n['x2'] = x2b; n['f1'] = f1(rk + 1)
 print('split member', k, len(raw), '->', cut, len(raw) - cut, 'frames x1/x2', (x1a, x2a), (x1b, x2b))
 ed.save(dst)
