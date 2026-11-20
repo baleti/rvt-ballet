@@ -263,6 +263,18 @@ def make_app(models):
         return web.json_response({'ok': True, 'undone': op, 'n': len(saves.edits(mid).ops)})
     async def edit_list(req):
         mid, d = mdir(req); e = saves.edits(mid); return web.json_response({'ops': e.ops, 'manifest': e.manifest()})
+    async def edit_cmd(req):
+        """command-bar edit verbs (guicmd): the raw line + selected ids in, a pending edit or a refusal text out"""
+        from . import guicmd
+        mid, d = mdir(req); src = PluginContext(models).source_path(mid)
+        try: body = await req.json()
+        except Exception: raise web.HTTPBadRequest(text='JSON {line, eids} required')
+        if not isinstance(body, dict): raise web.HTTPBadRequest(text='JSON object required')
+        if mid in saves.busy: return web.json_response({'ok': False, 'code': 'locked', 'text': 'a save of this model is in progress'}, status=423)
+        saves.busy.add(mid)
+        try: return web.json_response(await asyncio.get_event_loop().run_in_executor(None, lambda: guicmd.handle(saves, savemod, mid, src, body)))
+        finally: saves.busy.discard(mid)
+    app.router.add_post('/api/m/{mid}/cmd', edit_cmd)
     app.router.add_post('/api/m/{mid}/edit', edit_add); app.router.add_post('/api/m/{mid}/edit/undo', edit_undo); app.router.add_get('/api/m/{mid}/edits', edit_list)
     async def save_progress(req):
         import time

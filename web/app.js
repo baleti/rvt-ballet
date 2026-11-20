@@ -1197,15 +1197,25 @@ window.__dirty = () => { dirty = true; }; window.__world = world; window.__overl
 // ---- command line (ballet-ui .b-cmd): ':' or '/' focuses it. FIT (Z ZE), SELECT //category c //class k //name n //type t //level l (picker DSL surface syntax: ! negates, * ? wildcards),
 // ISOLATE (I), HIDE (H) the selection, SHOWALL (SA), FIND text (F), OPEN path (O), HELP (?). Aliases: ~/.config/rvt-ballet/aliases.pgp.
 {
-  let ALIAS = {z: 'fit', ze: 'fit', f: 'find', sel: 'select', i: 'isolate', h: 'hide', sa: 'showall', o: 'open', '?': 'help'}; const hist = []; let hi = 0;
+  let ALIAS = {z: 'fit', ze: 'fit', f: 'find', sel: 'select', i: 'isolate', h: 'hide', sa: 'showall', o: 'open', '?': 'help', mv: 'move', ro: 'rotate', de: 'delete'}; const hist = []; let hi = 0;
   fetch('/api/aliases').then(r => r.json()).then(a => { ALIAS = a; }).catch(() => {});
   const say = (t, err) => { const o = $('#cmdOut'); o.textContent = t; o.style.color = err ? 'var(--b-error)' : ''; };
   const rx = p => new RegExp('^' + p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i');
+  const EDITVERBS = new Set(['move', 'mv', 'rotate', 'ro', 'delete', 'de', 'del', 'set', 'undo', 'pending', 'save', 'saveas']);
   const KEYS = {category: 2, class: 1, name: 3, type: 4, level: 5, id: 0};
   async function run(line) {
     line = line.trim(); if (!line) return; if (!S.meta) return say('no model loaded', true);
     let [c, ...rest] = line.split(/\s+/); c = c.toLowerCase(); let a = rest.join(' ');
     if (ALIAS[c]) { const x = ALIAS[c].split(' '); c = x[0]; a = (x.slice(1).join(' ') + ' ' + a).trim(); }
+    if (EDITVERBS.has(c)) {      // edit verbs: parsing, units and refusals are server side (rvtballet/guicmd.py); the result is a pending edit, nothing is written before SAVE
+      const eids = [...S.sel].map(i => S.meta.elements[i] && S.meta.elements[i][0]).filter(e => Number.isInteger(e));
+      let r, j; try { r = await fetch(`/api/m/${S.mid}/cmd`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({line: c + ' ' + a, eids})}); j = await r.json(); } catch (e) { return say('edit command failed: ' + e, true); }
+      if (!j.ok) return say(j.text || ('refused (' + r.status + ')'), true);
+      if (j.client === 'save') { const b = $('#bSaveOver'); if (!b || b.disabled) return say('SAVE is not available: ' + ((b && b.title) || 'overwrite is off; use SAVEAS'), true); b.click(); return say('save started'); }
+      if (j.client === 'saveas') { if (!j.text) return say('SAVEAS <absolute path>', true); const b = $('#bSaveAs'); if (!b || b.disabled) return say('SAVEAS is not available: ' + ((b && b.title) || 'saving unavailable'), true); window.__save.saveAs(j.text); return say('saving a copy...'); }
+      if (j.verb === 'pending') say(j.text + (j.ops && j.ops.length ? ': ' + j.ops.map(o => o.op + ' ' + o.eid).join(', ') : '')); else say(j.text);
+      window.__save && window.__save.refresh(); return;
+    }
     switch (c) {
       case 'fit': fitAll(); say('fit'); break;
       case 'select': {
@@ -1222,7 +1232,7 @@ window.__dirty = () => { dirty = true; }; window.__world = world; window.__overl
         if (!a) return say('OPEN <path to a .rvt>', true);
         const j = await (await fetch('/api/open', {method: 'POST', body: JSON.stringify({path: a.replace(/^["']|["']$/g, '')})})).json();
         if (!j.ok) return say(j.error || 'could not open', true); await switchModel(j.id, j.name); say('opened'); break; }
-      case 'help': say('FIT, SELECT //category c //class k //name n //type t //level l, ISOLATE, HIDE, SHOWALL, FIND text, OPEN path'); break;
+      case 'help': say('FIT, SELECT //category c //class k //name n //type t //level l, ISOLATE, HIDE, SHOWALL, FIND text, OPEN path | edits on the selection: MOVE dx dy dz [ft|m|mm] (MV), ROTATE deg (RO), DELETE (DE), SET param value, UNDO (Ctrl+Z), PENDING, SAVE (Ctrl+S), SAVEAS path (Ctrl+Shift+S)'); break;
       default: say('unknown command: ' + c + ' (HELP lists them)', true);
     }
   }
@@ -1235,5 +1245,11 @@ window.__dirty = () => { dirty = true; }; window.__world = world; window.__overl
     else if (e.key === 'ArrowDown') { hi = Math.min(hist.length, hi + 1); inp.value = hist[hi] || ''; e.preventDefault(); }
   });
   document.addEventListener('keydown', e => { if ((e.key === ':' || e.key === '/') && !/input|select|textarea/i.test(document.activeElement.tagName) && !e.ctrlKey) { e.preventDefault(); inp.focus(); } });
+  document.addEventListener('keydown', e => {      // Revit-style edit keys; only when no text field has focus, so typing and the browser's own shortcuts in inputs are untouched
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || /input|select|textarea/i.test(document.activeElement.tagName) || !S.meta) return;
+    const k = e.key.toLowerCase(); let line = null;
+    if (k === 'z' && !e.shiftKey) line = 'undo'; else if (k === 's') { if (e.shiftKey) { e.preventDefault(); const d = prompt('Save as (full path of the new .rvt):'); if (d) line = 'saveas ' + d; } else line = 'save'; }
+    if (line) { e.preventDefault(); run(line).catch(x => say(String(x), true)); }
+  });
   window.__rbCmd = run;      // test hook
 }

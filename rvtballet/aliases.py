@@ -14,6 +14,9 @@ H,   *HIDE
 SA,  *SHOWALL
 O,   *OPEN
 ?,   *HELP
+MV,  *MOVE
+RO,  *ROTATE
+DE,  *DELETE
 """
 
 

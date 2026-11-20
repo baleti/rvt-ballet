@@ -14,6 +14,21 @@
     rvt-ballet edit FILE.rvt --move EID 2 0 0 --set-string EID Mark X -o OUT.rvt   # writes a NEW file; the original is never touched
     rvt-ballet edit FILE.rvt --rotate EID 30 --in-place   # savegate with backup + verify; needs RVTBALLET_ALLOW_OVERWRITE=1 (SAVE! policy)
 
+### Editing from the viewer command bar
+
+Select elements, press `:` or `/`, type a verb. Each verb records a PENDING edit (nothing is written until SAVE or SAVEAS); the server refuses with the reason when the year, class or policy does not allow it.
+
+| Verb (alias) | Effect | Notes |
+|---|---|---|
+| `MOVE dx dy dz [ft\|m\|mm\|cm\|in]` (`MV`) | move the selected elements | feet by default, `1m` or `250 mm` also work, |d| <= 10000 ft; placed FamilyInstances (2024-2026) |
+| `ROTATE deg` (`RO`) | rotate about the element origin | placed FamilyInstances, |deg| <= 360 |
+| `SET Param value` | set a stored parameter | numbers become set-num (2024, 2026), text set-string (2024-2026); quote names with spaces; the parameter must already be stored |
+| `DELETE` (`DE`) | delete the selection | experimental: refused unless the server runs with RVTBALLET_ENABLE_DELETE=1 |
+| `UNDO`, `PENDING` | drop the last pending edit, list pending edits | |
+| `SAVE`, `SAVEAS path` | the same Save / Save as buttons (gate, backup, verify) | SAVE needs overwrite enabled (off by default) |
+
+Keys: Ctrl+Z undo, Ctrl+S save, Ctrl+Shift+S save as (only when no text field has focus). Supported per year is exactly `rvt-ballet edit --list-ops`: 2020-2023 files are refused; wall, floor and roof moves are not supported; add is refused. Tests: `tests/test_guicmd.py`.
+
 `rvt-view` is a deprecated shim that prints "rvt-view is now rvt-ballet" and runs `rvt-ballet`. Edits go through exactly the code of the viewer's //commands and SAVE!.
 > Note: dwg-ballet / rvt-ballet are standalone apps; they are separate from the in-app add-ins autocad-ballet and revit-ballet.
 

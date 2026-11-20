@@ -112,5 +112,5 @@ export function initSave($, getMid) {
       table.parentNode.insertBefore(bar, table.nextSibling);
     }
   }
-  return { refresh, decorate };
+  return { refresh, decorate, saveAs: (dest) => doSave('saveas', { dest }) };
 }
