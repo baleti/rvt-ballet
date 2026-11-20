@@ -1,0 +1,16 @@
+"""c6x-rvtwrite item 2: EXPERIMENTAL Level ADD on an existing Revit-saved 2024 project via write-lab machinery + seed-independent Latest patch. usage: rvt_add_level_gen.py BASE OUT NAME ELEV_FT [TEMPLATE_LEVEL_ID]. Needs ~/rvt-research/write-lab. Output must be judged in the Revit VM; never use on originals in place."""
+import sys, os, struct
+WL = os.path.expanduser('~/rvt-research/write-lab'); sys.path[:0] = [WL, os.path.expanduser('~/rvt-research'), os.path.dirname(os.path.abspath(__file__))]; os.environ['RVT_GEOM'] = '1'
+import rvtgen, genlib, rvt_geometry as G, rvt_level_latest_patch as P
+base, out, name, z = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
+ix = G.file_geometry_index(base); lv = sorted(e for e, v in ix.items() if str(v) == 'Level')
+tid = int(sys.argv[5]) if len(sys.argv) > 5 else lv[len(lv) // 2]
+g = rvtgen.Gen(base); TL = g.template(tid); g.itag = TL['item'][8 + 8:8 + 10]
+et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
+best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
+ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
+nid = g.nextid; g.nextid += 1
+hd, rec, it, row = genlib.make_level(g, TL, nid, name, z, tr); g.new.append((hd, rec, it, nid)); g.rows.append(row)
+g.latest_edits = [('Latest', lambda raw: P.patch(raw, lv, nid)[0])]
+g.edits = []
+g.commit(out); print('wrote', out, 'new level id', nid, 'template', tid, 'levels before', len(lv))
