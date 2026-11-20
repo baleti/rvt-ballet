@@ -41,6 +41,8 @@ def evaluate(exp, res, emit=print):
     for e in exp:
         k = e['kind']; ok = False; why = ''
         if k == 'absent': ok = res['orig']['loc'].get(e['eid']) is not None and res['out']['loc'].get(e['eid'], 1) is None; why = 'present before, missing after (orig: %s, out: %s)' % ('missing' if res['orig']['loc'].get(e['eid']) is None else 'present', 'missing' if res['out']['loc'].get(e['eid'], 1) is None else 'present')
+        elif k == 'at':      # c6x: ADD readback, the new element's Revit Location point equals e['pos'] (feet)
+            b = res['out']['loc'].get(e['eid']); ok = bool(b and b['loc']) and all(abs(b['loc'][i] - e['pos'][i]) < 1e-6 for i in range(3)); why = 'location %s' % (b and b['loc'])
         elif k == 'move':
             a, b = res['orig']['loc'].get(e['eid']), res['out']['loc'].get(e['eid'])
             ok = bool(a and b and a['loc'] and b['loc']) and all(abs((b['loc'][i] - a['loc'][i]) - e['d'][i]) < 1e-6 for i in range(3)); why = 'shift %s' % ([round(b['loc'][i] - a['loc'][i], 6) for i in range(3)] if a and b and a['loc'] and b['loc'] else '?')
@@ -67,7 +69,7 @@ def evaluate(exp, res, emit=print):
 if __name__ == '__main__':
     year, orig, out, expf = sys.argv[1], os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3]), sys.argv[4]
     exp = json.load(open(expf))
-    loc_ids = ','.join(sorted({str(e['eid']) for e in exp if e['kind'] in ('move', 'rotate', 'absent')})); par = sorted({'%d|%s' % (e['eid'], e['name']) for e in exp if e['kind'] == 'param'})
+    loc_ids = ','.join(sorted({str(e['eid']) for e in exp if e['kind'] in ('move', 'rotate', 'absent', 'at')})); par = sorted({'%d|%s' % (e['eid'], e['name']) for e in exp if e['kind'] == 'param'})
     res = {}
     for label, f in (('orig', orig), ('out', out)):
         res[label] = {'loc': parse_loc(run(os.environ.get('RVT_LOC_TOOL','rvt_rotation_readback.py'), loc_ids, f)) if loc_ids else {}, 'par': parse_par(run(os.environ.get('RVT_PAR_TOOL','rvt_param_readback.py'), ','.join(par), f)) if par else {}}

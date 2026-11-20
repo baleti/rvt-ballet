@@ -23,7 +23,7 @@ def sha(f):
     return h.hexdigest()
 
 def ids_for(exp):
-    loc = sorted({str(e['eid']) for e in exp if e['kind'] in ('move', 'rotate', 'absent')}, key=int)
+    loc = sorted({str(e['eid']) for e in exp if e['kind'] in ('move', 'rotate', 'absent', 'at')}, key=int)
     par = sorted({'%d|%s' % (e['eid'], e['name']) for e in exp if e['kind'] == 'param'})
     return loc, par
 

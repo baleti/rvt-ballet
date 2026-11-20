@@ -19,7 +19,8 @@ hd, rec, it = genlib2.make_column(g, T, nid, x, y, oz)
 m = {}  # v3: keep Revit's own symbol refs (tsym master, tinst = new companion symbol)
 rec2 = rvt_idremap.remap_ids(rec, m); hd2 = rvt_idremap.remap_ids(hd, m); it2 = rvt_idremap.remap_ids(it, m)
 from genlib2 import setphase, restamp
-rec2 = bytearray(g.stamp(bytes(rec2))); setphase(hd2); setphase(rec2); rec2 = g.stamp(bytes(rec2)); setphase(it2); it2 = restamp(bytes(it2), 8)
+hd2 = bytearray(hd2); hd2[180:188] = struct.pack('<Q', tinst)  # Revit: deletion list ends with the companion symbol id
+rec2 = bytearray(g.stamp(bytes(rec2))); rec2[0:2] = T['rec'][0:2]; setphase(hd2); setphase(rec2); rec2 = bytearray(g.stamp(bytes(rec2))); rec2[0:2] = T['rec'][0:2]; rec2 = bytes(rec2); setphase(it2); it2 = restamp(bytes(it2), 8)
 S = rvtgen.Gen(tf).template(tinst); assert tinst == nid + 1 and struct.unpack_from('<Q', S['rec'], 4)[0] == tinst
 g.nextid += 1
 g.new.append((bytes(hd2), bytes(rec2), bytes(it2), nid)); g.rows.append(genlib._row(g, T, nid, 8, tr))
