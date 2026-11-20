@@ -125,6 +125,8 @@ class Partition:
                 if not (j+1<self.n and len(self.gaps[j])==32 and self.mem[j+1]['hs']==hs):
                     assert len(self.gaps[j])==32,'cannot add a member after a section end (member %d)'%j
                     self.add_member_after(j)
+                if bisect.bisect_right(pos,self.LIMIT-4)==0:      # c6x-corruptdiag 2026-11-20: no record boundary at or below LIMIT (one record longer than a member: Revit cuts it mid-record). Index -1 used to pick the LAST boundary, i.e. no cut and an oversize member (add_fp 261029 B, r23c 204953 B = CorruptModelException). Refuse instead.
+                    raise AssertionError('cannot re-split member %d safely: no record boundary below the member limit %d (a record longer than a member is cut mid-record by Revit); refused, nothing written'%(j,self.LIMIT))
                 cut=pos[bisect.bisect_right(pos,self.LIMIT-4)-1]+4
                 self.mem[j+1]['carry']=buf[cut:]+self.mem[j+1].get('carry',b''); self.mem[j+1]['dirty']=True
                 buf=buf[:cut]
