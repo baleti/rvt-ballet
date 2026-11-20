@@ -11,16 +11,17 @@ async def run():
     from rvtballet import server
     import rvt_geometry as G
     from aiohttp.test_utils import TestClient, TestServer
+    import aiohttp; TO = aiohttp.ClientTimeout(total=3000)
     src = _T + '/p.rvt'; shutil.copy(ORIG, src); h0 = sha(src)
     ix = G.file_geometry_index(src)
     md = tempfile.mkdtemp(dir=_T); models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}
     async with TestClient(TestServer(server.make_app(models))) as c:
-        await c.get('/api/m/m/saveinfo')
+        await c.get('/api/m/m/saveinfo', timeout=TO)
         for cls in ('RbsDuctCurve', 'FamilyInstance'):
             ids = [e for e, v in ix.items() if str(v) == cls][:3]
             print(cls, 'count-sample', len(ids))
             for eid in ids:
-                r = await c.post('/api/m/m/edit', json={'op': 'move', 'eid': eid, 'dx': 1.0, 'dy': 0.0, 'dz': 0.0}); print('MOVE', cls, r.status, (await r.text())[:200].replace('\n', ' '))
+                r = await c.post('/api/m/m/edit', json={'op': 'move', 'eid': eid, 'dx': 1.0, 'dy': 0.0, 'dz': 0.0}, timeout=TO); print('MOVE', cls, r.status, (await r.text())[:200].replace('\n', ' '))
     assert sha(src) == h0, 'edit-only test changed the original'
     print('probe done, original untouched')
 if not os.path.exists(ORIG): print('skip'); sys.exit(0)
