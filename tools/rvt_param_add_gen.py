@@ -4,6 +4,19 @@ if os.environ.get('RVTGEN_INPLACE') == '' and not os.environ.get('RVTGEN_EXPERIM
     sys.exit('REFUSED: the member-boundary insert path (RVTGEN_INPLACE empty) produces CArchiveException 105 in Revit on vendor-original files (c5x-rvttype 2026-11-13); set RVTGEN_EXPERIMENT=1 to run it on Revit-saved bases only')
 os.environ.setdefault('RVTGEN_INPLACE','1')      # insert into the existing member (Revit's own way); the default append path produces CArchiveException 105 on Structural 2024
 import uuid as _uuid
+if os.environ.get('RVTGEN_MIXED') == '1':      # c5x-rvttype 2026-11-20: Revit-like insertion for vendor-original files (p1o/p1p opened clean in Revit 2024): header region (offset 0) in place with overflow into ONE new member after member 2, every other insertion a new member before the original (boundary insert)
+    os.environ['RVTGEN_INPLACE'] = ''; os.environ['RVTGEN_EXPERIMENT'] = '1'
+    sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab'))
+    import wlpart as _wp
+    _C = [v for v in vars(_wp).values() if isinstance(v, type) and hasattr(v, 'cascade')][0]
+    _oi, _oc = _C.insert_at, _C.cascade
+    def _ins(self, pos, data):
+        if pos == 0: self._hdr = True; return self.replace(pos, 0, data)
+        return _oi(self, pos, data)
+    def _casc(self):
+        if getattr(self, '_hdr', False) and not getattr(self, '_done', False): self._done = True; self.add_member_after(2)
+        return _oc(self)
+    _C.insert_at, _C.cascade = _ins, _casc
 sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab'))
 import cfb as _cfb
 if len(sys.argv) != 3: sys.exit('usage: rvt_param_add_gen.py SEED OUT')
