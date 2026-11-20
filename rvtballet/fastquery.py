@@ -2349,10 +2349,52 @@ def levels_grids(path, workers=None, log=None):
     return out
 
 
+def views_sets(path, workers=None, log=None):
+    """views and sheet sets only, the same lists scan() gives (last record wins, empty id-0 record dropped, a DBViewDrafting inside a group type dropped),
+    decoding only the DBView* / group / ViewSheetSet records (classes() + SEL, as sheets()). RVT_Q_VS=0 -> scan()."""
+    log = log or (lambda *a: None); t0 = time.time()
+    def want(c, keep=[]):
+        return c.startswith('DBView') and c in _view_classes() or c == 'ViewSheetSet' or c in _group_classes()
+    full, hdr, G = classes(path, want, None, workers, log, last_wins=True, sel=True)
+    recs = {}; by = collections.defaultdict(list)
+    groups = {e for (e, c) in full if c in _group_classes()}
+    for (eid, c), r in full.items():
+        if eid == 0 and not any(v not in (None, '', 0) for v in r['fields'].values()): continue
+        if c == 'DBViewDrafting' and owner_of(eid) in groups: continue
+        by[c].append(r); recs.setdefault(eid, r)
+    views = []
+    for c, lst in by.items():
+        if not c.startswith('DBView'): continue
+        for r in lst:
+            f = r['fields']; n = f.get('m_viewName')
+            if n is None: continue
+            if c == 'DBViewDrafting' and f.get('m_sheetNumber'): continue
+            views.append({'id': r['id'], 'name': n, 'class': c, 'template': bool(f.get('m_isTemplate')), 'scale': f.get('m_scale')})
+    out = {'views': sorted(views, key=lambda v: (v['class'], v['name'], v['id']))}
+    drw = {}
+    for (eid, c), r in full.items():
+        d = r['fields'].get('m_dbDrawingId') if c.startswith('DBView') else None
+        if d is not None and eid in recs: drw[int(d)] = (eid, c, r['fields'])
+    sets = []
+    for r in by['ViewSheetSet']:
+        f = r['fields']; ol = _ob(f.get('m_orderedViewSheetList')); mem = [int(x) for x in (ol.get('m_dbDrawingIds') or [])] if isinstance(ol, dict) else []
+        shs = []; vws = []; unk = 0
+        for d in mem:
+            x = drw.get(d)
+            if x is None: unk += 1
+            elif x[1] == 'DBViewDrafting' and x[2].get('m_sheetNumber'): shs.append(x[2]['m_sheetNumber'])
+            else: vws.append(x[2].get('m_viewName') or '')
+        sets.append({'id': r['id'], 'name': f.get('m_name'), 'members': len(mem), 'sheets': shs, 'views': vws, 'unresolved': unk})
+    out['sheet_sets'] = sorted(sets, key=lambda x: (str(x['name']), x['id']))
+    log('views_sets: %d views, %d sheet sets, %.2fs' % (len(out['views']), len(out['sheet_sets']), time.time() - t0))
+    return out
+
+
 def _summary(a, say, log):
     import json
     if a.cmd == 'sheets':
         r = {'sheets': sheets(a.file, workers=a.workers or None, log=log)}
+    elif a.cmd in ('views', 'sheet-sets') and os.environ.get("RVT_Q_VS", "1") == "1": r = views_sets(a.file, workers=a.workers or None, log=log)
     elif a.cmd in ('levels', 'grids') and os.environ.get("RVT_Q_LG", "1") == "1": r = levels_grids(a.file, workers=a.workers or None, log=log)
     else: r = scan(a.file, log=log, want_elements=a.cmd == 'elements', counts=a.cmd in ('counts', 'elements'), workers=a.workers or None)
     if _G.get('damaged'): print('rvt-ballet: WARNING: %d compressed blocks of this file fail their checksum: the file looks damaged and the result may be incomplete' % _G['damaged'], file=sys.stderr)
