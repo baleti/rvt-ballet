@@ -107,6 +107,7 @@ def _ids(o, W):
 
 
 def _winit(path):
+    import signal; signal.signal(signal.SIGTERM, signal.SIG_DFL)      # forked pool worker: drop a parent's Python-level SIGTERM handler (a worker stuck in a futex never runs it, Pool.terminate() then joins forever)
     o = _open(path); cls, W, sch, EH, etags, F = _schema(o)
     _G.update(path=path, o=o, cls=cls, W=W, sch=sch, EH=EH, etags=etags, F=F, parts={}, ids=_ids(o, W))
     try: es = F.es_load(path)[0]

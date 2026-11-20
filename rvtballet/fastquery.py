@@ -287,6 +287,7 @@ def plan(pi, pn, segs, task_mb=None, ovl=None, final_only=False):
 
 
 def _winit():
+    import signal; signal.signal(signal.SIGTERM, signal.SIG_DFL)      # forked pool worker: drop a parent's Python-level SIGTERM handler (a worker stuck in a futex never runs it, Pool.terminate() then joins forever)
     if _G.get('fd') is None: _G['fd'] = os.open(_G['path'], os.O_RDONLY)      # normally inherited from _setup (one handle: every worker reads the same file version)
     try:      # task buffers are ~10 MB: above glibc's mmap threshold every one is a fresh mmap that is zeroed and page-faulted (sys time 2.8 -> 8 s); keep them on the heap
         import ctypes; libc = ctypes.CDLL('libc.so.6'); libc.mallopt(-3, 64 << 20); libc.mallopt(-1, int(os.environ.get('RVT_Q_TRIM_MB', '256')) << 20)       # M_MMAP_THRESHOLD, M_TRIM_THRESHOLD
