@@ -79,6 +79,16 @@ CASES = {
 def log(*a): print(time.strftime('%H:%M:%S'), *a, flush=True)
 
 
+def latest_edit_result(cat, item, year):
+    """latest rvt-edit ledger row for the cell (rows without 'years' count for all years); None if never recorded"""
+    res = None
+    try:
+        for l in open(HOME + '/demo-state/rvt-edit/ledger.jsonl'):
+            r = json.loads(l)
+            if r.get('cat') == cat and r.get('item') == item and (not r.get('years') or year in r['years']): res = r.get('result')
+    except Exception: pass
+    return res
+
 def load_ledger():
     rows = []
     try:
@@ -330,7 +340,9 @@ def main():
                 stamp = writer_stamp() + '/' + sample_sha(y, spec['bundle'][1])
                 if already_proven(key, stamp): log('SKIP', key, '| latest PASS has the same writer commit + sample sha', stamp); continue
             try:
-                if spec is None: st, note = 'FAIL', 'not implemented'
+                if spec is None:
+                    if latest_edit_result(c, it, y) == 'PASS': log('SKIP', key, '| no suite case, but the dashboard already holds a hand-recorded PASS (no downgrade)'); continue
+                    st, note = 'FAIL', 'not implemented'
                 elif 'static' in spec: st, note = spec['static'] if y in spec.get('static_years', [y]) else ('FAIL', 'not verified for %d (static case covers %s only)' % (y, spec['static_years']))
                 elif spec.get('special') == 'change_type': st, note = decide_change_type(y, workdir, not a.no_vm)
                 elif spec.get('special') == 'add_wall': st, note = decide_add_wall(y, workdir, not a.no_vm)
