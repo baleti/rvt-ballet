@@ -76,7 +76,7 @@ def parse(line, eids):
         (val, vq), param = tk[-1], ' '.join(t for t, _ in tk[:-1])
         if not param.strip(): raise CmdError('SET needs a parameter name')
         num = None if vq else (float(val) if re.match(r'^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$', val) else None)
-        return 'set', [{'op': 'set_num', 'eid': e, 'param': param, 'value': num, 'fallback': {'op': 'set_string', 'eid': e, 'param': param, 'value': val}} if num is not None
+        return 'set', [{'op': 'set_num', 'eid': e, 'param': param, 'value': num, 'fallback': {'op': 'set_string', 'eid': e, 'param': param, 'value': val}, 'intform': {'op': 'set_num', 'eid': e, 'param': param, 'value': int(num), 'kind': 'Int'} if num == int(num) and abs(num) < 2 ** 31 and re.match(r'^[+-]?\d+$', val) else None} if num is not None
                        else {'op': 'set_string', 'eid': e, 'param': param, 'value': val} for e in eids], 'set %s = %s' % (param, val)
 
 
@@ -99,12 +99,16 @@ def handle(saves, savemod, mid, src, body):
     if not info.get('open'): return {'ok': False, 'text': 'refused: this model cannot be edited (%s)' % (info.get('error') or 'unsupported Revit version; supported years are 2024, 2025 and 2026')}
     from . import edit as _ed
     if verb == 'set' and _ed.BACKEND() != 'rvtedit': return {'ok': False, 'text': 'refused: parameter edits need the rvtedit backend'}
-    try: j = savemod.add_edits(saves, mid, src, [{k: v for k, v in o.items() if k != 'fallback'} for o in ops])
+    try: j = savemod.add_edits(saves, mid, src, [{k: v for k, v in o.items() if k not in ('fallback', 'intform')} for o in ops])
     except Exception as ex:
         if verb == 'set' and any('fallback' in o for o in ops):      # numeric-looking value on a parameter stored as text: record it as text instead
+            if all(o.get('intform') for o in ops):      # whole number: the parameter may be stored as an Int (counts, choices) rather than a Double
+                try: j = savemod.add_edits(saves, mid, src, [o['intform'] for o in ops])
+                except Exception: pass
+                else: return {'ok': True, 'verb': verb, 'n': j['n'], 'text': 'pending: %s (integer) on %d element(s) (%d pending)' % (text, len(ops), j['n'])}
             try: j = savemod.add_edits(saves, mid, src, [o.get('fallback', o) for o in ops])
             except Exception as ex2:
-                st, code = savemod.error_status(ex2); return {'ok': False, 'code': code, 'text': 'refused: as a number: %s; as text: %s; nothing was recorded' % (savemod.user_message(ex, savemod.error_status(ex)[0])[:200], savemod.user_message(ex2, st)[:200])}
+                st, code = savemod.error_status(ex2); return {'ok': False, 'code': code, 'text': 'refused: as a number or integer: %s; as text: %s; nothing was recorded' % (savemod.user_message(ex, savemod.error_status(ex)[0])[:200], savemod.user_message(ex2, st)[:200])}
             else: return {'ok': True, 'verb': verb, 'n': j['n'], 'text': 'pending: %s on %d element(s) (%d pending)' % (text, len(ops), j['n'])}
         st, code = savemod.error_status(ex); return {'ok': False, 'code': code, 'text': 'refused: ' + savemod.user_message(ex, st) + '; nothing was recorded'}
     return {'ok': True, 'verb': verb, 'n': j['n'], 'text': 'pending: %s on %d element(s) (%d pending). SAVE or SAVEAS writes it.' % (text, len(ops), j['n'])}
