@@ -1,3 +1,4 @@
+# RVT_TEST_TIMEOUT=3600 (passed in 259 s unloaded-ish; hit the 900 s default cap once under load 30, 2026-11-20)
 """c6x-rvtmatrix: set_string with CJK, accents, CRLF/quotes and a 4096-char CJK value on the Autodesk Construction template of EVERY available year (2017..2026): exact readback of the edited Comments, every other element's params identical. YEARS env narrows (comma list). Prints one line per year/case."""
 import os, sys, glob, tempfile
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
