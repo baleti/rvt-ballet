@@ -45,7 +45,8 @@ for pn in sorted(x for x in ['/'.join(e) for e in o.listdir(streams=True)] if x.
             elif q == len(chunk): exact += 1; ex_here = True
             lv = 2 if (ok and ex_here) else (1 if ok else 0)
             idstat[eid] = max(idstat.get(eid, -1), lv)
-n_ids = len(ids); el_exact = sum(1 for v in idstat.values() if v == 2); el_comp = sum(1 for v in idstat.values() if v >= 1)
+n_ids = sum(1 for i_ in ids if i_ != 0);   # id 0 = junk ElemTable entry, never a record (c6x-rvtread item 307)
+el_exact = sum(1 for v in idstat.values() if v == 2); el_comp = sum(1 for v in idstat.values() if v >= 1)
 if os.environ.get('COV_IDSTAT'):
     json.dump({'hdr': sorted(hdrstat), 'status': {str(k): v for k, v in idstat.items()}, 'err': {str(k): v for k, v in iderr.items() if idstat.get(k, 0) < 2}}, open(os.environ['COV_IDSTAT'], 'w'))
 bad = collections.Counter(iderr[e] for e, v in idstat.items() if v < 2 and e in iderr)
