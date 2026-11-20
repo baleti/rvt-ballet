@@ -20,3 +20,12 @@ def test_merge_then_resplit_keeps_piece_codes(tmp_path):
     subprocess.run([sys.executable, os.path.join(T, 'rvt_memmerge.py'), HV, merged, 'Partitions/21', '61', HV, '61'], check=True, capture_output=True)
     subprocess.run([sys.executable, os.path.join(T, 'rvt_resplit.py'), merged, back, 'Partitions/21', '61', HV, '61'], check=True, capture_output=True)
     assert codes(back) == codes(HV)
+
+def test_rvt_pieces_predicts_hvac_verdicts(tmp_path):
+    """offline predictor tools/rvt_pieces.py: the untouched Autodesk original and the properly re-split file are clean; the merged file (Revit 2024 rejects it, M_merge) is flagged"""
+    merged = str(tmp_path / 'merged.rvt'); back = str(tmp_path / 'back.rvt'); P = os.path.join(T, 'rvt_pieces.py')
+    subprocess.run([sys.executable, os.path.join(T, 'rvt_memmerge.py'), HV, merged, 'Partitions/21', '61', HV, '61'], check=True, capture_output=True)
+    subprocess.run([sys.executable, os.path.join(T, 'rvt_resplit.py'), merged, back, 'Partitions/21', '61', HV, '61'], check=True, capture_output=True)
+    assert subprocess.run([sys.executable, P, HV]).returncode == 0
+    assert subprocess.run([sys.executable, P, back]).returncode == 0
+    assert subprocess.run([sys.executable, P, merged]).returncode == 1
