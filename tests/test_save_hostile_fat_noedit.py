@@ -34,6 +34,29 @@ oid = o.direntries.index(other); bp, op = entpos(sid), entpos(oid)
 b = bytearray(raw); b[op:op + 66] = raw[bp:bp + 66]; cases['dup_stream_name'] = bytes(b)
 b = bytearray(raw); b[30:32] = struct.pack('<H', 12 if ss == 512 else 9); cases['sector_shift_flip'] = bytes(b)
 b = bytearray(raw); b[entpos(sid) + 116:entpos(sid) + 120] = struct.pack('<I', 0xFFFFFFF0); cases['stream_start_bogus'] = bytes(b)
+import zlib, re
+def _members(stream):
+    out = []; pos = 0
+    for m in re.finditer(b'\x1f\x8b\x08', stream):
+        a = m.start()
+        if a < pos: continue
+        dz = zlib.decompressobj(-15)
+        try: x = dz.decompress(stream[a + 10:])
+        except Exception: continue
+        used = len(stream) - a - 10 - len(dz.unused_data); foot = dz.unused_data[:8]
+        if len(foot) < 8: continue
+        crc, isz = struct.unpack('<II', foot)
+        if crc != zlib.crc32(x) & 0xffffffff or isz != len(x): continue
+        out.append((a, struct.pack('<II', crc, isz), len(x))); pos = a + used + 18
+    return out
+ms = []
+parts_ = [p_ for p_ in o.listdir() if p_[0] == 'Partitions']
+if parts_: ms = _members(o.openstream(max(parts_, key=lambda p_: o.get_size(p_))).read())
+if ms:
+    for tag, (a, foot, n) in (('gzip_crc_flip', ms[len(ms) // 2]), ('gzip_isize_flip', ms[len(ms) // 3])):
+        pos = [i for i in range(len(raw) - 8) if raw[i:i + 8] == foot]
+        if len(pos) == 1:
+            b = bytearray(raw); k = pos[0] + (0 if tag == 'gzip_crc_flip' else 4); b[k] ^= 0x01; cases[tag] = bytes(b)
 bad = []
 for name, data in cases.items():
     d = tempfile.mkdtemp(dir=T); p = d + '/src.rte'; open(p, 'wb').write(data); h0 = hashlib.sha256(data).hexdigest()
