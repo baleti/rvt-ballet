@@ -106,6 +106,17 @@ def _ids(o, W):
     return np.unique(a)
 
 
+def imap_failfast(pool, fn, items, chunksize=1, poll=15.0):
+    """pool.imap that raises RuntimeError instead of waiting for ever when a worker process dies (OOM kill, memory guard): multiprocessing.Pool respawns the worker silently and the lost task never completes."""
+    import multiprocessing as mp
+    pids = {p.pid for p in pool._pool}; it = pool.imap(fn, items, chunksize=chunksize)
+    while True:
+        try: yield it.next(poll)
+        except StopIteration: return
+        except mp.TimeoutError:
+            if not pids <= {p.pid for p in pool._pool}: raise RuntimeError("a pool worker died (killed, likely out of memory); refusing to wait for ever")
+
+
 def _winit(path):
     import signal; signal.signal(signal.SIGTERM, signal.SIG_DFL)      # forked pool worker: drop a parent's Python-level SIGTERM handler (a worker stuck in a futex never runs it, Pool.terminate() then joins forever)
     o = _open(path); cls, W, sch, EH, etags, F = _schema(o)
@@ -202,7 +213,7 @@ def _build(path, workers=None, log=None, force=False):
     say("header region: %d headers, %.1fs" % (len(hdr), time.time() - t0))
     with mp.get_context("fork").Pool(workers, initializer=_winit, initargs=(path,)) as pool:
         for pi, pn in enumerate(pns):
-            for r in pool.imap(_seg_job, [(pn, k, segtab[pn]) for k in range(len(segtab[pn]))], chunksize=4):
+            for r in imap_failfast(pool, _seg_job, [(pn, k, segtab[pn]) for k in range(len(segtab[pn]))], chunksize=4):
                 rows.extend((pi,) + x for x in r)
     have = {r[1] for r in rows}      # ids with an ElementHeader in the header region but no standard body candidate (GStyleElem, CategoryElem, ...): header-only rows (off = -1, no alt)
     for e, (c, o_, f, cd, hp, hk) in hdr.items():
