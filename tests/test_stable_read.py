@@ -391,3 +391,14 @@ def test_old_revit_backup_does_not_block_forever(d):
     assert S.side_files(f) == []
     S.wait_quiet(f, quiet=0, retries=0)
     with S.guard(f, quiet=5, retries=0, check=False): pass
+
+
+@pytest.mark.parametrize('kind', ['prefix16k', 'zero16k'])
+def test_revit_16k_stub_is_refused(tmp_path, kind):
+    """measured: SaveAs to a new path left a 16384 byte file at the target for ~26 s"""
+    import os
+    src = os.path.expanduser('~/rvt-research/corpus/2024/42_Snowdon_Towers_Sample_HVAC.rvt')
+    if not os.path.exists(src): pytest.skip('sample missing')
+    f = tmp_path / 'stub.rvt'
+    f.write_bytes(open(src, 'rb').read(16384) if kind == 'prefix16k' else bytes(16384))
+    with pytest.raises(S.Damaged): S.cfb_check(str(f))
