@@ -478,6 +478,7 @@ LAZY = os.environ.get('RVT_Q_LAZY', '1') == '1'     # collect under SEL: auxilia
 SEL_EARLY = os.environ.get('RVT_Q_SEL_EARLY', '1') == '1'   # SEL phase A tasks submitted during the walks
 HDR101 = os.environ.get('RVT_Q_HDR101', '1') == '1'     # SEL collect: category / family / owner view read from the phase A 101 header (fixed offsets), no headers pass
 HDR101_CHECK = os.environ.get('RVT_Q_HDR101_CHECK', '0') == '1'     # also run the headers pass and log every difference (verification)
+HDR101_CLASSES = os.environ.get("RVT_Q_HDR101_CLASSES", "1") == "1"     # classes() (sheets): ElementHeaders from the SEL phase A 101 pass instead of a headers pass
 SEL_ET = os.environ.get('RVT_Q_SEL_ET', '1') == '1'     # SEL winners: only ids in the ElemTable (the only ids the decoders accept)
 SEL_AUTO = os.environ.get('RVT_Q_SEL_AUTO', '1') == '1'   # collect turns SEL (+ LAZY) on by itself, except for classes where it measured slower
 SEL_SKIP = ('TextNote',)             # 984 MB file, 3 saves: SEL 1.0-1.45x the default time for these (and for every type class)
@@ -1627,7 +1628,23 @@ def classes(path, want, header_ids=None, workers=None, log=None, last_wins=False
         hdr = {}
         hid = header_ids(recs) if callable(header_ids) else header_ids
         if hid:
-            hdr = headers(E, segtab, tasks, res, list(hid))
+            h101 = getattr(E, 'hdr101', None) if HDR101_CLASSES else None
+            if h101 is not None:       # SEL phase A already read every ElementHeader's category / family / owner view (fixed offsets): no headers pass
+                import numpy as np
+                ie, hh, ht = h101; ra = np.asarray(sorted(hid), np.int64); k_ = np.searchsorted(ie, ra); k_[k_ >= len(ie)] = 0; ok_ = ie[k_] == ra
+                M64 = (1 << 64) - 1
+                for e_, j_ in zip(ra[ok_].tolist(), k_[ok_].tolist()):
+                    a_, b_, c_ = hh[j_].tolist(); hdr[e_] = (a_ & M64, b_ & M64, c_ & M64, int(ht[j_]), None)
+                miss_ = [e for e in hid if e not in hdr]
+                if miss_: hdr.update(headers(E, segtab, tasks, res, miss_))
+                if HDR101_CHECK:
+                    ref_ = headers(E, segtab, tasks, res, list(hid)); bad_ = 0
+                    for e_ in hid:
+                        x, y = hdr.get(e_), ref_.get(e_)
+                        if (x is None) != (y is None) or x is not None and (x[0], x[1], x[2]) != (y[0] & M64, y[1] & M64, y[2] & M64): bad_ += 1
+                    log('HDR101_CHECK (classes): %d ids, %d differ, %d not in phase A' % (len(hid), bad_, len(miss_)))
+            else:
+                hdr = headers(E, segtab, tasks, res, list(hid))
     finally: E.close()
     return recs, hdr, G
 
