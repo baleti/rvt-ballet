@@ -1,0 +1,38 @@
+"""rvt_linkadd_assemble.py (offline research): rebuild la_a2 (link-INSTANCE add: 1542987 + CopyWatch 1542988) from la_a1 with our own stream builders
+(rvt_linkadd_build + wlpart insertions) through the write-lab Editor save path. usage: assemble.py BEFORE.rvt AFTER_WITNESS.rvt OUT.rvt
+The witness is only used to cut the 3 insertion templates and the guid/clock words (clone-and-patch); streams are then compared decompressed."""
+import sys, os, struct
+os.environ.setdefault('RVT_GEOM', '1')
+for p in ('~/rvt-research', '~/rvt-research/write-lab', '~/src/rvt-extract/tools', '~/pubprep/rvt-ballet/tools'): sys.path.insert(0, os.path.expanduser(p))
+import olefile, rvtfmt, rvtw, wledit, rvt_linkadd_build as LB
+before, witness, out = sys.argv[1:4]
+GZ = b'\x1f\x8b\x08\x00'
+import zlib
+def cat(x):
+    r = []; i = x.find(GZ)
+    while i >= 0:
+        d = zlib.decompressobj(31); r.append(d.decompress(x[i:])); i = x.find(GZ, i + 4)
+    return b''.join(r)
+def pnum(f): return [s[1] for s in olefile.OleFileIO(f).listdir() if s[0] == 'Partitions'][0]
+w = olefile.OleFileIO(witness); wg = lambda s: rvtfmt.inflate_stream(w.openstream(s).read())[1]
+pa, pw = pnum(before), pnum(witness)
+b_part = cat(rvtw.Stream(olefile.OleFileIO(before).openstream('Partitions/' + pa).read()).payload)
+w_part = cat(rvtw.Stream(w.openstream('Partitions/' + pw).read()).payload)
+# the 3 insertions (found by item 48): stubs at 0, bodies at first member boundary after the stub list, id-table entries at a later member boundary
+OFF1, OFF2, N1, N2, N3 = 5157488, 28491828, 390, 6032, 44
+stubs = w_part[:N1]; bodies = w_part[OFF1 + N1:OFF1 + N1 + N2]; tab = w_part[OFF2 + N1 + N2:OFF2 + N1 + N2 + N3]
+ed = wledit.Editor(before); pn = 'Partitions/' + pa; pt = ed.part(pn)
+pt.replace(0, 0, stubs); pt.replace(OFF1, 0, bodies); pt.replace(OFF2, 0, tab)
+# partition header words that mirror the other streams (counters): copy the witness values where before and witness headers differ at 14 (elements) etc.
+hb = bytes(pt.hdr); hw = rvtw.Stream(w.openstream('Partitions/' + pw).read()).payload[:44]
+print('partition header words before/witness:', struct.unpack_from('<11I', hb, 0)[2:], struct.unpack_from('<11I', hw, 0)[2:])
+g = lambda s: rvtfmt.inflate_stream(olefile.OleFileIO(before).openstream(s).read())[1]
+b_el, b_lt, b_in, b_hi = g('Global/ElemTable'), g('Global/Latest'), g('Global/DocumentIncrementTable'), g('Global/History')
+el, lt, inc, hi = LB.instance_add(b_el, b_lt, b_in, b_hi, 1542985, 1542986, 1542987, 1542988, 1100, (3694359, 3694393), struct.unpack_from('<I', wg('Global/DocumentIncrementTable'), 3170)[0], wg('Global/History')[938:954])
+import gzip
+def regz(name, fn):
+    ed.global_edit(name, fn)
+ed.global_edit('Global/ElemTable', lambda raw: el); ed.global_edit('Global/Latest', lambda raw: lt)
+ed.global_edit('Global/DocumentIncrementTable', lambda raw: inc); ed.global_edit('Global/History', lambda raw: hi)
+pt.hdr_dn = 2   # element count in the partition header (+2 new elements)
+ed.save(out); print('saved', out, os.path.getsize(out))
