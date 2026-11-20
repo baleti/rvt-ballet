@@ -383,3 +383,11 @@ def test_every_growing_prefix_of_a_real_sample_is_refused(tmp_path, frac):
     f = tmp_path / 'p.rvt'; n = os.path.getsize(src)
     with open(src, 'rb') as a: f.write_bytes(a.read(int(n * frac)))
     with pytest.raises(S.Damaged): S.cfb_check(str(f))
+
+
+def test_old_revit_backup_does_not_block_forever(d):
+    """Revit leaves <name>.0001.rvt next to the model for good; only a FRESH one (within 30 s) may count as a save in progress"""
+    f = mk(d); b = os.path.join(d, 'm.0001.rvt'); open(b, 'wb').write(b'x'); t = time.time() - 3600; os.utime(b, (t, t))
+    assert S.side_files(f) == []
+    S.wait_quiet(f, quiet=0, retries=0)
+    with S.guard(f, quiet=5, retries=0, check=False): pass
