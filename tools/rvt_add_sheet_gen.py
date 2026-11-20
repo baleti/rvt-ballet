@@ -10,10 +10,8 @@ et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
 best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
 ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
 nids = [g.nextid + k for k in range(5)]; g.nextid += 5; m = dict(zip(tids, nids))
-def remap(b):
-    b = bytearray(b)
-    for t, nn in m.items(): rep(b, t.to_bytes(W, 'little'), nn.to_bytes(W, 'little'))
-    return b
+import rvt_idremap
+remap = lambda b: rvt_idremap.remap_ids(b, m)
 for t, nn in m.items():
     T = G2.template(t); rec = remap(T['rec']); hdr = remap(T['hdr']); item = remap(T['item'])
     rec = bytearray(g.stamp(bytes(rec))); setphase(hdr); setphase(rec); rec = g.stamp(bytes(rec)); setphase(item); item = restamp(bytes(item), W)
