@@ -1,7 +1,7 @@
 import os, subprocess, sys, tempfile, unittest, hashlib
 SAMPLE = os.environ.get('RVTX_SAMPLE')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PER_RUN = {'BasicFileInfo', 'Global/History', 'PartAtom'}      # per-run id/time streams, differ by design
+PER_RUN = {'BasicFileInfo', 'Global/History', 'PartAtom', 'Global/DocumentIncrementTable'}      # per-run id/time streams, differ by design
 
 def streams(path):
     import olefile
