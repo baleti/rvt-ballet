@@ -18,7 +18,7 @@ async def run():
     from aiohttp.test_utils import TestClient, TestServer
     src = os.path.join(_T, 'a.rvt'); shutil.copy(RTE, src); h0 = sha(src)
     md = os.path.join(_T, 'm'); os.makedirs(md); models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}
-    async with TestClient(TestServer(server.make_app(models))) as c:
+    async with TestClient(TestServer(server.make_app(models)), timeout=__import__('aiohttp').ClientTimeout(total=None)) as c:
         await c.get('/api/m/m/saveinfo')
         bad = [{'op': 'delete', 'eid': 1}, {'op': 'set_string', 'eid': 'x', 'value': 'a'}, {'op': 'set_string', 'eid': MAT, 'value': 'a', 'field': 'Element.m_id'},
                {'op': 'set_string', 'eid': LEVEL, 'value': 'a\0b', 'field': 'DatumPlane.m_text'}, {'op': 'set_string', 'eid': LEVEL, 'value': 'x' * 5000, 'field': 'DatumPlane.m_text'}]
