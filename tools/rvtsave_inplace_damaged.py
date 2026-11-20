@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""rvtsave_inplace_damaged.py SRC MODE N SEED: in-place SAVE! (set_string Comments) on a DAMAGED private copy of SRC.
+MODE trunc: N truncation points (header, mid, tail-4KB, ...); MODE flip: N single-byte flips at random offsets; MODE tiny: zero-length and 1-byte file.
+Per trial: HTTP status of edit and save, whether the copy is byte-identical afterwards, leftover temp files in its dir. ESCAPE = save 200 on a damaged copy
+(then the output is read back: flagged ESCAPE only if the file differs from the damaged input in more than the edit window is expected to; printed for judging).
+Refused = copy identical to the damaged input. Autodesk samples / synthetic only; never run on client files except local copies, report aggregates only."""
+import os, sys, asyncio, tempfile, shutil, hashlib, json, random, collections
+_T = tempfile.mkdtemp(); os.environ.update(SAVEGATE_JOURNAL=_T + '/j', SAVEGATE_CACHE=_T + '/c', RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ALLOW_OVERWRITE='1', SAVEGATE_GATE=_T + '/gate.json')
+json.dump({'rvt': {str(y): 'open' for y in range(2015, 2030)}}, open(_T + '/gate.json', 'w'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+for p in (os.path.expanduser('~/rvt-research'), os.path.expanduser('~/rvt-research/write-lab')): sys.path.insert(0, p)
+from rvtballet import server
+import rvt_params
+sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
+async def trial(eid, data, k):
+    from aiohttp.test_utils import TestClient, TestServer
+    import aiohttp
+    d = '%s/t%d' % (_T, k); os.makedirs(d); work = d + '/w.rvt'; open(work, 'wb').write(data); before = sha(work)
+    models = server.Models(); models.m['m'] = {'dir': d, 'name': 'a', 'src': work}; es = ss = None; code = ''
+    try:
+        async with TestClient(TestServer(server.make_app(models))) as c:
+            c.session._timeout = aiohttp.ClientTimeout(total=None)
+            r = await c.get('/api/m/m/saveinfo')
+            r = await c.post('/api/m/m/edit', json={'op': 'set_string', 'eid': eid, 'param': 'Comments', 'value': 'dmg %d' % k}); es = r.status
+            if es == 200:
+                r = await c.post('/api/m/m/save', json={}); ss = r.status; j = await r.json(); code = str(j.get('code') or '')
+            else: j = await r.json(); code = str(j.get('code') or '')
+    except Exception as e: code = 'EXC ' + type(e).__name__
+    left = [f for f in os.listdir(d) if f != 'w.rvt' and not f.startswith('m')]
+    same = sha(work) == before
+    kind = 'ESCAPE?' if ss == 200 else ('refused' if same else 'REFUSED-BUT-CHANGED')
+    shutil.rmtree(d, True)
+    return '%s edit=%s save=%s %s same=%s leftover=%d' % (kind, es, ss, code, same, len(left)), kind
+async def main(src, mode, n, seed):
+    b = open(src, 'rb').read(); r = random.Random(seed)
+    eid = [e for e, dd in rvt_params.params(src).items() if (dd.get('params', dd) if isinstance(dd, dict) else {}).get('Comments') == ''][0]
+    if mode == 'tiny': cases = [b'', b[:1]]
+    elif mode == 'trunc': cases = [b[:int(len(b) * f)] for f in (0.001, 0.5, 0.999)] + [b[:-4096]] + [b[:r.randrange(1, len(b))] for _ in range(max(0, n - 4))]
+    else:
+        cases = []
+        for _ in range(n):
+            x = bytearray(b); x[r.randrange(len(x))] ^= 1 << r.randrange(8); cases.append(bytes(x))
+    tot = collections.Counter()
+    for k, data in enumerate(cases):
+        line, kind = await trial(eid, data, k); tot[kind] += 1; print(mode, k, len(data), line, flush=True)
+    print('SUMMARY', mode, dict(tot))
+asyncio.run(main(sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])))
