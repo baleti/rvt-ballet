@@ -57,6 +57,7 @@ async def e2e():
         out = _T + '/o.rvt'; j = await (await cmd('saveas ' + out)).json(); assert j.get('client') == 'saveas' and j['text'] == out, j
         r = await c.post('/api/m/m/saveas', json={'dest': out}, timeout=TO); t = await r.text(); assert r.status == 200, t
     assert sha(src) == h0, 'original changed'
+    if os.environ.get('GUICMD_KEEP'): os.makedirs(os.environ['GUICMD_KEEP'], exist_ok=True); shutil.copy(out, os.path.join(os.environ['GUICMD_KEEP'], 'guicmd_%s.rvt' % MODE))      # for the VM oracle
     d = subprocess.run([sys.executable, '-m', 'rvtballet', 'diff', src, out], capture_output=True, text=True, cwd=HERE); print(d.stdout[-600:], d.stderr[-300:])
     if MODE == 'set': assert 'lost 0, new 0, changed 0' in d.stdout and sha(out) != h0, 'string edit: output must differ, no element lost, added or moved'      # a string parameter is not a bbox change
     else: assert 'lost 0, new 0, changed 1 (%d' % EID in d.stdout, 'diff is not exactly the one edited element'
