@@ -371,3 +371,15 @@ def test_zero_hole_in_the_middle_is_refused_and_env_accepts(tmp_path, monkeypatc
     f = _zero_sample(tmp_path, lambda n: n // 2, 6 << 20)
     with pytest.raises(stable.Damaged): stable.cfb_check(f)
     monkeypatch.setenv('RVTBALLET_ALLOW_ZERO_BLOCKS', '1'); stable.cfb_check(f)
+
+
+@pytest.mark.parametrize('frac', [0.001, 0.01, 0.1, 0.5, 0.9, 0.99, 0.9999])
+def test_every_growing_prefix_of_a_real_sample_is_refused(tmp_path, frac):
+    """Revit writes a NEW file at the final path and it grows in steps (measured); a save that stalls for longer than the quiet period leaves a prefix.
+    No prefix of a real .rvt may pass the structural check (measured: 0 of 10 cuts accepted)."""
+    import os
+    src = os.path.expanduser('~/rvt-research/corpus/2024/42_Snowdon_Towers_Sample_HVAC.rvt')
+    if not os.path.exists(src): pytest.skip('sample missing')
+    f = tmp_path / 'p.rvt'; n = os.path.getsize(src)
+    with open(src, 'rb') as a: f.write_bytes(a.read(int(n * frac)))
+    with pytest.raises(S.Damaged): S.cfb_check(str(f))
