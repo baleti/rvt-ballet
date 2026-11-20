@@ -157,7 +157,9 @@ def main():
             if x2 not in (raw_len-inf['hs']*x1, raw_len-inf['hsh']*x1): out+=1
         return out
     ux=unexplained(info); us=unexplained(analyse(a.seed)) if a.seed else 0
-    if ux>us: E('%d members have X2 inconsistent with X1 (seed itself has %d)'%(ux,us))
+    if ux>us:
+        if a.seed: E('%d members have X2 inconsistent with X1 (seed itself has %d)'%(ux,us))
+        else: W('%d members have X2 not equal to raw size minus header*X1; only meaningful relative to a seed (untouched Revit HVAC 2024 original shows 19 without --seed): pass --seed'%ux)
     for m in warns: print('WARN',m)
     for m in errs: print('FAIL',m)
     print('RESULT','PASS' if not errs else 'FAIL',len(errs),'errors',len(warns),'warnings')
