@@ -676,6 +676,9 @@ def verify_output(sess, out, patches, delta, pages):
     bad = [p for p, g in zip(pages, pg) if not ecc.check(g)]
     if bad: raise Refused('verify: page ECC wrong on page(s) %s' % bad[:5])
     if len(so.mem) != len(sp.mem): raise Refused('verify: member run changed (%d -> %d members)' % (len(sp.mem), len(so.mem)))
+    for k in range(1, len(sp.mem)):      # frame piece code F1 (u32 at +8; 4 ordinary, 6/7/5 pieces of a mid-record cut): Revit rejects a wrong code with CorruptModel 105 (VM-proven 2020/2023/2024, c5x-opusdiag), so it must stay with its member
+        fa_, fb_ = sp.frame_before(k)[1], so.frame_before(k)[1]
+        if len(fa_) == 32 and len(fb_) == 32 and fa_[8:12] != fb_[8:12]: raise Refused('verify: frame piece code of member %d changed (%d -> %d)' % (k, struct.unpack_from('<I', fa_, 8)[0], struct.unpack_from('<I', fb_, 8)[0]))
     raws = sess.dirty_raws(); sh = 0
     dirty = set(raws) if sess._built_mode == 'shift' else {k for k, v in raws.items() if v != sess.J.raw(k)}      # from the writer's intent, never from the output
     _check_page_bytes(sp, so, pages, dirty)
