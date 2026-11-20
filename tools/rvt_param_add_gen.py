@@ -11,6 +11,7 @@ if os.path.realpath(sys.argv[1]) == os.path.realpath(sys.argv[2]): sys.exit('REF
 try: _fy = int(re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(sys.argv[1], 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
 except Exception: sys.exit('REFUSED: cannot read the Revit version of the file; nothing written')
 if _fy != 2024: sys.exit('REFUSED: parameter add is only built for Revit 2024 files (this file is %d); nothing written' % _fy)
+sys.stderr.write('WARNING: EXPERIMENT. Output opens in Revit 2024 only when the input was last saved by Revit (2 file kinds PASS); on vendor-original files (never resaved) it gave CorruptModelException / ModificationForbiddenException. Do not use the output as a saved model; always judge it in the Revit VM first.\n')
 WL=os.path.expanduser('~/rvt-research/write-lab'); sys.path.insert(0,WL)
 import rvtgen,genlib,genlib2,wledit,scenes
 Y=2024; genlib2.YEAR=Y; genlib.FITYEAR=Y
