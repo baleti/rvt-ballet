@@ -24,9 +24,10 @@ def check(f):
             else: bad.append((s[-1], k, c, st)); st = 0
         if st == 1: bad.append((s[-1], len(P.mem), 'open chain at end', 1))
     return nch, bad
-rc = 0
-for f in sys.argv[1:]:
-    try: n, bad = check(f)
-    except Exception as e: print('%s ERROR %s' % (os.path.basename(f), str(e)[:80])); continue
-    rc |= bool(bad); print('%s chains %d %s' % (os.path.basename(f), n, ('BAD %s' % bad[:4]) if bad else 'ok'))
-sys.exit(rc)
+if __name__ == '__main__':
+    rc = 0
+    for f in sys.argv[1:]:
+        try: n, bad = check(f)
+        except Exception as e: print('%s ERROR %s' % (os.path.basename(f), str(e)[:80])); continue
+        rc |= bool(bad); print('%s chains %d %s' % (os.path.basename(f), n, ('BAD %s' % bad[:4]) if bad else 'ok'))
+    sys.exit(rc)
