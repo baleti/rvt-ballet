@@ -1,3 +1,4 @@
+# RVT_TEST_TIMEOUT=3600 (passed in 2131 s under load 18-28, 2026-11-20)
 """Pending edits survive a viewer restart: stored after /edit, offered by /edits/stored, replayed by /edits/recover; removed after undo-to-empty, SAVE and RESTORE; refused when the file changed. Local sample only (skips without it)."""
 import os, sys, asyncio, tempfile, hashlib, shutil, json
 _T = tempfile.mkdtemp(); os.environ['SAVEGATE_JOURNAL'] = _T + '/j'; os.environ['SAVEGATE_CACHE'] = _T + '/c'; os.environ['RVTBALLET_EDITSTORE'] = _T + '/es'; os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
