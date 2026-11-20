@@ -7,8 +7,10 @@ json.dump({'rvt': {'2024': 'open'}}, open(_T + '/gate.json', 'w')); os.environ['
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 for p in (os.path.expanduser('~/rvt-research'), os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/src/savegate'), HERE): sys.path.insert(0, p)
 ORIG = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte'); EID = 301595      # synthetic write-lab scene, a placed column (the HVAC sample's elements are MEP-connected and the move guard refuses them)
+if os.environ.get('GUICMD_E2E') == 'set': EID = 24      # element that stores a Mark string
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 
+MODE = os.environ.get('GUICMD_E2E', 'move')
 def parser():
     from rvtballet import guicmd as g
     near = lambda a, b: abs(a - b) < 1e-9
@@ -43,15 +45,21 @@ async def e2e():
         cmd = lambda line, eids=(EID,): c.post('/api/m/m/cmd', json={'line': line, 'eids': list(eids)}, timeout=TO)
         j = await (await cmd('delete')).json(); assert not j['ok'] and 'experimental' in j['text'], j      # refusals are visible
         j = await (await cmd('undo')).json(); assert not j['ok'] and 'no pending' in j['text'], j
-        j = await (await cmd('mv 304.8 0 0 mm')).json(); assert j['ok'] and j['n'] == 1, j
-        j = await (await cmd('pending')).json(); assert j['n'] == 1 and j['ops'][0]['op'] == 'move' and abs(j['ops'][0]['dx'] - 1.0) < 1e-9, j
+        if MODE == 'move':
+            j = await (await cmd('mv 304.8 0 0 mm')).json(); assert j['ok'] and j['n'] == 1, j
+            j = await (await cmd('pending')).json(); assert j['n'] == 1 and j['ops'][0]['op'] == 'move' and abs(j['ops'][0]['dx'] - 1.0) < 1e-9, j
+        elif MODE == 'rotate':
+            j = await (await cmd('ro 30')).json(); assert j['ok'] and j['n'] == 1, j
+        else:
+            j = await (await cmd('set Mark "GUI-7"')).json(); assert j['ok'] and j['n'] == 1, j
         j = await (await cmd('move 1 0 0', [2147000000])).json(); assert not j['ok'], j
         j = await (await cmd('pending')).json(); assert j['n'] == 1, 'refused edit must record nothing'
         out = _T + '/o.rvt'; j = await (await cmd('saveas ' + out)).json(); assert j.get('client') == 'saveas' and j['text'] == out, j
         r = await c.post('/api/m/m/saveas', json={'dest': out}, timeout=TO); t = await r.text(); assert r.status == 200, t
     assert sha(src) == h0, 'original changed'
     d = subprocess.run([sys.executable, '-m', 'rvtballet', 'diff', src, out], capture_output=True, text=True, cwd=HERE); print(d.stdout[-600:], d.stderr[-300:])
-    assert 'lost 0, new 0, changed 1 (%d' % EID in d.stdout, 'diff is not exactly the one moved element'
+    if MODE == 'set': assert 'lost 0, new 0, changed 0' in d.stdout and sha(out) != h0, 'string edit: output must differ, no element lost, added or moved'      # a string parameter is not a bbox change
+    else: assert 'lost 0, new 0, changed 1 (%d' % EID in d.stdout, 'diff is not exactly the one edited element'
     print('e2e OK (diff output above: expect exactly one element changed)')
 
 if __name__ == '__main__':
