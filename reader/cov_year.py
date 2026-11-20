@@ -10,7 +10,7 @@ p = sys.argv[1]; t0 = time.time()
 o, cls, ids = S.load(p); W = S.id_size(cls); F = '<I' if W == 4 else '<Q'
 import numpy as np
 idarr = np.array(sorted(ids), dtype=np.uint32 if W == 4 else np.uint64)
-sch = D.Schema(cls); dec = D.Dec(sch, idsize=W); et = I.element_tags(cls); EH = sch.by.get('ElementHeader', -999) + 12; hdrstat = {}
+sch = D.Schema(cls); dec = (D.make_dec if os.environ.get("RVT_COV_FAST") else D.Dec)(sch, idsize=W); et = I.element_tags(cls); EH = sch.by.get('ElementHeader', -999) + 12; hdrstat = {}
 import rvt_es as ES
 try: dec.es_schemas = ES.load(p)[0]
 except Exception as _e: dec.es_schemas = {}
