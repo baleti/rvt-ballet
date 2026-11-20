@@ -19,6 +19,10 @@ DEFAULT = ['SWall', 'Floor', 'Ceiling', 'RoofBase', 'FootPrintRoof', 'ExtrusionR
 KNOWN = set(rvt_params.PNAMES.values())
 FIELD = {'Level': 'DatumPlane.m_text', 'Grid': 'DatumPlane.m_text', 'RefPlane': 'DatumPlane.m_text', 'DBView': 'DBView.m_viewName', 'FamilySymbol': 'SymbolInfo.m_name'}
 NOEDIT = {'Name', 'Family and Type', 'Type', 'Type Id', 'Family'}
+def _rss(tag):
+    if os.environ.get('RVT_CP_RSS'): print('RSS', tag, int(open('/proc/self/status').read().split('VmRSS:')[1].split()[0]) >> 10, 'MB', flush=True)
+
+
 async def post(c, mid, op):
     r = await c.post('/api/m/%s/edit' % mid, json=op); j = await r.json(); return r.status, j
 async def one_class(c, models, k, src, cls, pr, ix):
@@ -28,7 +32,7 @@ async def one_class(c, models, k, src, cls, pr, ix):
     models.m[mid] = {'dir': md, 'name': 'f', 'src': work}
     info = await (await c.get('/api/m/%s/saveinfo' % mid)).json()
     if not info.get('open'): row['result'] = 'NOT_OPEN ' + str(info.get('error'))[:80]; return row
-    from rvtballet import save as _sv
+    _rss('after saveinfo'); from rvtballet import save as _sv
     _buf0 = open(work, 'rb').read(); _rc = {}
     def _risky(eid, op):      # same test the overwrite gate uses (save.risky_membership); cached per (eid, op kind)
         k = (eid, op['op'])
@@ -70,10 +74,10 @@ async def one_class(c, models, k, src, cls, pr, ix):
             if kind == 'set_string' and op.get('param'): skip.add((eid, op['param'])); ids.insert(ids.index(eid) + 1, eid) if len(cands) > 1 and sum(1 for k4 in skip if k4[0] == eid) < 6 else None
     row['applied'] = [o['op'] + ('(field)' if o.get('field') and not o.get('param') else '') for o in applied]; row['refused'] = refused; row['applied_ops'] = [(o['op'], o['eid'], o.get('param') or o.get('field')) for o in applied]; row['applied_full'] = [dict(o) for o in applied]      # full ops (values, deltas) for the conformance suite's Revit expectations
     if not applied: row['result'] = 'NO_EDIT_ACCEPTED'; return row
-    out = os.path.join(_T, 'o%d.rvt' % k); t0 = time.time(); r = await c.post('/api/m/%s/saveas' % mid, json={'dest': out}); j = await r.json(); row['saveas_s'] = round(time.time() - t0, 1)
+    _rss('before saveas'); out = os.path.join(_T, 'o%d.rvt' % k); t0 = time.time(); r = await c.post('/api/m/%s/saveas' % mid, json={'dest': out}); j = await r.json(); row['saveas_s'] = round(time.time() - t0, 1)
     if r.status != 200: row['result'] = 'SAVEAS_REFUSED_%d %s' % (r.status, j.get('code')); row['detail'] = str(j.get('error'))[:200]; row['n_unexpected'] = (j.get('report') or {}).get('n_unexpected'); row['report_keys'] = sorted((j.get('report') or {}).keys()); row['report_raw'] = str(j.get('report'))[:1500]; row['unexpected_sample'] = str((j.get('report') or {}).get('unexpected') or j.get('unexpected'))[:400]; return row
     row['verify_diffs'] = j['verify']['n_unexpected']
-    po = rvt_params.params(out); bad = []
+    _rss('after saveas'); po = rvt_params.params(out); bad = []; _rss('after params(out)')
     for o in applied:
         a, b = g(pr.get(o['eid'])), g(po.get(o['eid'])); ch = {x for x in set(a) | set(b) if a.get(x) != b.get(x)}
         if o['op'] != 'move' and o.get('param') and not (o['param'] in ch): bad.append('target_unchanged:%s' % o['op'])
@@ -87,7 +91,7 @@ async def one_class(c, models, k, src, cls, pr, ix):
         if names <= {'View Name', 'View Name|String', 'Sheet Name', 'Panel Schedule Name', 'Associated Level', 'Associated Level|String', 'Level', 'Host|String', 'Work Plane|String', 'Column Location Mark', 'Column Location Mark|String', 'IfcGUID', 'Type IfcGUID'} and row.get('verify_diffs') == 0: row['declared_dependents'] = len(others)   # gate-declared derived View Name (Viewer/Viewport); verify passed
         else: bad.append('others_changed')
     row.update({k2: v for k2, v in U.report(work, out).items() if not k2.startswith('_')})
-    t0 = time.time(); r = await c.post('/api/m/%s/save' % mid, json={}); j2 = await r.json(); row['save_s'] = round(time.time() - t0, 1)
+    _rss('before save!'); t0 = time.time(); r = await c.post('/api/m/%s/save' % mid, json={}); j2 = await r.json(); row['save_s'] = round(time.time() - t0, 1)
     if r.status == 409 and j2.get('code') == 'layout_changed': row['save_over'] = 'refused_layout_changed'; row['detail'] = str(j2.get('error'))[:120]      # deliberate: re-paged partition not confirmed in Revit; SAVE AS stays the path
     elif r.status != 200: bad.append('SAVE!_refused_%d_%s' % (r.status, j2.get('code'))); row['detail'] = str(j2.get('error'))[:200]
     else:
