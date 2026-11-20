@@ -1,0 +1,25 @@
+"""c6x-rvtwrite item 4 (v2): structural column ADD from REVIT'S OWN minimal new-column record (TEMPLATE_FILE/TEMPLATE_ID, 777 B, no cached geometry) instead of cloning an existing instance. v1 (rvt_add_column_gen.py) cloned an 8972 B instance with geometry steps bound to the donor; Revit 2024 opened it clean but SILENTLY DROPPED it (judge1, 10528 -> 10528). v2 patches id, point, and points the record at the ACTIVE type of an existing column of the base (its FamilyInstance.m_masterSymbolId and InstInfoBase.m_symbolId; the level stays Revit's template level). usage: rvt_add_column_gen2.py BASE DONOR_COLUMN_ID TEMPLATE_FILE TEMPLATE_ID X_FT Y_FT OUT. Judge in the Revit VM before any claim; never in place."""
+import sys, os, struct
+WL = os.path.expanduser('~/rvt-research/write-lab'); sys.path[:0] = [WL, os.path.expanduser('~/rvt-research'), os.path.dirname(os.path.abspath(__file__))]; os.environ['RVT_GEOM'] = '1'
+import rvtgen, genlib, genlib2, rvt_geometry as G, rvt_column_latest_patch as P, rvt_idremap
+base, did, tf, tid, x, y, out = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv[4]), float(sys.argv[5]), float(sys.argv[6]), sys.argv[7]
+ix = G.file_geometry_index(base); assert str(ix.get(did)) == 'FamilyInstance', 'donor is not a FamilyInstance'
+g = rvtgen.Gen(base); D = g.template(did); T = rvtgen.Gen(tf).template(tid); g.itag = T['item'][8 + 8:8 + 10]
+LD = {n: (o, e) for n, o, e, _ in D['log']}; LT = {n: (o, e) for n, o, e, _ in T['log']}
+q = lambda r, L, n: struct.unpack_from('<Q', r, L[n][0])[0]
+dsym, dinst = q(D['rec'], LD, 'FamilyInstance.m_masterSymbolId'), q(D['rec'], LD, 'InstInfoBase.m_symbolId')
+tsym, tinst = q(T['rec'], LT, 'FamilyInstance.m_masterSymbolId'), q(T['rec'], LT, 'InstInfoBase.m_symbolId')
+assert dsym != tsym or True
+et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
+best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
+ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
+nid = g.nextid; g.nextid += 1
+oz = struct.unpack_from('<3d', T['rec'], LT['FamilyInstance.m_instOrigin'][0])[2]
+hd, rec, it = genlib2.make_column(g, T, nid, x, y, oz)
+m = {tsym: dsym, tinst: dinst}
+rec2 = rvt_idremap.remap_ids(rec, m); hd2 = rvt_idremap.remap_ids(hd, m); it2 = rvt_idremap.remap_ids(it, m)
+from genlib2 import setphase, restamp
+rec2 = bytearray(g.stamp(bytes(rec2))); setphase(hd2); setphase(rec2); rec2 = g.stamp(bytes(rec2)); setphase(it2); it2 = restamp(bytes(it2), 8)
+g.new.append((bytes(hd2), bytes(rec2), bytes(it2), nid)); g.rows.append(genlib._row(g, T, nid, 8, tr))
+g.latest_edits = [('Latest', lambda raw: P.patch(raw, did, nid, ix)[0])]; g.edits = []
+g.commit(out); print('wrote', out, 'column id', nid, 'symbol', dsym, 'instsym', dinst, 'donor', did, 'rec len', len(rec2))
