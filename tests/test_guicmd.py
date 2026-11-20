@@ -69,10 +69,10 @@ async def e2e():
         if MODE == 'move' and j['ok']:
             u = await (await cmd('undo')).json(); assert u['ok'] and u['n'] == 1, ('UNDO must remove the whole 2-element command', u)      # back to the single pending move
         j = await (await cmd('pending')).json(); assert j['n'] == 1, 'refused edit must record nothing'
-        out = _T + '/o.rvt'; j = await (await cmd('saveas ' + out)).json(); assert j.get('client') == 'saveas' and j['text'] == out, j
+        out = _T + '/o' + os.path.splitext(ORIG)[1]; j = await (await cmd('saveas ' + out)).json(); assert j.get('client') == 'saveas' and j['text'] == out, j
         r = await c.post('/api/m/m/saveas', json={'dest': out}, timeout=TO); t = await r.text(); assert r.status == 200, t
     assert sha(src) == h0, 'original changed'
-    if os.environ.get('GUICMD_KEEP'): os.makedirs(os.environ['GUICMD_KEEP'], exist_ok=True); shutil.copy(out, os.path.join(os.environ['GUICMD_KEEP'], 'guicmd_%s.rvt' % MODE))      # for the VM oracle
+    if os.environ.get('GUICMD_KEEP'): os.makedirs(os.environ['GUICMD_KEEP'], exist_ok=True); shutil.copy(out, os.path.join(os.environ['GUICMD_KEEP'], 'guicmd_%s%s' % (MODE, os.path.splitext(ORIG)[1])))      # for the VM oracle
     d = subprocess.run([sys.executable, '-m', 'rvtballet', 'diff', src, out], capture_output=True, text=True, cwd=HERE); print(d.stdout[-600:], d.stderr[-300:])
     if MODE == 'set': assert 'lost 0, new 0, changed 0' in d.stdout and sha(out) != h0, 'string edit: output must differ, no element lost, added or moved'      # a string parameter is not a bbox change
     else: assert 'lost 0, new 0, changed 1 (%d' % EID in d.stdout, 'diff is not exactly the one edited element'
