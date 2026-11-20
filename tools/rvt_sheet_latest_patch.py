@@ -1,6 +1,10 @@
-"""c6x-rvtwrite item 6: Global/Latest patch for ADDING one empty sheet (grammar from Revit 2024's own ViewSheet.Create on Snowdon Structural): two registries are exact ascending u64 id lists of (a) every view element (DBView*, RbsDbViewSystemNavigator) and (b) every DBDrawing (sheet); each gets count+1 and the new id appended; and the next-sheet-number string (u32 4, UTF-16 'S001') ticks its last digit. Anything not matching exactly -> AssertionError (refuse).
+"""c6x-rvtwrite item 6: Global/Latest patch for ADDING one empty sheet (grammar from Revit 2024's own ViewSheet.Create on Snowdon Structural): two registries are exact ascending u64 id lists of (a) every view element (DBView*, RbsDbViewSystemNavigator) and (b) every DBDrawing (sheet); each gets count+1 and the new id appended; and the next-sheet-number string (u32 4, UTF-16 'S###') counts up by one (the new sheet's own number record carries the new value). Anything not matching exactly -> AssertionError (refuse).
 usage (offline check): python3 tools/rvt_sheet_latest_patch.py BASE.rvt REVIT_SHEET.rvt NEW_VIEW_ID NEW_SHEET_ID"""
-import struct, sys, os
+import struct, sys, os, re
+NUM = re.compile(b'\x04\x00\x00\x00S\x00(\\d)\x00(\\d)\x00(\\d)\x00')
+def counter(raw):
+    m = list(NUM.finditer(raw)); assert len(m) == 1, ('next sheet number string not unique', len(m)); k = int(''.join(x.decode() for x in m[0].groups())); assert k < 999, 'sheet counter exhausted'
+    return m[0].start(), k
 VIEW = lambda c: c.startswith('DBView') or c.startswith('RbsDbView')
 import rvt_column_latest_patch as C
 VCL = {'DBViewPlan', 'DBViewSchedule', 'DBView3d', 'DBViewDrafting', 'DBViewSection', 'DBViewAnonDrafting', 'DBViewProject', 'RbsDbViewSystemNavigator'}
@@ -18,8 +22,7 @@ def patch(raw, ix, new_view, new_sheet):
     a = find_view_list(raw, ix); b = find_list(raw, sheets); assert a[0] != b[0]
     assert new_view < new_sheet and new_sheet > max(sheets)
     for (off, N), nid in ((a, new_view), (b, new_sheet)): assert struct.unpack_from('<Q', raw, off + 4 + 8 * (N - 1))[0] < nid, 'new id must exceed registry tail'
-    num = struct.pack('<I', 4) + 'S001'.encode('utf-16-le'); assert raw.count(num) == 1, 'next sheet number is not S001 (or not unique): refuse'
-    nb = bytearray(raw); k = raw.find(num); nb[k + 4 + 6] = ord('2')          # UTF-16 'S','0','0','1' -> last char at +4+6
+    pos, k = counter(raw); nb = bytearray(raw); nb[pos + 4:pos + 4 + 8] = ('S%03d' % (k + 1)).encode('utf-16-le')
     for (off, N), nid in sorted([(a, new_view), (b, new_sheet)], reverse=True):
         end = off + 4 + 8 * N; nb[end:end] = struct.pack('<Q', nid); struct.pack_into('<I', nb, off, N + 1)
     return bytes(nb)
