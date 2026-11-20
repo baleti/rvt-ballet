@@ -136,7 +136,7 @@ def validate_op(op):
             if not isinstance(op.get(k), int) or isinstance(op.get(k), bool) or op[k] <= 0: raise EditError('%s must be a positive element id' % k)
         return {'op': 'set_link_override', 'eid': op['eid'], 'link': op['link'], 'linked_view': op['linked_view']}
     if op['op'] == 'set_link_load':
-        if os.environ.get('RVTBALLET_ENABLE_LINKLOAD') != '1': raise EditError('link load-state edit is disabled (opt-in: RVTBALLET_ENABLE_LINKLOAD=1; Revit-verified on 2024 and 2026 only)')
+        if os.environ.get('RVTBALLET_ENABLE_LINKLOAD') != '1': raise EditError('link load-state edit is disabled (opt-in: RVTBALLET_ENABLE_LINKLOAD=1; Revit-verified on 2024, 2025 and 2026)')
         if BACKEND() != 'rvtedit': raise EditError('link load-state edit needs the rvtedit backend (RVTBALLET_EDIT_BACKEND=rvtedit)')
         if not isinstance(op.get('value'), bool): raise EditError('value must be true (load) or false (unload)')
         return {'op': 'set_link_load', 'eid': op['eid'], 'value': op['value']}
@@ -559,7 +559,7 @@ def _set_link_load(ed, o):
     import re as _re, cfb as _cfb
     try: fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
     except Exception: raise EditError('link load-state edit refused: cannot read the Revit version of the file')
-    if fy not in (2024, 2026): raise EditError('link load-state edit is only verified on Revit 2024/2026 files (this file is %d): refused' % fy)
+    if fy not in (2024, 2025, 2026): raise EditError('link load-state edit is only verified on Revit 2024/2025/2026 files (this file is %d): refused' % fy)
     try: log = ed.g.e.trace(o['eid'])[3]
     except (IndexError, KeyError, StopIteration, OverflowError, TypeError, ValueError): raise EditError('element %r does not exist in this file: link load-state edit refused' % (o['eid'],))
     ls = [l for l in log if l[1] == 'RvtLinkSymbol.m_shouldLoadSource']
