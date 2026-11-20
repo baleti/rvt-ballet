@@ -15,15 +15,22 @@ best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12
 ea, eb, _ = struct.unpack_from("<3I", et, 6 + 40 * best + 8); tr = (eb, eb, eb)  # Revit own column row is (0x421,0x421,0x421); v2 used (0x41b,..) and was dropped
 nid = g.nextid; g.nextid += 1
 oz = struct.unpack_from('<3d', T['rec'], LT['FamilyInstance.m_instOrigin'][0])[2]
+sid = nid + 1
+if tinst != sid:   # chained add: point the template's companion refs at the fresh companion id BEFORE the own id is written (the new column id may equal the template's companion id)
+    for k in ('rec', 'hdr', 'item'): T[k] = rvt_idremap.remap_ids(T[k], {tinst: sid})
 hd, rec, it = genlib2.make_column(g, T, nid, x, y, oz)
 m = {}  # v3: keep Revit's own symbol refs (tsym master, tinst = new companion symbol)
 rec2 = rvt_idremap.remap_ids(rec, m); hd2 = rvt_idremap.remap_ids(hd, m); it2 = rvt_idremap.remap_ids(it, m)
 from genlib2 import setphase, restamp
-hd2 = bytearray(hd2); hd2[180:188] = struct.pack('<Q', tinst)  # Revit: deletion list ends with the companion symbol id
+hd2 = bytearray(hd2); hd2[180:188] = struct.pack('<Q', sid)  # Revit: deletion list ends with the companion symbol id
 rec2 = bytearray(g.stamp(bytes(rec2))); rec2[0:2] = T['rec'][0:2]; setphase(hd2); setphase(rec2); rec2 = bytearray(g.stamp(bytes(rec2))); rec2[0:2] = T['rec'][0:2]; rec2 = bytes(rec2); setphase(it2); it2 = restamp(bytes(it2), 8)
-S = rvtgen.Gen(tf).template(tinst); assert tinst == nid + 1 and struct.unpack_from('<Q', S['rec'], 4)[0] == tinst
+S = rvtgen.Gen(tf).template(tinst); assert struct.unpack_from('<Q', S['rec'], 4)[0] == tinst
 g.nextid += 1
 g.new.append((bytes(hd2), bytes(rec2), bytes(it2), nid)); g.rows.append(genlib._row(g, T, nid, 8, tr))
-g.new.append((S['hdr'], S['rec'], S['item'], tinst)); g.rows.append(S['row'])
+if sid == tinst: g.new.append((S['hdr'], S['rec'], S['item'], sid)); g.rows.append(S['row'])
+else:   # chained add: the companion gets a fresh id; single-pass remap of its own id, then restamp
+    ms = {tinst: sid}; sh = rvt_idremap.remap_ids(S['hdr'], ms); sr = bytearray(g.stamp(rvt_idremap.remap_ids(S['rec'], ms))); sr[0:2] = S['rec'][0:2]; si = restamp(rvt_idremap.remap_ids(S['item'], ms), 8)
+    row = bytearray(S['row']); row[0:8] = struct.pack('<Q', sid); row[20:28] = struct.pack('<Q', sid)
+    g.new.append((bytes(sh), bytes(sr), bytes(si), sid)); g.rows.append(bytes(row))
 g.latest_edits = [('Latest', lambda raw: P.patch(raw, did, nid, ix)[0])]; g.edits = []
 g.commit(out); print('wrote', out, 'column id', nid, 'symbol', dsym, 'instsym', dinst, 'donor', did, 'rec len', len(rec2))
