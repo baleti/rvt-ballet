@@ -1,0 +1,77 @@
+"""c6x-rvtwrite item 2: structural (seed-independent) Global/Latest patch for ADDING one Level, keyed on where the lowest existing Level id sits in the 4 anchor registries. Grammar learnt from Revit's own level adds (Snowdon Structural 2024 pair, write-lab lv2/lv3):
+ A: u32 N, N ids (sorted)                       -> N+1, append id
+ B: u32 N, entries ..., then 01000000, C        -> N+1, append (id, u32 0) at the end of B, 01000000 kept
+ C: u32 M, M ids                                -> M+1, append id
+ E0 (28-byte entries id,u32 1,9.0,9.0) precedes D, E2, E3 follow D; each gets one new entry, counts +1 (E3 has none after)
+usage: python3 tools/rvt_level_latest_patch.py BASE_LATEST_RAW NEW_LATEST_RAW (offline validation against a Revit-made add; raw = decompressed Global/Latest)"""
+import struct, sys, re
+u32 = lambda b, o: struct.unpack_from('<I', b, o)[0]
+def find_all(b, needle):
+    out, k = [], -1
+    while True:
+        k = b.find(needle, k + 1)
+        if k < 0: return out
+        out.append(k)
+def entry(i): return struct.pack('<QI2d', i, 1, 9.0, 9.0)
+def patch(raw, levels, new_id, bump_digit=None):
+    """returns (new_raw, edits). levels = sorted existing Level ids. Raises AssertionError when the grammar does not match (refuse, never guess)."""
+    n = len(levels); lo = struct.pack('<Q', levels[0]); hits = find_all(raw, lo)
+    # A: count n then exactly the sorted level ids
+    A = [h for h in hits if u32(raw, h - 4) == n and raw[h:h + 8 * n] == b''.join(struct.pack('<Q', i) for i in levels)]
+    assert len(A) == 1, ('registry A not unique', A)
+    a = A[0]
+    # D: 28-byte entries, count n, later than A
+    D = [h for h in hits if h > a and u32(raw, h - 4) == n and all(raw[h + 28 * k + 8:h + 28 * k + 12] == b'\1\0\0\0' for k in range(n)) and struct.unpack_from('<2d', raw, h + 12) == (9.0, 9.0)]
+    assert len(D) == 1, ('registry D not unique', D); d = D[0]
+    mid = [h for h in hits if a < h < d]
+    assert len(mid) == 2, ('B/C anchors', mid); b_, c = mid
+    assert u32(raw, b_ - 4) == n and raw[c - 8:c - 4] == b'\1\0\0\0', 'B/C grammar'
+    m = u32(raw, c - 4); assert 0 < m < 100000 and raw[c:c + 8 * m].count(lo) == 1
+    # E registries: E2, E3 after D, E0 before D
+    def er(pos):  # count at pos, entries after
+        k = u32(raw, pos); assert 0 < k < 100000, 'E count'
+        for j in range(k): assert raw[pos + 4 + 28 * j + 8:pos + 4 + 28 * j + 12] == b'\1\0\0\0' and struct.unpack_from('<2d', raw, pos + 4 + 28 * j + 12) == (9.0, 9.0), 'E entry'
+        return k, pos + 4 + 28 * k
+    k2, e2end = er(d - 4 + 4 + 28 * n)          # E2 count follows D's entries
+    d_end = d + 28 * n; k2, e2end = er(d_end)
+    k3, e3end = er(e2end)
+    e0 = None
+    for k0 in range(1, 200):
+        p = d - 4 - 28 * k0 - 4
+        if p > 0 and u32(raw, p) == k0:
+            try: er(p); e0 = (p, k0); break
+            except AssertionError: pass
+    assert e0, 'E0 not found'
+    p0, k0 = e0; e0end = p0 + 4 + 28 * k0; assert e0end == d - 4, 'E0 end != D count'
+    # B end = c-8 (entries up to there); C ids end
+    ops = []  # (pos, delete_len, insert_bytes) against base
+    ops.append((a - 4, 4, struct.pack('<I', n + 1)))
+    ops.append((a + 8 * n, 0, struct.pack('<Q', new_id)))
+    ops.append((b_ - 4, 4, struct.pack('<I', n + 1)))
+    ops.append((c - 8, 0, struct.pack('<QI', new_id, 0)))
+    ops.append((c - 4, 4, struct.pack('<I', m + 1)))
+    ops.append((c + 8 * m, 0, struct.pack('<Q', new_id)))
+    ops.append((p0, 4, struct.pack('<I', k0 + 1))); ops.append((e0end, 0, entry(new_id)))
+    ops.append((d - 4, 4, struct.pack('<I', n + 1))); ops.append((d_end, 0, entry(new_id)))
+    ops.append((d_end, 4, struct.pack('<I', k2 + 1))); ops.append((e2end, 0, entry(new_id)))
+    ops.append((e2end, 4, struct.pack('<I', k3 + 1))); ops.append((e3end, 0, entry(new_id)))
+    # name counter record u32 2, 'M', one digit char, ref (Revit bumps the digit by one per level add; seed 1->2, Snowdon 7->8); refuse on 9
+    mm = list(re.finditer(rb'\x02\x00\x00\x00M\x00([0-8])\x00[\x00-\xff]\x7a\xe1\xff\xff', raw))
+    assert len(mm) == 1, ('name counter record not unique', len(mm))
+    ops.append((mm[0].start(1), 1, bytes([mm[0].group(1)[0] + 1])))
+    # merge ops sharing a position (delete at pos + insert at pos): insert goes first
+    out = bytearray(raw)
+    for pos, dl, ins in sorted(ops, key=lambda o: (-o[0], o[1] == 0)):
+        out[pos:pos + dl] = ins
+    return bytes(out), ops
+if __name__ == '__main__':
+    sys.path[:0] = ['~/rvt-research/write-lab', '~/rvt-research']
+    import os; os.environ['RVT_GEOM'] = '1'
+    import adiff, rvt_geometry as G
+    base, after, new = sys.argv[1], sys.argv[2], int(sys.argv[3])
+    ix = G.file_geometry_index(base); lv = sorted(e for e, v in ix.items() if str(v) == 'Level')
+    B = adiff.graw(base, 'Global/Latest'); A = adiff.graw(after, 'Global/Latest')
+    out, ops = patch(B, lv, new)
+    print('len', len(B), len(out), len(A))
+    diffs = [i for i in range(min(len(out), len(A))) if out[i] != A[i]]
+    print('byte diffs vs Revit-made after:', len(diffs), diffs[:10])
