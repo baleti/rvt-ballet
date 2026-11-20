@@ -31,7 +31,13 @@ def restamp(bd):
     for _ in range(2):
         L = struct.unpack_from('<I', bd, o + 12)[0]; struct.pack_into('<I', bd, o + 8, zlib.adler32(bytes(bd[o + 16:o + 16 + L])) & 0xffffffff); o += 16 + L + 4
     assert o == len(bd), (o, len(bd)); return bytes(bd)
-stubs, bodies, tab = remap(stubs), restamp(remap(bodies)), remap(tab)
+def place(bd):
+    # instance record (first, 313 B body): basis 1.0 doubles at body-rel 217/249/281 (+16 header), origin xyz doubles at 289/297/305, link TYPE id u64 at 313 (offsets measured on la_a2)
+    bd = bytearray(bd); ox = os.environ.get('ORIGIN')
+    if ox: struct.pack_into('<ddd', bd, 289, *[float(v) for v in ox.split(',')])
+    if os.environ.get('LINKTYPE'): bd[313:321] = int(os.environ['LINKTYPE']).to_bytes(8, 'little')
+    return bytes(bd)
+stubs, bodies, tab = remap(stubs), restamp(place(remap(bodies))), remap(tab)
 ed = wledit.Editor(before); pn = 'Partitions/' + pa; pt = ed.part(pn)
 pt.replace(0, 0, stubs); pt.replace(OFF1, 0, bodies); pt.replace(OFF2, 0, tab)
 # partition header words that mirror the other streams (counters): copy the witness values where before and witness headers differ at 14 (elements) etc.
