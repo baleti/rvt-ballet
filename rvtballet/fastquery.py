@@ -37,6 +37,9 @@ def _paths():
 from .stable import FileChanged            # one exception type for every torn-read check (stable.py: fingerprint/quiet period/snapshot)
 
 
+class UnsupportedLayout(Exception): pass
+
+
 def _stamp(st): return (st.st_size, st.st_mtime_ns, st.st_ino, st.st_dev)
 
 
@@ -478,6 +481,7 @@ LAZY = os.environ.get('RVT_Q_LAZY', '1') == '1'     # collect under SEL: auxilia
 SEL_EARLY = os.environ.get('RVT_Q_SEL_EARLY', '1') == '1'   # SEL phase A tasks submitted during the walks
 HDR101 = os.environ.get('RVT_Q_HDR101', '1') == '1'     # SEL collect: category / family / owner view read from the phase A 101 header (fixed offsets), no headers pass
 HDR101_CHECK = os.environ.get('RVT_Q_HDR101_CHECK', '0') == '1'     # also run the headers pass and log every difference (verification)
+UNSUP_CHECK = os.environ.get('RVT_Q_UNSUP_CHECK', '1') == '1'     # refuse (exit 1) a file whose layout the cold reader cannot walk instead of printing an empty answer
 HDR101_CLASSES = os.environ.get("RVT_Q_HDR101_CLASSES", "1") == "1"     # classes() (sheets): ElementHeaders from the SEL phase A 101 pass instead of a headers pass
 SEL_ET = os.environ.get('RVT_Q_SEL_ET', '1') == '1'     # SEL winners: only ids in the ElemTable (the only ids the decoders accept)
 SEL_AUTO = os.environ.get('RVT_Q_SEL_AUTO', '1') == '1'   # collect turns SEL (+ LAZY) on by itself, except for classes where it measured slower
@@ -1279,11 +1283,15 @@ class Engine:
     def walk_and_decode(s, wanted, note_eh):
         """-> (segtab {pn: segs}, tasks {key: task}, results {key: (recs, ehs, ehc)})"""
         s.hdr101 = None
+        r_ = None
         if _sel() and s.pool is not None:
             r_ = s.walk_and_decode_sel(wanted, note_eh)
-            if r_ is not None: return r_
-            s.loc = {}; s.locfast = None; s.stat = []        # SEL refused: nothing of it may leak into the full pass
-        return s.walk_and_decode_full(wanted, note_eh)
+            if r_ is None: s.loc = {}; s.locfast = None; s.stat = []        # SEL refused: nothing of it may leak into the full pass
+        if r_ is None: r_ = s.walk_and_decode_full(wanted, note_eh)
+        # a file with elements but no walkable segments (Revit 2017 layout): every answer would be an empty list that looks like 'nothing in the model'
+        if UNSUP_CHECK and not sum(len(v) for v in r_[0].values()) and len(_G.get('ids', ())) > 0:
+            raise UnsupportedLayout('this file layout (probably Revit 2017) is not supported by the cold reader: 0 segments could be walked for %d elements; no answer is given (an empty list would look like an empty model)' % len(_G['ids']))
+        return r_
     def walk_and_decode_sel(s, wanted, note_eh):
         """records pass that inflates channel 101 (ElementHeaders, 1/4 of the 102 size) and then only the 102 segments that hold a wanted record.
         101 header i and 102 record i of a (101 run, 102 run) pair are the same element (ids equal in order on 7.8M records of 3 saves); a segment header's
@@ -2523,6 +2531,7 @@ def _main(argv, say=print):
             if k < tries: print('rvt-ballet: %s (retry %d of %d in 2 s)' % (ex, k + 1, tries), file=sys.stderr); time.sleep(2); continue
             print('rvt-ballet: %s' % ex, file=sys.stderr); return 75
         except (SystemExit, KeyboardInterrupt): raise
+        except UnsupportedLayout as ex: print('rvt-ballet: %s' % ex, file=sys.stderr); return 1
         except Exception as ex:
             if isinstance(ex, ValueError) and any(t in str(ex) for t in ('needs --class', 'unknown category', 'no schema class')): print('rvt-ballet: %s' % ex, file=sys.stderr); return 2
             try: consistent()                  # an error caused by a file being saved is a change, not damage
