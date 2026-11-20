@@ -910,6 +910,10 @@ canvas.addEventListener('pointerup', e => {
   if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null;
   if (moved > 4 || e.button !== 0) return;
   const h = pickAt(e.clientX, e.clientY);
+  if (S.mvpick) { if (h) { const sn = e.altKey ? null : snapTo(h.id, h.p), q = sn ? sn.pt : h.p; S.mvpick.push(q.clone());
+      if (S.mvpick.length === 1) $('#status').textContent = 'MOVE: click the second point (Esc cancels)';
+      else { const [a, b] = S.mvpick; S.mvpick = null; const rv = v => [v.x, -v.z, v.y], A = rv(a), B = rv(b);      // three y-up metres -> revit axes metres
+        window.__rbCmd('move ' + [0, 1, 2].map(k => (B[k] - A[k]).toFixed(6)).join(' ') + ' m'); } } return; }
   if (S.measure) { if (h) { const sn = e.altKey ? null : snapTo(h.id, h.p); if (sn) $('#status').textContent = 'snapped to ' + sn.kind; measureClick(sn ? sn.pt : h.p); } return; }
   if (h) select(h.id, e.ctrlKey || e.shiftKey); else if (!e.ctrlKey) select(null);
 });
@@ -927,7 +931,7 @@ addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
   if (e.key === 'f' || e.key === 'F') $('#bFit').click(); else if (e.key === 'h' || e.key === 'H') $('#bHide').click();
   else if (e.key === 'i' || e.key === 'I') $('#bIsolate').click(); else if (e.key === 'm' || e.key === 'M') $('#bMeasure').click(); else if (e.key === 'l' || e.key === 'L') $('#bShadow').click();
-  else if (e.key === 'Escape') { select(null); if (S.measure) $('#bMeasure').click(); }
+  else if (e.key === 'Escape') { if (S.mvpick) { S.mvpick = null; $('#status').textContent = 'MOVE cancelled'; return; } select(null); if (S.measure) $('#bMeasure').click(); }
 });
 controls.addEventListener('change', () => dirty = true);
 
@@ -1207,6 +1211,7 @@ window.__dirty = () => { dirty = true; }; window.__world = world; window.__overl
     line = line.trim(); if (!line) return; if (!S.meta) return say('no model loaded', true);
     let [c, ...rest] = line.split(/\s+/); c = c.toLowerCase(); let a = rest.join(' ');
     if (ALIAS[c]) { const x = ALIAS[c].split(' '); c = x[0]; a = (x.slice(1).join(' ') + ' ' + a).trim(); }
+    if ((c === 'move' || c === 'mv') && !a.trim()) { if (!S.sel.size) return say('select something first (SELECT ...)', true); S.mvpick = []; $('#status').textContent = 'MOVE: click the base point, then the target point (Esc cancels; or type MOVE dx dy dz)'; return say('MOVE: pick base point'); }
     if (EDITVERBS.has(c)) {      // edit verbs: parsing, units and refusals are server side (rvtballet/guicmd.py); the result is a pending edit, nothing is written before SAVE
       const eids = [...S.sel].map(i => S.meta.elements[i] && S.meta.elements[i][0]).filter(e => Number.isInteger(e));
       let r, j; try { r = await fetch(`/api/m/${S.mid}/cmd`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({line: c + ' ' + a, eids})}); j = await r.json(); } catch (e) { return say('edit command failed: ' + e, true); }
@@ -1240,7 +1245,7 @@ window.__dirty = () => { dirty = true; }; window.__world = world; window.__overl
   inp.addEventListener('keydown', e => {
     e.stopPropagation();
     if (e.key === 'Enter') { const v = inp.value; hist.push(v); hi = hist.length; inp.value = ''; run(v).catch(x => say(String(x), true)); }
-    else if (e.key === 'Escape') { inp.value = ''; inp.blur(); }
+    else if (e.key === 'Escape') { inp.value = ''; inp.blur(); if (S.mvpick) { S.mvpick = null; .textContent = 'MOVE cancelled'; } }
     else if (e.key === 'ArrowUp' && hist.length) { hi = Math.max(0, hi - 1); inp.value = hist[hi]; e.preventDefault(); }
     else if (e.key === 'ArrowDown') { hi = Math.min(hist.length, hi + 1); inp.value = hist[hi] || ''; e.preventDefault(); }
   });
