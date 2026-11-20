@@ -1086,6 +1086,11 @@ def _delete(ed, eid):
         import re as _re
         w = ed.g.W; pat = _re.escape(int(eid).to_bytes(w, 'little')); n = sum(len(_re.findall(pat, p['joined'])) for p in ed.g.e.m.parts.values())
         if n > IN_USE_GUARD_ALLOW: raise EditError('element %d is a %s still referenced by other elements (%d occurrences of its id in the element streams, own record and id lists account for at most %d): deleting it would leave dangling references; nothing was changed' % (eid, cls, n, IN_USE_GUARD_ALLOW))
+    if cls == 'FamilyInstance':
+        # c6x-rvtwrite item 160: a window/door with nested sub-instances (FamilyInstance.m_superInstanceId = eid, Facades 2026 593281 -> 593282) loses them in Revit; delete does not cascade them, so the save was only refused after a 30 min write+verify (422 'changed parameters of survivors'). Refuse up front, nothing changed.
+        import rvt_xcache
+        needle = 'EID(%d)' % int(eid); kids = [int(k2[0]) for k2, r2 in rvt_xcache.get_x(ed.src)['recs'].items() if k2[1] == 'FamilyInstance' and int(k2[0]) != int(eid) and ("'m_superInstanceId': " + needle) in str(r2.get('fields')) and int(k2[0]) not in getattr(ed, '_deleted_ids', ())]
+        if kids: raise EditError('element %d has %d nested sub-instance(s) (%s): Revit deletes them with it and this editor does not cascade them; nothing was changed' % (eid, len(kids), kids[:5]))
     if cls == 'Floor' and os.environ.get('RVTBALLET_DELETE_FLOOR_WALLREF') != '1':
         # c1x-rvtdel item 120: Site 2024 floor 1139521 is still named by walls 1139388/1139389 (field scan); a Revit-made wall delete rewrote exactly such a neighbour (join data, regenerated geometry), so a floor named by a wall is refused until a paired Revit floor delete shows the neighbour patch
         import rvt_xcache
