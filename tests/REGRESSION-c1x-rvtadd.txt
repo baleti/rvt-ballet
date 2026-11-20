@@ -10,3 +10,4 @@ cp of instance owning children (ElementGroup) | tests/test_cp_dependents_screen.
 tag ADD diff +1 only | tests/test_add_tag.py::test_tag | HVAC 2024
 2025 HVAC FI ADD rejected by Revit 2025 (CArchiveException 105), Partitions/24 patch is the culprit (control + source-partition variant open clean) | tests/test_add_year_gate.py (ADD refused for >= 2025) | Snowdon HVAC 2025; local files ~/c3x-tmp/rvtadd/y24/h25.rvt, bis/noPart.rvt
 ADD refuses nonexistent --src ids and missing output dir before the build | tests/test_add_bad_source_id.py | HVAC 2024
+c3x-rvtadd 2026-11-20: test_add_level_refusal.py (level ADD gen on a non-matching Latest layout: REFUSED, no traceback, no output), test_add_force_gated.py (--force needs RVT_ADD_FORCE_UNSAFE=1; hosted window clone with --force would corrupt: Revit rewrites host wall cut geometry and companion symbol, see c3x-progress item 141).
