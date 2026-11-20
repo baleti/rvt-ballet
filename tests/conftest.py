@@ -6,7 +6,7 @@ os.environ.setdefault('RVTBALLET_EDITSTORE', os.path.join(tempfile.mkdtemp(prefi
 # run in a subprocess, pass on rc 0, fail with the output tail otherwise. Before this, pytest imported them
 # during collection and reported "0 tests" (c4x-rvtwrite2 item 19).
 import re, subprocess, sys, pytest
-_FN = re.compile(rb'^(async )?def test_|^class Test', re.M)
+_FN = re.compile(rb'^(async )?def test_|^class Test|unittest\.TestCase', re.M)  # unittest classes collect natively (as scripts they ran no test body and passed vacuously)
 
 
 def _is_script(path):
