@@ -1245,7 +1245,7 @@ window.__dirty = () => { dirty = true; }; window.__world = world; window.__overl
   inp.addEventListener('keydown', e => {
     e.stopPropagation();
     if (e.key === 'Enter') { const v = inp.value; hist.push(v); hi = hist.length; inp.value = ''; run(v).catch(x => say(String(x), true)); }
-    else if (e.key === 'Escape') { inp.value = ''; inp.blur(); if (S.mvpick) { S.mvpick = null; .textContent = 'MOVE cancelled'; } }
+    else if (e.key === 'Escape') { inp.value = ''; inp.blur(); if (S.mvpick) { S.mvpick = null; $('#status').textContent = 'MOVE cancelled'; } }
     else if (e.key === 'ArrowUp' && hist.length) { hi = Math.max(0, hi - 1); inp.value = hist[hi]; e.preventDefault(); }
     else if (e.key === 'ArrowDown') { hi = Math.min(hist.length, hi + 1); inp.value = hist[hi] || ''; e.preventDefault(); }
   });

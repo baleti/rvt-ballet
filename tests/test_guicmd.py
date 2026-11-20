@@ -1,4 +1,4 @@
-"""c6x-guiedit: command-bar edit verbs. Parser unit tests (units, bad input, refusal text) and an end to end run on the Autodesk 2024 HVAC sample:
+"""c6x-guiedit: command-bar edit verbs. Parser unit tests (units, bad input, refusal text) and an end to end run on the synthetic 2024 write-lab columns scene:
 MOVE 1 ft through /api/m/m/cmd, SAVEAS a new file, `rvt-ballet diff` reports exactly one changed element, the original is untouched."""
 import os, sys, asyncio, tempfile, json, shutil, hashlib, glob, subprocess
 _T = tempfile.mkdtemp(dir=os.environ.get('TMPDIR')); os.environ['SAVEGATE_JOURNAL'] = _T + '/j'; os.environ['SAVEGATE_CACHE'] = _T + '/c'; os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
@@ -6,8 +6,7 @@ os.environ['RVTBALLET_SNAPSHOT_CACHE'] = '0'; os.environ.pop('RVTBALLET_ENABLE_D
 json.dump({'rvt': {'2024': 'open'}}, open(_T + '/gate.json', 'w')); os.environ['SAVEGATE_GATE'] = _T + '/gate.json'
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 for p in (os.path.expanduser('~/rvt-research'), os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/src/savegate'), HERE): sys.path.insert(0, p)
-_G = glob.glob(os.path.expanduser('~/rvt-research/corpus/2024/*HVAC*.rvt')); ORIG = _G[0] if _G else '/nonexistent'
-EID = 1365188
+ORIG = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte'); EID = 301595      # synthetic write-lab scene, a placed column (the HVAC sample's elements are MEP-connected and the move guard refuses them)
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 
 def parser():
@@ -52,9 +51,10 @@ async def e2e():
         r = await c.post('/api/m/m/saveas', json={'dest': out}, timeout=TO); t = await r.text(); assert r.status == 200, t
     assert sha(src) == h0, 'original changed'
     d = subprocess.run([sys.executable, '-m', 'rvtballet', 'diff', src, out], capture_output=True, text=True, cwd=HERE); print(d.stdout[-600:], d.stderr[-300:])
+    assert 'lost 0, new 0, changed 1 (%d' % EID in d.stdout, 'diff is not exactly the one moved element'
     print('e2e OK (diff output above: expect exactly one element changed)')
 
 if __name__ == '__main__':
     parser()
-    if not os.path.exists(ORIG): print('skip e2e: no 2024 HVAC sample'); sys.exit(0)
+    if not os.path.exists(ORIG): print('skip e2e: no 2024 columns scene'); sys.exit(0)
     asyncio.run(e2e())
