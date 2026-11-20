@@ -69,5 +69,7 @@ class Changed(unittest.TestCase):
                     "core.Project = P\nsys.exit(cli.main(['--only', 'families', '--match', '^NoSuchFamilyXYZ', '--out', %r, %r]))\n") % (ROOT, src, out, src)
             r = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=900)
             self.assertEqual(r.returncode, 4, r.stderr[-500:]); self.assertTrue(json.load(open(os.path.join(out, 'manifest.json')))['source_changed_during_run'])
+            self.assertTrue(os.path.exists(os.path.join(out, 'families', 'INCOMPLETE')), 'rc 4 must leave the INCOMPLETE marker')
+            self.assertNotIn('Traceback', r.stderr)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
