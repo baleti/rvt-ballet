@@ -12,6 +12,9 @@ best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12
 ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
 nid = g.nextid; g.nextid += 1
 hd, rec, it, row = genlib.make_level(g, TL, nid, name, z, tr); g.new.append((hd, rec, it, nid)); g.rows.append(row)
-g.latest_edits = [('Latest', lambda raw: P.patch(raw, lv, nid)[0])]
+def _lp(raw):
+    try: return P.patch(raw, lv, nid)[0]
+    except AssertionError as e: sys.exit('REFUSED: the Latest level registries of this file do not match the known layout (%s); nothing written' % (e,))
+g.latest_edits = [('Latest', _lp)]
 g.edits = []
 import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote', out, 'new level id', nid, 'template', tid, 'levels before', len(lv))
