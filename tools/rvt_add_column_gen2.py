@@ -12,7 +12,7 @@ tsym, tinst = q(T['rec'], LT, 'FamilyInstance.m_masterSymbolId'), q(T['rec'], LT
 assert dsym != tsym or True
 et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
 best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
-ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
+ea, eb, _ = struct.unpack_from("<3I", et, 6 + 40 * best + 8); tr = (eb, eb, eb)  # Revit own column row is (0x421,0x421,0x421); v2 used (0x41b,..) and was dropped
 nid = g.nextid; g.nextid += 1
 oz = struct.unpack_from('<3d', T['rec'], LT['FamilyInstance.m_instOrigin'][0])[2]
 hd, rec, it = genlib2.make_column(g, T, nid, x, y, oz)
