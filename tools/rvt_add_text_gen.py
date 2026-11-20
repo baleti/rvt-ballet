@@ -6,6 +6,7 @@ import rvtgen, genlib, genlib2
 from genlib2 import rep, setphase, restamp
 def make_textnote(g,T,nid,x,y,text,width_per_char=0.121751968503937/18,z=0.0):
     """clone a Revit-made TextNote (house_base 301590) with new id, position and text (BMP chars; rich-text stream rewritten)."""
+    if not (text.isascii() and text.isprintable() and not any(c in text for c in '{}\\')): raise SystemExit('REFUSED: text must be printable ASCII without braces or backslash (RTF escaping of other characters is not witnessed in Revit); nothing written')
     W=8; L={n:(o,e) for n,o,e,_ in T['log']}; idb=nid.to_bytes(W,'little'); r=bytes(T['rec'])
     f0,f1=L['TextElement.m_arrTextFragments']; rt0,rt1=L['RtfData.m_arrRtfStream']
     old=r[f0:f1]; assert struct.unpack_from('<I',old,0)[0]==1
