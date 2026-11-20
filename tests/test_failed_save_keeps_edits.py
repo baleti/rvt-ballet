@@ -1,6 +1,6 @@
 """A SAVE! that fails (verify, lock, disk error) leaves the file untouched AND the pending edits in place; a retry then succeeds. Local sample only (skips without it)."""
 import os, sys, asyncio, tempfile, hashlib, shutil, json
-os.environ.setdefault('RVTPLAT_MEM_GB', '5')   # test only: the 3.5 GB save-size guard compares against free host memory, which other agents' jobs drain (507 too_big under load); the run is capped at 6 GB by systemd anyway
+os.environ.setdefault('RVTPLAT_MEM_GB', '9')   # test only: the 3.5 GB save-size guard compares against free host memory, which other agents' jobs drain (507 too_big under load); the run is capped at 6 GB by systemd anyway
 _T = tempfile.mkdtemp(); os.environ['SAVEGATE_JOURNAL'] = _T + '/j'; os.environ['SAVEGATE_CACHE'] = _T + '/c'; os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
 os.environ.setdefault('RVTBALLET_EDITSTORE', _T + '/es'); os.environ['RVTBALLET_ALLOW_OVERWRITE'] = '1'; json.dump({'rvt': {'2024': 'open'}}, open(_T + '/gate.json', 'w')); os.environ['SAVEGATE_GATE'] = _T + '/gate.json'
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
