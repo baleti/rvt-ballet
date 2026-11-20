@@ -15,7 +15,7 @@ class T(unittest.TestCase):
         h0 = sha(S); bad = []; seen = []
         sys.path.insert(0, os.path.expanduser('~/src/savegate'))
         from savegate import rvt_elements as R
-        for at in ('tmp_written', 'before_replace', 'after_replace'):
+        for at in (os.environ['RVT_DEL_KILL_AT'].split(',') if os.environ.get('RVT_DEL_KILL_AT') else ('tmp_written', 'before_replace', 'after_replace')):
             with tempfile.TemporaryDirectory() as d:
                 env = dict(os.environ, TMPDIR=d, DEL_EID=E, KILL_AT=at)
                 p = subprocess.run([sys.executable, WRAP, S], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=3000); print('TOOL_OUT', (p.stdout or b'')[-400:])
