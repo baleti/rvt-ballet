@@ -724,9 +724,22 @@ def verify_output(sess, out, patches, delta, pages):
             if got != b: raise Refused('verify: element %d reads back %r, expected %r' % (eid, got, b))
             rb.append((eid, 'astr', got))
         elif kind == 'move':
-            T = b; L0 = {n: o for n, o, e, v in T['log']}; nm = 'FamilyInstance.m_instOrigin' if 'FamilyInstance.m_instOrigin' in L0 else 'Trf.m_or'
-            o0 = struct.unpack_from('<3d', T['rec'], L0[nm]); l1 = [l for l in log if l[1] == nm][0]; o1 = struct.unpack('<3d', s2.J.get(l1[2], 24))
-            if any(abs(o1[j] - o0[j] - a[j]) > 1e-9 for j in range(3)): raise Refused('verify: element %d origin %r, expected %r + %r' % (eid, o1, o0, a))
+            T = b; L0 = {n: o for n, o, e, v in T['log']}      # c5x-rvtmatrix 2026-11-21: check EVERY origin field; Trf.m_or must shift by a, m_instOrigin must shift by a or stay (hosted: m_hostId set, or host-relative xy)
+            def _og(n, rec, off): return struct.unpack_from('<3d', rec, off)
+            o1s = {}
+            for n_ in ('FamilyInstance.m_instOrigin', 'Trf.m_or'):
+                if n_ not in L0: continue
+                q0 = struct.unpack_from('<3d', T['rec'], L0[n_]); l1 = [l for l in log if l[1] == n_]
+                if not l1: raise Refused('verify: element %d lost %s' % (eid, n_))
+                q1 = struct.unpack('<3d', s2.J.get(l1[0][2], 24)); o1s[n_] = (q0, q1, all(abs(q1[j] - q0[j] - a[j]) <= 1e-9 for j in range(3)))
+            if not o1s: raise Refused('verify: element %d has no origin field' % eid)
+            mv = [n_ for n_, v in o1s.items() if v[2]]; st = [n_ for n_, v in o1s.items() if all(abs(v[1][j] - v[0][j]) <= 1e-12 for j in range(3))]
+            if 'Trf.m_or' in o1s and not o1s['Trf.m_or'][2] or 'Trf.m_or' not in o1s and not mv or any(n_ not in mv and n_ not in st for n_ in o1s): raise Refused('verify: element %d origin fields %r, expected shift %r' % (eid, {n_: (v[0], v[1]) for n_, v in o1s.items()}, a))
+            if 'FamilyInstance.m_instOrigin' in st and 'Trf.m_or' in mv:
+                _hv = [v for n_, o_, e_, v in T['log'] if n_ == 'InsertableInst.m_hostId']; _ho = (lambda m: int(m.group(1)) if m else None)(__import__('re').search(r'(\d+)', str(_hv[0]))) if _hv else None
+                q0, q1, _ = o1s['FamilyInstance.m_instOrigin']; t0 = o1s['Trf.m_or'][0]
+                if not (_ho is not None and _ho < 2**62) and max(abs(q0[j] - t0[j]) for j in range(2)) <= 1e-6: raise Refused('verify: element %d is unhosted with equal xy origin fields but only Trf.m_or moved: origin fields now inconsistent' % eid)
+            o1 = o1s['Trf.m_or'][1] if 'Trf.m_or' in o1s else o1s['FamilyInstance.m_instOrigin'][1]
             rb.append((eid, 'move', o1))
         elif kind == 'num':
             sys.path.insert(0, os.path.expanduser('~/src/rvt-ballet')); from rvtballet.edit import _eid_val, _value_entry
