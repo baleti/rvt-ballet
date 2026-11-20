@@ -3,6 +3,7 @@ import sys, os, struct
 WL = os.path.expanduser('~/rvt-research/write-lab'); sys.path[:0] = [WL, os.path.expanduser('~/rvt-research'), os.path.dirname(os.path.abspath(__file__))]; os.environ['RVT_GEOM'] = '1'
 import rvtgen, genlib, rvt_geometry as G, rvt_level_latest_patch as P
 base, out, name, z = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
+import rvt_name_guard; rvt_name_guard.require_free(base, 'levels', name)
 ix = G.file_geometry_index(base); lv = sorted(e for e, v in ix.items() if str(v) == 'Level')
 tid = int(sys.argv[5]) if len(sys.argv) > 5 else lv[len(lv) // 2]
 g = rvtgen.Gen(base); TL = g.template(tid); g.itag = TL['item'][8 + 8:8 + 10]

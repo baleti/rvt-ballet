@@ -11,6 +11,7 @@ ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
 nid = g.nextid; g.nextid += 1; W = 8; idb = nid.to_bytes(W, 'little'); L = {nn: (o, e) for nn, o, e, _ in T['log']}
 rec = bytearray(T['rec']); rec[4:12] = idb; genlib.rep(rec, T['tid'].to_bytes(W, 'little'), idb)
 name = bytes(rec[L['DatumPlane.m_text'][0]:L['DatumPlane.m_text'][1]]); ch = name[4:5].decode()
+import rvt_name_guard; rvt_name_guard.require_free(base, 'grids', ch)
 rec = g.stamp(bytes(rec)); hdr, _ = genlib.hdr_ids(T, nid, W)
 item = bytearray(T['item']); item[0:W] = idb
 g.new.append((bytes(hdr), rec, bytes(item), nid)); g.rows.append(genlib._row(g, T, nid, W, tr))
