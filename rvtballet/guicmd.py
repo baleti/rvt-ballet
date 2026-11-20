@@ -103,7 +103,8 @@ def handle(saves, savemod, mid, src, body):
     except Exception as ex:
         if verb == 'set' and any('fallback' in o for o in ops):      # numeric-looking value on a parameter stored as text: record it as text instead
             try: j = savemod.add_edits(saves, mid, src, [o.get('fallback', o) for o in ops])
-            except Exception as ex2: ex = ex2
+            except Exception as ex2:
+                st, code = savemod.error_status(ex2); return {'ok': False, 'code': code, 'text': 'refused: as a number: %s; as text: %s; nothing was recorded' % (savemod.user_message(ex, savemod.error_status(ex)[0])[:200], savemod.user_message(ex2, st)[:200])}
             else: return {'ok': True, 'verb': verb, 'n': j['n'], 'text': 'pending: %s on %d element(s) (%d pending)' % (text, len(ops), j['n'])}
         st, code = savemod.error_status(ex); return {'ok': False, 'code': code, 'text': 'refused: ' + savemod.user_message(ex, st) + '; nothing was recorded'}
     return {'ok': True, 'verb': verb, 'n': j['n'], 'text': 'pending: %s on %d element(s) (%d pending). SAVE or SAVEAS writes it.' % (text, len(ops), j['n'])}
