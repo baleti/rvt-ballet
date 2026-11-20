@@ -6,7 +6,7 @@ import os, subprocess, sys, pytest
 pytestmark = pytest.mark.skipif(os.environ.get('RVT_VM_LANE') != '1' or not os.environ.get('RVT_SAVEPAT_SAMPLE'),
                                 reason='needs an offline Revit VM lane (remote-host): RVT_VM_LANE=1 RVT_SAVEPAT_SAMPLE=file.rvt')
 ROOT = os.path.join(os.path.dirname(__file__), '..', '..')
-KNOWN = ('in-place-overwrite-in-steps', 'in-place-single-step', 'truncate-then-rewrite', 'replace-by-rename', 'delete-and-recreate')
+KNOWN = ('in-place-overwrite-in-steps', 'in-place-single-step', 'truncate-then-rewrite', 'replace-by-rename', 'delete-and-recreate', 'move-aside-recreate-grow')
 
 
 def test_revit_write_pattern_is_classified():

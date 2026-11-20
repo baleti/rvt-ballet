@@ -11,7 +11,9 @@ def classify(rows, target):
     ids = [r['fileindex'] for r in tgt if r['length'] != 'GONE']; lens = [int(r['length']) for r in tgt if r['length'] not in ('GONE', '')]
     gone = [r for r in tgt if r['length'] == 'GONE']
     ev.update(fileindex_changes=len(set(ids)) - 1, gone=len(gone), min_len=min(lens) if lens else None, max_len=max(lens) if lens else None)
-    if gone or len(set(ids)) > 1: pat = 'replace-by-rename' if side or len(set(ids)) > 1 else 'delete-and-recreate'
+    last = [int(r['length']) for r in tgt if r['length'] not in ('GONE', '') and r['fileindex'] == ids[-1]] if ids else []
+    if (gone or len(set(ids)) > 1) and len(set(last)) >= 3 and last == sorted(last): pat = 'move-aside-recreate-grow'   # measured Revit 2024 Save As: old file moved aside, new file id at the same path grows in steps
+    elif gone or len(set(ids)) > 1: pat = 'replace-by-rename' if side or len(set(ids)) > 1 else 'delete-and-recreate'
     elif len(lens) > 1 and any(b < a for a, b in zip(lens, lens[1:])): pat = 'truncate-then-rewrite'
     elif len(tgt) > 2: pat = 'in-place-overwrite-in-steps'
     elif len(tgt) == 2: pat = 'in-place-single-step'
