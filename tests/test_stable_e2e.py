@@ -101,3 +101,11 @@ def test_corrupt_read_segment_gives_exit_3_not_a_clean_exit(tmp_path):
         if 'fail their checksum' in p.stderr: hit = p; break
     assert hit is not None, 'no flip hit a segment this query reads'
     assert hit.returncode == 3, (hit.returncode, hit.stderr[-200:])
+
+
+@pytest.mark.parametrize('delay', [0.0, 0.5])
+def test_snapshot_during_revit_recreate_grow(ref, delay):
+    """--snapshot copies the source while the measured Revit save (move aside, recreate, grow) runs: a clean answer or a refusal, never a wrong answer"""
+    d, good = ref; f = os.path.join(d, 'c.rvt'); shutil.copyfile(SRC, f); t = time.time() - 100; os.utime(f, (t, t))
+    th = threading.Thread(target=revit_recreate_grow, args=(f, delay)); th.start(); rc, out, err = run(f, '--snapshot'); th.join()
+    assert (rc == 0 and out == good) or rc in (75, 1), 'torn snapshot: rc=%s out=%r err=%r' % (rc, out[:200], err[:200])
