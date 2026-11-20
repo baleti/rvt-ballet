@@ -16,12 +16,12 @@ if not os.path.exists(S) or not save.SaveSessions().available: print('skip'); sy
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 ss = save.SaveSessions()
 p = T + '/m.rte'; shutil.copy(S, p); h0 = sha(p); d = ss.doc('m', p)
-for dx in (49999.0, 1e-9, -49999.0):
+for dx in (49999.0, 9999.0, 1e-9, -49999.0):   # 49999 now refused at the edit stage (|v| <= 10000 guard, Revit far-from-origin dialog); 9999 exercises the gate with a large legal move
     shutil.copy(S, p); h0 = sha(p); d = ss.doc('m%s' % dx, p)
     try: nb, _ = edit.apply_full(d.buf, [edit.validate_op({'op': 'move', 'eid': 301595, 'dx': dx, 'dy': -dx, 'dz': dx / 2})])
     except edit.EditError as e:
-        assert abs(dx) < 1e-6, 'large move refused at edit stage: %s' % e
-        assert sha(p) == h0; print(dx, 'REFUSED at edit stage (below 1e-6 ft witness resolution) - original intact'); continue
+        assert abs(dx) < 1e-6 or abs(dx) > 10000, 'move refused at edit stage unexpectedly: %s' % e
+        assert sha(p) == h0; print(dx, 'REFUSED at edit stage (below 1e-6 ft resolution or above the 10000 ft guard) - original intact'); continue
     try:
         save.save_overwrite(ss, 'm%s' % dx, p, new_bytes=nb, manifest={'modified': ['el:301595']})
         assert sha(p) == hashlib.sha256(nb).hexdigest(); print(dx, 'ACCEPTED, file == edited bytes')
