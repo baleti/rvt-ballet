@@ -10,7 +10,8 @@ best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12
 ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
 nid = g.nextid; g.nextid += 1
 oz = struct.unpack_from('<3d', T['rec'], {nm: o for nm, o, e, _ in T['log']}['FamilyInstance.m_instOrigin'])[2]
-hd, rec, it = genlib2.make_column(g, T, nid, x, y, oz)
+try: hd, rec, it = genlib2.make_column(g, T, nid, x, y, oz)
+except Exception as e: sys.exit('REFUSED: template %d is not a plain structural column record (%r); nothing written' % (tid, e))
 g.new.append((hd, rec, it, nid)); g.rows.append(genlib._row(g, T, nid, 8, tr))
 g.latest_edits = [('Latest', lambda raw: P.patch(raw, tid, nid, ix)[0])]; g.edits = []
 g.commit(out); print('wrote', out, 'column id', nid, 'template', tid)
