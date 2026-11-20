@@ -996,14 +996,23 @@ def _rotz_residual(m0, m1, deg):
 
 def _bbox_class(buf, eid):
     """element class name from the geometry reader, '' if unknown"""
+    return _bbox_classes(buf, [eid])[eid]
+
+
+_BBOX_CACHE = [None, None]      # [buffer, {eid: class}] of the last file indexed: the save-time checks ask per op, each ask used to rebuild the whole index
+
+
+def _bbox_classes(buf, eids):
+    """{eid: class name or ''} for several elements with ONE geometry index of the file (one per element made a 20-element selection take 30 s and a 4000-element one about an hour)"""
     import sys, tempfile
+    if _BBOX_CACHE[0] is buf and isinstance(buf, bytes): return {e: _BBOX_CACHE[1].get(e, '') for e in eids}      # same bytes object (identity, held by the cache so it cannot be reused)
     for lib in (os.path.expanduser('~/rvt-research'), os.path.expanduser('~/rvt-research/write-lab')):
         if lib not in sys.path: sys.path.insert(0, lib)
     import rvt_geometry as G
     fd, tmp = _mk_tmp_rte()
     try:
         os.write(fd, buf); os.close(fd)
-        r = G.file_geometry_index(tmp); return str(r.get(eid, ''))
+        r = G.file_geometry_index(tmp); idx = {e: str(c) for e, c in r.items()}; (_BBOX_CACHE.__setitem__(0, buf), _BBOX_CACHE.__setitem__(1, idx)) if isinstance(buf, bytes) else None; return {e: idx.get(e, '') for e in eids}
     finally:
         try: os.remove(tmp)
         except OSError: pass
@@ -1468,10 +1477,13 @@ def recover_edits(ss, mid, src):
 def _refuse_dim_moves(buf, ops):
     """a LinearDimString move changes the record origin (the gate sees it) but Revit 2024 reads identical dimension segment origins afterwards (c2x-rvtmatrix, Snowdon Plumbing VM): the viewer must not promise it"""
     from .edit import EditError
-    for o in ops:
-        if o.get('op') == 'move':
-            try: cl = _bbox_class(buf, o['eid'])
-            except Exception: cl = ''
+    mv = [o for o in ops if o.get('op') == 'move']
+    if not mv: return
+    try: cls = _bbox_classes(buf, list({o['eid'] for o in mv}))
+    except Exception: cls = {}
+    for o in mv:
+        if True:
+            cl = cls.get(o['eid'], '')
             if cl == 'LinearDimString': raise EditError('element %d is a dimension: Revit does not honour a moved dimension record, so the move is refused' % o['eid'])
 
 
