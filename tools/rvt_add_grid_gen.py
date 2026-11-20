@@ -16,4 +16,4 @@ rec = g.stamp(bytes(rec)); hdr, _ = genlib.hdr_ids(T, nid, W)
 item = bytearray(T['item']); item[0:W] = idb
 g.new.append((bytes(hdr), rec, bytes(item), nid)); g.rows.append(genlib._row(g, T, nid, W, tr))
 g.latest_edits = [('Latest', lambda raw: P.patch_grid(raw, lv, gr, nid, ch)[0])]; g.edits = []
-g.commit(out); print('wrote', out, 'grid id', nid, 'name', ch, 'grids before', len(gr))
+import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote', out, 'grid id', nid, 'name', ch, 'grids before', len(gr))

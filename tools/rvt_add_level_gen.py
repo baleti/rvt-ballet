@@ -14,4 +14,4 @@ nid = g.nextid; g.nextid += 1
 hd, rec, it, row = genlib.make_level(g, TL, nid, name, z, tr); g.new.append((hd, rec, it, nid)); g.rows.append(row)
 g.latest_edits = [('Latest', lambda raw: P.patch(raw, lv, nid)[0])]
 g.edits = []
-g.commit(out); print('wrote', out, 'new level id', nid, 'template', tid, 'levels before', len(lv))
+import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote', out, 'new level id', nid, 'template', tid, 'levels before', len(lv))

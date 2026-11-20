@@ -37,4 +37,4 @@ ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
 nid = g.nextid; g.nextid += 1
 hd, rec, it = make_textnote(g, T, nid, x, y, text)
 g.new.append((hd, rec, it, nid)); g.rows.append(genlib._row(g, T, nid, 8, tr)); g.edits = []
-g.commit(out); print('wrote', out, 'TextNote id', nid)
+import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote', out, 'TextNote id', nid)

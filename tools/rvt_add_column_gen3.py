@@ -35,4 +35,4 @@ else:   # chained add: the companion gets a fresh id; single-pass remap of its o
     row = bytearray(S['row']); row[0:8] = struct.pack('<Q', sid); row[20:28] = struct.pack('<Q', sid)
     g.new.append((bytes(sh), bytes(sr), bytes(si), sid)); g.rows.append(bytes(row))
 g.latest_edits = [('Latest', lambda raw: P.patch(raw, did, nid, ix)[0])]; g.edits = []
-g.commit(out); print('wrote', out, 'column id', nid, 'symbol', dsym, 'instsym', dinst, 'donor', did, 'rec len', len(rec2))
+import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote', out, 'column id', nid, 'symbol', dsym, 'instsym', dinst, 'donor', did, 'rec len', len(rec2))

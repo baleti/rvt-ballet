@@ -29,4 +29,4 @@ ix = GEO.file_geometry_index(base)
 g.latest_edits = [('Latest', lambda raw: SP.patch(raw, ix, nids[0], nids[3]))]
 g.edits = []
 print('records staged', nids)
-g.commit(out); print('wrote ', out)
+import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote ', out)

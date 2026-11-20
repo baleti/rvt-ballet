@@ -14,3 +14,15 @@ def year_of(path):
     t = cfb.CFB(open(path, 'rb').read()).streams()['BasicFileInfo'].data.decode('utf-16-le', 'ignore'); m = re.search(r'(20\d\d)', t); return m.group(1) if m else None
 def same_year(base, tf):
     a, b = year_of(base), year_of(tf); assert a and a == b, ('base and template are from different Revit years (or unknown)', a, b)
+def atomic_commit(g, out, base=None):
+    """commit to OUT.part, re-read it with the reader, then rename; a crash or failure leaves no OUT and no .part"""
+    import os, sys
+    sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]; os.environ['RVT_GEOM'] = '1'
+    import rvt_geometry as G
+    assert base is None or os.path.realpath(base) != os.path.realpath(out), 'refusing to write over the base file (never in place)'
+    part = out + '.part'
+    try:
+        g.commit(part); n = len(G.file_geometry_index(part)); assert n > 0, 'written file does not read back'
+        os.replace(part, out)
+    finally:
+        if os.path.exists(part): os.remove(part)
