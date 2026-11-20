@@ -19,8 +19,8 @@ while ($sw.Elapsed.TotalSeconds -lt $Seconds) {
       try { $fi = New-Object IO.FileInfo $fp; $k = $fp.Substring($Dir.Length).TrimStart('\'); $now[$k] = "{0},{1},{2}" -f $fi.Length, $fi.LastWriteTimeUtc.Ticks, (FileId $fp) } catch { if ($rows.Count -lt 4) { $rows.Add("{0},FILEERR {1},,," -f $sw.ElapsedMilliseconds, ($_.Exception.Message -replace '[,\r\n]',' ')) } }
     }
   } catch { if ($rows.Count -lt 3) { $rows.Add("{0},ENUMERR {1},,," -f $sw.ElapsedMilliseconds, ($_.Exception.Message -replace '[,\r\n]',' ')) } }
-  foreach ($k in $now.Keys) { if ($last[$k] -ne $now[$k]) { $rows.Add("{0},{1},{2}" -f $sw.ElapsedMilliseconds, $k, $now[$k]) } }
-  foreach ($k in @($last.Keys)) { if (-not $now.ContainsKey($k)) { $rows.Add("{0},{1},GONE,," -f $sw.ElapsedMilliseconds, $k) } }
+  foreach ($k in $now.Keys) { if ($last[$k] -ne $now[$k]) { $rows.Add([string]$sw.ElapsedMilliseconds + "," + $k + "," + $now[$k]) } }
+  foreach ($k in @($last.Keys)) { if (-not $now.ContainsKey($k)) { $rows.Add([string]$sw.ElapsedMilliseconds + "," + $k + ",GONE,,") } }
   $last = $now
   if ($sw.ElapsedMilliseconds - $lastFlush -gt 1000) {   # incremental flush: a killed poller still leaves a CSV
     $lastFlush = $sw.ElapsedMilliseconds; $rows | Set-Content -Encoding ASCII $Out
