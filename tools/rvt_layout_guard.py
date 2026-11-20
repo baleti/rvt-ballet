@@ -1,0 +1,16 @@
+"""c6x-rvtwrite: refuse a clone-based ADD on a base that is not layout-compatible with the Revit-made template. Every 8-byte value in the template records that is an element id of the TEMPLATE file (and below its first new id) must be an element of the SAME class in the base. A foreign base (other model, other year) fails this, a same-origin base (the witness base, or its own add outputs) passes. Conservative: coincidences only cause extra refusals. usage (library): check(base_index, template_index, first_new_id, [records...]) raises AssertionError."""
+import struct
+def check(bix, tix, first_new, recs):
+    bad = []
+    for r in recs:
+        for i in range(0, len(r) - 7):
+            v = struct.unpack_from('<Q', r, i)[0]
+            if 0 < v < first_new and v in tix and str(tix[v]) != str(bix.get(v)): bad.append((v, str(tix[v]), str(bix.get(v))))
+    assert not bad, ('base is not layout-compatible with the template (id, template class, base class)', sorted(set(bad))[:5], len(set(bad)))
+def year_of(path):
+    import os, re, sys
+    sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab')]
+    import cfb
+    t = cfb.CFB(open(path, 'rb').read()).streams()['BasicFileInfo'].data.decode('utf-16-le', 'ignore'); m = re.search(r'(20\d\d)', t); return m.group(1) if m else None
+def same_year(base, tf):
+    a, b = year_of(base), year_of(tf); assert a and a == b, ('base and template are from different Revit years (or unknown)', a, b)

@@ -10,6 +10,8 @@ q = lambda r, L, n: struct.unpack_from('<Q', r, L[n][0])[0]
 dsym, dinst = q(D['rec'], LD, 'FamilyInstance.m_masterSymbolId'), q(D['rec'], LD, 'InstInfoBase.m_symbolId')
 tsym, tinst = q(T['rec'], LT, 'FamilyInstance.m_masterSymbolId'), q(T['rec'], LT, 'InstInfoBase.m_symbolId')
 assert dsym != tsym or True
+import rvt_layout_guard
+rvt_layout_guard.same_year(base, tf); rvt_layout_guard.check(ix, G.file_geometry_index(tf), tid, [T['rec'], T['hdr'], rvtgen.Gen(tf).template(tinst)['rec']])
 et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
 best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
 ea, eb, _ = struct.unpack_from("<3I", et, 6 + 40 * best + 8); tr = (eb, eb, eb)  # Revit own column row is (0x421,0x421,0x421); v2 used (0x41b,..) and was dropped

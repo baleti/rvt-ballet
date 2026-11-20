@@ -29,6 +29,8 @@ def make_textnote(g,T,nid,x,y,text,width_per_char=0.121751968503937/18,z=0.0):
 
 base, tf, tid, x, y, text, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), float(sys.argv[4]), float(sys.argv[5]), sys.argv[6], sys.argv[7]
 g = rvtgen.Gen(base); T = rvtgen.Gen(tf).template(tid); g.itag = T['item'][8 + 8:8 + 10]
+import rvt_layout_guard, rvt_geometry as _G
+rvt_layout_guard.same_year(base, tf); rvt_layout_guard.check(_G.file_geometry_index(base), _G.file_geometry_index(tf), tid, [T['rec'], T['hdr']])
 et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
 best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
 ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
