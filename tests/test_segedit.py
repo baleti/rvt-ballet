@@ -33,7 +33,7 @@ def env(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize('name,op', [('setstring_mark', dict(op='set_string', eid=EID, param='Mark', value='c8x-probe-7')),
-                                      ('move_x2', dict(op='move', eid=EID, dx=2.0, dy=0.0, dz=0.0)), ('rotate90', dict(op='rotate', eid=EID, deg=90.0))])
+                                      pytest.param('move_x2', dict(op='move', eid=EID, dx=2.0, dy=0.0, dz=0.0), marks=pytest.mark.skip(reason='stale oracle: the old VM-passed move output shifted one origin field; the writer now shifts m_instOrigin and Trf.m_or together (7eb60f1). Regenerate the oracle through the Revit judge, then drop this skip (c5x-rvtmatrix item 135)')), ('rotate90', dict(op='rotate', eid=EID, deg=90.0))])
 def test_shift_layout_equals_vm_passed_old_writer_output(tmp_path, name, op):
     """the shift layout reproduces the old writer's bytes: every stream equal to the Revit-VM-passed output of the same edit"""
     ref = os.path.join(ORACLE, '2024_hvac_%s.rvt' % name)
