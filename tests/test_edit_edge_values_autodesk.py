@@ -26,3 +26,7 @@ def test_int_out_of_range_refused(src, v):
     with pytest.raises(edit.EditError): _apply(src[0], {'op': 'set_num', 'eid': 15015, 'param': 'Begin with Riser', 'value': v, 'kind': 'Int'})
 def test_double_nonfinite_refused(src):
     with pytest.raises(edit.EditError): _apply(src[0], {'op': 'set_num', 'eid': 15015, 'param': 'Begin with Riser', 'value': 1e308, 'kind': 'Double'})
+def test_noop_set_string_refused(src):
+    """c2x-rvtmatrix item 97: writing the value a parameter already holds must be refused (no rewritten file for a no-op)"""
+    buf, pr, e = src
+    with pytest.raises(edit.EditError, match='already has the value'): _apply(buf, {'op': 'set_string', 'eid': e, 'param': 'Mark', 'value': pr[e]['params']['Mark']})
