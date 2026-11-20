@@ -28,10 +28,11 @@ itag=hb.template(tx)['item'][16:18]
 sys.path[:0]=[os.path.expanduser('~/rvt-research')]
 import rvt_xcache, rvt_famparams as F
 _have=set(F.captions(rvt_xcache.get_x_ro(sys.argv[1])['recs']).values())
-NAMES=['C3X'+k for k in ('text','int','number','length','yesno')]
+_KINDS=('text','int','number','length','yesno')[:int(os.environ.get('RVTGEN_NPARAM','5'))]      # experiment: 1 = the shape of Revit's own single-parameter add (2 new elements)
+NAMES=['C3X'+k for k in _KINDS]
 _dup=[n for n in NAMES if n in _have]
 if _dup: sys.exit('REFUSED: parameter(s) %s already defined in the file (same name gives the same shared GUID: duplicate definition); nothing written'%_dup)
-for k in ('text','int','number','length','yesno'): S.param(k,'C3X'+k)
+for k in _KINDS: S.param(k,'C3X'+k)
 g=S.g; known=set(g.e.m.ids)
 # Latest registries (decoded from a Revit-made pair, c5xbind): (1) external-param table [count u32][guid16 + paramId u64]* sorted by guid,
 # (2) binding map [count u32][categoryKey i64, n u32, bindingIds u64*]* sorted by key. Revit adds 24 B to (1) and one entry (or one id) to (2) per parameter.
