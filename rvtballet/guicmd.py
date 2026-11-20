@@ -80,6 +80,9 @@ def parse(line, eids):
                        else {'op': 'set_string', 'eid': e, 'param': param, 'value': val} for e in eids], 'set %s = %s' % (param, val)
 
 
+def _group(saves, mid, n_after, size): saves.__dict__.setdefault('_guicmd_groups', {}).setdefault(mid, []).append((n_after, size))
+
+
 def handle(saves, savemod, mid, src, body):
     """one command-bar edit line. Returns a JSON-able dict {ok, text, ...}; refusals are ok=False with the reason (never silent)."""
     line, eids = str(body.get('line', '')), body.get('eids') or []
@@ -94,19 +97,23 @@ def handle(saves, savemod, mid, src, body):
     if verb == 'undo':
         e = saves.edits(mid)
         if not e.ops: return {'ok': False, 'text': 'no pending edit to undo'}
-        e.undo(); savemod.sync_edits(saves, mid, src); return {'ok': True, 'verb': verb, 'n': len(e.ops), 'text': 'removed the last pending edit (%d pending)' % len(e.ops)}
+        grp = saves.__dict__.setdefault('_guicmd_groups', {}).setdefault(mid, [])      # [(ops count after the command, ops it recorded)]
+        while grp and grp[-1][0] > len(e.ops): grp.pop()      # entries made stale by another undo path
+        k = grp.pop()[1] if grp and grp[-1][0] == len(e.ops) else 1      # undo the WHOLE last command (one op per selected element), never a part of it
+        for _ in range(min(k, len(e.ops))): e.undo()
+        savemod.sync_edits(saves, mid, src); return {'ok': True, 'verb': verb, 'n': len(e.ops), 'text': 'removed the last pending edit (%d pending)' % len(e.ops)}
     info = saves.info(mid, src)
     if not info.get('open'): return {'ok': False, 'text': 'refused: this model cannot be edited (%s)' % (info.get('error') or 'unsupported Revit version; supported years are 2024, 2025 and 2026')}
     from . import edit as _ed
     if verb == 'set' and _ed.BACKEND() != 'rvtedit': return {'ok': False, 'text': 'refused: parameter edits need the rvtedit backend'}
-    try: j = savemod.add_edits(saves, mid, src, [{k: v for k, v in o.items() if k not in ('fallback', 'intform')} for o in ops])
+    try: j = savemod.add_edits(saves, mid, src, [{k: v for k, v in o.items() if k not in ('fallback', 'intform')} for o in ops]); _group(saves, mid, j['n'], len(ops))
     except Exception as ex:
         if verb == 'set' and any('fallback' in o for o in ops):      # numeric-looking value on a parameter stored as text: record it as text instead
             if all(o.get('intform') for o in ops):      # whole number: the parameter may be stored as an Int (counts, choices) rather than a Double
-                try: j = savemod.add_edits(saves, mid, src, [o['intform'] for o in ops])
+                try: j = savemod.add_edits(saves, mid, src, [o['intform'] for o in ops]); _group(saves, mid, j['n'], len(ops))
                 except Exception as exi: ex.int_reason = savemod.user_message(exi, savemod.error_status(exi)[0])
                 else: return {'ok': True, 'verb': verb, 'n': j['n'], 'text': 'pending: %s (integer) on %d element(s) (%d pending)' % (text, len(ops), j['n'])}
-            try: j = savemod.add_edits(saves, mid, src, [o.get('fallback', o) for o in ops])
+            try: j = savemod.add_edits(saves, mid, src, [o.get('fallback', o) for o in ops]); _group(saves, mid, j['n'], len(ops))
             except Exception as ex2:
                 st, code = savemod.error_status(ex2); return {'ok': False, 'code': code, 'text': 'refused: as a number: %s; as an integer: %s; as text: %s; nothing was recorded' % (savemod.user_message(ex, savemod.error_status(ex)[0])[:200], getattr(ex, 'int_reason', 'n/a (not a whole number)')[:200], savemod.user_message(ex2, st)[:200])}
             else: return {'ok': True, 'verb': verb, 'n': j['n'], 'text': 'pending: %s on %d element(s) (%d pending)' % (text, len(ops), j['n'])}

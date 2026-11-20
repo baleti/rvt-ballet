@@ -63,6 +63,11 @@ async def e2e():
         else:
             j = await (await cmd('set Mark "GUI-7"')).json(); assert j['ok'] and j['n'] == 1, j
         j = await (await cmd('move 1 0 0', [2147000000])).json(); assert not j['ok'], j
+        j = await (await cmd('move 1 0 0', [EID, 2147000000])).json(); assert not j['ok'], j      # mixed selection: one bad id refuses the whole command
+        j = await (await cmd('rotate 10', [2147000000, EID])).json(); assert not j['ok'], j
+        if MODE == 'move': j = await (await cmd('move 1 0 0', [301592, EID])).json(); print('mixed real selection ->', j['ok'], j['text'][:110]); n1 = (await (await cmd('pending')).json())['n']; assert n1 == (3 if j['ok'] else 1), ('all or none broken', n1, j)
+        if MODE == 'move' and j['ok']:
+            u = await (await cmd('undo')).json(); assert u['ok'] and u['n'] == 1, ('UNDO must remove the whole 2-element command', u)      # back to the single pending move
         j = await (await cmd('pending')).json(); assert j['n'] == 1, 'refused edit must record nothing'
         out = _T + '/o.rvt'; j = await (await cmd('saveas ' + out)).json(); assert j.get('client') == 'saveas' and j['text'] == out, j
         r = await c.post('/api/m/m/saveas', json={'dest': out}, timeout=TO); t = await r.text(); assert r.status == 200, t
