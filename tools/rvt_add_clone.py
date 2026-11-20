@@ -30,6 +30,7 @@ import rvt_idlist as idlist
 ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True)
 ap.add_argument('--dx',type=float,default=3.0); ap.add_argument('--dy',type=float,default=4.0); ap.add_argument('--dz',type=float,default=0.0); ap.add_argument('--count',type=int,default=1); ap.add_argument('--nolatest',action='store_true'); ap.add_argument('--force',action='store_true',help='skip the dependents screen (instances that own children corrupt the model when copied)')
 a=ap.parse_args()
+if a.force and not os.environ.get('RVT_ADD_FORCE_UNSAFE'): sys.exit('REFUSED: --force switches off the dependents and counter guards (the copy can corrupt the model); it also needs RVT_ADD_FORCE_UNSAFE=1 and is for experiments on throwaway copies only; nothing written')
 if not os.environ.get('RVT_ADD_DAMAGED_FORCE'):      # a damaged input (bad gzip member / ECC page) was silently cloned into an 'ok' output (64 flipped bytes, 3 of 3 positions); refuse before building
     import rvt_scan as _S, rvt2text as _T, rvt_entities as _E
     _o = _S.load(a.seed)[0]; _bad = {}
