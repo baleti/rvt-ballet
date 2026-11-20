@@ -18,6 +18,17 @@ raw = open(SC, 'rb').read(); cases = {}
 b = bytearray(raw); k = chain[len(chain) // 2]; b[fatpos(k):fatpos(k) + 4] = struct.pack('<I', k); cases['selfloop'] = bytes(b)
 b = bytearray(raw); b[fatpos(k):fatpos(k) + 4] = struct.pack('<I', 0x7FFFFF00); cases['outside'] = bytes(b)
 b = bytearray(raw); b[fatpos(chain[-1]):fatpos(chain[-1]) + 4] = struct.pack('<I', chain[0]); cases['cycle_to_head'] = bytes(b)
+
+hdr = raw[:512]; dirs = []; sec = struct.unpack('<I', hdr[48:52])[0]
+while sec < 0xFFFFFFFA and len(dirs) < 10**5: dirs.append(sec); sec = o.fat[sec]
+def entpos(sid): return (dirs[sid // (ss // 128)] + 1) * ss + (sid % (ss // 128)) * 128
+sid = o.direntries.index(big)
+b = bytearray(raw); b[entpos(sid) + 120:entpos(sid) + 124] = struct.pack('<I', big.size + 50 * 1048576); cases['dirsize_oversize'] = bytes(b)
+b = bytearray(raw); b[entpos(sid) + 120:entpos(sid) + 124] = struct.pack('<I', 0); cases['dirsize_zero'] = bytes(b)
+mini = [e for e in o.direntries if e and e.entry_type == 2 and e.size < o.minisectorcutoff and e.size > 64]
+mf = struct.unpack('<I', hdr[60:64])[0]
+if mini and mf < 0xFFFFFFFA:
+    m0 = mini[0].isectStart; b = bytearray(raw); q = (mf + 1) * ss + m0 * 4; b[q:q + 4] = struct.pack('<I', m0); cases['minifat_selfloop'] = bytes(b)
 bad = []
 for name, data in cases.items():
     d = tempfile.mkdtemp(dir=T); p = d + '/src.rte'; open(p, 'wb').write(data); h0 = hashlib.sha256(data).hexdigest()
