@@ -1,0 +1,37 @@
+"""c6x-rvtwrite item 8: EXPERIMENTAL TextNote ADD on a Revit-saved 2024 project: record cloned from a Revit-made TextNote (TEMPLATE_FILE/ID), new id, position, text; Latest needs NO change (Revit's own add leaves Global/Latest byte identical). usage: rvt_add_text_gen.py BASE TEMPLATE_FILE TEMPLATE_ID X Y TEXT OUT. Judge in the Revit VM."""
+import sys, os, struct
+WL = os.path.expanduser('~/rvt-research/write-lab'); sys.path[:0] = [WL, os.path.expanduser('~/rvt-research')]; os.environ['RVT_GEOM'] = '1'
+import re as _re
+import rvtgen, genlib, genlib2
+from genlib2 import rep, setphase, restamp
+def make_textnote(g,T,nid,x,y,text,width_per_char=0.121751968503937/18,z=0.0):
+    """clone a Revit-made TextNote (house_base 301590) with new id, position and text (BMP chars; rich-text stream rewritten)."""
+    W=8; L={n:(o,e) for n,o,e,_ in T['log']}; idb=nid.to_bytes(W,'little'); r=bytes(T['rec'])
+    f0,f1=L['TextElement.m_arrTextFragments']; rt0,rt1=L['RtfData.m_arrRtfStream']
+    old=r[f0:f1]; assert struct.unpack_from('<I',old,0)[0]==1
+    n=len(text); u=text.encode('utf-16-le')
+    frag=struct.pack('<I',1)+struct.pack('<I',n)+u+struct.pack('<I',n)+old[len(old)-12:]        # count, len, utf16, nLengthInRichEditCtrl, mask/effects/numbering
+    rtf=r[rt0+4:rt1]; i=_re.search(rb'\\fs\d+ ',rtf).end(); j=rtf.index(b'\\par',i)
+    rtf=rtf[:i]+text.encode('cp1252',errors='replace').replace(b'\\',b'\\\\')+rtf[j:]
+    body=r[:f0]+frag+r[f1:rt0]+struct.pack('<I',len(rtf))+rtf+r[rt1:]
+    rec=bytearray(body); dfrag=len(frag)-(f1-f0)
+    def sh(nm): return L[nm][0]+(dfrag if L[nm][0]>=f1 else 0)       # fields between the fragment and the rtf stream only shift by the fragment growth
+    rec[4:12]=idb; rec[L['Element.m_id'][0]:L['Element.m_id'][1]]=idb
+    struct.pack_into('<3d',rec,sh('TextElement.m_orig'),x,y,z)
+    w=width_per_char*n
+    for nm in ('TextElement.m_lineWidth','TextElement.m_maxWidth','TextElement.m_trueWidth'): struct.pack_into('<d',rec,sh(nm),w)
+    hdr=bytearray(T['hdr']); hdr[0:W]=idb
+    hl={a:(b,c) for a,b,c,_ in T['hlog']}
+    item=bytearray(T['item']); rep(item,T['tid'].to_bytes(W,'little'),idb)
+    rec=bytearray(g.stamp(bytes(rec))); setphase(hdr); setphase(rec); rec=g.stamp(bytes(rec)); setphase(item); item=restamp(bytes(item),W)
+    return bytes(hdr),bytes(rec),bytes(item)
+
+base, tf, tid, x, y, text, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), float(sys.argv[4]), float(sys.argv[5]), sys.argv[6], sys.argv[7]
+g = rvtgen.Gen(base); T = rvtgen.Gen(tf).template(tid); g.itag = T['item'][8 + 8:8 + 10]
+et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
+best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
+ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
+nid = g.nextid; g.nextid += 1
+hd, rec, it = make_textnote(g, T, nid, x, y, text)
+g.new.append((hd, rec, it, nid)); g.rows.append(genlib._row(g, T, nid, 8, tr)); g.edits = []
+g.commit(out); print('wrote', out, 'TextNote id', nid)
