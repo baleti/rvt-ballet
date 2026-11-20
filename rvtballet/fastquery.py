@@ -481,6 +481,7 @@ LAZY = os.environ.get('RVT_Q_LAZY', '1') == '1'     # collect under SEL: auxilia
 SEL_EARLY = os.environ.get('RVT_Q_SEL_EARLY', '1') == '1'   # SEL phase A tasks submitted during the walks
 HDR101 = os.environ.get('RVT_Q_HDR101', '1') == '1'     # SEL collect: category / family / owner view read from the phase A 101 header (fixed offsets), no headers pass
 HDR101_CHECK = os.environ.get('RVT_Q_HDR101_CHECK', '0') == '1'     # also run the headers pass and log every difference (verification)
+WALLCOPY = os.environ.get('RVT_Q_WALLCOPY', '1') == '1'     # collect: drop walls owned by a Family element (copies inside a family definition; not in Revit's list)
 UNSUP_CHECK = os.environ.get('RVT_Q_UNSUP_CHECK', '1') == '1'     # refuse (exit 1) a file whose layout the cold reader cannot walk instead of printing an empty answer
 HDR101_CLASSES = os.environ.get("RVT_Q_HDR101_CLASSES", "1") == "1"     # classes() (sheets): ElementHeaders from the SEL phase A 101 pass instead of a headers pass
 SEL_ET = os.environ.get('RVT_Q_SEL_ET', '1') == '1'     # SEL winners: only ids in the ElemTable (the only ids the decoders accept)
@@ -1928,6 +1929,27 @@ def collect(path, cls=None, category=None, fields=None, where=None, workers=None
                 log('HDR101_CHECK: %d rows, %d differ, %d missing in phase A' % (len(rows), bad_, len(miss_)))
         elif rows:
             hdr = headers(E, segtab, tasks, res, list(rows))
+        if WALLCOPY and rows:
+            # walls whose ElemTable +28 owner is a Family element are wall copies inside a family definition (in-place family): the Revit API collector does not list them.
+            # Evidence (Revit API dumps gt4 of 60 public samples): 7 of 7 such walls are not in Revit's list (2020 Residential +4, 2024/2025/2026 Site +1 each), while the 36 walls
+            # of the 2020 Commercial sample that have an owner (a parent Wall: stacked/curtain children) are all listed; owner class Wall keeps the row.
+            wl = _class_set(G['cls'], ('Wall',)); cand = {e: owner_of(e) for e, (c, r) in rows.items() if c in wl}
+            cand = {e: o for e, o in cand.items() if o is not None}
+            if cand:
+                import numpy as np
+                oh = {}; h101_ = getattr(E, 'hdr101', None)
+                if h101_ is not None:
+                    ie_, hh_, ht_ = h101_; oa = np.asarray(sorted(set(cand.values())), np.int64); k2 = np.searchsorted(ie_, oa); k2[k2 >= len(ie_)] = 0; ok2 = ie_[k2] == oa
+                    oh = {int(e_): int(ht_[j_]) for e_, j_ in zip(oa[ok2].tolist(), k2[ok2].tolist())}
+                    miss2 = [int(o) for o in set(cand.values()) if int(o) not in oh]
+                else: miss2 = [int(o) for o in set(cand.values())]
+                if miss2:
+                    for e_, h_ in headers(E, segtab, tasks, res, miss2).items(): oh[e_] = int(h_[3]) if isinstance(h_[3], int) else -1
+                drop = set()
+                for e, o in cand.items():
+                    cd = oh.get(int(o), -1)
+                    if 12 <= cd < 12 + len(G['cls']) and G['cls'][cd - 12]['name'] == 'Family': drop.add(e)
+                if drop: rows = {e: v for e, v in rows.items() if e not in drop}
         # categories: header id, sub/user categories through CategoryElem parents (as fastinfo / categories.resolve)
         parent = {}
         for (e, c), r in full.items():
