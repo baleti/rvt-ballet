@@ -2,7 +2,7 @@
 A no-edit SAVE AS / in-place save must either refuse (exception, source untouched) or write bytes identical to the mutated source; never a silently altered output. Skips without the scene."""
 import os, sys, struct, tempfile, shutil, hashlib
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, HERE)
-SC = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')
+SC = os.environ.get('HOSTILE_SRC') or os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')
 if not os.path.exists(SC): print('skipped (scene missing)'); sys.exit(0)
 T = tempfile.mkdtemp(); os.environ.update(SAVEGATE_JOURNAL=T + '/j', SAVEGATE_CACHE=T + '/c', RVTBALLET_EDIT_BACKEND='rvtedit')
 from rvtballet import save
