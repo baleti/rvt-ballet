@@ -1,0 +1,18 @@
+"""c6x-rvtwrite item 3: EXPERIMENTAL Grid ADD on a Revit-saved 2024 Snowdon Structural base, record cloned from Revit's own add (template file = Revit-made after with the grid), geometry and name 'F' as Revit made it. usage: rvt_add_grid_gen.py BASE TEMPLATE_FILE TEMPLATE_GRID_ID OUT. Judge in the Revit VM before any claim."""
+import sys, os, struct
+WL = os.path.expanduser('~/rvt-research/write-lab'); sys.path[:0] = [WL, os.path.expanduser('~/rvt-research'), os.path.dirname(os.path.abspath(__file__))]; os.environ['RVT_GEOM'] = '1'
+import rvtgen, genlib, rvt_geometry as G, rvt_level_latest_patch as P
+base, tf, tid, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+ix = G.file_geometry_index(base); lv = sorted(e for e, v in ix.items() if str(v) == 'Level'); gr = sorted(e for e, v in ix.items() if str(v) == 'Grid')
+g = rvtgen.Gen(base); T = rvtgen.Gen(tf).template(tid); g.itag = T['item'][8 + 8:8 + 10]
+et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
+best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
+ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
+nid = g.nextid; g.nextid += 1; W = 8; idb = nid.to_bytes(W, 'little'); L = {nn: (o, e) for nn, o, e, _ in T['log']}
+rec = bytearray(T['rec']); rec[4:12] = idb; genlib.rep(rec, T['tid'].to_bytes(W, 'little'), idb)
+name = bytes(rec[L['DatumPlane.m_text'][0]:L['DatumPlane.m_text'][1]]); ch = name[4:5].decode()
+rec = g.stamp(bytes(rec)); hdr, _ = genlib.hdr_ids(T, nid, W)
+item = bytearray(T['item']); item[0:W] = idb
+g.new.append((bytes(hdr), rec, bytes(item), nid)); g.rows.append(genlib._row(g, T, nid, W, tr))
+g.latest_edits = [('Latest', lambda raw: P.patch_grid(raw, lv, gr, nid, ch)[0])]; g.edits = []
+g.commit(out); print('wrote', out, 'grid id', nid, 'name', ch, 'grids before', len(gr))
