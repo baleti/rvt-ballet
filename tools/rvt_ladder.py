@@ -29,3 +29,13 @@ for mode in ('fit', 'shift'):
     if os.path.exists(d): os.remove(d)
     try: s.write(d, mode=mode); emit('L3' + mode[0], d)
     except S.Refused as e: print('L3%s\tREFUSED\t%s' % (mode[0], str(e)[:160]))
+# L4x: grow the same string by one character WITHOUT fixing the record length (negative control: expected to be rejected; the fixed-length L4 needs an element-level edit)
+s = S.Session(src); off = None
+for k in range(len(s.sp.mem)):
+    i = s.J.raw(k).find(pat)
+    if i >= 0: off = s.sp.offs[k] + i + 8; break
+s._replace(off, 2, 'xy'.encode('utf-16-le'), 'ladder L4x')
+d = os.path.join(od, 'L4x.rvt')
+if os.path.exists(d): os.remove(d)
+try: s.write(d, mode='shift'); emit('L4x', d)
+except S.Refused as e: print('L4x\tREFUSED\t%s' % str(e)[:160])
