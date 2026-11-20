@@ -88,6 +88,6 @@ def test_truncated_during_read(tmp_path):
     size = os.path.getsize(p)
     q = start(p, 0); time.sleep(min(0.4, dur / 3)); os.truncate(p, size // 3)
     out, err = q.communicate(timeout=600)
-    assert q.returncode > 0, ('killed by signal', q.returncode, err[-300:])
+    assert q.returncode in (1, 75), ('expected exit 1 (not a complete .rvt) or 75 (changed during read); a signal death is negative', q.returncode, err[-300:])
     assert 'Traceback' not in err, err[-600:]
-    assert out == '' or q.returncode == 3, (q.returncode, out[:200])
+    assert out == '', ('an answer was printed for a file that was truncated mid-read', out[:200])
