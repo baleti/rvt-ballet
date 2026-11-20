@@ -27,6 +27,8 @@ Select elements, press `:` or `/`, type a verb. Each verb records a PENDING edit
 | `UNDO`, `PENDING` | drop the last pending edit, list pending edits | |
 | `SAVE`, `SAVEAS path` | the same Save / Save as buttons (gate, backup, verify) | SAVE needs overwrite enabled (off by default) |
 
+`UNDO` (Ctrl+Z, and the toolbar Undo edit button) removes the whole last command, so a move of five selected elements is undone as one. A command takes at most 5000 elements and is all or none: if any element is refused nothing is recorded. Duplicate ids in a selection count once.
+
 Keys: Ctrl+Z undo, Ctrl+S save, Ctrl+Shift+S save as (only when no text field has focus). Supported per year is exactly `rvt-ballet edit --list-ops`: 2020-2023 files are refused; wall, floor and roof moves are not supported; add is refused. Tests: `tests/test_guicmd.py`.
 
 `rvt-view` is a deprecated shim that prints "rvt-view is now rvt-ballet" and runs `rvt-ballet`. Edits go through exactly the code of the viewer's //commands and SAVE!.
