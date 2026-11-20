@@ -257,7 +257,10 @@ def make_app(models):
     async def edit_undo(req):
         mid, d = mdir(req)
         if mid in saves.busy: return web.json_response({'ok': False, 'code': 'locked', 'error': 'a save of this model is in progress'}, status=423)
-        try: op = saves.edits(mid).undo(); savemod.sync_edits(saves, mid, PluginContext(models).source_path(mid))
+        try:
+            from . import guicmd; e0 = saves.edits(mid)
+            if not e0.ops: from .edit import EditError; raise EditError('nothing to undo')
+            op = e0.ops[-1]; guicmd.undo_last(saves, savemod, mid, PluginContext(models).source_path(mid))
         except Exception as e:
             st, code = savemod.error_status(e); return web.json_response({'ok': False, 'code': code, 'error': savemod.user_message(e, st)}, status=st)
         return web.json_response({'ok': True, 'undone': op, 'n': len(saves.edits(mid).ops)})

@@ -83,6 +83,17 @@ def parse(line, eids):
 def _group(saves, mid, n_after, size): saves.__dict__.setdefault('_guicmd_groups', {}).setdefault(mid, []).append((n_after, size))
 
 
+def undo_last(saves, savemod, mid, src):
+    """undo the WHOLE last command-bar command (one op per selected element), else one op; used by the UNDO verb and the toolbar button"""
+    e = saves.edits(mid)
+    grp = saves.__dict__.setdefault('_guicmd_groups', {}).setdefault(mid, [])      # [(ops count after the command, ops it recorded)]
+    while grp and grp[-1][0] > len(e.ops): grp.pop()      # entries made stale by another undo path
+    k = grp.pop()[1] if grp and grp[-1][0] == len(e.ops) else 1      # undo the WHOLE last command (one op per selected element), never a part of it
+    for _ in range(min(k, len(e.ops))): e.undo()
+    savemod.sync_edits(saves, mid, src)
+    return k
+
+
 def handle(saves, savemod, mid, src, body):
     """one command-bar edit line. Returns a JSON-able dict {ok, text, ...}; refusals are ok=False with the reason (never silent)."""
     line, eids = str(body.get('line', '')), body.get('eids') or []
@@ -97,11 +108,7 @@ def handle(saves, savemod, mid, src, body):
     if verb == 'undo':
         e = saves.edits(mid)
         if not e.ops: return {'ok': False, 'text': 'no pending edit to undo'}
-        grp = saves.__dict__.setdefault('_guicmd_groups', {}).setdefault(mid, [])      # [(ops count after the command, ops it recorded)]
-        while grp and grp[-1][0] > len(e.ops): grp.pop()      # entries made stale by another undo path
-        k = grp.pop()[1] if grp and grp[-1][0] == len(e.ops) else 1      # undo the WHOLE last command (one op per selected element), never a part of it
-        for _ in range(min(k, len(e.ops))): e.undo()
-        savemod.sync_edits(saves, mid, src); return {'ok': True, 'verb': verb, 'n': len(e.ops), 'text': 'removed the last pending edit (%d pending)' % len(e.ops)}
+        undo_last(saves, savemod, mid, src); return {'ok': True, 'verb': verb, 'n': len(e.ops), 'text': 'removed the last pending edit (%d pending)' % len(e.ops)}
     info = saves.info(mid, src)
     if not info.get('open'): return {'ok': False, 'text': 'refused: this model cannot be edited (%s)' % (info.get('error') or 'unsupported Revit version; supported years are 2024, 2025 and 2026')}
     from . import edit as _ed
