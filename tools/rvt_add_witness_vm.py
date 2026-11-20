@@ -13,20 +13,26 @@ Action<string, Action<Document>> job = (tag, act) => {
     d.Close(false); Console.WriteLine("ok " + tag);
   } catch (Exception e) { Console.WriteLine("FAIL " + tag + " " + e.Message); }
 };
+var Tags = "@@TAGS@@";
 Func<Document, BuiltInCategory, FamilySymbol> sym = (d, c) => { var s = new FilteredElementCollector(d).OfCategory(c).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().First(); if (!s.IsActive) s.Activate(); return s; };
 Func<Document, Level> lvl = d => new FilteredElementCollector(d).OfClass(typeof(Level)).Cast<Level>().OrderBy(l => l.Elevation).First();
-job("A", null);
-job("col", d => { var l = lvl(d); var i = d.Create.NewFamilyInstance(new XYZ(5, 5, l.Elevation), sym(d, BuiltInCategory.OST_StructuralColumns), l, StructuralType.Column); Console.WriteLine("col " + i.Id); });
-job("beam", d => { var l = lvl(d); var i = d.Create.NewFamilyInstance(Line.CreateBound(new XYZ(0, 0, l.Elevation + 10), new XYZ(10, 0, l.Elevation + 10)), sym(d, BuiltInCategory.OST_StructuralFraming), l, StructuralType.Beam); Console.WriteLine("beam " + i.Id); });
-job("sheet", d => { var s = ViewSheet.Create(d, ElementId.InvalidElementId); Console.WriteLine("sheet " + s.Id); });
-job("view", d => { var vft = new FilteredElementCollector(d).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(v => v.ViewFamily == ViewFamily.FloorPlan); var l = Level.Create(d, 999.0); var v2 = ViewPlan.Create(d, vft.Id, l.Id); Console.WriteLine("view " + v2.Id); });
-job("text", d => { var v = new FilteredElementCollector(d).OfClass(typeof(ViewPlan)).Cast<ViewPlan>().First(x => !x.IsTemplate); var tt = new FilteredElementCollector(d).OfClass(typeof(TextNoteType)).First(); var n = TextNote.Create(d, v.Id, new XYZ(1, 1, 0), "c6x witness", tt.Id); Console.WriteLine("text " + n.Id); });
+if (Tags.Contains("|A|")) job("A", null);
+if (Tags.Contains("|col|")) job("col", d => { var l = lvl(d); var i = d.Create.NewFamilyInstance(new XYZ(5, 5, l.Elevation), sym(d, BuiltInCategory.OST_StructuralColumns), l, StructuralType.Column); Console.WriteLine("col " + i.Id); });
+if (Tags.Contains("|beam|")) job("beam", d => { var l = lvl(d); var i = d.Create.NewFamilyInstance(Line.CreateBound(new XYZ(0, 0, l.Elevation + 10), new XYZ(10, 0, l.Elevation + 10)), sym(d, BuiltInCategory.OST_StructuralFraming), l, StructuralType.Beam); Console.WriteLine("beam " + i.Id); });
+if (Tags.Contains("|sheet|")) job("sheet", d => { var s = ViewSheet.Create(d, ElementId.InvalidElementId); Console.WriteLine("sheet " + s.Id); });
+if (Tags.Contains("|view|")) job("view", d => { var vft = new FilteredElementCollector(d).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(v => v.ViewFamily == ViewFamily.FloorPlan); var l = Level.Create(d, 999.0); var v2 = ViewPlan.Create(d, vft.Id, l.Id); Console.WriteLine("view " + v2.Id); });
+if (Tags.Contains("|text|")) job("text", d => { var v = new FilteredElementCollector(d).OfClass(typeof(ViewPlan)).Cast<ViewPlan>().First(x => !x.IsTemplate); var tt = new FilteredElementCollector(d).OfClass(typeof(TextNoteType)).First(); var n = TextNote.Create(d, v.Id, new XYZ(1, 1, 0), "c6x witness", tt.Id); Console.WriteLine("text " + n.Id); });
 Console.WriteLine("done");'''
+TAGS = [t for t in os.environ.get('WIT_TAGS', 'A,col,beam,sheet,view,text').split(',') if t]
+cs = cs.replace('@@TAGS@@', '|' + '|'.join(TAGS) + '|')
 os.makedirs(out, exist_ok=True)
 with guest.vmlock():
     guest.put(base, 'C:/wl/wit_base.rvt'); p = guest.fresh(2024)
     o = guest.run_job(2024, p, cs, 'witc6x', 5400); print(o[-1500:])
-    for n in ('A', 'col', 'beam', 'sheet', 'view', 'text'):
-        try: guest.get('C:/wl/out/w_%s.rvt' % n, '%s/%s.rvt' % (out, n), 900)
-        except Exception as e: print('get fail', n, repr(e)[:100])
+    for n in TAGS:
+        for attempt in range(3):      # the first pull of beam.rvt arrived truncated (21.6 of 27.9 MB): retry and validate the CFB
+            try:
+                dst = '%s/%s.rvt' % (out, n); guest.get('C:/wl/out/w_%s.rvt' % n, dst, 900)
+                sys.path.insert(0, os.path.expanduser('~/rvt-research')); import rvt_scan; rvt_scan.load(dst); break
+            except Exception as e: print('get/validate fail', n, attempt, repr(e)[:120])
     guest.down(2024)
