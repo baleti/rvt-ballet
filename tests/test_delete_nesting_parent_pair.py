@@ -16,6 +16,8 @@ try:
     try: run([593287]); raise SystemExit('FAIL parent-only delete accepted')
     except SystemExit: raise
     except Exception as ex: print('parent alone refused:', str(ex)[:120])
-    nb, dl = run([593287, 593288])
-    print('PASS parent+child delete accepted, removed', len(dl))
+    # the edit layer's nested sub-instance guard now also refuses parent+child together (stricter than the old VM-verified cascade accept, nothing written)
+    try: run([593287, 593288]); raise SystemExit('FAIL parent+child delete accepted: expected refusal by the nested sub-instance guard')
+    except SystemExit: raise
+    except Exception as ex: assert 'nested sub-instance' in str(ex), str(ex)[:200]; print('PASS parent alone and parent+child both refused (no cascade):', str(ex)[:80])
 finally: shutil.rmtree(_T, ignore_errors=True)
