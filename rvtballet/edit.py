@@ -723,7 +723,7 @@ def _rvtedit_pass(a, b, ops):
                 if o['field'] == 'SymbolInfo.m_name': _check_symbol_name_unique(a, o)
                 ed._str_edit(o['eid'], o['field'], o['value'], o['match'])
         except (IndexError, KeyError, StopIteration, AssertionError, struct_error()) as e:
-            try: _gone = o['op'] in ('move', 'rotate') and o['eid'] not in ed.g.e.m.ids
+            try: _gone = o['eid'] not in ed.g.e.m.ids
             except Exception: _gone = False
             if _gone: raise EditError('element %d does not exist in this file (deleted or never present): %s refused; nothing was changed' % (o['eid'], o['op']))
             hint = ' (the record layout of this kind of element, e.g. a group member, is not handled by the edit backend)' if o['op'] in ('move', 'rotate') else ''
