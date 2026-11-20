@@ -28,6 +28,7 @@ def cat_color(name):
     return colorsys.hls_to_rgb(h, 0.62, 0.35)
 
 from .build_util import g
+from .elemindex import imap_failfast
 
 HOSTED_CUT_CATS = ('Doors', 'Windows', 'Generic Models')
 
@@ -1196,7 +1197,7 @@ def prefetch_reader_meshes(ctx, els, prog=None, on_partial=None):
         except Exception: pass
         _PF['ctx'] = ctx; chunk = 12; parts = [todo[k:k + chunk] for k in range(0, total, chunk)]
         with mp.get_context('fork').Pool(nw) as pool:
-            for res in pool.imap_unordered(_prefetch_chunk, parts):
+            for res in imap_failfast(pool, _prefetch_chunk, parts, unordered=True):
                 for e, r, why in res:
                     if why: ctx._why[e] = why
                     account(e, r)
@@ -1436,7 +1437,7 @@ def run_geometry(ctx, els, prog, workers=None, on_partial=None):
     else:
         last_partial = time.time(); done_el = 0
         with mp.get_context('fork').Pool(nw) as pool:
-            for k, r in enumerate(pool.imap_unordered(_geo_chunk, chunks)):
+            for k, r in enumerate(imap_failfast(pool, _geo_chunk, chunks, unordered=True)):
                 res += r; done_el = min(n, (k + 1) * step)
                 prog.set('geometry', 0.4 + 0.6 * (k + 1) / len(chunks), 'geometry %d/%d chunks (%d workers)' % (k + 1, len(chunks), nw) if k % 10 == 0 else '', done=done_el, total=n, sub='Building meshes (%d workers)' % nw)
                 if on_partial and k + 1 < len(chunks) and time.time() - last_partial > float(os.environ.get('RVT_PARTIAL_SECS', '12')): on_partial(res, done_el, n); last_partial = time.time()

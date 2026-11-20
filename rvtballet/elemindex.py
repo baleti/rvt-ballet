@@ -106,10 +106,10 @@ def _ids(o, W):
     return np.unique(a)
 
 
-def imap_failfast(pool, fn, items, chunksize=1, poll=15.0):
+def imap_failfast(pool, fn, items, chunksize=1, poll=15.0, unordered=False):
     """pool.imap that raises RuntimeError instead of waiting for ever when a worker process dies (OOM kill, memory guard): multiprocessing.Pool respawns the worker silently and the lost task never completes."""
     import multiprocessing as mp
-    pids = {p.pid for p in pool._pool}; it = pool.imap(fn, items, chunksize=chunksize)
+    pids = {p.pid for p in pool._pool}; it = (pool.imap_unordered if unordered else pool.imap)(fn, items, chunksize=chunksize)
     while True:
         try: yield it.next(poll)
         except StopIteration: return
