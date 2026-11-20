@@ -14,6 +14,7 @@ import rvt_idremap
 remap = lambda b: rvt_idremap.remap_ids(b, m)
 import rvt_sheet_latest_patch as SP0, adiff
 _pos, _k = SP0.counter(adiff.graw(base, 'Global/Latest')); _tpos, _tk = SP0.counter(adiff.graw(tf, 'Global/Latest'))   # template file counter is the template's own new number
+import rvt_name_guard; rvt_name_guard.require_free(base, 'sheets', 'S%03d' % (_k + 1))
 OLDN = ('S%03d' % _tk).encode('utf-16-le'); NEWN = ('S%03d' % (_k + 1)).encode('utf-16-le')
 for t, nn in m.items():
     T = G2.template(t); rec = remap(T['rec']); c = bytes(rec).count(OLDN)

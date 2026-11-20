@@ -5,6 +5,7 @@ def names(path, kind):
     r = subprocess.run([exe, kind, path, '--tsv'], capture_output=True, text=True, timeout=900)
     if r.returncode: raise SystemExit('REFUSED: cannot read existing %s (%s); nothing written' % (kind, r.stderr.strip()[:100]))
     lines = [l for l in r.stdout.splitlines() if l.strip()]
+    if kind == 'sheets': return {x[1].strip().casefold() for x in (l.split('\t') for l in lines[1:]) if len(x) > 1}      # sheets: id, number, name, ... (the NUMBER must be unique)
     if kind == 'grids': return {l.split('\t')[0].strip().casefold() for l in lines}      # grids --tsv prints one name per line, no header
     return {x[1].strip().casefold() for x in (l.split('\t') for l in lines[1:]) if len(x) > 1}      # levels: id, name, elevation with a header
 def require_free(path, kind, name):
