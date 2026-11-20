@@ -21,6 +21,11 @@ def trunc_rewrite(f, delay):
         for i in range(0, len(b), 1 << 20): o.write(b[i:i + (1 << 20)]); o.flush(); time.sleep(0.01)
 def temp_rename(f, delay):
     time.sleep(delay); shutil.copyfile(SRC, f + '.tmp'); os.replace(f + '.tmp', f)
+def revit_recreate_grow(f, delay):
+    """measured Revit 2024 Save As: old file moved aside to <name>.0001.rvt, a new file at the same path grows in steps"""
+    time.sleep(delay); b = open(SRC, 'rb').read(); base, ext = os.path.splitext(f); os.replace(f, base + '.0001' + ext)
+    with open(f, 'wb') as o:
+        for i in range(0, len(b), 1 << 20): o.write(b[i:i + (1 << 20)]); o.flush(); time.sleep(0.05)
 def append_tail(f, delay):
     time.sleep(delay)
     with open(f, 'ab') as o: o.write(b'\0' * (1 << 20)); o.flush()
@@ -33,7 +38,7 @@ def ref():
     yield d, out; shutil.rmtree(d, ignore_errors=True)
 
 
-@pytest.mark.parametrize('w', [junk_inplace, trunc_rewrite, temp_rename, append_tail], ids=lambda w: w.__name__)
+@pytest.mark.parametrize('w', [junk_inplace, trunc_rewrite, temp_rename, revit_recreate_grow, append_tail], ids=lambda w: w.__name__)
 @pytest.mark.parametrize('delay', [0.0, 0.5, 1.5])
 def test_levels_during_rewrite(ref, w, delay):
     d, good = ref; f = os.path.join(d, 'b.rvt'); shutil.copyfile(SRC, f); t = time.time() - 100; os.utime(f, (t, t))
