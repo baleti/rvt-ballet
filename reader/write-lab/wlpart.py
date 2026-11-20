@@ -24,6 +24,8 @@ class Partition:
             pos=end
         self.tail=bytes(P[self.mem[-1]['end']:])
         big=max(len(m['raw']) for m in self.mem)
+        for k,m in enumerate(self.mem):      # c5x-opusdiag 2026-11-20: F1 = piece code of the frame in front of a member (4 ordinary, 6/7/5 first/middle/last piece of a record Revit cut mid-record); it belongs to the MEMBER, so tag it and re-emit it where the member lands
+            if k>0 and len(self.gaps[k-1])==32 and bytes(self.gaps[k-1][0:2])==b'\x75\x0e' and bytes(self.gaps[k-1][6:8])==b'\x7c\x0e': m['f1']=struct.unpack_from('<I',self.gaps[k-1],8)[0]
         if big>131088: self.LIMIT=big     # the file itself holds members above the 2024 limit (2017/2018: up to ~142 KB+): never re-cut them, Revit of that year rejects the re-split partition
         for k,m in enumerate(self.mem):
             g=self.gaps[k-1] if k else self.hdr
@@ -157,6 +159,7 @@ class Partition:
         parts=([left] if left else [])+chunks+([right] if right else [])
         keep_right=(off==0 and k>0)   # c5x-rvttype: insertion exactly at a member boundary: keep the original member untouched (not re-walked, not re-compressed); a mid-record-cut member (vendor 2024) cannot be re-split
         if keep_right: parts=chunks
+        if not keep_right and m.get('f1',4)!=4: raise AssertionError('cannot split member %d: it is a piece of a record cut mid-record (frame code %d); refused, nothing written'%(k,m['f1']))
         newm=[]
         for pr in parts:
             nm=dict(gzhdr=m['gzhdr'],raw=bytearray(pr),pos=0,end=0,dirty=True,delta=0,hs=hs,new=True); newm.append(nm)
@@ -182,6 +185,11 @@ class Partition:
             else: newmem.append(bytes(P0[m['pos']:m['end']]))
         fr=[bytearray(g) for g in self.gaps]+[bytearray(self.tail)]   # frame after member k is fr[k] (last: tail)
         hdr=bytearray(self.hdr)
+        if not os.environ.get('WL_NOFRAME') and not self.legacy:      # piece codes follow their members (frames were carried by index before: add_fp / r23c-style rejects)
+            for k,m in enumerate(self.mem):
+                if k>0 and len(fr[k-1])==32 and bytes(fr[k-1][0:2])==b'\x75\x0e' and bytes(fr[k-1][6:8])==b'\x7c\x0e':
+                    c=m.get('f1',4 if m.get('new') else None)
+                    if c is not None: struct.pack_into('<I',fr[k-1],8,c)
         for k,m in enumerate(self.mem):
             if not m['dirty']: continue
             val=len(newmem[k])+8
