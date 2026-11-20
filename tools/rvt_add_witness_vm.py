@@ -1,0 +1,32 @@
+"""c6x-rvtwrite items 4,6,7,8,9: ask the REAL Revit 2024 (offline VM) to make one add per class on the Revit-saved Snowdon Structural base, each in its own file, so write-lab can diff ours against Revit's: col (structural column), beam (framing), sheet, view (floor plan), text (note). Outputs ~/c6x-tmp/witness/{A,col,beam,sheet,view,text}.rvt (A = plain resave control). usage: rvt_add_witness_vm.py [BASE]"""
+import sys, os
+sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab/campaign'))
+import guest
+base = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser('~/c2x-diff/c3xlvl/base.rvt'); out = os.path.expanduser('~/c6x-tmp/witness')
+cs = r'''using Autodesk.Revit.DB; using Autodesk.Revit.DB.Structure; using System.Linq;
+var app = UIApp.Application;
+Action<string, Action<Document>> job = (tag, act) => {
+  try {
+    var d = app.OpenDocumentFile(@"C:\wl\wit_base.rvt");
+    if (act != null) using (var t = new Transaction(d, "x")) { t.Start(); act(d); t.Commit(); }
+    d.SaveAs(@"C:\wl\out\w_" + tag + ".rvt", new SaveAsOptions { OverwriteExistingFile = true });
+    d.Close(false); Console.WriteLine("ok " + tag);
+  } catch (Exception e) { Console.WriteLine("FAIL " + tag + " " + e.Message); }
+};
+Func<Document, BuiltInCategory, FamilySymbol> sym = (d, c) => { var s = new FilteredElementCollector(d).OfCategory(c).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().First(); if (!s.IsActive) s.Activate(); return s; };
+Func<Document, Level> lvl = d => new FilteredElementCollector(d).OfClass(typeof(Level)).Cast<Level>().OrderBy(l => l.Elevation).First();
+job("A", null);
+job("col", d => { var l = lvl(d); var i = d.Create.NewFamilyInstance(new XYZ(5, 5, l.Elevation), sym(d, BuiltInCategory.OST_StructuralColumns), l, StructuralType.Column); Console.WriteLine("col " + i.Id); });
+job("beam", d => { var l = lvl(d); var i = d.Create.NewFamilyInstance(Line.CreateBound(new XYZ(0, 0, l.Elevation + 10), new XYZ(10, 0, l.Elevation + 10)), sym(d, BuiltInCategory.OST_StructuralFraming), l, StructuralType.Beam); Console.WriteLine("beam " + i.Id); });
+job("sheet", d => { var s = ViewSheet.Create(d, ElementId.InvalidElementId); Console.WriteLine("sheet " + s.Id); });
+job("view", d => { var vft = new FilteredElementCollector(d).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(v => v.ViewFamily == ViewFamily.FloorPlan); var l = Level.Create(d, 999.0); var v2 = ViewPlan.Create(d, vft.Id, l.Id); Console.WriteLine("view " + v2.Id); });
+job("text", d => { var v = new FilteredElementCollector(d).OfClass(typeof(ViewPlan)).Cast<ViewPlan>().First(x => !x.IsTemplate); var tt = new FilteredElementCollector(d).OfClass(typeof(TextNoteType)).First(); var n = TextNote.Create(d, v.Id, new XYZ(1, 1, 0), "c6x witness", tt.Id); Console.WriteLine("text " + n.Id); });
+Console.WriteLine("done");'''
+os.makedirs(out, exist_ok=True)
+with guest.vmlock():
+    guest.put(base, 'C:/wl/wit_base.rvt'); p = guest.fresh(2024)
+    o = guest.run_job(2024, p, cs, 'witc6x', 5400); print(o[-1500:])
+    for n in ('A', 'col', 'beam', 'sheet', 'view', 'text'):
+        try: guest.get('C:/wl/out/w_%s.rvt' % n, '%s/%s.rvt' % (out, n), 900)
+        except Exception as e: print('get fail', n, repr(e)[:100])
+    guest.down(2024)
