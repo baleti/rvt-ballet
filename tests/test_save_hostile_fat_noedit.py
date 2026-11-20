@@ -29,6 +29,11 @@ mini = [e for e in o.direntries if e and e.entry_type == 2 and e.size < o.minise
 mf = struct.unpack('<I', hdr[60:64])[0]
 if mini and mf < 0xFFFFFFFA:
     m0 = mini[0].isectStart; b = bytearray(raw); q = (mf + 1) * ss + m0 * 4; b[q:q + 4] = struct.pack('<I', m0); cases['minifat_selfloop'] = bytes(b)
+other = next(e for e in o.direntries if e and e.entry_type == 2 and e is not big)
+oid = o.direntries.index(other); bp, op = entpos(sid), entpos(oid)
+b = bytearray(raw); b[op:op + 66] = raw[bp:bp + 66]; cases['dup_stream_name'] = bytes(b)
+b = bytearray(raw); b[30:32] = struct.pack('<H', 12 if ss == 512 else 9); cases['sector_shift_flip'] = bytes(b)
+b = bytearray(raw); b[entpos(sid) + 116:entpos(sid) + 120] = struct.pack('<I', 0xFFFFFFF0); cases['stream_start_bogus'] = bytes(b)
 bad = []
 for name, data in cases.items():
     d = tempfile.mkdtemp(dir=T); p = d + '/src.rte'; open(p, 'wb').write(data); h0 = hashlib.sha256(data).hexdigest()
