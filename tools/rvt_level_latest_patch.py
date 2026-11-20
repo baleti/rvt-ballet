@@ -75,3 +75,19 @@ if __name__ == '__main__':
     print('len', len(B), len(out), len(A))
     diffs = [i for i in range(min(len(out), len(A))) if out[i] != A[i]]
     print('byte diffs vs Revit-made after:', len(diffs), diffs[:10])
+
+def patch_grid(raw, levels, grids, new_id, new_char):
+    """Latest patch for adding one Grid (grammar from Revit's own add, Snowdon Structural 2024 pair c3xgrid, reproduced byte for byte): grid id list (u32 n, n sorted ids) gets the id and n+1; the 50-entry datum list C (found through the lowest level id, as in patch()) gets the id and +1; the one-letter 'last grid name' record (u32 1, letter, ref) becomes new_char."""
+    n = len(grids); g0 = struct.pack('<Q', grids[0]); ids = b''.join(struct.pack('<Q', i) for i in grids)
+    G = [h for h in find_all(raw, g0) if u32(raw, h - 4) == n and raw[h:h + 8 * n] == ids]
+    assert len(G) == 1, ('grid list not unique', G); g = G[0]
+    lo = struct.pack('<Q', levels[0]); cs = [h for h in find_all(raw, lo) if raw[h - 8:h - 4] == b'\1\0\0\0' and len(levels) < u32(raw, h - 4) < 100000]
+    assert len(cs) == 1, ('C list not unique', cs); c = cs[0]; m = u32(raw, c - 4)
+    mm = list(re.finditer(rb'\x01\x00\x00\x00([A-Z])\x00[\x00-\xff]\x7a\xe1\xff\xff', raw))
+    assert len(mm) == 1, ('grid name counter not unique', len(mm))
+    ops = [(g - 4, 4, struct.pack('<I', n + 1)), (g + 8 * n, 0, struct.pack('<Q', new_id)),
+           (c - 4, 4, struct.pack('<I', m + 1)), (c + 8 * m, 0, struct.pack('<Q', new_id)),
+           (mm[0].start(1), 1, new_char.encode())]
+    out = bytearray(raw)
+    for pos, dl, ins in sorted(ops, key=lambda o: (-o[0], o[1] == 0)): out[pos:pos + dl] = ins
+    return bytes(out), ops
