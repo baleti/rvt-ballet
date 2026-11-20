@@ -61,3 +61,21 @@ def test_bytes_rewritten_in_place_during_read(tmp_path):
         fh.seek(size // 2); blk = fh.read(65536); fh.seek(size // 2); fh.write(blk)
     out, err = q.communicate(timeout=600)
     assert q.returncode == 75, (q.returncode, err[-300:])
+
+
+def test_retries_exhausted_when_file_keeps_changing(tmp_path):
+    """a file that is rewritten all the time (Revit autosaving in a loop): after RVT_Q_RETRIES attempts the query ends with 75 and prints NO answer."""
+    import threading
+    p, bo, dur = _slow_base(tmp_path)
+    stop = threading.Event()
+    def toucher():
+        k = 0
+        while not stop.is_set():
+            k += 1; os.utime(p, ns=(1, int(time.time() * 1e9) + k)); time.sleep(0.15)
+    th = threading.Thread(target=toucher); th.start()
+    try:
+        q = start(p, 2); out, err = q.communicate(timeout=900)
+    finally:
+        stop.set(); th.join()
+    assert q.returncode == 75, (q.returncode, err[-300:])
+    assert out.strip() == ''
