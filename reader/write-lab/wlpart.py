@@ -25,7 +25,7 @@ class Partition:
         self.tail=bytes(P[self.mem[-1]['end']:])
         big=max(len(m['raw']) for m in self.mem)
         for k,m in enumerate(self.mem):      # c5x-opusdiag 2026-11-20: F1 = piece code of the frame in front of a member (4 ordinary, 6/7/5 first/middle/last piece of a record Revit cut mid-record); it belongs to the MEMBER, so tag it and re-emit it where the member lands
-            if k>0 and len(self.gaps[k-1])==32 and bytes(self.gaps[k-1][0:2])==b'\x75\x0e' and bytes(self.gaps[k-1][6:8])==b'\x7c\x0e': m['f1']=struct.unpack_from('<I',self.gaps[k-1],8)[0]
+            if k>0 and len(self.gaps[k-1])==32 and struct.unpack_from('<I',self.gaps[k-1],8)[0] in (4,5,6,7): m['f1']=struct.unpack_from('<I',self.gaps[k-1],8)[0]
         if big>131088: self.LIMIT=big     # the file itself holds members above the 2024 limit (2017/2018: up to ~142 KB+): never re-cut them, Revit of that year rejects the re-split partition
         for k,m in enumerate(self.mem):
             g=self.gaps[k-1] if k else self.hdr
@@ -187,7 +187,7 @@ class Partition:
         hdr=bytearray(self.hdr)
         if not os.environ.get('WL_NOFRAME') and not self.legacy:      # piece codes follow their members (frames were carried by index before: add_fp / r23c-style rejects)
             for k,m in enumerate(self.mem):
-                if k>0 and len(fr[k-1])==32 and bytes(fr[k-1][0:2])==b'\x75\x0e' and bytes(fr[k-1][6:8])==b'\x7c\x0e':
+                if k>0 and len(fr[k-1])==32:
                     c=m.get('f1',4 if m.get('new') else None)
                     if c is not None: struct.pack_into('<I',fr[k-1],8,c)
         for k,m in enumerate(self.mem):
