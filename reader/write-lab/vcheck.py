@@ -99,6 +99,11 @@ def main():
     info=analyse(a.file); S=info['S']
     stream_checks(S)
     w=walk(info)
+    try:
+        sys.path.insert(0,'~/src/rvt-ballet/tools'); import rvt_pieces
+        _n,_bad=rvt_pieces.check(a.file)
+        if _bad: E('frame piece-code chain broken (Revit CorruptModel 105 rule, c5x-opusdiag): %s'%(_bad[:3],))
+    except ImportError: W('rvt_pieces not importable: piece-code rule skipped')
     if w:
         if w['badad']: E('%d records with a wrong Adler32 stamp'%w['badad'])
         if w['badL']: E('%d records whose successor A != L'%w['badL'])
