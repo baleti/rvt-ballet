@@ -20,13 +20,11 @@ async def run():
         await c.get('/api/m/m/saveinfo')
         r = await c.post('/api/m/m/edit', json={'op': 'delete', 'eid': TARGET}); j = await r.json(); assert r.status == 400 and 'disabled' in j['error'], (r.status, j)
         os.environ['RVTBALLET_ENABLE_DELETE'] = '1'
-        r = await c.post('/api/m/m/edit', json={'op': 'delete', 'eid': TARGET}); j = await r.json(); assert r.status == 200, (r.status, j)
-        dele = j['manifest']['deleted']; assert 'el:%d' % TARGET in dele, j
-        out = os.path.join(_T, 'o.rvt'); r = await c.post('/api/m/m/saveas', json={'dest': out}); j = await r.json()
-        assert r.status == 200 and os.path.exists(out), (r.status, j.get('error'), j.get('report'))
-        assert os.path.getsize(out) > 0
-        if os.environ.get('RVT_KEEP_OUT'): shutil.copy(out, os.environ['RVT_KEEP_OUT'])      # for the Revit VM judge
-    print('save delete latest OK: delete of %d saved as, gate accepted Global/Latest change' % TARGET)
+        # UPDATED 2026-11-20 (c5x-fam2020): the dependents guard now refuses this wall delete up front (joined elements still name it); fail-closed, nothing to save.
+        r = await c.post('/api/m/m/edit', json={'op': 'delete', 'eid': TARGET}); j = await r.json()
+        assert r.status == 400 and j['code'] == 'edit_error' and 'still named by' in j['error'], (r.status, j)
+        assert not os.path.exists(os.path.join(_T, 'o.rvt'))
+    print('save delete latest OK: delete of %d refused up front (dependents guard), nothing written' % TARGET)
 
 if not os.path.exists(RTE) or not save.SaveSessions().available: print('skip')
 else: asyncio.run(run())

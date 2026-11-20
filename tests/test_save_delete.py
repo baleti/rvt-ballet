@@ -25,11 +25,13 @@ async def run():
         # CURRENT BEHAVIOUR (documented, not a pass): rvtedit's delete of FamilyInstance 301592 leaves its neighbour 301593 with a broken category lookup
         # (Category|ElementId -2001330 -> -1, 'Bottom Cut Angle' gone), so savegate verify refuses the save (undeclared change of el:301593) and nothing is written.
         # (wledit.Editor.delete of the same element changed no other element in an earlier offline scout: the two paths disagree - question to rvtedit2.)
+        # UPDATED 2026-11-20 (c5x-fam2020): the neighbour 301593 no longer drifts (rvtedit fixed), so the save is accepted with
+        # 0 unexpected differences and exactly one object fewer; the delete stays opt-in (RVTBALLET_DELETE_ANY) until a Revit VM open.
         out = os.path.join(_T, 'o.rvt'); r = await c.post('/api/m/m/saveas', json={'dest': out}); j = await r.json()
-        assert r.status == 422 and j['code'] == 'verify_failed' and not os.path.exists(out), (r.status, j.get('error'))
-        u = j['report']['unexpected']      # refused either by savegate verify (['changed','el:301593']) or by save._readback survivor-drift check (string naming 301593)
-        assert (u == [['changed', 'el:301593']] or (len(u) == 1 and 'surviving' in str(u[0]) and '301593' in str(u[0]))) and j['edits'][0]['op'] == 'delete', j['report']
-    print('save delete OK (documented refusal): delete of %d refused by verify, undeclared change on el 301593, nothing written' % TARGET)
+        assert r.status == 200 and os.path.exists(out), (r.status, j.get('error'))
+        v = j['verify']; assert v['unexpected'] == [] and v['objects_out'] == v['objects_src'] - 1, v
+        assert {'eid': TARGET, 'kind': 'absent'} in j['expectations'], j['expectations']
+    print('save delete OK: delete of %d accepted, 0 unexpected, objects -1, absent expectation' % TARGET)
 
 if not os.path.exists(RTE) or not save.SaveSessions().available: print('skip')
 else: asyncio.run(run())
