@@ -678,7 +678,12 @@ def _rvtedit_pass(a, b, ops):
                     if any(str(x[1]).startswith('LinearDimString') for x in ed.g.e.trace(o['eid'])[3]) or ed.g.e.trace(o['eid'])[2].get('class') == 'LinearDimString': raise EditError('element %d is a dimension: Revit does not honour a moved dimension record, so the move is refused' % o['eid'])
                     _cls = ed.g.e.trace(o['eid'])[2].get('class')
                     if _cls == 'Viewport' and os.environ.get('RVTBALLET_ENABLE_VIEWPORTMOVE') == '1': _move_viewport(ed, o); continue
-                    if _cls not in MOVE_VM_VERIFIED and os.environ.get('RVTBALLET_MOVE_ANY') != '1': raise EditError('element %d is a %s: moving this class has no Revit-verified implementation (verified: %s), so the move is refused' % (o['eid'], _cls, ', '.join(sorted(MOVE_VM_VERIFIED))))
+                    if _cls == 'RvtLinkInstance' and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # Revit VM readback: 2024 HVAC and 2026 Structural (origin 1,0,0, other links unchanged); other years not verified
+                        import re as _re, cfb as _cfb
+                        try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
+                        except Exception: _fy = 0
+                        if _fy not in (2024, 2026): raise EditError('element %d: Revit link instance move is only verified on Revit 2024/2026 files (this file is %s): refused' % (o['eid'], _fy or 'unknown'))
+                    elif _cls not in MOVE_VM_VERIFIED and os.environ.get('RVTBALLET_MOVE_ANY') != '1': raise EditError('element %d is a %s: moving this class has no Revit-verified implementation (verified: %s), so the move is refused' % (o['eid'], _cls, ', '.join(sorted(MOVE_VM_VERIFIED))))
                     ed.move(o['eid'], o['dx'], o['dy'], o['dz'])
                 except NotImplementedError as ne:
                     if ('class Level' in str(ne) or 'class Grid' in str(ne)) and os.environ.get('RVTBALLET_ENABLE_LEVELMOVE') == '1': _move_datum(ed, dict(o, cls='Level' if 'class Level' in str(ne) else 'Grid')); continue      # view annotations (TextNote): origin in TextElement.m_orig, 2D in the view plane
@@ -1009,7 +1014,7 @@ UNIQUE_CLASS = __import__('re').compile(r'(Tracker|Tracking(Elem|Element)?|Setti
 
 
 WALLROT = [False]      # set by _rvtedit_pass when an isolated SWall was rotated (c1x-rvtmove 2026-11-15)
-MOVE_VM_VERIFIED = {'FamilyInstance', 'ImportInstance', 'TextNote', 'Level', 'Grid'}      # classes whose move was opened in the Revit VM with a matching API readback (ledger rung 1); ImportInstance incl. a PINNED link (Pinned is not stored in the record: 3rd Revit 2024 open clean, bbox +1 X, pinned kept); anything else with an origin field (groups, stairs, imports, masses ...) would move without its dependents: refused 
+MOVE_VM_VERIFIED = {'FamilyInstance', 'ImportInstance', 'TextNote', 'Level', 'Grid', 'RvtLinkInstance'}      # classes whose move was opened in the Revit VM with a matching API readback (ledger rung 1); ImportInstance incl. a PINNED link (Pinned is not stored in the record: 3rd Revit 2024 open clean, bbox +1 X, pinned kept); anything else with an origin field (groups, stairs, imports, masses ...) would move without its dependents: refused 
 DELETE_VM_VERIFIED = {'CategoryElem', 'BasePoint', 'BrowserOrganization', 'SWall', 'ColorFillSchema', 'Floor', 'CompoundCeilingType', 'DBViewPlan', 'AutoJoinTracker', 'AssemblyCodeTable', 'Viewport', 'DimensionStyle', 'RoomElem', 'FamilyInstance', 'TextNote', 'IndependentTag', 'RoomTag', 'ScheduleInstance', 'DBViewSchedule'}      # Revit 2024 VM, single-element delete on the cols2 scene: opens with no repair prompt (SWall: only Revit's own 'Room is not in a properly enclosed region' warning, the true consequence of removing a bounding wall) (c7x-rvtmatrix); RoomElem clean in VM too; FamilyInstance/TextNote/IndependentTag/RoomTag/ScheduleInstance/DBViewSchedule opened clean in the Revit 2024 VM on Snowdon HVAC and Structural (c1x-rvtdel, class-count dumps exact, FamilyInstance cascade took its tags); DBDrawing (sheet) REMOVED again: delete leaves the sheet's Viewport with m_dbDrawingId pointing at the deleted sheet (dangling; Revit cascades the viewport), the VM open compare did not see it; extend only with a VM verdict
 
 
