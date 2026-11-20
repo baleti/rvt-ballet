@@ -79,3 +79,15 @@ def test_retries_exhausted_when_file_keeps_changing(tmp_path):
         stop.set(); th.join()
     assert q.returncode == 75, (q.returncode, err[-300:])
     assert out.strip() == ''
+
+
+def test_truncated_during_read(tmp_path):
+    """a saver shrinks/truncates the file while the query reads it (mmap pages past the new end: SIGBUS risk). Acceptable: exit 75 or a plain error exit,
+    never a signal death (negative rc), never a Traceback, never an answer on stdout."""
+    p, bo, dur = _slow_base(tmp_path)
+    size = os.path.getsize(p)
+    q = start(p, 0); time.sleep(min(0.4, dur / 3)); os.truncate(p, size // 3)
+    out, err = q.communicate(timeout=600)
+    assert q.returncode > 0, ('killed by signal', q.returncode, err[-300:])
+    assert 'Traceback' not in err, err[-600:]
+    assert out == '' or q.returncode == 3, (q.returncode, out[:200])
