@@ -19,7 +19,7 @@ class T(unittest.TestCase):
             os.chmod(d, stat.S_IREAD | stat.S_IEXEC)  # no new file may appear next to the input
             before = (sha(src), os.stat(src).st_size, os.stat(src).st_mtime_ns, sorted(os.listdir(d)))
             out = os.path.join(tmp, 'out')
-            subprocess.run([sys.executable, os.path.join(ROOT, 'bin', 'rvt-extract'), '--only', 'families', '--low-memory', '--match', '^000_BreakLine_Pick', '--out', out, src], check=True, capture_output=True, timeout=900)
+            subprocess.run([sys.executable, os.path.join(ROOT, 'bin', 'rvt-extract'), '--only', 'families', '--match', os.environ.get('RVTX_MATCH', '^000_BreakLine_Pick'), '--out', out, src], check=True, capture_output=True, timeout=900)
             after = (sha(src), os.stat(src).st_size, os.stat(src).st_mtime_ns, sorted(os.listdir(d)))
             self.assertEqual(before, after)
         finally:
@@ -32,7 +32,7 @@ class T(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         try:
             out = os.path.join(tmp, 'out'); stale = os.path.join(out, 'families', 'X'); os.makedirs(stale); open(os.path.join(stale, 'old.rfa'), 'wb').write(b'x')
-            r = subprocess.run([sys.executable, os.path.join(ROOT, 'bin', 'rvt-extract'), '--only', 'families', '--low-memory', '--match', '^NoSuchFamilyXYZ', '--out', out, os.environ['RVTX_SAMPLE']], check=True, capture_output=True, timeout=900)
+            r = subprocess.run([sys.executable, os.path.join(ROOT, 'bin', 'rvt-extract'), '--only', 'families', '--match', '^NoSuchFamilyXYZ', '--out', out, os.environ['RVTX_SAMPLE']], check=True, capture_output=True, timeout=900)
             self.assertEqual(json.load(open(os.path.join(out, 'manifest.json')))['stale_rfa_not_in_manifest'], [os.path.join('families', 'X', 'old.rfa')])
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -43,7 +43,7 @@ class T(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         try:
             out = os.path.join(tmp, 'out')
-            cmd = [sys.executable, os.path.join(ROOT, 'bin', 'rvt-extract'), '--only', 'families', '--low-memory', '--match', '^000_BreakLine_Pick', '--out', out, os.environ['RVTX_SAMPLE']]
+            cmd = [sys.executable, os.path.join(ROOT, 'bin', 'rvt-extract'), '--only', 'families', '--match', os.environ.get('RVTX_MATCH', '^000_BreakLine_Pick'), '--out', out, os.environ['RVTX_SAMPLE']]
             subprocess.run(cmd, check=True, capture_output=True, timeout=900)
             self.assertNotIn('overwritten_rfa', json.load(open(os.path.join(out, 'manifest.json'))))
             subprocess.run(cmd, check=True, capture_output=True, timeout=900)
