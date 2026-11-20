@@ -16,7 +16,7 @@ async def main(src0, outdir):
     CLS = os.environ.get('HOSTILE_CLASS')      # Level | Grid: rename through the DatumPlane.m_text field (match = current name), readback = the Name param
     if CLS:
         import rvt_geometry as G
-        pr0 = rvt_params.params(src0); ix = G.file_geometry_index(src0); eid = [e for e, v in ix.items() if str(v) == CLS and isinstance(g(pr0.get(e)).get('Name'), str) and g(pr0.get(e))['Name']][0]; cur = g(pr0[eid])['Name']; PARAM_R = 'Name'
+        NK = 'Type Name' if CLS == 'FamilySymbol' else 'Name'; pr0 = rvt_params.params(src0); ix = G.file_geometry_index(src0); eid = [e for e, v in ix.items() if str(v) == CLS and isinstance(g(pr0.get(e)).get(NK), str) and g(pr0.get(e))[NK]][0]; cur = g(pr0[eid])[NK]; PARAM_R = NK
     else:
         els = [e for e, d in rvt_params.params(src0).items() if g(d).get(PARAM) == '']; eid = els[0]; PARAM_R = PARAM
     for name, val in VALS.items():
@@ -25,7 +25,7 @@ async def main(src0, outdir):
         try:
             async with TestClient(TestServer(server.make_app(models))) as c:
                 c.session._timeout = aiohttp.ClientTimeout(total=None); await c.get('/api/m/m/saveinfo')
-                r = await c.post('/api/m/m/edit', json=({'op': 'set_string', 'eid': eid, 'field': 'DatumPlane.m_text', 'value': val, 'match': cur, 'param': None} if CLS else {'op': 'set_string', 'eid': eid, 'param': PARAM, 'value': val})); es = r.status
+                r = await c.post('/api/m/m/edit', json=({'op': 'set_string', 'eid': eid, 'field': {'FamilySymbol': 'SymbolInfo.m_name'}.get(CLS, 'DatumPlane.m_text'), 'value': val, 'match': cur, 'param': None} if CLS else {'op': 'set_string', 'eid': eid, 'param': PARAM, 'value': val})); es = r.status
                 if es != 200: res = 'REFUSED-EDIT %s' % es; ok = open(work, 'rb').read() == orig
                 else:
                     r = await c.post('/api/m/m/save', json={}); j = await r.json()
