@@ -55,10 +55,11 @@ def patch(raw, levels, new_id, bump_digit=None):
     ops.append((d - 4, 4, struct.pack('<I', n + 1))); ops.append((d_end, 0, entry(new_id)))
     ops.append((d_end, 4, struct.pack('<I', k2 + 1))); ops.append((e2end, 0, entry(new_id)))
     ops.append((e2end, 4, struct.pack('<I', k3 + 1))); ops.append((e3end, 0, entry(new_id)))
-    # name counter record u32 2, 'M', one digit char, ref (Revit bumps the digit by one per level add; seed 1->2, Snowdon 7->8); refuse on 9
-    mm = list(re.finditer(rb'\x02\x00\x00\x00M\x00([0-8])\x00[\x00-\xff]\x7a\xe1\xff\xff', raw))
+    # name counter record: u32 L, 'M' + (L-1) decimal digits (UTF-16), ref; Revit adds 1 to the number (seed 1->2, Snowdon 7->8, 9->10 grows the string)
+    mm = [m_ for L_ in range(2, 6) for m_ in re.finditer(struct.pack('<I', L_) + b'M\x00' + rb'(?:[0-9]\x00){%d}' % (L_ - 1) + rb'[\x00-\xff]\x7a\xe1\xff\xff', raw)]
     assert len(mm) == 1, ('name counter record not unique', len(mm))
-    ops.append((mm[0].start(1), 1, bytes([mm[0].group(1)[0] + 1])))
+    s0 = mm[0].start(); L_ = u32(raw, s0); digs = raw[s0 + 6:s0 + 4 + 2 * L_:2].decode(); nd = str(int(digs) + 1)
+    ops.append((s0, 4 + 2 * L_, struct.pack('<I', len(nd) + 1) + 'M'.encode('utf-16-le') + nd.encode('utf-16-le')))
     # merge ops sharing a position (delete at pos + insert at pos): insert goes first
     out = bytearray(raw)
     for pos, dl, ins in sorted(ops, key=lambda o: (-o[0], o[1] == 0)):
