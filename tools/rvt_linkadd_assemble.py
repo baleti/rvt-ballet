@@ -21,6 +21,17 @@ w_part = cat(rvtw.Stream(w.openstream('Partitions/' + pw).read()).payload)
 # the 3 insertions (found by item 48): stubs at 0, bodies at first member boundary after the stub list, id-table entries at a later member boundary
 OFF1, OFF2, N1, N2, N3 = 5157488, 28491828, 390, 6032, 44
 stubs = w_part[:N1]; bodies = w_part[OFF1 + N1:OFF1 + N1 + N2]; tab = w_part[OFF2 + N1 + N2:OFF2 + N1 + N2 + N3]
+NEW1, NEW2 = int(os.environ.get('NEW1', 1542987)), int(os.environ.get('NEW2', 1542988))     # fresh ids for the instance / CopyWatch (witness ids 1542987/88)
+def remap(x):
+    for o, n in ((1542987, NEW1), (1542988, NEW2)): x = x.replace(o.to_bytes(8, 'little'), n.to_bytes(8, 'little'))
+    return x
+def restamp(bd):
+    # body block = [id stamp len body][A][id stamp len body][A]; stamp = Adler32 of the record body
+    bd = bytearray(bd); o = 0
+    for _ in range(2):
+        L = struct.unpack_from('<I', bd, o + 12)[0]; struct.pack_into('<I', bd, o + 8, zlib.adler32(bytes(bd[o + 16:o + 16 + L])) & 0xffffffff); o += 16 + L + 4
+    assert o == len(bd), (o, len(bd)); return bytes(bd)
+stubs, bodies, tab = remap(stubs), restamp(remap(bodies)), remap(tab)
 ed = wledit.Editor(before); pn = 'Partitions/' + pa; pt = ed.part(pn)
 pt.replace(0, 0, stubs); pt.replace(OFF1, 0, bodies); pt.replace(OFF2, 0, tab)
 # partition header words that mirror the other streams (counters): copy the witness values where before and witness headers differ at 14 (elements) etc.
@@ -28,7 +39,7 @@ hb = bytes(pt.hdr); hw = rvtw.Stream(w.openstream('Partitions/' + pw).read()).pa
 print('partition header words before/witness:', struct.unpack_from('<11I', hb, 0)[2:], struct.unpack_from('<11I', hw, 0)[2:])
 g = lambda s: rvtfmt.inflate_stream(olefile.OleFileIO(before).openstream(s).read())[1]
 b_el, b_lt, b_in, b_hi = g('Global/ElemTable'), g('Global/Latest'), g('Global/DocumentIncrementTable'), g('Global/History')
-el, lt, inc, hi = LB.instance_add(b_el, b_lt, b_in, b_hi, 1542985, 1542986, 1542987, 1542988, 1100, (3694359, 3694393), struct.unpack_from('<I', wg('Global/DocumentIncrementTable'), 3170)[0], wg('Global/History')[938:954])
+el, lt, inc, hi = LB.instance_add(b_el, b_lt, b_in, b_hi, 1542985, 1542986, NEW1, NEW2, 1100, (3694359, 3694393), struct.unpack_from('<I', wg('Global/DocumentIncrementTable'), 3170)[0], wg('Global/History')[938:954])
 import gzip
 def regz(name, fn):
     ed.global_edit(name, fn)
