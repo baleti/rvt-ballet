@@ -104,11 +104,11 @@ def handle(saves, savemod, mid, src, body):
         if verb == 'set' and any('fallback' in o for o in ops):      # numeric-looking value on a parameter stored as text: record it as text instead
             if all(o.get('intform') for o in ops):      # whole number: the parameter may be stored as an Int (counts, choices) rather than a Double
                 try: j = savemod.add_edits(saves, mid, src, [o['intform'] for o in ops])
-                except Exception: pass
+                except Exception as exi: ex.int_reason = savemod.user_message(exi, savemod.error_status(exi)[0])
                 else: return {'ok': True, 'verb': verb, 'n': j['n'], 'text': 'pending: %s (integer) on %d element(s) (%d pending)' % (text, len(ops), j['n'])}
             try: j = savemod.add_edits(saves, mid, src, [o.get('fallback', o) for o in ops])
             except Exception as ex2:
-                st, code = savemod.error_status(ex2); return {'ok': False, 'code': code, 'text': 'refused: as a number or integer: %s; as text: %s; nothing was recorded' % (savemod.user_message(ex, savemod.error_status(ex)[0])[:200], savemod.user_message(ex2, st)[:200])}
+                st, code = savemod.error_status(ex2); return {'ok': False, 'code': code, 'text': 'refused: as a number: %s; as an integer: %s; as text: %s; nothing was recorded' % (savemod.user_message(ex, savemod.error_status(ex)[0])[:200], getattr(ex, 'int_reason', 'n/a (not a whole number)')[:200], savemod.user_message(ex2, st)[:200])}
             else: return {'ok': True, 'verb': verb, 'n': j['n'], 'text': 'pending: %s on %d element(s) (%d pending)' % (text, len(ops), j['n'])}
         st, code = savemod.error_status(ex); return {'ok': False, 'code': code, 'text': 'refused: ' + savemod.user_message(ex, st) + '; nothing was recorded'}
     return {'ok': True, 'verb': verb, 'n': j['n'], 'text': 'pending: %s on %d element(s) (%d pending). SAVE or SAVEAS writes it.' % (text, len(ops), j['n'])}

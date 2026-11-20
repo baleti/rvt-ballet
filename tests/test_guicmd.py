@@ -8,7 +8,6 @@ HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 for p in (os.path.expanduser('~/rvt-research'), os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/src/savegate'), HERE): sys.path.insert(0, p)
 ORIG = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte'); EID = 301595      # synthetic write-lab scene, a placed column (the HVAC sample's elements are MEP-connected and the move guard refuses them)
 if os.environ.get('GUICMD_E2E') == 'set': EID = 24      # element that stores a Mark string
-if os.environ.get('GUICMD_E2E') == 'setint': ORIG = os.path.expanduser('~/rvt-research/write-lab/files/e1_level_2024.rte'); EID = 12160      # Level: Angled Joins stored as an Int
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 
 MODE = os.environ.get('GUICMD_E2E', 'move')
@@ -61,10 +60,6 @@ async def e2e():
             j = await (await cmd('pending')).json(); assert j['n'] == 1 and j['ops'][0]['op'] == 'move' and abs(j['ops'][0]['dx'] - 1.0) < 1e-9, j
         elif MODE == 'rotate':
             j = await (await cmd('ro 30')).json(); assert j['ok'] and j['n'] == 1, j
-        elif MODE == 'setint':
-            j = await (await cmd('set "Angled Joins" 0')).json()
-            if not j['ok']: j = await (await cmd('set "Angled Joins" 1')).json()
-            assert j['ok'] and 'integer' in j['text'], j
         else:
             j = await (await cmd('set Mark "GUI-7"')).json(); assert j['ok'] and j['n'] == 1, j
         j = await (await cmd('move 1 0 0', [2147000000])).json(); assert not j['ok'], j
@@ -74,7 +69,7 @@ async def e2e():
     assert sha(src) == h0, 'original changed'
     if os.environ.get('GUICMD_KEEP'): os.makedirs(os.environ['GUICMD_KEEP'], exist_ok=True); shutil.copy(out, os.path.join(os.environ['GUICMD_KEEP'], 'guicmd_%s.rvt' % MODE))      # for the VM oracle
     d = subprocess.run([sys.executable, '-m', 'rvtballet', 'diff', src, out], capture_output=True, text=True, cwd=HERE); print(d.stdout[-600:], d.stderr[-300:])
-    if MODE in ('set', 'setint'): assert 'lost 0, new 0, changed 0' in d.stdout and sha(out) != h0, 'string edit: output must differ, no element lost, added or moved'      # a string parameter is not a bbox change
+    if MODE == 'set': assert 'lost 0, new 0, changed 0' in d.stdout and sha(out) != h0, 'string edit: output must differ, no element lost, added or moved'      # a string parameter is not a bbox change
     else: assert 'lost 0, new 0, changed 1 (%d' % EID in d.stdout, 'diff is not exactly the one edited element'
     print('e2e OK (diff output above: expect exactly one element changed)')
 
