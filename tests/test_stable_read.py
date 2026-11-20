@@ -49,7 +49,14 @@ def w_append(f, new):
 def w_replace_symlink(f, new):
     t = f + '.new'; open(t, 'wb').write(new); os.remove(f); os.symlink(t, f)
 
-PATTERNS = [w_inplace, w_inplace_keep_mtime, w_truncate_rewrite, w_temp_rename, w_append, w_replace_symlink]
+def w_revit_recreate_grow(f, new):
+    """the pattern MEASURED in the Revit 2024 VM (tools/rvt_save_pattern_vm.py): the old file is renamed aside to <name>.0001.rvt (the target name is GONE),
+    a NEW file (new file id) appears at the same path at ~200 KB and grows in steps to its final size, no temp name"""
+    base, ext = os.path.splitext(f); os.replace(f, base + '.0001' + ext)
+    with open(f, 'wb') as o:
+        for i in range(0, len(new), 65536): o.write(new[i:i + 65536]); o.flush(); time.sleep(0.002)
+
+PATTERNS = [w_inplace, w_inplace_keep_mtime, w_truncate_rewrite, w_temp_rename, w_append, w_replace_symlink, w_revit_recreate_grow]
 
 
 @pytest.mark.parametrize('pat', PATTERNS, ids=lambda p: p.__name__)
