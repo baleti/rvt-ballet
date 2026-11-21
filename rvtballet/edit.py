@@ -853,7 +853,15 @@ def _set_type_yesno(ed, src, o):
     if tr[2].get('class') not in ('FamilySymbol', 'SysMullionFamSym'): raise EditError('element %d is not a type symbol (class %s); nothing was changed' % (o['eid'], tr[2].get('class')))
     L = {l[1]: l for l in log}
     ptr = L.get('Element.m_pParamValueSetInt'); dbl = L.get('ParamValueSetDouble.m_paramSet'); cl = L.get('CellList.m_cells')
-    if 'ParamValueSetInt.m_paramSet' in L: raise EditError('element %d already has an Int value set: editing it is not Revit-witnessed; nothing was changed' % o['eid'])
+    if 'ParamValueSetInt.m_paramSet' in L:
+        # c1xyn11 pair (Revit 2024, type 378, 1 -> 0): editing an existing Int set is an in-place 4-byte patch of ParamValueInt.m_value, record length and header unchanged
+        vi = [i for i, l in enumerate(log) if l[1] == 'ParamValueInt.m_paramId']
+        if len(vi) != 1 or _eid_val(log[vi[0]][4]) != o['pid'] or vi[0] + 1 >= len(log) or log[vi[0] + 1][1] != 'ParamValueInt.m_value' or log[vi[0] + 1][3] - log[vi[0] + 1][2] != 4:
+            raise EditError('element %d has an Int value set that is not exactly one known Yes/No value; nothing was changed' % o['eid'])
+        v = log[vi[0] + 1]
+        ed._rec_edit(o['eid'], [(v[2], 4, struct.pack('<i', o['value']))])
+        return
+
     if not ptr or ptr[3] - ptr[2] != 4 or bytes(ed.g.bj[ptr[2]:ptr[3]]) != b'\0\0\0\0' or not (dbl or cl): raise EditError('element %d has no known place to create an Int set; nothing was changed' % o['eid'])
     tag = None
     for k2 in rvt_xcache.get_x(src)['recs']:

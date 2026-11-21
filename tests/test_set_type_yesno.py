@@ -24,6 +24,16 @@ a, b = rec(t), rec(A)
 assert len(a) == len(b), (len(a), len(b))
 d = [i for i in range(len(a)) if a[i] != b[i]]
 assert all(i < 4 for i in d), d[:10]
-try: edit.apply_full(data, [edit.validate_op(op)]); print('FAIL second create accepted'); sys.exit(1)
-except edit.EditError: print('refused existing set')
+# existing Int set (c1xyn11 pair: 1 -> 0 is an in-place 4-byte patch): our edit of the file we just built must equal Revit's after-record
+A2 = os.path.expanduser('~/c2x-diff/c1xyn11/after.rvt')
+out2 = edit.apply_full(data, [edit.validate_op(dict(op, value=0))])
+d2 = out2[0] if isinstance(out2[0], (bytes, bytearray)) else out2[1]
+t2 = tempfile.mkdtemp() + '/o2.rvt'; open(t2, 'wb').write(d2)
+if os.path.exists(A2):
+    a2, b2 = rec(t2), rec(A2)
+    assert len(a2) == len(b2), (len(a2), len(b2))
+    d = [i for i in range(len(a2)) if a2[i] != b2[i]]
+    assert all(i < 4 for i in d), d[:10]
+    print('existing set edit equals Revit c1xyn11 record')
+assert len(rec(t2)) == len(a)
 print('PASS')
