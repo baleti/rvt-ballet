@@ -16,6 +16,8 @@ try:
         nb, _ = edit.apply_full(d.buf, [edit.validate_op(dict(o, eid=EID))])
         save.save_overwrite(ss, 'm%d' % k, p, new_bytes=nb, manifest={'modified': ['el:%d' % EID]})
         h = sha(p); assert h == hashlib.sha256(nb).hexdigest() and h != seen[-1], 'save %d' % k; seen.append(h)
+    o0 = save._trf_origin(open(S, 'rb').read(), EID); o3 = save._trf_origin(open(p, 'rb').read(), EID)
+    assert o0 and o3 and max(abs(o0[i] - o3[i]) for i in range(3)) < 1e-6, ('instance origin after the chain differs from the original', o0, o3)   # non-vacuous: the bbox of some instances does not follow the move (HVAC 1467511), the origin does
     b3 = save._bbox_of(open(p, 'rb').read(), EID)
     if b0 and b3: assert max(abs(b0[i][j] - b3[i][j]) for i in range(2) for j in range(3)) < 1e-5, (b0, b3)
     left = [f for f in os.listdir(T) if f.endswith(('.tmp', '.part', '.sgtmp'))]; assert not left, left
