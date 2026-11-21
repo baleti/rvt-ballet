@@ -399,6 +399,7 @@ class Edit:
         g=self.g; e=g.e; idb=eid.to_bytes(self.g.W,'little'); out={eid}
         for y in self.dependents(eid):
             pn,i,r,log,q=e.trace(y); c=r['class']; refs=lambda name: {bytes(g.bj[l[2]:l[2]+8]) for l in log if l[1] in name}
+            if c.startswith('Rbs') and c.endswith('System'): raise RuntimeError('REFUSED: element %d is a member of %s %d (circuit/system); deleting it leaves an empty system that Revit removes at load (c7x item 219, Revit 2025 warning); delete the system membership in Revit first'%(eid,c,y))
             if c=='FamilyInstance':
                 if any(l[1]=='InsertableInst.m_hostId' and bytes(g.bj[l[2]:l[2]+8])==idb for l in log): out.add(y)
             elif c in ('IndependentTag','SpotElevation','AnnotationSymbol'):
