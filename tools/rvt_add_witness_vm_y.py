@@ -3,7 +3,7 @@ import sys, os
 sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab/campaign'))
 import guest
 YEAR = int(os.environ.get('WIT_YEAR', '2024'))
-base = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser('~/c2x-diff/c3xlvl/base.rvt'); out = os.path.expanduser('~/c6x-tmp/witness%d' % YEAR)
+base = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser('~/c2x-diff/c3xlvl/base.rvt'); out = os.path.expanduser(os.environ.get('WIT_OUT') or '~/c6x-tmp/witness%d' % YEAR)
 cs = r'''using Autodesk.Revit.DB; using Autodesk.Revit.DB.Structure; using System.Linq;
 var app = UIApp.Application;
 Action<string, Action<Document>> job = (tag, act) => {
