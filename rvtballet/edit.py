@@ -342,7 +342,8 @@ def _first_members(buf):
 
 def _check_first_member(src, out):
     """c3x-rvtdiff 2026-11-15 (Revit 2024 VM verdict: iso_t3/iso_rot/iso_t3_mv = CorruptModelException 105): a full first partition member (>100000 B) that shrinks to a tiny one (<1000 B) is the layout Revit refuses"""
-    b = _first_members(out)
+    try: b = _first_members(out)
+    except Exception: return      # not a readable CFB at all: nothing to compare here, the savegate output verification refuses such a file (nothing is written)
     if not any(v < 1000 for v in b.values()): return      # common case: one scan of the output only
     a = _first_members(src)
     for n, v in a.items():
