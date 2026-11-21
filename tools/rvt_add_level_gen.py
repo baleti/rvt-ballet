@@ -1,5 +1,9 @@
 """c6x-rvtwrite item 2: EXPERIMENTAL Level ADD on an existing Revit-saved 2024 project via write-lab machinery + seed-independent Latest patch. usage: rvt_add_level_gen.py BASE OUT NAME ELEV_FT [TEMPLATE_LEVEL_ID]. Needs ~/rvt-research/write-lab. Output must be judged in the Revit VM; never use on originals in place."""
 import sys, os, struct
+def _refuse_hook(t, v, tb):      # unexpected failure (unknown layout, unreadable file) is a plain refusal, never a traceback; atomic_commit writes nothing before success
+    if issubclass(t, (KeyboardInterrupt, SystemExit)): return sys.__excepthook__(t, v, tb)
+    sys.stderr.write('REFUSED: input could not be read or edited safely (%s: %s); nothing written\n' % (t.__name__, str(v)[:120])); sys.exit(2)
+sys.excepthook = _refuse_hook
 WL = os.path.expanduser('~/rvt-research/write-lab'); sys.path[:0] = [WL, os.path.expanduser('~/rvt-research'), os.path.dirname(os.path.abspath(__file__))]; os.environ['RVT_GEOM'] = '1'
 import rvtgen, genlib, rvt_geometry as G, rvt_level_latest_patch as P
 base, out, name, z = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])

@@ -3,7 +3,9 @@ import os, subprocess, sys, tempfile, unittest
 TOOL = os.path.join(os.path.dirname(__file__), '..', 'tools', 'rvt_add_level_gen.py')
 F = os.path.expanduser('~/rvt-research/corpus/2024/42_Snowdon_Towers_Sample_HVAC.rvt')
 class T(unittest.TestCase):
-    def test_refused_clean(self):
+    def test_refused_clean(self): self._run(F)
+    def test_refused_clean_site(self): self._run(os.path.expanduser('~/rvt-research/corpus/2024/47_Snowdon_Towers_Sample_Site.rvt'))
+    def _run(self, F):
         if not os.path.exists(F): self.skipTest('sample not present')
         with tempfile.TemporaryDirectory() as d:
             out = os.path.join(d, 'o.rvt')
