@@ -21,6 +21,7 @@ def atomic_commit(g, out, base=None):
     import rvt_geometry as G
     assert base is None or os.path.realpath(base) != os.path.realpath(out), 'refusing to write over the base file (never in place)'
     part = out + '.part'
+    assert not os.path.exists(out) or os.environ.get('RVT_ADD_OVERWRITE') == '1', 'output file already exists, refusing to overwrite it (delete it first or set RVT_ADD_OVERWRITE=1)'
     try:
         g.commit(part); n = len(G.file_geometry_index(part)); assert n > 0, 'written file does not read back'
         os.replace(part, out)
