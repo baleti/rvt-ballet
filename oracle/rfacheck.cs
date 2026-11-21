@@ -44,6 +44,11 @@ foreach (var path in Directory.GetFiles(dir, "*.rfa").OrderBy(x => x)) {
         var pn = new System.Collections.Generic.List<string>(); foreach (FamilyParameter fp in d2.FamilyManager.Parameters) pn.Add(fp.Definition.Name);
         pn.Sort(StringComparer.Ordinal);
         int nrp = new FilteredElementCollector(d2).OfClass(typeof(ReferencePlane)).GetElementCount();
+        var fm2 = d2.FamilyManager;
+        foreach (FamilyParameter p in fm2.Parameters) sb.AppendLine("RPARAM\t" + name + "\t" + p.Definition.Name + "\tinst=" + p.IsInstance + "\tstore=" + p.StorageType + "\tformula=" + (p.Formula ?? "") + "\tshared=" + p.IsShared);
+        foreach (FamilyType t in fm2.Types) foreach (FamilyParameter p in fm2.Parameters) {
+          string v = ""; try { if (t.HasValue(p)) { switch (p.StorageType) { case StorageType.Double: v = t.AsDouble(p).Value.ToString("R"); break; case StorageType.Integer: v = t.AsInteger(p).Value.ToString(); break; case StorageType.String: v = t.AsString(p); break; case StorageType.ElementId: v = "id:" + t.AsElementId(p).ToString(); break; } } else v = "(none)"; } catch (Exception) { v = "(err)"; }
+          sb.AppendLine("RTVAL\t" + name + "\t" + t.Name + "\t" + p.Definition.Name + "\t" + v); }
         sb.AppendLine("REOPEN\t" + name + "\tisFam=" + d2.IsFamilyDocument + "\tparams=" + d2.FamilyManager.Parameters.Size + "\ttypes=" + d2.FamilyManager.Types.Size + "\trefplanes=" + nrp + "\tnames=" + string.Join("|", pn)); d2.Close(false);
       } catch (Exception ex) { sb.AppendLine("RESAVEFAIL\t" + name + "\t" + ex.GetType().Name + ": " + ex.Message.Split((char)10)[0]); }
     }
