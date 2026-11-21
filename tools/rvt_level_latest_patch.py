@@ -13,7 +13,7 @@ def find_all(b, needle):
         if k < 0: return out
         out.append(k)
 def entry(i): return struct.pack('<QI2d', i, 1, 9.0, 9.0)
-def patch(raw, levels, new_id, bump_digit=None):
+def patch(raw, levels, new_id, bump_digit=None, dpick=None):
     """returns (new_raw, edits). levels = sorted existing Level ids. Raises AssertionError when the grammar does not match (refuse, never guess)."""
     n = len(levels); lo = struct.pack('<Q', levels[0]); hits = find_all(raw, lo)
     # A: count n then exactly the sorted level ids
@@ -22,8 +22,14 @@ def patch(raw, levels, new_id, bump_digit=None):
     a = A[0]
     # D: 28-byte entries, count n, later than A
     D = [h for h in hits if h > a and u32(raw, h - 4) == n and all(raw[h + 28 * k + 8:h + 28 * k + 12] == b'\1\0\0\0' for k in range(n)) and struct.unpack_from('<2d', raw, h + 12) == (9.0, 9.0)]
-    assert len(D) == 1, ('registry D not unique', D); d = D[0]
-    mid = [h for h in hits if a < h < d]
+    if len(D) > 1 and dpick is None:   # several 28-byte registries of the same count (E0/D/E2 can share n): accept only the one choice for which the whole grammar parses
+        ok = []
+        for k in range(len(D)):
+            try: ok.append((k, patch(raw, levels, new_id, bump_digit, dpick=k)))
+            except AssertionError: pass
+        assert len(ok) == 1, ('registry D not unique', D, [k for k, _ in ok]); return ok[0][1]
+    assert len(D) == 1 or (dpick is not None and 0 <= dpick < len(D)), ('registry D not unique', D); d = D[0 if len(D) == 1 else dpick]
+    mid = [h for h in hits if a < h < d - 4 - 28 * n - 4] if len(D) > 1 else [h for h in hits if a < h < d]   # E0 (n entries, same level ids) may sit right before D
     assert len(mid) == 2, ('B/C anchors', mid); b_, c = mid
     assert u32(raw, b_ - 4) == n and raw[c - 8:c - 4] == b'\1\0\0\0', 'B/C grammar'
     m = u32(raw, c - 4); assert 0 < m < 100000 and raw[c:c + 8 * m].count(lo) == 1
@@ -34,7 +40,13 @@ def patch(raw, levels, new_id, bump_digit=None):
         return k, pos + 4 + 28 * k
     k2, e2end = er(d - 4 + 4 + 28 * n)          # E2 count follows D's entries
     d_end = d + 28 * n; k2, e2end = er(d_end)
-    k3, e3end = er(e2end)
+    def er_var(pos):  # E3 entries are variable: id u64, n u32, (n+1) doubles (n=1 is the 28-byte standard entry); Electrical 2024 has n up to 6
+        k = u32(raw, pos); assert 0 < k < 100000, 'E3 count'; q = pos + 4
+        for j in range(k):
+            nn = u32(raw, q + 8); assert 1 <= nn <= 64, 'E3 entry n'; q += 12 + 8 * (nn + 1)
+        return k, q
+    try: k3, e3end = er(e2end)
+    except AssertionError: k3, e3end = er_var(e2end)
     e0 = None
     for k0 in range(1, 200):
         p = d - 4 - 28 * k0 - 4
