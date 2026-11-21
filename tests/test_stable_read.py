@@ -416,3 +416,25 @@ def test_snapshot_removes_its_copy_when_the_process_is_signalled(tmp_path, sig):
     assert len(os.listdir(work)) == 1            # the private copy exists while the snapshot is open
     p.send_signal(getattr(signal, sig)); p.wait(timeout=20)
     assert os.listdir(work) == [], 'a killed snapshot process left a model copy behind'
+
+
+def test_sweep_stale_temp_covers_all_tool_prefixes(tmp_path):
+    from rvtballet import stable
+    t = time.time() - 7 * 3600; names = ['rvtballet-mem-a', 'rvtballet-trf-a', 'rvtballet-dc-a', 'rvtballet-edit-a', 'rvtballet-rb-a', 'rvtballet-snap-a', 'rvtsnap-a']
+    for n in names + ['rvtballet-mem-young', 'unrelated-old']:
+        (tmp_path / n).mkdir(); (tmp_path / n / 'x').write_bytes(b'x')
+        if n != 'rvtballet-mem-young': os.utime(tmp_path / n, (t, t))
+    stable.sweep_stale_temp(str(tmp_path))
+    assert not any((tmp_path / n).exists() for n in names)
+    assert (tmp_path / 'rvtballet-mem-young').exists() and (tmp_path / 'unrelated-old').exists()
+
+
+def test_cli_sigterm_exits_cleanly_so_finally_blocks_run(tmp_path):
+    import signal, subprocess, sys as _sys
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    code = ("import sys,time,tempfile,shutil\nsys.path.insert(0,%r)\nfrom rvtballet import stable\nstable.install_term_cleanup()\n"
+            "d=tempfile.mkdtemp(prefix='rvtballet-x-',dir=sys.argv[1])\ntry:\n    print('READY',flush=True); time.sleep(60)\nfinally:\n    shutil.rmtree(d)\n") % root
+    p = subprocess.Popen([_sys.executable, '-c', code, str(tmp_path)], stdout=subprocess.PIPE)
+    assert p.stdout.readline().strip() == b'READY'
+    p.send_signal(signal.SIGTERM); assert p.wait(timeout=20) == 128 + signal.SIGTERM
+    assert os.listdir(tmp_path) == []

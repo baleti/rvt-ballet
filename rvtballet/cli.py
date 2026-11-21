@@ -160,6 +160,9 @@ def normalize_argv(argv):
 
 
 def main(argv=None):
+    try:
+        from . import stable; stable.install_term_cleanup()
+    except Exception: pass
     argv = normalize_argv(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == 'info' and '--save' in argv:        # the save-gate report (opens the model through the server code)
         from . import editcli

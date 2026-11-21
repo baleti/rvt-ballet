@@ -242,6 +242,34 @@ def sweep_stale_snapshots(base=None, max_age=6 * 3600):
         except OSError: pass
 
 
+_TMP_PREFIXES = ('rvtsnap-', 'rvtballet-snap-', 'rvtballet-edit-', 'rvtballet-rb-', 'rvtballet-mem-', 'rvtballet-trf-', 'rvtballet-hc-', 'rvtballet-hf-', 'rvtballet-dc-', 'rvtballet-lrb-', 'rvtballet-gl-', 'rvtballet-cli-')
+
+
+def sweep_stale_temp(base=None, max_age=6 * 3600):
+    """remove OUR OWN old rvtballet temp dirs (each can hold a full model copy; left by SIGKILL/power loss). Same rule as sweep_stale_snapshots, for every prefix the tools use."""
+    base = base or tempfile.gettempdir()
+    try: names = os.listdir(base)
+    except OSError: return
+    for n in names:
+        if not n.startswith(_TMP_PREFIXES): continue
+        d = os.path.join(base, n)
+        try:
+            st = os.lstat(d)
+            if stat_mod.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and time.time() - st.st_mtime > max_age: shutil.rmtree(d, ignore_errors=True)
+        except OSError: pass
+
+
+def install_term_cleanup():
+    """CLI entry: SIGTERM/SIGHUP (timeout, closed terminal) normally kill Python without running finally blocks, leaking temp model copies; make them a clean SystemExit unless the program already set its own handler"""
+    import signal
+    try:
+        for n in ('SIGTERM', 'SIGHUP'):
+            sg = getattr(signal, n, None)
+            if sg is not None and signal.getsignal(sg) == signal.SIG_DFL:
+                signal.signal(sg, lambda signum, frame: sys.exit(128 + signum))
+    except (ValueError, OSError): pass
+
+
 def _term_to_exit():
     """SIGTERM/SIGHUP (timeout, closed terminal) kill Python without running finally blocks and would leave a full model copy behind: turn them into SystemExit while a snapshot exists (main thread only; returns the old handlers)"""
     import signal
@@ -269,7 +297,7 @@ def snapshot(path, tmpdir=None, attempts=3, quiet=None, chunk=8 << 20, log=None)
     after the copy and the copy has the same size and sampled content; otherwise the copy is repeated (after the quiet period) up to `attempts`.
     The copy is removed on exit, also on error. Needs free disk space of the file size (checked first)."""
     say = log or (lambda m: None); src = os.path.abspath(path); tmp = None
-    sweep_stale_snapshots(tmpdir)
+    sweep_stale_snapshots(tmpdir); sweep_stale_temp()
     old = _term_to_exit()
     try:
         for n in range(attempts):
