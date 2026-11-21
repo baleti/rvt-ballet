@@ -18,4 +18,16 @@ for a, b in (('TVAL', 'RTVAL'), ('CNT', 'RCNT')):
     if not B: print(a, len(A), b, 0, '(no resave data)'); continue
     d = sum(1 for k, v in A.items() if k not in B or not same(v, B[k])) + len(set(B) - set(A))
     print(a, len(A), b, len(B), 'differences', d); bad += d
+# FORM vs RFORM: element ids may change on save, so compare the sorted multiset of (file, class, solid, volume, nsolids, bbox)
+def forms(tag):
+    out = {}
+    for l in open(sys.argv[1], encoding='utf-8', errors='replace'):
+        p = l.rstrip('\r\n').split('\t')
+        if p[0] == tag and len(p) >= 8: out.setdefault(p[1], []).append(tuple(p[2:3] + p[4:]))
+    return out
+F, RF = forms('FORM'), forms('RFORM')
+if RF:
+    d = sum(1 for k in set(F) | set(RF) if sorted(F.get(k, [])) != sorted(RF.get(k, [])))
+    print('FORM files', len(F), 'RFORM files', len(RF), 'files with differing geometry', d); bad += d
+else: print('FORM', sum(map(len, F.values())), 'RFORM 0 (no resave data)')
 sys.exit(1 if bad else 0)

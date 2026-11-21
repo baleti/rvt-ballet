@@ -46,6 +46,10 @@ foreach (var path in Directory.GetFiles(dir, "*.rfa").OrderBy(x => x)) {
         int nrp = new FilteredElementCollector(d2).OfClass(typeof(ReferencePlane)).GetElementCount();
         var cnt2 = new SortedDictionary<string, int>(); foreach (var e2 in new FilteredElementCollector(d2).WhereElementIsNotElementType().ToElements()) { string k2 = e2.GetType().Name; int c2; cnt2.TryGetValue(k2, out c2); cnt2[k2] = c2 + 1; }
         foreach (var kv2 in cnt2) sb.AppendLine("RCNT\t" + name + "\t" + kv2.Key + "\t" + kv2.Value);
+        foreach (var gf2 in new FilteredElementCollector(d2).OfClass(typeof(GenericForm)).Cast<GenericForm>()) {
+          double vol2 = 0; int ns2 = 0; try { foreach (var go2 in gf2.get_Geometry(opt)) { var s2 = go2 as Solid; if (s2 != null && s2.Volume > 0) { vol2 += s2.Volume; ns2++; } } } catch { }
+          BoundingBoxXYZ bb2 = null; try { bb2 = gf2.get_BoundingBox(null); } catch { }
+          sb.AppendLine("RFORM\t" + name + "\t" + gf2.GetType().Name + "\t" + gf2.Id + "\tsolid=" + gf2.IsSolid + "\tvol=" + N(vol2) + "\tnsolids=" + ns2 + "\tbbox=" + (bb2 == null ? "none" : N(bb2.Min.X) + "," + N(bb2.Min.Y) + "," + N(bb2.Min.Z) + ":" + N(bb2.Max.X) + "," + N(bb2.Max.Y) + "," + N(bb2.Max.Z))); }
         var fm2 = d2.FamilyManager;
         foreach (FamilyParameter p in fm2.Parameters) sb.AppendLine("RPARAM\t" + name + "\t" + p.Definition.Name + "\tinst=" + p.IsInstance + "\tstore=" + p.StorageType + "\tformula=" + (p.Formula ?? "") + "\tshared=" + p.IsShared);
         foreach (FamilyType t in fm2.Types) foreach (FamilyParameter p in fm2.Parameters) {
