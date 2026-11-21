@@ -41,7 +41,10 @@ foreach (var path in Directory.GetFiles(dir, "*.rfa").OrderBy(x => x)) {
         d.SaveAs(rsp, new SaveAsOptions { OverwriteExistingFile = true });
         sb.AppendLine("RESAVE\t" + name + "\tok=True\tbytes=" + new System.IO.FileInfo(rsp).Length);
         var d2 = app.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(rsp), new OpenOptions());
-        sb.AppendLine("REOPEN\t" + name + "\tisFam=" + d2.IsFamilyDocument + "\tparams=" + d2.FamilyManager.Parameters.Size); d2.Close(false);
+        var pn = new System.Collections.Generic.List<string>(); foreach (FamilyParameter fp in d2.FamilyManager.Parameters) pn.Add(fp.Definition.Name);
+        pn.Sort(StringComparer.Ordinal);
+        int nrp = new FilteredElementCollector(d2).OfClass(typeof(ReferencePlane)).GetElementCount();
+        sb.AppendLine("REOPEN\t" + name + "\tisFam=" + d2.IsFamilyDocument + "\tparams=" + d2.FamilyManager.Parameters.Size + "\ttypes=" + d2.FamilyManager.Types.Size + "\trefplanes=" + nrp + "\tnames=" + string.Join("|", pn)); d2.Close(false);
       } catch (Exception ex) { sb.AppendLine("RESAVEFAIL\t" + name + "\t" + ex.GetType().Name + ": " + ex.Message.Split((char)10)[0]); }
     }
   } catch (Exception ex) { sb.AppendLine("CHECKFAIL\t" + name + "\t" + ex.Message.Split((char)10)[0]); }
