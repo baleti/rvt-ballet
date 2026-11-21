@@ -31,6 +31,33 @@ try {
 Console.WriteLine(log.ToString());
 '''
 
+JOB_WS = r'''
+using Autodesk.Revit.DB;
+using System.Text;
+var app = UIApp.Application; var log = new StringBuilder(); Document d = null;
+try {
+  System.IO.Directory.CreateDirectory(@"C:\wl\sp");
+  d = app.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(@"C:\wl\sp\src.rvt"), new OpenOptions());
+  if (!d.IsWorkshared) d.EnableWorksharing("Shared Levels and Grids", "Workset1");
+  System.Threading.Thread.Sleep(3000); log.AppendLine("MARK saveas_central " + DateTime.UtcNow.Ticks);
+  var so = new SaveAsOptions { OverwriteExistingFile = true }; var wso = new WorksharingSaveAsOptions(); wso.SaveAsCentral = true; so.SetWorksharingOptions(wso);
+  d.SaveAs(@"C:\wl\sp\m.rvt", so); d.Close(false);
+  System.Threading.Thread.Sleep(3000); log.AppendLine("MARK create_local " + DateTime.UtcNow.Ticks);
+  var cp = ModelPathUtils.ConvertUserVisiblePathToModelPath(@"C:\wl\sp\m.rvt"); var lp = ModelPathUtils.ConvertUserVisiblePathToModelPath(@"C:\wl\sp\local.rvt");
+  WorksharingUtils.CreateNewLocal(cp, lp);
+  d = app.OpenDocumentFile(lp, new OpenOptions());
+  System.Threading.Thread.Sleep(3000); log.AppendLine("MARK sync1 " + DateTime.UtcNow.Ticks);
+  using (var t = new Transaction(d, "touch")) { t.Start(); var l = new FilteredElementCollector(d).OfClass(typeof(Level)).FirstElement(); if (l != null) { var p = l.get_Parameter(BuiltInParameter.ALL_MODEL_MARK); if (p != null && !p.IsReadOnly) p.Set("sp"); } t.Commit(); }
+  var sc = new SynchronizeWithCentralOptions(); sc.SetRelinquishOptions(new RelinquishOptions(true)); d.SynchronizeWithCentral(new TransactWithCentralOptions(), sc);
+  System.Threading.Thread.Sleep(3000); log.AppendLine("MARK sync2 " + DateTime.UtcNow.Ticks);
+  d.SynchronizeWithCentral(new TransactWithCentralOptions(), sc);
+  System.Threading.Thread.Sleep(3000); log.AppendLine("MARK done " + DateTime.UtcNow.Ticks);
+  d.Close(false); log.AppendLine("RESULT ok");
+} catch (Exception ex) { log.AppendLine("RESULT fail " + ex.GetType().Name + ": " + ex.Message.Replace("\r", " ").Replace("\n", " ")); try { if (d != null) d.Close(false); } catch {} }
+Console.WriteLine(log.ToString());
+'''
+if os.environ.get('SP_MODE') == 'ws': JOB = JOB_WS
+
 
 def main(year, f):
     year = int(year); sid = hashlib.sha256(open(f, 'rb').read()).hexdigest()[:6]; tag = 'sp' + sid
@@ -47,7 +74,7 @@ def main(year, f):
         r = guest.gssh('(Get-Item C:\\wl\\sp_timeline.csv -ErrorAction SilentlyContinue).Length'); print('poller csv bytes after 8 s:', (r.stdout + r.stderr).strip()[:80], flush=True)
         job = guest.run_job(year, port, JOB, tag, 300)
         time.sleep(max(0, 150 - 5 - 60))      # let the poller finish
-        local = os.path.join(out, 'savepat_%s_%d.csv' % (sid, year)); got = guest.get('C:/wl/sp_timeline.csv', local)
+        local = os.path.join(out, 'savepat_%s%s_%d.csv' % (sid, os.environ.get('SP_MODE', ''), year)); got = guest.get('C:/wl/sp_timeline.csv', local)
         guest.down(year)
     res = 'RESULT ok' in job
     pats = {}
@@ -55,7 +82,7 @@ def main(year, f):
         rows = list(csv.DictReader(open(local, newline='')))
         pat, ev = classify(rows, 'm.rvt'); pats = (pat, ev)
         # also src.rvt is only read; side files and NTFS id changes are in ev
-    row = '\t'.join([time.strftime('%Y-%m-%d %H:%M'), str(year), sid, 'job_ok=%s' % res, 'csv=%s' % got, str(pats)[:400]])
+    row = '\t'.join([time.strftime('%Y-%m-%d %H:%M'), str(year), sid + ('ws' if os.environ.get('SP_MODE') == 'ws' else ''), 'job_ok=%s' % res, 'csv=%s' % got, str(pats)[:400]])
     open(os.path.expanduser('~/demo-state/rvt-save-pattern.tsv'), 'a').write(row + '\n'); print(row)
     return 0 if res and got else 1
 
