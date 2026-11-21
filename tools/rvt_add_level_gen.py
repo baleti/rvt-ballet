@@ -16,10 +16,14 @@ best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12
 ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
 nid = g.nextid; g.nextid += 1
 hd, rec, it, row = genlib.make_level(g, TL, nid, name, z, tr); g.new.append((hd, rec, it, nid)); g.rows.append(row)
+def _names():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); import rvtballet.fastquery as FQ
+    return [x['name'] for x in FQ.levels_grids(base)['levels']]
 def _lp(raw):
-    try: return P.patch(raw, lv, nid)[0]
+    nm = _names()
+    try: return P.patch(raw, lv, nid, names=nm)[0]
     except AssertionError:
-        try: return P.patch_v2(raw, lv, nid)[0]
+        try: return P.patch_v2(raw, lv, nid, names=nm)[0]
         except AssertionError as e: sys.exit('REFUSED: the Latest level registries of this file do not match the known layout (%s); nothing written' % (e,))
 g.latest_edits = [('Latest', _lp)]
 g.edits = []

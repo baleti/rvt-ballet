@@ -13,7 +13,25 @@ def find_all(b, needle):
         if k < 0: return out
         out.append(k)
 def entry(i): return struct.pack('<QI2d', i, 1, 9.0, 9.0)
-def patch(raw, levels, new_id, bump_digit=None, dpick=None):
+def counter_fallback(raw, names):
+    """Facades-style name counter: a UTF-16 string 'PREFIX<digits>' whose prefix is the start of an existing Level name (several other per-category counters exist, e.g. WP5, G000, Section 1). Exactly one match or None."""
+    if not names: return None
+    ms = []
+    for L_ in range(2, 41):
+        for m_ in re.finditer(re.escape(struct.pack('<I', L_)) + rb'(?:[\x20-\x7e]\x00){%d}' % (L_ - 1) + rb'[0-9]\x00[\x00-\xff]\x7a\xe1\xff\xff', raw):
+            t = raw[m_.start() + 4:m_.start() + 4 + 2 * L_].decode('utf-16-le'); pre = t.rstrip('0123456789')
+            if pre and re.search(r'\d$', t) and any(nm.startswith(pre) for nm in names): ms.append((m_.start(), L_, t))
+    return ms[0] if len(ms) == 1 else None
+def bump_counter(raw, mm, names):
+    """-> (pos, delete_len, insert_bytes)"""
+    if len(mm) == 1:
+        s0 = mm[0].start(); L_ = u32(raw, s0); digs = raw[s0 + 6:s0 + 4 + 2 * L_:2].decode(); nd = str(int(digs) + 1)
+        return (s0, 4 + 2 * L_, struct.pack('<I', len(nd) + 1) + 'M'.encode('utf-16-le') + nd.encode('utf-16-le'))
+    assert len(mm) == 0, ('name counter record not unique', len(mm))
+    f = counter_fallback(raw, names); assert f, ('name counter record not unique', 0)
+    s0, L_, t = f; pre = t.rstrip('0123456789'); nt = pre + str(int(t[len(pre):]) + 1)
+    return (s0, 4 + 2 * L_, struct.pack('<I', len(nt)) + nt.encode('utf-16-le'))
+def patch(raw, levels, new_id, bump_digit=None, dpick=None, names=None):
     """returns (new_raw, edits). levels = sorted existing Level ids. Raises AssertionError when the grammar does not match (refuse, never guess)."""
     n = len(levels); lo = struct.pack('<Q', levels[0]); hits = find_all(raw, lo)
     # A: count n then exactly the sorted level ids
@@ -25,13 +43,13 @@ def patch(raw, levels, new_id, bump_digit=None, dpick=None):
     if len(D) > 1 and dpick is None:   # several 28-byte registries of the same count (E0/D/E2 can share n): accept only the one choice for which the whole grammar parses
         ok = []
         for k in range(len(D)):
-            try: ok.append((k, patch(raw, levels, new_id, bump_digit, dpick=k)))
+            try: ok.append((k, patch(raw, levels, new_id, bump_digit, dpick=k, names=names)))
             except AssertionError: pass
         assert len(ok) == 1, ('registry D not unique', D, [k for k, _ in ok]); return ok[0][1]
     assert len(D) == 1 or (dpick is not None and 0 <= dpick < len(D)), ('registry D not unique', D); d = D[0 if len(D) == 1 else dpick]
     mid = [h for h in hits if a < h < d - 4 - 28 * n - 4] if len(D) > 1 else [h for h in hits if a < h < d]   # E0 (n entries, same level ids) may sit right before D
     assert len(mid) == 2, ('B/C anchors', mid); b_, c = mid
-    assert u32(raw, b_ - 4) == n and raw[c - 8:c - 4] == b'\1\0\0\0', 'B/C grammar'
+    nb = u32(raw, b_ - 4); assert 0 < nb <= n and raw[c - 8:c - 4] == b'\1\0\0\0', 'B/C grammar'   # B may list fewer entries than levels (Facades 2024: 11 of 13)
     m = u32(raw, c - 4); assert 0 < m < 100000 and raw[c:c + 8 * m].count(lo) == 1
     # E registries: E2, E3 after D, E0 before D
     def er(pos):  # count at pos, entries after
@@ -59,7 +77,7 @@ def patch(raw, levels, new_id, bump_digit=None, dpick=None):
     ops = []  # (pos, delete_len, insert_bytes) against base
     ops.append((a - 4, 4, struct.pack('<I', n + 1)))
     ops.append((a + 8 * n, 0, struct.pack('<Q', new_id)))
-    ops.append((b_ - 4, 4, struct.pack('<I', n + 1)))
+    ops.append((b_ - 4, 4, struct.pack('<I', nb + 1)))
     ops.append((c - 8, 0, struct.pack('<QI', new_id, 0)))
     ops.append((c - 4, 4, struct.pack('<I', m + 1)))
     ops.append((c + 8 * m, 0, struct.pack('<Q', new_id)))
@@ -69,15 +87,13 @@ def patch(raw, levels, new_id, bump_digit=None, dpick=None):
     ops.append((e2end, 4, struct.pack('<I', k3 + 1))); ops.append((e3end, 0, entry(new_id)))
     # name counter record: u32 L, 'M' + (L-1) decimal digits (UTF-16), ref; Revit adds 1 to the number (seed 1->2, Snowdon 7->8, 9->10 grows the string)
     mm = [m_ for L_ in range(2, 6) for m_ in re.finditer(struct.pack('<I', L_) + b'M\x00' + rb'(?:[0-9]\x00){%d}' % (L_ - 1) + rb'[\x00-\xff]\x7a\xe1\xff\xff', raw)]
-    assert len(mm) == 1, ('name counter record not unique', len(mm))
-    s0 = mm[0].start(); L_ = u32(raw, s0); digs = raw[s0 + 6:s0 + 4 + 2 * L_:2].decode(); nd = str(int(digs) + 1)
-    ops.append((s0, 4 + 2 * L_, struct.pack('<I', len(nd) + 1) + 'M'.encode('utf-16-le') + nd.encode('utf-16-le')))
+    ops.append(bump_counter(raw, mm, names))
     # merge ops sharing a position (delete at pos + insert at pos): insert goes first
     out = bytearray(raw)
     for pos, dl, ins in sorted(ops, key=lambda o: (-o[0], o[1] == 0)):
         out[pos:pos + dl] = ins
     return bytes(out), ops
-def patch_v2(raw, levels, new_id):
+def patch_v2(raw, levels, new_id, names=None):
     """Plumbing 2024 grammar (learnt from a Revit-made pair): A, B, C as in patch(); then four registries R1,R2 (variable entries, count n) and R3,R4 (28-byte entries, count n-1) that each get one new 28-byte entry. Raises AssertionError on any mismatch."""
     n = len(levels); lo = struct.pack('<Q', levels[0]); hits = find_all(raw, lo)
     A = [h for h in hits if u32(raw, h - 4) == n and raw[h:h + 8 * n] == b''.join(struct.pack('<Q', i) for i in levels)]
@@ -109,9 +125,7 @@ def patch_v2(raw, levels, new_id):
     for cnt_pos, end, k in ((r1, e1, n), (e1, e2, n), (e2, e3, n - 1), (e3, e4, n - 1)):
         ops.append((cnt_pos, 4, struct.pack('<I', k + 1))); ops.append((end, 0, entry(new_id)))
     mm = [m_ for L_ in range(2, 6) for m_ in re.finditer(struct.pack('<I', L_) + b'M\x00' + rb'(?:[0-9]\x00){%d}' % (L_ - 1) + rb'[\x00-\xff]\x7a\xe1\xff\xff', raw)]
-    assert len(mm) == 1, ('name counter record not unique', len(mm))
-    s0 = mm[0].start(); L_ = u32(raw, s0); digs = raw[s0 + 6:s0 + 4 + 2 * L_:2].decode(); nd = str(int(digs) + 1)
-    ops.append((s0, 4 + 2 * L_, struct.pack('<I', len(nd) + 1) + 'M'.encode('utf-16-le') + nd.encode('utf-16-le')))
+    ops.append(bump_counter(raw, mm, names))
     out = bytearray(raw)
     for pos, dl, ins in sorted(ops, key=lambda o: (-o[0], o[1] == 0)):
         out[pos:pos + dl] = ins
@@ -123,8 +137,9 @@ if __name__ == '__main__':
     base, after, new = sys.argv[1], sys.argv[2], int(sys.argv[3])
     ix = G.file_geometry_index(base); lv = sorted(e for e, v in ix.items() if str(v) == 'Level')
     B = adiff.graw(base, 'Global/Latest'); A = adiff.graw(after, 'Global/Latest')
-    try: out, ops = patch(B, lv, new)
-    except AssertionError: out, ops = patch_v2(B, lv, new)
+    import rvtballet.fastquery as FQ; names = [x['name'] if isinstance(x, dict) else str(x) for x in FQ.levels_grids(base)['levels']]
+    try: out, ops = patch(B, lv, new, names=names)
+    except AssertionError: out, ops = patch_v2(B, lv, new, names=names)
     print('len', len(B), len(out), len(A))
     diffs = [i for i in range(min(len(out), len(A))) if out[i] != A[i]]
     print('byte diffs vs Revit-made after:', len(diffs), diffs[:10])
