@@ -402,3 +402,17 @@ def test_revit_16k_stub_is_refused(tmp_path, kind):
     f = tmp_path / 'stub.rvt'
     f.write_bytes(open(src, 'rb').read(16384) if kind == 'prefix16k' else bytes(16384))
     with pytest.raises(S.Damaged): S.cfb_check(str(f))
+
+
+@pytest.mark.parametrize('sig', ['SIGTERM', 'SIGHUP', 'SIGINT'])
+def test_snapshot_removes_its_copy_when_the_process_is_signalled(tmp_path, sig):
+    import signal, subprocess, sys as _sys
+    f = tmp_path / 'm.rvt'; f.write_bytes(mini_cfb()); t = time.time() - 100; os.utime(f, (t, t))
+    work = tmp_path / 'w'; work.mkdir()
+    code = ("import sys,time\nsys.path.insert(0,%r)\nfrom rvtballet import stable as S\n"
+            "with S.snapshot(sys.argv[1], tmpdir=sys.argv[2], quiet=0) as c:\n    print('READY', flush=True); time.sleep(60)\n") % os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    p = subprocess.Popen([_sys.executable, '-c', code, str(f), str(work)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    assert p.stdout.readline().strip() == b'READY'
+    assert len(os.listdir(work)) == 1            # the private copy exists while the snapshot is open
+    p.send_signal(getattr(signal, sig)); p.wait(timeout=20)
+    assert os.listdir(work) == [], 'a killed snapshot process left a model copy behind'

@@ -242,6 +242,27 @@ def sweep_stale_snapshots(base=None, max_age=6 * 3600):
         except OSError: pass
 
 
+def _term_to_exit():
+    """SIGTERM/SIGHUP (timeout, closed terminal) kill Python without running finally blocks and would leave a full model copy behind: turn them into SystemExit while a snapshot exists (main thread only; returns the old handlers)"""
+    import signal
+    old = {}
+    try:
+        for n in ('SIGTERM', 'SIGHUP'):
+            sg = getattr(signal, n, None)
+            if sg is None: continue
+            def h(signum, frame): raise SystemExit(128 + signum)
+            old[sg] = signal.signal(sg, h)
+    except (ValueError, OSError): pass
+    return old
+
+
+def _restore_signals(old):
+    import signal
+    for sg, h in old.items():
+        try: signal.signal(sg, h)
+        except (ValueError, OSError, TypeError): pass
+
+
 @contextlib.contextmanager
 def snapshot(path, tmpdir=None, attempts=3, quiet=None, chunk=8 << 20, log=None):
     """copy the file to a private temp dir and yield the copy's path. The copy is accepted only when the source fingerprint is identical before and
@@ -249,6 +270,7 @@ def snapshot(path, tmpdir=None, attempts=3, quiet=None, chunk=8 << 20, log=None)
     The copy is removed on exit, also on error. Needs free disk space of the file size (checked first)."""
     say = log or (lambda m: None); src = os.path.abspath(path); tmp = None
     sweep_stale_snapshots(tmpdir)
+    old = _term_to_exit()
     try:
         for n in range(attempts):
             wait_quiet(src, quiet=quiet)
@@ -273,6 +295,7 @@ def snapshot(path, tmpdir=None, attempts=3, quiet=None, chunk=8 << 20, log=None)
         raise InUse(src, 'changed during every one of %d snapshot attempts' % attempts)
     finally:
         if tmp: shutil.rmtree(tmp, ignore_errors=True)
+        _restore_signals(old)
 
 
 _ACTIVE = []
