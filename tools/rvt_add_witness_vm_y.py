@@ -1,0 +1,40 @@
+"""c6x-rvtwrite item 72 (year via WIT_YEAR, default tags A,lvl; 2024 tags as before): ask the REAL Revit 2024 (offline VM) to make one add per class on the Revit-saved Snowdon Structural base, each in its own file, so write-lab can diff ours against Revit's: col (structural column), beam (framing), sheet, view (floor plan), text (note). Outputs ~/c6x-tmp/witness/{A,col,beam,sheet,view,text}.rvt (A = plain resave control). usage: rvt_add_witness_vm.py [BASE]"""
+import sys, os
+sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab/campaign'))
+import guest
+YEAR = int(os.environ.get('WIT_YEAR', '2024'))
+base = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser('~/c2x-diff/c3xlvl/base.rvt'); out = os.path.expanduser('~/c6x-tmp/witness%d' % YEAR)
+cs = r'''using Autodesk.Revit.DB; using Autodesk.Revit.DB.Structure; using System.Linq;
+var app = UIApp.Application;
+Action<string, Action<Document>> job = (tag, act) => {
+  try {
+    var d = app.OpenDocumentFile(@"C:\wl\wit_base.rvt");
+    if (act != null) using (var t = new Transaction(d, "x")) { t.Start(); act(d); t.Commit(); }
+    d.SaveAs(@"C:\wl\out\w_" + tag + ".rvt", new SaveAsOptions { OverwriteExistingFile = true });
+    d.Close(false); Console.WriteLine("ok " + tag);
+  } catch (Exception e) { Console.WriteLine("FAIL " + tag + " " + e.Message); }
+};
+var Tags = "@@TAGS@@";
+Func<Document, BuiltInCategory, FamilySymbol> sym = (d, c) => { var s = new FilteredElementCollector(d).OfCategory(c).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().First(); if (!s.IsActive) s.Activate(); return s; };
+Func<Document, Level> lvl = d => new FilteredElementCollector(d).OfClass(typeof(Level)).Cast<Level>().OrderBy(l => l.Elevation).First();
+if (Tags.Contains("|A|")) job("A", null);
+if (Tags.Contains("|lvl|")) job("lvl", d => { var l = Level.Create(d, 55.0); l.Name = "L25 test"; Console.WriteLine("lvl " + l.Id); });
+if (Tags.Contains("|col|")) job("col", d => { var l = lvl(d); var i = d.Create.NewFamilyInstance(new XYZ(5, 5, l.Elevation), sym(d, BuiltInCategory.OST_StructuralColumns), l, StructuralType.Column); Console.WriteLine("col " + i.Id); });
+if (Tags.Contains("|beam|")) job("beam", d => { var l = lvl(d); var i = d.Create.NewFamilyInstance(Line.CreateBound(new XYZ(0, 0, l.Elevation + 10), new XYZ(10, 0, l.Elevation + 10)), sym(d, BuiltInCategory.OST_StructuralFraming), l, StructuralType.Beam); Console.WriteLine("beam " + i.Id); });
+if (Tags.Contains("|sheet|")) job("sheet", d => { var s = ViewSheet.Create(d, ElementId.InvalidElementId); Console.WriteLine("sheet " + s.Id); });
+if (Tags.Contains("|view|")) job("view", d => { var vft = new FilteredElementCollector(d).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(v => v.ViewFamily == ViewFamily.FloorPlan); var l = Level.Create(d, 999.0); var v2 = ViewPlan.Create(d, vft.Id, l.Id); Console.WriteLine("view " + v2.Id); });
+if (Tags.Contains("|text|")) job("text", d => { var v = new FilteredElementCollector(d).OfClass(typeof(ViewPlan)).Cast<ViewPlan>().First(x => !x.IsTemplate); var tt = new FilteredElementCollector(d).OfClass(typeof(TextNoteType)).First(); var n = TextNote.Create(d, v.Id, new XYZ(1, 1, 0), "c6x witness", tt.Id); Console.WriteLine("text " + n.Id); });
+Console.WriteLine("done");'''
+TAGS = [t for t in os.environ.get('WIT_TAGS', 'A,lvl').split(',') if t]
+cs = cs.replace('@@TAGS@@', '|' + '|'.join(TAGS) + '|')
+os.makedirs(out, exist_ok=True)
+with guest.vmlock():
+    guest.put(base, 'C:/wl/wit_base.rvt'); p = guest.fresh(YEAR)
+    o = guest.run_job(YEAR, p, cs, 'witc6x', 5400); print(o[-1500:])
+    for n in TAGS:
+        for attempt in range(3):      # the first pull of beam.rvt arrived truncated (21.6 of 27.9 MB): retry and validate the CFB
+            try:
+                dst = '%s/%s.rvt' % (out, n); guest.get('C:/wl/out/w_%s.rvt' % n, dst, 900)
+                sys.path.insert(0, os.path.expanduser('~/rvt-research')); import rvt_scan; rvt_scan.load(dst); break
+            except Exception as e: print('get/validate fail', n, attempt, repr(e)[:120])
+    guest.down(YEAR)
