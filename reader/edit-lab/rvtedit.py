@@ -409,6 +409,22 @@ class Edit:
                 t=[bytes(g.bj[l[2]:l[2]+8]) for l in log if l[1]=='GeomRef.m_elemId']       # entries, not distinct ids: a dimension to a grid and 2 refs of one link instance survives
                 if len([x for x in t if x!=idb and x!=b'\xff'*8])<2: out.add(y)
             elif c=='Alignment': out.add(y)
+        try:      # c7x item 222: Revit removes an IndependentTag whose only target is eid, but the tag is NOT in eid's header deletion list (2025 Electrical: tag 1569437 / instance 1403669), so dependents() never finds it; scan the tag records
+            import re as _re, rvt_xcache as _xc
+            _x=_xc.get_x_ro(self.src); _nn=b'\xff'*8
+            def _fnd(o,res):
+                if isinstance(o,dict):
+                    for k_,v_ in o.items():
+                        if k_=='m_linkInstOrHostId': res.append(v_)
+                        else: _fnd(v_,res)
+                elif isinstance(o,list):
+                    for v_ in o: _fnd(v_,res)
+            for (te,tc),tr in _x['recs'].items():
+                if tc!='IndependentTag': continue
+                _r=[]; _fnd(tr.get('fields'),_r)
+                _t={int(m_) for v_ in _r for m_ in _re.findall(r'\d+',str(v_)) if int(m_)<2**62}
+                if eid in _t and _t<={eid}: out.add(te)
+        except Exception as _ex: raise RuntimeError('REFUSED: cannot check tags of %d (%s)'%(eid,_ex))
         return sorted(out)
     def delete_floor(self,fid):
         """delete a floor with what it owns: its VarSketch (named in its deletion list), the sketch curves/plane that die with the sketch, span-direction symbols with their instances,
