@@ -91,6 +91,19 @@ def elemtable_dups(a):
     if RW is None: return None
     ids = [int.from_bytes(a[6 + RW * q:6 + RW * q + W], 'little') for q in range(n)]
     return len(ids) - len(set(ids))
+def elemtable_refs(a):
+    """{id: referenced id} for rows of a decompressed Global/ElemTable whose per-element reference is not -1 (offset 24 in 28-byte rows, 28 in 40-byte rows; always an id of the same table in the Autodesk samples checked); None if layout unrecognised. A delete planner must treat every value as 'referenced, do not delete blindly'."""
+    import struct
+    if len(a) < 6: return None
+    n = struct.unpack_from('<I', a, 2)[0]
+    RW, W = next(((rw, w) for rw, w in ((28, 4), (40, 8)) if 0 <= len(a) - 6 - rw * n < 64), (None, None))
+    if RW is None: return None
+    off = 24 if RW == 28 else 28; neg = (1 << 32) - 1
+    out = {}
+    for q in range(n):
+        r = 6 + RW * q; t = int.from_bytes(a[r + off:r + off + 4], 'little')
+        if t != neg: out[int.from_bytes(a[r:r + W], 'little')] = t
+    return out
 # offsets that legitimately vary between 220-byte records of one stream (ids, hash/GUID, lengths, counts): measured on 2019 rst_basic Partitions/15 (52 records)
 _V220 = set(range(30, 94)) | {174, 175} | set(range(178, 194)) | {200, 201, 204, 205} | set(range(208, 212))
 _V78 = set(range(32, 52)) | set(range(58, 70))     # 78-byte record (2017 files), measured on 2017 rst_basic Partitions/6 (52 records)
