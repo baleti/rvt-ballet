@@ -35,6 +35,15 @@ foreach (var path in Directory.GetFiles(dir, "*.rfa").OrderBy(x => x)) {
       BoundingBoxXYZ bb = null; try { bb = gf.get_BoundingBox(null); } catch { }
       sb.AppendLine("FORM\t" + name + "\t" + gf.GetType().Name + "\t" + gf.Id + "\tsolid=" + gf.IsSolid + "\tvol=" + N(vol) + "\tnsolids=" + ns + "\tbbox=" + (bb == null ? "none" : N(bb.Min.X) + "," + N(bb.Min.Y) + "," + N(bb.Min.Z) + ":" + N(bb.Max.X) + "," + N(bb.Max.Y) + "," + N(bb.Max.Z))); }
     foreach (var rp in new FilteredElementCollector(d).OfClass(typeof(ReferencePlane)).Cast<ReferencePlane>()) sb.AppendLine("REFPLANE\t" + name + "\t" + rp.Name);
+    if ("__RESAVE__" == "1") {      // Revit must be able to save our file and reopen its own save (latent inconsistencies surface on save)
+      try {
+        var rsd = "C:/wl/rs___TAG__"; System.IO.Directory.CreateDirectory(rsd); var rsp = rsd + "/" + name;
+        d.SaveAs(rsp, new SaveAsOptions { OverwriteExistingFile = true });
+        sb.AppendLine("RESAVE\t" + name + "\tok=True\tbytes=" + new System.IO.FileInfo(rsp).Length);
+        var d2 = app.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(rsp), new OpenOptions());
+        sb.AppendLine("REOPEN\t" + name + "\tisFam=" + d2.IsFamilyDocument + "\tparams=" + d2.FamilyManager.Parameters.Size); d2.Close(false);
+      } catch (Exception ex) { sb.AppendLine("RESAVEFAIL\t" + name + "\t" + ex.GetType().Name + ": " + ex.Message.Split((char)10)[0]); }
+    }
   } catch (Exception ex) { sb.AppendLine("CHECKFAIL\t" + name + "\t" + ex.Message.Split((char)10)[0]); }
   finally { sb.AppendLine("STAGE\t" + name + "\tclosing"); fl(); try { d.Close(false); } catch { } }
   if (proj != null && "__LOAD__" == "1") {
