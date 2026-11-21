@@ -1146,7 +1146,7 @@ def _delete(ed, eid):
                 if y not in out and cl(y) in ('VarSketch', 'CurveElem', 'SketchPlane'): out.add(y); todo.append(y)
         ids = sorted(out); ed.delete(*ids); return ids
     if cls == 'DBDrawing':      # c1x-rvtdel item 122: Revit-made Delete of Structural 2024 sheet 251 removes {248 DBViewProject, 249 Viewer, 250 Viewport, 251} and nothing else; the generic path removed only 251 and left the Viewport dangling
-        ids = sorted(ed.cascade(eid)); ed.delete(*ids); return ids
+        ids = sorted(i for i in ed.cascade(eid) if ed.g.e.trace(i)[2]['class'] not in ('InitialViewSettings', 'ScheduleInstanceBaseOnSheetsTracker')); ed.delete(*ids); return ids      # item 130: the paired Revit Delete of real sheet S000 (Structural 2024, 24 ids) keeps the document-wide InitialViewSettings and the sheets tracker that our cascade also named
     ids = ed.owned_set(eid); ed.delete(*ids); return list(ids)
 
 
