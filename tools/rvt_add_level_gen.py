@@ -18,7 +18,9 @@ nid = g.nextid; g.nextid += 1
 hd, rec, it, row = genlib.make_level(g, TL, nid, name, z, tr); g.new.append((hd, rec, it, nid)); g.rows.append(row)
 def _lp(raw):
     try: return P.patch(raw, lv, nid)[0]
-    except AssertionError as e: sys.exit('REFUSED: the Latest level registries of this file do not match the known layout (%s); nothing written' % (e,))
+    except AssertionError:
+        try: return P.patch_v2(raw, lv, nid)[0]
+        except AssertionError as e: sys.exit('REFUSED: the Latest level registries of this file do not match the known layout (%s); nothing written' % (e,))
 g.latest_edits = [('Latest', _lp)]
 g.edits = []
 import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote', out, 'new level id', nid, 'template', tid, 'levels before', len(lv))
