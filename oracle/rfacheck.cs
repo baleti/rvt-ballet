@@ -44,6 +44,8 @@ foreach (var path in Directory.GetFiles(dir, "*.rfa").OrderBy(x => x)) {
         var pn = new System.Collections.Generic.List<string>(); foreach (FamilyParameter fp in d2.FamilyManager.Parameters) pn.Add(fp.Definition.Name);
         pn.Sort(StringComparer.Ordinal);
         int nrp = new FilteredElementCollector(d2).OfClass(typeof(ReferencePlane)).GetElementCount();
+        var cnt2 = new SortedDictionary<string, int>(); foreach (var e2 in new FilteredElementCollector(d2).WhereElementIsNotElementType().ToElements()) { string k2 = e2.GetType().Name; int c2; cnt2.TryGetValue(k2, out c2); cnt2[k2] = c2 + 1; }
+        foreach (var kv2 in cnt2) sb.AppendLine("RCNT\t" + name + "\t" + kv2.Key + "\t" + kv2.Value);
         var fm2 = d2.FamilyManager;
         foreach (FamilyParameter p in fm2.Parameters) sb.AppendLine("RPARAM\t" + name + "\t" + p.Definition.Name + "\tinst=" + p.IsInstance + "\tstore=" + p.StorageType + "\tformula=" + (p.Formula ?? "") + "\tshared=" + p.IsShared);
         foreach (FamilyType t in fm2.Types) foreach (FamilyParameter p in fm2.Parameters) {
