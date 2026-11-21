@@ -455,6 +455,18 @@ def _cfb_tail(b):
     return ''
 
 
+def _et_new_dangling(rows_a, rows_b):
+    """c1x-rvtread 243: ElemTable rows (id -> raw row, 28 or 40 bytes) of source a and output b. Returns (id, ref) pairs where the per-row reference (offset 24 / 28, -1 = none) names an id missing from b's table and was not already dangling in a. Genuine Snowdon 2024-26 samples carry 13 dangling refs of their own, so only NEW ones count."""
+    def dang(rows):
+        out = set()
+        for i, r in rows.items():
+            off = 24 if len(r) == 28 else 28
+            t = int.from_bytes(r[off:off + 4], 'little')
+            if t != 0xffffffff and t not in rows: out.add((i, t))
+        return out
+    return dang(rows_b) - dang(rows_a)
+
+
 class _Rows(set):
     """set of ElemTable ids that also carries the raw row bytes (id -> row)"""
     def __init__(self, rows): super().__init__(rows); self.rows = rows
@@ -1034,6 +1046,8 @@ class RvtAdapter:
         # c1x-rvtread 2026-11-08: a row of an id present in both tables must be identical (locator/partition fields): 0 of 5638 existing rows differ in 14 of 14 writer scenes vs the 2024 seed; swapping the non-id fields of two rows or flipping one locator bit used to pass every check
         ch = [k for k in ta.rows.keys() & tb.rows.keys() if ta.rows[k] != tb.rows[k]]
         if ch: bad.append(('elemtable', '%d existing Global/ElemTable row(s) changed their locator fields (e.g. id %s)' % (len(ch), sorted(ch)[:3])))
+        nd = _et_new_dangling(ta.rows, tb.rows)
+        if nd: bad.append(('elemtable', '%d Global/ElemTable row(s) reference an id that is not in the table (new vs source; e.g. %s)' % (len(nd), sorted(nd)[:3])))
         new_t, new_r = (tb - rb) - (ta - ra), (rb - tb) - (ra - ta)
         if new_t: bad.append(('elemtable', '%d element id(s) in Global/ElemTable have no element record (e.g. %s)' % (len(new_t), sorted(new_t)[:3])))
         if new_r: bad.append(('elemtable', '%d element record(s) have no Global/ElemTable row (e.g. %s)' % (len(new_r), sorted(new_r)[:3])))
