@@ -104,6 +104,11 @@ def elemtable_refs(a):
         r = 6 + RW * q; t = int.from_bytes(a[r + off:r + off + 4], 'little')
         if t != neg: out[int.from_bytes(a[r:r + W], 'little')] = t
     return out
+def elemtable_dangling(a):
+    """set of (id, ref) rows of a decompressed ElemTable whose reference names an id missing from the table; None if layout unrecognised. NOT a hard error rule: genuine Snowdon Facades-style samples (2024/25/26) carry 13 of 8766 dangling refs. Use as a DELTA rule: an edit must not add pairs the original did not have."""
+    r, ids = elemtable_refs(a), elemtable_ids(a)
+    if r is None or ids is None: return None
+    return {(i, t) for i, t in r.items() if t not in ids}
 # offsets that legitimately vary between 220-byte records of one stream (ids, hash/GUID, lengths, counts): measured on 2019 rst_basic Partitions/15 (52 records)
 _V220 = set(range(30, 94)) | {174, 175} | set(range(178, 194)) | {200, 201, 204, 205} | set(range(208, 212))
 _V78 = set(range(32, 52)) | set(range(58, 70))     # 78-byte record (2017 files), measured on 2017 rst_basic Partitions/6 (52 records)

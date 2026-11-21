@@ -16,4 +16,9 @@ class Refs(unittest.TestCase):
     def test_bad(self):
         self.assertIsNone(rvtreadcov.elemtable_refs(b'\0' * 5))
         self.assertIsNone(rvtreadcov.elemtable_refs(table(28, [(1, -1)]) + bytes(100)))
+class Dangling(unittest.TestCase):
+    def test_delta(self):
+        for RW in (28, 40):
+            self.assertEqual(rvtreadcov.elemtable_dangling(table(RW, [(10, -1), (11, 10)])), set())
+            self.assertEqual(rvtreadcov.elemtable_dangling(table(RW, [(11, 10), (12, 11)])), {(11, 10)})
 if __name__ == '__main__': unittest.main()
