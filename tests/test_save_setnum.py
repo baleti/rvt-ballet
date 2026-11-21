@@ -20,6 +20,9 @@ async def run():
     async with TestClient(TestServer(server.make_app(models))) as c:
         await c.get('/api/m/m/saveinfo')
         r = await c.post('/api/m/m/edit', json={'op': 'set_num', 'eid': 24, 'param': P, 'value': 1.0}); j = await r.json(); assert r.status == 400 and j['code'] == 'edit_error', (r.status, j)
+        r = await c.post('/api/m/m/edit', json={'op': 'set_num', 'eid': FLOOR, 'param': P, 'value': 1.0}); j = await r.json()      # default: a floor's offset drives stored geometry (stale after a bare write) -> refused, nothing changed
+        assert r.status == 400 and 'drive stored geometry' in j['error'] and 'nothing was changed' in j['error'], (r.status, j)
+        os.environ['RVTBALLET_SETNUM_GEOM'] = '1'      # forced path keeps covering the record-level write itself
         r = await c.post('/api/m/m/edit', json={'op': 'set_num', 'eid': FLOOR, 'param': P, 'value': 1.0}); j = await r.json(); assert r.status == 200 and j['manifest'] == {'modified': ['el:%d' % FLOOR]}, (r.status, j)
         out = os.path.join(_T, 'o.rvt'); r = await c.post('/api/m/m/saveas', json={'dest': out}); j = await r.json(); assert r.status == 200 and j['verify']['n_unexpected'] == 0, (r.status, j)
     for name, f in (('src', src), ('out', out)):
