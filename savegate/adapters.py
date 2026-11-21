@@ -455,6 +455,23 @@ def _cfb_tail(b):
     return ''
 
 
+def _et_counter(a, n, RW, W):
+    """c1x-rvtread 258: the id allocation counter in the ElemTable tail (u32 at tail+11 in 28 B-row years, u64 at tail+12 in 40 B-row years; == max id in 52 of 60 corpus samples, greater in 8, smaller in 0); None if the tail is not the standard 19/24 bytes"""
+    t = len(a) - 6 - RW * n
+    if t != (19 if RW == 28 else 24): return None
+    o = len(a) - (8 if W == 4 else 12)
+    return int.from_bytes(a[o:o + W], 'little')
+
+
+def _et_counter_bad(ta, tb):
+    """output counter must be >= the largest id of its own table and may not be lower than the source's (a lowered counter lets Revit hand out an id twice)"""
+    out = []; ca, cb = getattr(ta, 'counter', None), getattr(tb, 'counter', None)
+    if cb is None or not tb: return out
+    if cb < max(tb): out.append('Global/ElemTable id counter %d is below the largest row id %d' % (cb, max(tb)))
+    if ca is not None and cb < ca: out.append('Global/ElemTable id counter went down (%d -> %d)' % (ca, cb))
+    return out
+
+
 def _et_new_dangling(rows_a, rows_b):
     """c1x-rvtread 243: ElemTable rows (id -> raw row, 28 or 40 bytes) of source a and output b. Returns (id, ref) pairs where the per-row reference (offset 24 / 28, -1 = none) names an id missing from b's table and was not already dangling in a. Genuine Snowdon 2024-26 samples carry 13 dangling refs of their own, so only NEW ones count."""
     def dang(rows):
@@ -1035,7 +1052,7 @@ class RvtAdapter:
                 RW, W = 28, 4
             if RW is None: return None
             rows = {int.from_bytes(a[6 + RW * q:6 + RW * q + W], 'little'): a[6 + RW * q:6 + RW * (q + 1)] for q in range(n)}
-            return _Rows(rows)
+            R = _Rows(rows); R.counter = _et_counter(a, n, RW, W); return R
         try:
             ta, tb = tbl(bufs[0]), tbl(bufs[1]); ra, rb = self._idsets
         except Exception:
@@ -1046,6 +1063,7 @@ class RvtAdapter:
         # c1x-rvtread 2026-11-08: a row of an id present in both tables must be identical (locator/partition fields): 0 of 5638 existing rows differ in 14 of 14 writer scenes vs the 2024 seed; swapping the non-id fields of two rows or flipping one locator bit used to pass every check
         ch = [k for k in ta.rows.keys() & tb.rows.keys() if ta.rows[k] != tb.rows[k]]
         if ch: bad.append(('elemtable', '%d existing Global/ElemTable row(s) changed their locator fields (e.g. id %s)' % (len(ch), sorted(ch)[:3])))
+        for m_ in _et_counter_bad(ta, tb): bad.append(('elemtable', m_))
         nd = _et_new_dangling(ta.rows, tb.rows)
         if nd: bad.append(('elemtable', '%d Global/ElemTable row(s) reference an id that is not in the table (new vs source; e.g. %s)' % (len(nd), sorted(nd)[:3])))
         new_t, new_r = (tb - rb) - (ta - ra), (rb - tb) - (ra - ta)
