@@ -3,9 +3,9 @@ import os, sys, tempfile, shutil, hashlib, glob, random
 _T = tempfile.mkdtemp(); os.environ.update(SAVEGATE_JOURNAL=_T+'/j', SAVEGATE_CACHE=_T+'/c', RVTBALLET_SNAPSHOT_CACHE=_T+'/snap', RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ENABLE_DELETE='1')
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from rvtballet import save, edit
-F = glob.glob(os.path.expanduser('~/rvt-research/corpus/2026/*Facades*.rvt'))
+F = glob.glob(os.path.expanduser(os.environ.get('FLIPFILE', '~/rvt-research/corpus/2026/*Facades*.rvt')))
 if not F or not save.SaveSessions().available: print('skip'); sys.exit(0)
-N = int(os.environ.get('FLIPS', '12')); W = 593207
+N = int(os.environ.get('FLIPS', '12')); W = int(os.environ.get('FLIPEID', '593207'))
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 src = _T + '/src.rvt'; shutil.copy(F[0], src); h0 = sha(src)
 ss = save.SaveSessions(); d = ss.doc('m', src)
