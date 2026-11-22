@@ -119,16 +119,17 @@ class Partition:
             if not m['dirty'] and not m.get('carry'): j+=1; continue
             hs=m['hs']; buf=bytes(m['raw'])
             carried=bool(m.get('carry'))
+            resize=bool(m['delta']) or carried or bool(m.get('new')) or len(m['raw'])!=len(m['orig'])   # c6x-rvtread 2026-11-22: a same-size rewrite never needs a re-cut (Revit's own members reach 131088 > LIMIT and were refused)
             if m.get('carry'): buf=m.pop('carry')+buf
             pos=[]; p=-4
             while p+hs<=len(buf)+0:
                 p+=hs+struct.unpack_from('<I',buf,p+hs-4)[0]
                 if p<0 or p+4>len(buf): break
                 pos.append(p)
-            if len(buf)>self.LIMIT and (not pos or pos[-1]<len(buf)*0.9):
+            if resize and len(buf)>self.LIMIT and (not pos or pos[-1]<len(buf)*0.9):
                 # c5x-rvttype 2026-11-13: the record-chain walk stops early (members cut mid-record at 131072, or hs mismatch): cutting at the last walked A would push ~all bytes into the next member and give a >131088 member = CorruptModelException in Revit (vendor Structural 2024)
                 raise AssertionError('cannot re-split member %d safely: record walk covers %d of %d bytes (limit %d); refused, nothing written'%(j,pos[-1] if pos else 0,len(buf),self.LIMIT))
-            if len(buf)>self.LIMIT and pos:
+            if resize and len(buf)>self.LIMIT and pos:
                 if not (j+1<self.n and len(self.gaps[j])==32 and self.mem[j+1]['hs']==hs and self.mem[j+1].get('f1',4)==4):      # c1x-rvtlink 2026-11-22: never push overflow into a member that is a piece (frame code 5/6/7) of a record cut mid-record: give the overflow its own new member
                     assert len(self.gaps[j])==32,'cannot add a member after a section end (member %d)'%j
                     self.add_member_after(j)
@@ -137,7 +138,7 @@ class Partition:
                 cut=pos[bisect.bisect_right(pos,self.LIMIT-4)-1]+4
                 self.mem[j+1]['carry']=buf[cut:]+self.mem[j+1].get('carry',b''); self.mem[j+1]['dirty']=True
                 buf=buf[:cut]
-            cut_here=len(buf)>self.LIMIT and bool(pos)
+            cut_here=resize and len(buf)>self.LIMIT and bool(pos)
             changed=bool(m['delta']) or carried or len(buf)!=len(m['raw']) or bool(m.get('new'))   # members created by insert_at/add_member_after always need their own X1
             m['raw']=bytearray(buf); m['dirty']=True
             if changed and (carried or cut_here or m.get('new') or not self.legacy or not m.get('x1_0') or self._walk_ok(m)): m['x1set']=sum(1 for q in pos if q+4<=len(buf))   # chain walk only where it reproduces the file's own X1 on the unedited member (2017: it does not)   # same-length edit: keep the file's own X1 (2017/2018 record chains are not the 2024 ones)
