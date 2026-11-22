@@ -801,6 +801,15 @@ def _rvtedit_pass(a, b, ops):
     try: ed.save(b)
     except RuntimeError as e: raise EditError('save refused by the edit backend: %s' % e)
     try:      # the members this writer actually rewrote, declared to the gate (savegate dirty_members rule): a flip in any OTHER member of the partition is then refused
+    _ids = sorted({o['eid'] for o in ops if o['op'] in ('set_type_yesno', 'set_type_eid', 'set_type_material', 'set_type_num')})
+    if _ids and os.path.getsize(b) < 400 * 1024 * 1024:      # (a second Gen of a huge file would double the memory: the gate still checks those)      # c1x-rvttype 2026-11-22: a type edit whose output no longer lets the reader find the edited element (seen: yes/no create bypassed onto a 2025 file) must fail here, not reach the gate or the user
+        import rvtgen as _rg
+        _i = None; _g2 = None
+        try:
+            _g2 = _rg.Gen(b)
+            for _i in _ids: _g2.e.trace(_i)
+        except Exception as _e: raise EditError('type edit refused: the output no longer reads back element %s (%s); nothing was changed' % (_i, type(_e).__name__))
+        finally: _g2 = None
         for pn, pt in ed.g.e.parts.items(): _DIRTY.d.setdefault(pn, set()).update(k for k, m in enumerate(pt.mem) if m.get('dirty'))
     except Exception: _DIRTY.d = None      # unknown: declare nothing (the gate's other checks still apply)
     for _e, _par, _kids, _dx, _dy, _dz in ed.__dict__.get('_asm_moved', []):
