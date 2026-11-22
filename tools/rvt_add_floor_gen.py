@@ -67,3 +67,14 @@ g.latest_edits = [('Latest', _latest)]; g.edits = []
 for _i, _hd in _HC.items(): g.replace_existing(_i, hdr=_hd); print('room header updated', _i)
 g.itag = FT.T['sp']['item'][16:18]
 import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote', out, 'floor id', fid, 'ids', nids)
+if os.environ.get('RVT_FLOOR_VERIFY') == '1':    # ~4 min: reader diff BASE vs OUT must show exactly the 8 declared ids added, none removed, only helper-patched headers changed
+    import subprocess, json, tempfile
+    _j = tempfile.mktemp(suffix='.json')
+    try:
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rvt_diff.py'), '--max', '1000', '--json', _j, base, out], check=True, capture_output=True)
+        _r = json.load(open(_j)); _ch = {c['id'] for c in _r['changed']}
+        if _r['added'] != nids or _r['n_removed'] or not _ch <= set(_HC) or any(c['rec_len'][0] != c['rec_len'][1] for c in _r['changed']):
+            os.remove(out); raise AssertionError('post-build verify failed (added %s removed %d changed %s); output deleted' % (_r['added'][:10], _r['n_removed'], sorted(_ch)[:10]))
+        print('verify ok: added 8, removed 0, changed headers', sorted(_ch))
+    finally:
+        if os.path.exists(_j): os.remove(_j)

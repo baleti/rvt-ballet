@@ -10,3 +10,5 @@ Status (Revit 2024 VM, judge1: opens clean, Area readback exact, only the 8 new 
 Refuses (clean message, nothing written): template equal to base, template from another project, base ids missing from template, unknown Latest registry layout, unrecognised header change containing the floor id.
 
 Limits: only years/projects with a Revit-made template pair; rectangular boundary; the span-arrow curve differs from Revit's by about 3e-10 in one float; room/area registration for other overlapping elements is unverified.
+
+Optional post-build verify: `RVT_FLOOR_VERIFY=1` runs the reader diff BASE vs OUT (about 4 minutes) and deletes the output unless exactly the 8 new ids were added, none removed and only helper-patched headers changed. Only meaningful when BASE is a Revit-saved file (an unsaved original differs from any Revit-saved output in many headers by Revit's own rewrite).
