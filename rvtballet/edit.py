@@ -478,11 +478,19 @@ def _is_pinned(ed, eid):
     return False
 
 
-def _field64(ed, eid, name):
+def _field_w(ed, eid, name):
+    """(value, width) of the first element-id field `name` of element eid: 8 bytes in Revit 2024+, 4 bytes in Revit 2020-2023 (measured: FamilyInstance.m_masterSymbolId,
+    FamilySymbol.m_familyId / m_masterId, Symbol.m_renderStyleId are 4 bytes on Autodesk rst_basic 2021, 8 on Snowdon 2024). (None, None) when absent."""
     import struct
     for l in ed.g.e.trace(eid)[3]:
-        if l[1] == name and l[3] - l[2] == 8: return struct.unpack_from('<Q', _body(ed, eid), l[2])[0]
-    return None
+        if l[1] == name and l[3] - l[2] in (4, 8): return struct.unpack_from('<Q' if l[3] - l[2] == 8 else '<I', _body(ed, eid), l[2])[0], l[3] - l[2]
+    return None, None
+
+
+def _field64(ed, eid, name):
+    """element-id field value, width-aware (the name is historic: before c6x-opusyears it read 8-byte fields only and returned None on every 2020-2023 record,
+    so the derived-symbol guards below passed a derived pre-2024 symbol as 'not derived'); compare 'no element' with _noid, never with 0xFFFFFFFFFFFFFFFF"""
+    return _field_w(ed, eid, name)[0]
 
 
 def _set_link_path(ed, o):
@@ -617,8 +625,8 @@ def _change_type(ed, o):
     if fam_old is None or fam_old != fam_new: raise EditError('type %d belongs to another family than the current type %d of element %d: change_type refused (same-family types only)' % (o['type_eid'], cur, o['eid']))
     if cur == o['type_eid']: raise EditError('element %d already has type %d' % (o['eid'], cur))
     mid = _field64(ed, o['type_eid'], 'FamilySymbol.m_masterId')      # surrogate/derived symbol: Revit API ChangeTypeId refused it (2024 HVAC: 1530089, m_masterId=1379030, empty name)
-    if mid is not None and mid != 0xFFFFFFFFFFFFFFFF and os.environ.get('RVTBALLET_TEST_ALLOW_DERIVED_TYPE') != '1': raise EditError('type %d is a derived symbol of type %d (FamilySymbol.m_masterId set), not a user type: change_type refused (Revit rejects it)' % (o['type_eid'], mid))
-    ed.set_field(o['eid'], 'FamilyInstance.m_masterSymbolId', o['type_eid'], fmt='<Q')
+    if mid is not None and not _noid(mid) and os.environ.get('RVTBALLET_TEST_ALLOW_DERIVED_TYPE') != '1': raise EditError('type %d is a derived symbol of type %d (FamilySymbol.m_masterId set), not a user type: change_type refused (Revit rejects it)' % (o['type_eid'], mid))
+    ed.set_field(o['eid'], 'FamilyInstance.m_masterSymbolId', o['type_eid'], fmt='<I' if _field_w(ed, o['eid'], 'FamilyInstance.m_masterSymbolId')[1] == 4 else '<Q')      # 4-byte id slot on 2020-2023
 
 
 def _set_room_bounding(ed, o):
@@ -763,7 +771,7 @@ def _set_type_num(ed, src, o):
         if fy not in (2024, 2026): raise EditError('type parameter edit is only verified on Revit 2024/2026 files (this file is %d): refused' % fy)
     try: _mid = _field64(ed, o['eid'], 'FamilySymbol.m_masterId')
     except (IndexError, KeyError): raise EditError('element %d does not exist in this file: set_type_num refused' % o['eid'])
-    if _mid is not None and _mid != 0xFFFFFFFFFFFFFFFF: raise EditError('element %d is a derived symbol of type %d (FamilySymbol.m_masterId set): edit the master type instead; nothing was changed' % (o['eid'], _mid))
+    if _mid is not None and not _noid(_mid): raise EditError('element %d is a derived symbol of type %d (FamilySymbol.m_masterId set): edit the master type instead; nothing was changed' % (o['eid'], _mid))
     pid = o.get('pid')
     if pid is None:
         rr = os.path.expanduser('~/rvt-research')
@@ -802,8 +810,9 @@ def _set_type_material(ed, src, o):
     try: cls = ed.g.e.trace(o['target'])[2].get('class')
     except Exception: raise EditError('target element %d does not exist; nothing was changed' % o['target'])
     if cls != 'MaterialElem': raise EditError('target %d is a %s, not a MaterialElem: refused' % (o['target'], cls))
-    if n[0][3] - n[0][2] != 8: raise EditError('unexpected material field width; nothing was changed')
-    ed._rec_edit(o['eid'], [(n[0][2], 8, struct.pack('<Q', o['target']))])
+    w = n[0][3] - n[0][2]
+    if w not in (4, 8) or (w == 4 and not 0 < o['target'] < 2 ** 31): raise EditError('unexpected material field width (or target id does not fit it); nothing was changed')
+    ed._rec_edit(o['eid'], [(n[0][2], w, struct.pack('<Q' if w == 8 else '<I', o['target']))])
 
 
 def l_off(l): return l[2]
@@ -818,7 +827,7 @@ def _set_type_eid(ed, src, o):
     tr = ed.g.e.trace(o['eid']); log = tr[3]
     if tr[2].get('class') != 'FamilySymbol': raise EditError('element %d is not a FamilySymbol (type); nothing was changed' % o['eid'])
     _mid = _field64(ed, o['eid'], 'FamilySymbol.m_masterId')
-    if _mid is not None and _mid != 0xFFFFFFFFFFFFFFFF: raise EditError('element %d is a derived symbol of type %d (FamilySymbol.m_masterId set): edit the master type instead; nothing was changed' % (o['eid'], _mid))
+    if _mid is not None and not _noid(_mid): raise EditError('element %d is a derived symbol of type %d (FamilySymbol.m_masterId set): edit the master type instead; nothing was changed' % (o['eid'], _mid))
     n = [k for k, l in enumerate(log) if l[1] == 'NamedParam.m_paramId' and _eid_val(l[4]) == o['pid']]
     if len(n) != 1: raise EditError('element %d has %d NamedParam entries for parameter %d (need exactly 1)' % (o['eid'], len(n), o['pid']))
     k = n[0]; ev = [log[j] for j in range(max(k - 12, 0), min(k + 12, len(log))) if log[j][1] == 'NamedParam.m_elemId']
