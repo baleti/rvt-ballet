@@ -15,7 +15,7 @@ def test_model_exact_and_repairs_stale_frames():
     pt = _part(); raws = [m['raw'] for m in pt.mem]; comps = [m['end'] - m['pos'] for m in pt.mem]; gl = [len(g) for g in pt.gaps]
     fr = [bytearray(g) for g in pt.gaps]; hdr = bytearray(pt.hdr)
     assert framegen.apply([bytearray(g) for g in pt.gaps], bytearray(pt.hdr), comps, raws, gl, 4) == 0      # untouched Revit file: nothing to change
-    for off, val in ((8, 6), (12, 999), (20, 1), (0, 12345)):      # stale piece code, X1, X2, own-size/stamp word
+    for off, val in ((8, 6), (12, 999), (20, 1), (0, 12345), (24, 103)):      # stale piece code, X1, X2, own-size/stamp word, f6 phase stamp
         bad = [bytearray(g) for g in pt.gaps]; k = 100; struct.pack_into('<I', bad[k], off, val)
         assert framegen.apply(bad, bytearray(pt.hdr), comps, raws, gl, 4) == 1 and bytes(bad[k]) == bytes(pt.gaps[k]), 'offset %d not repaired' % off
 

@@ -23,7 +23,7 @@ def regen(pt, W):
     """expected (code, X1, X2) per gap index k (frame in front of member k+1) for every 32-byte gap, from payload only (core in write-lab/framegen.py, shared with the writer)"""
     import framegen
     exp = framegen.derive([m['raw'] for m in pt.mem], [len(g) for g in pt.gaps], W)
-    return {k: v for k, v in exp.items() if k >= 0}
+    return {k: v[:3] for k, v in exp.items() if k >= 0}
 
 def check(f, verbose=True):
     c = cfb.CFB(open(f, 'rb').read()); S = c.streams(); W = id_width(S); tot = collections.Counter()
