@@ -28,6 +28,19 @@ class Level2023(unittest.TestCase):
             P.set_width(8)
         self.assertEqual(len(out), len(b))
         self.assertEqual(out, b)
+    @unittest.skipUnless(os.path.exists(os.path.join(W, 'grid.rvt')), 'no Revit 2023 grid witness')
+    def test_grid_byte_identical_to_revit(self):
+        # Revit 2023 Grid.Create on the same base: new id 1480130 named '9' (grids 2-8, A-I): grid list +1, C list +1, 1-char counter '8' -> '9'
+        import rvt_level_latest_patch as P, rvtballet.fastquery as FQ
+        sys.path.insert(0, os.path.expanduser('~/rvt-research')); import rvt_geometry as GE
+        base = os.path.join(W, 'A.rvt'); Q = FQ.levels_grids(base)
+        gr = sorted(e for e, v in GE.file_geometry_index(base).items() if str(v) == 'Grid')
+        P.set_width(4)
+        try:
+            out, _ = P.patch_grid(_latest(base), sorted(x['id'] for x in Q['levels']), gr, 1480130, '9', grid_names=Q['grids'])
+        finally:
+            P.set_width(8)
+        self.assertEqual(out, _latest(os.path.join(W, 'grid.rvt')))
     def test_8byte_patch_refuses_4byte_file(self):
         import rvt_level_latest_patch as P, rvtballet.fastquery as FQ
         L = FQ.levels_grids(os.path.join(W, 'A.rvt'))['levels']
