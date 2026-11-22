@@ -19,8 +19,23 @@ pa, pw = pnum(before), pnum(witness)
 b_part = cat(rvtw.Stream(olefile.OleFileIO(before).openstream('Partitions/' + pa).read()).payload)
 w_part = cat(rvtw.Stream(w.openstream('Partitions/' + pw).read()).payload)
 # the 3 insertions (found by item 48): stubs at 0, bodies at first member boundary after the stub list, id-table entries at a later member boundary
-OFF1, OFF2, N1, N2, N3 = 5157488, 28491828, 390, 6032, 44
-stubs = w_part[:N1]; bodies = w_part[OFF1 + N1:OFF1 + N1 + N2]; tab = w_part[OFF2 + N1 + N2:OFF2 + N1 + N2 + N3]
+def find_offsets(j, W=8):
+    # generic placement rule (item 120, verified on 2 hosts): new element headers go at 0 (start of H), new record bodies at the start of R
+    # (just after the H list terminator id=0xFF..FF + 4 pad), new id-table entries at the start of Z (after the R list terminator + 4)
+    NEG = (1 << 64) - 1; p = 0
+    while True:
+        i = int.from_bytes(j[p:p + W], 'little'); L, = struct.unpack_from('<I', j, p + W); p += W + 4 + L
+        if i == NEG: break
+        p += 4
+    o1 = p + 4
+    while True:
+        p += 4; i = int.from_bytes(j[p:p + W], 'little'); L, = struct.unpack_from('<I', j, p + W + 4); p += W + 8 + L
+        if i == NEG: break
+    return o1, p + 4
+N1, N2, N3 = 390, 6032, 44
+W1, W2 = find_offsets(w_part)          # witness (after-state) R / Z starts
+stubs = w_part[:N1]; bodies = w_part[W1:W1 + N2]; tab = w_part[W2:W2 + N3]
+OFF1, OFF2 = find_offsets(b_part)      # before-state R / Z starts (in before coordinates)
 NEW1, NEW2 = int(os.environ.get('NEW1', 1542987)), int(os.environ.get('NEW2', 1542988))     # fresh ids for the instance / CopyWatch (witness ids 1542987/88)
 def remap(x):
     for o, n in ((1542987, NEW1), (1542988, NEW2)): x = x.replace(o.to_bytes(8, 'little'), n.to_bytes(8, 'little'))
@@ -41,7 +56,7 @@ stubs, bodies, tab = remap(stubs), restamp(place(remap(bodies))), remap(tab)
 CH = os.environ.get('CHAIN')   # chained second add on an output of this tool: CHAIN=prev1,prev2,shift   (shift = extra bytes before the insertion points: 0 = before old bodies, N2 = after them)
 P1, P2 = (1542985, 1542986)
 if CH:
-    P1, P2, sh = [int(v) for v in CH.split(',')]; OFF1 += N1 + sh; OFF2 += N1 + N2 + N3 + sh
+    P1, P2, sh = [int(v) for v in CH.split(',')]   # offsets come from find_offsets(before), no manual shift
 ed = wledit.Editor(before); pn = 'Partitions/' + pa; pt = ed.part(pn)
 if not os.environ.get('BISECT_NOPART'): pt.replace(0, 0, stubs); pt.replace(OFF1, 0, bodies); pt.replace(OFF2, 0, tab)
 # partition header words that mirror the other streams (counters): copy the witness values where before and witness headers differ at 14 (elements) etc.
