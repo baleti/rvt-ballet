@@ -1111,6 +1111,25 @@ def _wall_line_origin(buf, eid):
         import shutil; shutil.rmtree(d, True)
 
 
+def _wall_line_dir(buf, eid):
+    """first GLine.m_dirVec (3 finite doubles) of an SWall record, or None (c1x-rvtdiff 2026-11-16: the gate accepted a wall rotate that turned the plane origins but left GLine and the plane vectors unrotated)"""
+    import sys, tempfile, struct, math
+    for lib in (os.path.expanduser('~/rvt-research'), os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research/edit-lab')):
+        if lib not in sys.path: sys.path.insert(0, lib)
+    import rvtedit
+    d = tempfile.mkdtemp(prefix='rvtballet-gd-'); p = os.path.join(d, 'x.rvt')
+    try:
+        with open(p, 'wb') as f: f.write(buf)
+        ed = rvtedit.Edit(p)
+        for l in ed.g.e.trace(eid)[3]:
+            if l[1] == 'GLine.m_dirVec' and l[3] - l[2] == 24:
+                v = struct.unpack_from('<3d', _own_body(ed, eid), l[2])
+                return v if all(math.isfinite(x) and abs(x) < 10 for x in v) else None
+        return None
+    finally:
+        import shutil; shutil.rmtree(d, True)
+
+
 def _bbox_of(buf, eid):
     """bounding box [[x0,y0,z0],[x1,y1,z1]] (feet) of one FamilyInstance read from bytes via the geometry reader, or None (other classes / no box)"""
     import sys, tempfile
@@ -1215,6 +1234,15 @@ def _readback(src_buf, nb, ops):
     for o in [r for r in mv if r['op'] == 'rotate']:      # the rotation itself: the element's mesh must be turned by exactly o['deg'] about the vertical axis (rigid, z unchanged); FamilyInstance only, skipped when the geometry reader has no mesh for the SOURCE element
         try: t0 = _tris_of(src_buf, o['eid']); t1 = _tris_of(nb, o['eid']) if t0 else None
         except Exception: t0, t1 = None, None
+        try: gd0 = _wall_line_dir(src_buf, o['eid']); gd1 = _wall_line_dir(nb, o['eid']) if gd0 else None
+        except Exception: gd0, gd1 = None, None
+        if gd0 is not None:      # wall: the location line direction must turn by exactly the requested angle (and the line origin must not stay behind while the planes turn)
+            import math
+            _th = math.radians(o['deg']); _ex = (math.cos(_th) * gd0[0] - math.sin(_th) * gd0[1], math.sin(_th) * gd0[0] + math.cos(_th) * gd0[1])
+            if gd1 is None or abs(gd1[0] - _ex[0]) > 1e-6 or abs(gd1[1] - _ex[1]) > 1e-6: bad.append('rotated wall %d: the location line direction in the output is not the source turned by %.4g deg (the wall record would be inconsistent)' % (o['eid'], o['deg'])); continue
+            if abs(math.remainder(o['deg'], 360.0)) > 1e-9:
+                _go0 = _wall_line_origin(src_buf, o['eid']); _go1 = _wall_line_origin(nb, o['eid'])
+                if _go0 is not None and _go1 is not None and max(abs(_go1[i] - _go0[i]) for i in range(2)) < 1e-9: bad.append('rotated wall %d: the location line origin did not move although the wall was rotated (refused)' % o['eid']); continue
         q0, q1 = _pair(_inst_trf, src_buf, nb, o['eid'])
         if q0 is not None and not _is_rotation(q0): q0 = None      # the tracer did not land on a real orientation matrix in this file (garbage / NaN / scaled): no witness
         w0, w1 = _pair(_trf_origin, src_buf, nb, o['eid'])
