@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """rvt_batch_judge.py MANIFEST.tsv [--chunk N]  (c3x-opusjudge): BATCH screen judge. ONE lane lock, ONE warm Revit per year, ONE guest job per chunk of files.
+--control GOOD.rvt appends a known-good file to every chunk (health check; a failing control is reported as HEALTH).
 MANIFEST: YEAR<TAB>FILE<TAB>NAME per line (# comments ok). Verdict per file: PASS = opens (audit open + close), FAIL = rejected (exception text), INFRA = no result.
 Same semantics as rvt_judge1.py with RVT_JUDGE1_SCREEN=1 (not a replacement for the full judge: no readback), but no per-file job dispatch/sha round trips.
 One row per file appended to ~/demo-state/rvt-edit/judge1-screen.jsonl (judge='batch') as soon as its chunk returns; chunks are small so a crash loses little.
@@ -62,6 +63,8 @@ def run_chunk(guest, year, chunk, wd, ci):
 def main(argv):
     chunk_n = 10
     if '--chunk' in argv: i = argv.index('--chunk'); chunk_n = int(argv[i + 1]); del argv[i:i + 2]
+    ctl = None
+    if '--control' in argv: i = argv.index('--control'); ctl = os.path.abspath(argv[i + 1]); del argv[i:i + 2]
     man = [l.rstrip('\n').split('\t') for l in open(argv[0]) if l.strip() and not l.startswith('#')]
     wd = os.path.expanduser('~/c3x-opusjudge-work/b%d' % time.time()); os.makedirs(wd, exist_ok=True)
     import guest
@@ -73,9 +76,11 @@ def main(argv):
         print('LOCK lane=%s wait=%.0fs' % (os.path.basename(guest.RD.rstrip('/')), time.time() - t_enq), flush=True); t_acq = time.time()
         for year, lst in sorted(items.items()):
             for ci in range(0, len(lst), chunk_n):
-                ch = lst[ci:ci + chunk_n]; res = run_chunk(guest, year, ch, wd, ci)
+                ch = lst[ci:ci + chunk_n] + ([('_control', ctl, sha(ctl))] if ctl else []); res = run_chunk(guest, year, ch, wd, ci)
                 for name, path, hs in ch:
-                    v, why, ms, sec = res[name]; tot[v] += 1
+                    v, why, ms, sec = res[name]
+                    if name == '_control' and v != 'PASS': print('HEALTH control failed after chunk: Revit session suspect, verdicts of this chunk are INFRA-grade', v, why, flush=True)
+                    tot[v] += 1
                     print('CASE', year, name, v, why, '[open %s ms, sec/file %.1f]' % (ms, sec), flush=True)
                     open(LEDGER, 'a').write(json.dumps({'ts': time.strftime('%Y-%m-%d %H:%M:%S'), 'year': year, 'name': name, 'out_sha': hs[:16].lower(), 'verdict': v, 'why': why[:300], 'sec': round(sec, 1), 'lane': os.path.basename(guest.RD.rstrip('/')), 'judge': 'batch'}) + '\n')
         print('LOCK held=%.0fs files=%d' % (time.time() - t_acq, len(man)), flush=True)
