@@ -8,3 +8,8 @@ def test_flipped_source_refused(tmp_path):
     bad = tmp_path / 'bad.rvt'; bad.write_bytes(b)
     r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), '..', 'tools', 'rvt_linkadd_clone.py'), '--inst', INST, str(bad), str(tmp_path / 'o.rvt')], capture_output=True, text=True)
     assert r.returncode != 0 and 'already damaged' in (r.stdout + r.stderr) and not (tmp_path / 'o.rvt').exists()
+
+def test_existing_output_not_overwritten(tmp_path):
+    o = tmp_path / 'o.rvt'; o.write_bytes(b'keep me')
+    r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), '..', 'tools', 'rvt_linkadd_clone.py'), '--inst', INST, SRC, str(o)], capture_output=True, text=True)
+    assert r.returncode != 0 and 'output exists' in (r.stdout + r.stderr) and o.read_bytes() == b'keep me'

@@ -7,9 +7,10 @@ os.environ.setdefault('RVT_GEOM', '1')
 for p in ('~/rvt-research', '~/rvt-research/write-lab', '~/src/rvt-extract/tools', '~/pubprep/rvt-ballet/tools'): sys.path.insert(0, os.path.expanduser(p))
 import olefile, rvtfmt, rvtw, wledit, rvt_linkadd_build as LB
 ap = argparse.ArgumentParser(); ap.add_argument('before'); ap.add_argument('out'); ap.add_argument('--inst', type=int, required=True)
-ap.add_argument('--new1', type=int); ap.add_argument('--new2', type=int); ap.add_argument('--witness'); ap.add_argument('--clock', type=int); ap.add_argument('--guid', help='32 hex chars (History entry)'); ap.add_argument('--rewrite-contents', action='store_true', help='EXPERIMENTAL: rewrite Contents (counters +1); default leaves it untouched because the 47 B footer changes per Revit save, is not understood, and the rewritten clone la_c failed to open in Revit 2024 (CArchiveException 105)')
+ap.add_argument('--new1', type=int); ap.add_argument('--new2', type=int); ap.add_argument('--force', action='store_true', help='overwrite an existing OUT'); ap.add_argument('--witness'); ap.add_argument('--clock', type=int); ap.add_argument('--guid', help='32 hex chars (History entry)'); ap.add_argument('--rewrite-contents', action='store_true', help='EXPERIMENTAL: rewrite Contents (counters +1); default leaves it untouched because the 47 B footer changes per Revit save, is not understood, and the rewritten clone la_c failed to open in Revit 2024 (CArchiveException 105)')
 a = ap.parse_args()
 if os.path.realpath(a.before) == os.path.realpath(a.out): sys.exit('REFUSED: output equals input')
+if os.path.lexists(a.out) and not a.force: sys.exit('REFUSED: output exists (use --force to overwrite it); nothing written')
 GZ = b'\x1f\x8b\x08\x00'
 # c1x-rvtlink 152: refuse a source whose compressed blocks already fail CRC/ECC (a flip in an untouched stream was otherwise cloned into the output and verify, which rebuilds from the same source, accepted it)
 sys.path.insert(0, os.path.expanduser('~/src/rvt-ballet'))
@@ -114,4 +115,4 @@ ch = bytearray(cc[:gi]); struct.pack_into('<I', ch, gi - 4, struct.unpack_from('
 co = _z.compressobj(6, _z.DEFLATED, -15); raw = co.compress(bytes(cd)) + co.flush()
 ed.m.c.streams()['Contents'].data = bytes(ch) + cc[gi:gi + 10] + raw + struct.pack('<II', _z.crc32(bytes(cd)) & 0xffffffff, len(cd)) + footer
 if not a.rewrite_contents: ed.m.c.streams()['Contents'].data = cc
-ed.save(a.out); print('saved', a.out, 'new ids', NEW1, NEW2)
+ed.save(a.out + '.part'); os.replace(a.out + '.part', a.out); print('saved', a.out, 'new ids', NEW1, NEW2)
