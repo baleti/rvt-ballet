@@ -1457,7 +1457,7 @@ def noop_numeric_warnings(ops):
 PRE2024_OPS = {'2020': {'set_string', 'move'}, '2021': {'set_string', 'move'}, '2022': {'set_string', 'move'}, '2023': {'set_string', 'move'}}
 # DEFAULT ON (no env needed), SAVE AS only (never save_overwrite / save_as_light / raw bytes: _guard refuses those for 2020-2023): ops with >= 3 Autodesk files
 # VM-green in that year plus hostile-string and in-place verdicts (c6x-opusyears 2026-11-22; set_string 2022 and 2023: Construction, rst_basic, Precast CHS; judge1 full readback).
-PRE2024_DEFAULT_SAVEAS = {'2022': {'set_string'}, '2023': {'set_string'}}
+PRE2024_DEFAULT_SAVEAS = {'2021': {'set_string'}, '2022': {'set_string'}, '2023': {'set_string'}}      # 2021 added c5x-opusyears: 3 VM-green files (rst_basic, Construction, Precast CHS) + hostile + in-place PASS; 2020 pending its test run (rst_basic needs > 3 GB)
 def _buf_year(buf):
     import re
     from .edit import WL      # cfb lives in write-lab; edit.py only adds it to sys.path lazily, so a fresh process (open of a 2020-2023 file) had ModuleNotFoundError here
@@ -1476,6 +1476,7 @@ def _pre2024_gate(fn):
         if sg is None or not ops: return fn(ss, mid, src, *a, **k)
         d0 = ss.doc(mid, src); y = str(d0.version) if str(d0.version) in PRE2024_OPS else None      # year sniffed by savegate at open: no second CFB parse of a large buffer on every SAVE AS
         ok = PRE2024_OPS.get(y) if env else PRE2024_DEFAULT_SAVEAS.get(y)
+        if not env and os.path.splitext(src)[1].lower() not in ('.rvt', '.rte'): ok = None      # c5x-opusyears: default-on evidence is project/template files only; a 2022 family (.rfa) was saved by default with no Revit evidence
         if not env and any(o.get('op') == 'set_string' and not (o.get('kind') == 'AString' and o.get('field') == 'ParamValueAString.m_value' and o.get('param')) for o in ops): ok = None      # default-on covers only the VM-evidenced form (a named text PARAMETER value); raw field writes (type names, ...) still need the env
         if not ok or any(o.get('op') not in ok for o in ops): return fn(ss, mid, src, *a, **k)      # not approved: _guard refuses the write of a pre-2024 document
         from savegate import adapters
