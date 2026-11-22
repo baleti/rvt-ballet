@@ -9,6 +9,24 @@ def _spans(pt,base,old,new):
     import difflib
     for tag,a0,a1,b0,b1 in reversed(difflib.SequenceMatcher(None,old,new,autojunk=False).get_opcodes()):
         if tag!='equal': pt.replace(base+a0,a1-a0,new[b0:b1])
+def row_partitions(path):
+    """(triples {id: (f0,f1,f2)}, where {id: 'Partitions/N'}) for every ElemTable row of a file whose element header is found;
+    one vectorised header scan per partition (wlrec.Model), about 3 min and < 3 GB on a 40 MB 2025 sample"""
+    import numpy as np, rvt_scan as S, wlrec
+    m=wlrec.Model(path); W=m.IDW; RW=28 if W==4 else 40
+    d=m.c.streams()['Global/ElemTable'].data; P=rvtw.Stream(d).payload; i=P.find(rvtw.GZ); et=zlib.decompressobj(-15).decompress(P[i+10:])
+    n=struct.unpack_from('<I',et,2)[0]; trip={}
+    for k in range(n): trip.setdefault(int.from_bytes(et[6+RW*k:6+RW*k+W],'little'),struct.unpack_from('<3I',et,6+RW*k+8))      # gen_fill/rvt_add_clone write the triple at row+8 for both id widths
+    ids=np.array(sorted(trip),dtype=m.idarr.dtype); where={}
+    for pn,pp in m.parts.items():
+        b=pp['joined']
+        for off in S.header_candidates(b,ids,W):
+            for short in (False,True):
+                if struct.unpack_from('<H',b,off+12+W-(4 if short else 0))[0] in m.etags:
+                    eid=int.from_bytes(b[off+4:off+4+W],'little')
+                    if eid in trip: where.setdefault(eid,pn)
+                    break
+    return trip,where
 class Gen:
     def __init__(self, seed, part=None):
         self.e=wledit.Editor(seed); e=self.e; self.W=e.m.IDW; W=self.W
