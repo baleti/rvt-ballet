@@ -1296,8 +1296,9 @@ class RvtAdapter:
             except Exception: pass
         if len(bufs) == 2 and (manifest.get('modified') or manifest.get('deleted')) and not manifest.get('added'):      # c3x-rvtread 388: header-list entries of elements the op does not name stay byte-identical (0 changed on 5 rename, 2 no-edit, 1 move, 1 delete real pairs; 8 of 8 flips refused)
             try:
-                _d = {k for kind in ('modified', 'deleted') for k in manifest.get(kind, ()) if isinstance(k, int)}
-                if _d:
+                _x = [k for kind in ('modified', 'deleted') for k in manifest.get(kind, ())]
+                _d = {k if isinstance(k, int) else int(k[3:]) for k in _x if isinstance(k, int) or (isinstance(k, str) and k.startswith('el:') and k[3:].isdigit())}
+                if _d and len(_d) == len(_x):      # every declared id understood, else stay silent
                     _ba = _hl_bad(_hl_entries(bufs[0]), _hl_entries(bufs[1]), _d)
                     if _ba: pre = pre + [('header_list', 'header-list entries of %d element(s) not named by the edit changed (ids %s)' % (len(_ba), _ba[:5]))]
             except Exception: pass
