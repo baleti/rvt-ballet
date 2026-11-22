@@ -1216,6 +1216,10 @@ def _delete(ed, eid):
             if n == 'ElementParents.m_appearanceParents':
                 out |= {int(x) for x in _re.findall(r'EID\((\d+)\)', str(v)) if int(eid) - 3 <= int(x) < int(eid) and cl(int(x)) == 'VarSketch'}
         todo = [x for x in out if x != int(eid)]
+        try: _sv = _field64(ed, eid, 'DBView.m_sheetViewportElemId')      # c1x-rvtdel item 154 (ESCAPE): Structural 2024 view 843511 placed on sheet S100 was accepted; delete_view only handles views that are not on a sheet, so its Viewport (m_dbViewId) would dangle
+        except (IndexError, KeyError, StopIteration): _sv = None
+        if _sv is not None and not _noid(_sv):
+            raise EditError('element %d is a view placed on a sheet (viewport %d): Revit removes the viewport with it and this editor does not reproduce that; nothing was changed' % (eid, _sv))
         while todo:
             n = todo.pop()
             for y in ed.dependents(n):
