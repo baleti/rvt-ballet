@@ -158,6 +158,30 @@ def _arm_watchdog(n_cases, n_years, rd):
     t = threading.Timer(lim, fire); t.daemon = True; t.start()
     return t
 
+CTL_INDEX = 'ctlindex.jsonl'
+
+def index_control(cac, year, osha, cshash, loc, par, cf):
+    """record which ids a cached control file holds readback for, so a later batch whose ids are a SUBSET reuses it"""
+    import json as _j
+    with open(os.path.join(cac, CTL_INDEX), 'a') as fh: fh.write(_j.dumps({'year': str(year), 'osha': osha, 'cs': cshash, 'loc': sorted(map(str, loc)), 'par': sorted(par), 'file': os.path.basename(cf)}) + '\n')
+
+def cached_control_superset(cac, year, osha, cshash, loc, par):
+    """c1x-opusjudge 2026-11-22: the control key includes the exact id set, so 63 percent of controls (176 runs, 9.05 h of 25.8 h lane hold)
+    were re-run for an unedited original already dumped with other ids. The element-hash dump is the same for any id set and the readback
+    (X.evaluate) looks up only the case's own ids, so a clean cached control of the same (year, sample sha, guest script) whose ids COVER the
+    requested ones is an equal control. Returns its path or None."""
+    import json as _j
+    p = os.path.join(cac, CTL_INDEX)
+    if not os.path.exists(p): return None
+    want_l, want_p = set(map(str, loc)), set(par)
+    for l in open(p):
+        try: r = _j.loads(l)
+        except ValueError: continue
+        if r.get('year') == str(year) and r.get('osha') == osha and r.get('cs') == cshash and want_l <= set(r['loc']) and want_p <= set(r['par']):
+            f = os.path.join(cac, r['file'])
+            if os.path.exists(f): return f
+    return None
+
 def judge_batch(cases, wd):
     """cases: [dict(year, orig, out, exp, allowed, name)] -> list of (case, code, why). One lane lock for everything."""
     import guest
@@ -193,6 +217,9 @@ def judge_batch(cases, wd):
             loc = sorted(loc, key=int); par = sorted(par)
             key = hashlib.sha256(('%s|%s|%s|%s|%s' % (year, osha, cshash, ','.join(loc), RS.join(par))).encode()).hexdigest()[:24]
             cf = os.path.join(CAC, key + '.txt')
+            if not os.path.exists(cf):
+                sup = cached_control_superset(CAC, year, osha, cshash, loc, par)
+                if sup: cf = sup; print('CONTROL superset', year, osha[:8], os.path.basename(sup), flush=True)
             if os.path.exists(cf): ctltxt[(year, osha)] = open(cf).read(); print('CONTROL cached', year, osha[:8], flush=True); continue
             orig = next(c['orig'] for c in cases if (c['year'], c['osha']) == (year, osha))
             t0 = time.time(); txt = guest_run(guest, year, orig, loc, par, 'j1c%s' % osha[:8], wd)
@@ -207,7 +234,7 @@ def judge_batch(cases, wd):
                     txt += ''.join('VOLATILE %d\n' % k for k in vol); print('NOISE', year, osha[:8], 'volatile ids', len(vol), flush=True)
                     open(vf, 'w').write(''.join('VOLATILE %d\n' % k for k in vol))
             ctltxt[(year, osha)] = txt
-            if txt and parse(txt)['opened']: open(cf, 'w').write(txt)      # only a clean control is cached
+            if txt and parse(txt)['opened']: open(cf, 'w').write(txt); index_control(CAC, year, osha, cshash, loc, par, cf)      # only a clean control is cached
         for c in cases:
             loc, par = ids_for(c['exp']); ctl_t = ctltxt.get((c['year'], c['osha']))
             if not ctl_t: res.append((c, 3, 'INFRA control produced no output')); continue
