@@ -1,0 +1,82 @@
+"""rvt_linkadd_clone.py BEFORE OUT --inst ID [--new1 N --new2 N] [--witness AFTER.rvt]  (offline research, NOT wired to a save path, NOT Revit-verified)
+Add one Revit-link INSTANCE by cloning the host's own existing instance (ID) and its companion record (ID+1) with fresh ids: no templates from another file.
+Placement is generic (find_offsets: starts of the H, R and Z lists), the global streams come from rvt_linkadd_build.instance_add_auto, the two counters embedded in the instance record are bumped.
+--witness (a Revit-made after-state) only supplies the clock word and the History GUID so the result can be compared; without it the clock is copied from the before file and the GUID is random."""
+import sys, os, struct, zlib, argparse, re
+os.environ.setdefault('RVT_GEOM', '1')
+for p in ('~/rvt-research', '~/rvt-research/write-lab', '~/src/rvt-extract/tools', '~/pubprep/rvt-ballet/tools'): sys.path.insert(0, os.path.expanduser(p))
+import olefile, rvtfmt, rvtw, wledit, rvt_linkadd_build as LB
+ap = argparse.ArgumentParser(); ap.add_argument('before'); ap.add_argument('out'); ap.add_argument('--inst', type=int, required=True)
+ap.add_argument('--new1', type=int); ap.add_argument('--new2', type=int); ap.add_argument('--witness')
+a = ap.parse_args()
+if os.path.realpath(a.before) == os.path.realpath(a.out): sys.exit('REFUSED: output equals input')
+GZ = b'\x1f\x8b\x08\x00'
+def cat(x):
+    r = []; i = x.find(GZ)
+    while i >= 0:
+        d = zlib.decompressobj(31); r.append(d.decompress(x[i:])); i = x.find(GZ, i + 4)
+    return b''.join(r)
+def pnum(f): return [s[1] for s in olefile.OleFileIO(f).listdir() if s[0] == 'Partitions'][0]
+def lists(j, W=8):
+    """-> (H, R, Z) dicts id -> (start, end) where end includes the trailing 4 bytes; plus list start offsets"""
+    NEG = (1 << 64) - 1; p = 0; H = {}; R = {}; Z = {}
+    while True:
+        s = p; i = int.from_bytes(j[p:p + W], 'little'); L, = struct.unpack_from('<I', j, p + W); p += W + 4 + L; H[i] = (s, p + 4)
+        if i == NEG: break
+        p += 4
+    o1 = p + 4
+    o2 = None
+    for D in (R, Z):
+        if D is Z: o2 = p + 4
+        while True:
+            p += 4; s = p; i = int.from_bytes(j[p:p + W], 'little'); L, = struct.unpack_from('<I', j, p + W + 4); p += W + 8 + L; D[i] = (s, p + 4)
+            if i == NEG: break
+    return H, R, Z, o1, o2
+pa = pnum(a.before)
+part = cat(rvtw.Stream(olefile.OleFileIO(a.before).openstream('Partitions/' + pa).read()).payload)
+H, R, Z, OFF1, OFF2 = lists(part)
+I1, I2 = a.inst, a.inst + 1
+for k in (I1, I2):
+    if not (k in H and k in R and k in Z): sys.exit('REFUSED: record %d is not in all of H, R, Z of the partition (other partition or not a link instance pair)' % k)
+mx = max(i for i in H if i != (1 << 64) - 1)
+NEW1 = a.new1 or mx + 1; NEW2 = a.new2 or NEW1 + 1
+def cut(D): return part[D[I1][0]:D[I1][1]] + part[D[I2][0]:D[I2][1]]
+def remap(x):
+    for o, n in ((I1, NEW1), (I2, NEW2)): x = x.replace(o.to_bytes(8, 'little'), n.to_bytes(8, 'little'))
+    return x
+lt0 = rvtfmt.inflate_stream(olefile.OleFileIO(a.before).openstream('Global/Latest').read())[1]
+m = LB._CTR.search(lt0); old = m.group(3); new = str(int(old.decode('utf-16le')) + 1).encode('utf-16le')
+def bump_body(b):
+    pat = struct.pack('<I', len(old) // 2) + old; nn = struct.pack('<I', len(new) // 2) + new
+    if b.count(pat) != 2: raise SystemExit('REFUSED: instance record holds %d counter fields (expected 2)' % b.count(pat))
+    return b.replace(pat, nn)
+def rebuild_bodies(x):
+    out = bytearray(); o = 0
+    for k in range(2):
+        L = struct.unpack_from('<I', x, o + 12)[0]; body = x[o + 16:o + 16 + L]
+        if k == 0: body = bump_body(body)
+        hd = bytearray(x[o:o + 16]); struct.pack_into('<I', hd, 12, len(body)); struct.pack_into('<I', hd, 8, zlib.adler32(body) & 0xffffffff)
+        out += hd + body + struct.pack('<I', len(body)); o += 16 + L + 4
+    assert o == len(x); return bytes(out)
+stubs, bodies, tab = remap(cut(H)), rebuild_bodies(remap(cut(R))), remap(cut(Z))
+g = lambda s: rvtfmt.inflate_stream(olefile.OleFileIO(a.before).openstream(s).read())[1]
+b_el, b_lt, b_in, b_hi = g('Global/ElemTable'), g('Global/Latest'), g('Global/DocumentIncrementTable'), g('Global/History')
+if a.witness:
+    wg = lambda s: rvtfmt.inflate_stream(olefile.OleFileIO(a.witness).openstream(s).read())[1]
+    import rvt_incr_append as _R
+    wi = wg('Global/DocumentIncrementTable'); i0 = _R.increment_append(b_in, 2, 0); dd = [i for i in range(min(len(i0), len(wi))) if i0[i] != wi[i]]
+    clock = struct.unpack_from('<I', wi, dd[0])[0] if dd else 0      # the clock word differs between our zero and the witness
+    guid = wg('Global/History'); c2 = guid.find(struct.pack('<I', struct.unpack_from('<I', guid, 14)[0]), 18); guid = guid[c2 + 4:c2 + 20]
+else:
+    clock = 0; guid = os.urandom(16)
+el, lt, inc, hi = LB.instance_add_auto(b_el, b_lt, b_in, b_hi, I1, I2, NEW1, NEW2, clock, guid)
+ed = wledit.Editor(a.before); pn = 'Partitions/' + pa; pt = ed.part(pn)
+pt.replace(0, 0, stubs); pt.replace(OFF1, 0, bodies); pt.replace(OFF2, 0, tab)
+ed.global_edit('Global/ElemTable', lambda raw: el); ed.global_edit('Global/Latest', lambda raw: lt)
+ed.global_edit('Global/DocumentIncrementTable', lambda raw: inc); ed.global_edit('Global/History', lambda raw: hi)
+pt.hdr_dn = 2
+import cfb as _cfb; _w = _cfb.write; pw2 = str(int(pa) + 1)
+def _wr(c, dst, *x, **k):
+    e = c.streams()['Partitions/' + pa]; e.name = pw2; nb = (pw2 + '\0').encode('utf-16le'); e.raw = nb + bytes(e.raw[len(nb):64]) + struct.pack('<H', len(nb)) + bytes(e.raw[66:]); return _w(c, dst, *x, **k)
+wledit.cfb.write = _wr
+ed.save(a.out); print('saved', a.out, 'new ids', NEW1, NEW2)
