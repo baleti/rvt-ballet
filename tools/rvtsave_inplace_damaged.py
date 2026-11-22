@@ -6,6 +6,8 @@ Per trial: HTTP status of edit and save, whether the copy is byte-identical afte
 Refused = copy identical to the damaged input. Autodesk samples / synthetic only; never run on client files except local copies, report aggregates only."""
 import os, sys, asyncio, tempfile, shutil, hashlib, json, random, collections
 _T = tempfile.mkdtemp(); os.environ.update(SAVEGATE_JOURNAL=_T + '/j', SAVEGATE_CACHE=_T + '/c', RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ALLOW_OVERWRITE='1', SAVEGATE_GATE=_T + '/gate.json')
+if os.environ.get('XDEV'):  # journal + cache + backups on tmpfs, work dir on the disk: cross-device paths
+    _X = tempfile.mkdtemp(dir='/dev/shm'); os.environ.update(SAVEGATE_JOURNAL=_X + '/j', SAVEGATE_CACHE=_X + '/c', SAVEGATE_BACKUPS='cache')
 json.dump({'rvt': {str(y): 'open' for y in range(2015, 2030)}}, open(_T + '/gate.json', 'w'))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 for p in (os.path.expanduser('~/rvt-research'), os.path.expanduser('~/rvt-research/write-lab')): sys.path.insert(0, p)
