@@ -29,6 +29,25 @@ class Gen:
                 r=bytes(et[6+RW*k:6+RW*k+RW]); m.setdefault(int.from_bytes(r[:W],'little'),r)
             self._etkey=d; self._etmap=m
         return self._etmap
+    def best_triple(self, own_partition=True):
+        """ElemTable increment triple (u32 x3 at row+8) for a NEW element: the max (f1,f0) row. With own_partition, only rows whose
+        element header lives in self.pn (the partition the record is inserted into). Revit-saved 2025 Electrical: /31 rows f0<=1249,
+        the 641 rows with f0=1252 all live in /33; a record in /31 with the global triple (1252,...) was silently dropped by Revit 2025
+        (fp25). Single-partition files: identical to the global rule."""
+        import numpy as np, rvt_scan as S
+        rows=self._etrows(); key=lambda t:(t[1],t[0])
+        trip={i:struct.unpack_from('<3I',r,8) for i,r in rows.items()}
+        best_all=max(trip.values(),key=key)
+        if not own_partition or len(self.e.m.parts)<2: return best_all
+        W=self.W; b=self.bj; m=self.e.m; ids=np.array(sorted(trip),dtype=m.idarr.dtype); mine=set()
+        for off in S.header_candidates(b,ids,W):
+            for short in (False,True):
+                if struct.unpack_from('<H',b,off+12+W-(4 if short else 0))[0] in m.etags:
+                    eid=int.from_bytes(b[off+4:off+4+W],'little')
+                    if eid in trip: mine.add(eid)
+                    break
+        if not mine: return best_all
+        return max((trip[i] for i in mine),key=key)
     def _hdr_at(self, idb):
         """offset of the element header of id bytes idb: first occurrence followed (after the length) by the ElementHeader tag"""
         bj=self.bj; W=self.W; k=-1; lim=len(bj)-20

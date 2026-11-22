@@ -6,8 +6,7 @@ a=ap.parse_args()
 g=rvtgen.Gen(a.seed); W=g.W; S=a.src; T=g.template(S); idS=struct.pack(g.IDF,S)
 L={n:(o,e) for n,o,e,_ in T['log']}
 et=g._et(); RW=g.RW; n_=struct.unpack_from('<I',et,2)[0]
-best=max(range(n_),key=lambda k:(struct.unpack_from('<I',et,6+RW*k+12)[0],struct.unpack_from('<I',et,6+RW*k+8)[0]))
-tr=struct.unpack_from('<3I',et,6+RW*best+8)
+tr=g.best_triple(own_partition=not os.environ.get('WL_GLOBAL_TRIPLE'))      # best row of the partition the record goes into (fp25 drop); WL_GLOBAL_TRIPLE=1 = old rule
 if a.triple: tr=tuple(int(x) for x in a.triple.split(','))
 print('triple',tr)
 new_ids=[]
