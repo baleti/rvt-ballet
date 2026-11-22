@@ -31,6 +31,8 @@ def cfb_unused(b):
     for sec in chain(struct.unpack_from('<I',b,0x30)[0]):
         for k in range(ss//128):
             o=(sec+1)*ss+128*k
+            if b[o+66]!=0 and b[o+0x42] in (1,2,5):
+                out.append(('dirused_time',o+100,bytes([b[o+100]^1]))); out.append(('dirused_clsid',o+80,bytes([b[o+80]^1]))); out.append(('dirused_state',o+96,bytes([b[o+96]^1])))
             if b[o+66]==0:
                 out.append(('dirfree_name',o,b'A\x00')); out.append(('dirfree_start',o+116,b'\x05\x00\x00\x00')); out.append(('dirfree_size',o+120,b'\x01\x00\x00\x00')); out.append(('dirfree_clsid',o+80,b'\x01'))
     for off in (0x18,0x1A,0x1C,0x22,0x38):  # minor ver, major ver, byte order, mini shift, mini cutoff
