@@ -941,6 +941,8 @@ def save_in_place(path, ops, mode='auto', workers=None, force=False, keep=20, ex
     cfg = core.Config(allow_overwrite=True)
     ver = file_version(path)
     if not core.gate_open('rvt', ver, cfg): raise Refused('overwrite of rvt %s is not enabled: the gate is closed' % ver)
+    import savegate.adapters as _ad
+    if str(ver) not in _ad.RVT_WRITABLE: raise Refused('Revit %s files are not written by the segment writer (writable years: %s); 2020-2023 save only through the per-op gate of save.py. The file was not touched' % (ver, ', '.join(sorted(_ad.RVT_WRITABLE))))      # c5x-opusyears: a wildcard gate {"rvt": {"*": "open"}} let a 2021 file be overwritten here
     ws = worksharing(path)
     if not (ws or '').startswith('Not enabled'): raise Refused('the model is workshared or of unknown worksharing state (%r)' % ws)
     geo = [o for o in ops if o['op'] in ('move', 'rotate')]
