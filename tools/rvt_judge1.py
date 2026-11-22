@@ -78,9 +78,17 @@ def verdict(c, o, exp, allowed, emit=print):
     if bad or bad_a or only_b: return 1, 'untouched elements: %d differ outside allowed, %d undeclared missing, %d new' % (len(bad), len(bad_a), len(only_b))
     return 0, 'control and output open clean, readback exact (%d expectations), only the allowed ids differ in Revit (%d elements)' % (npass, len(a))
 
-def guest_run(guest, year, f, loc, par, tag, wd, tries=3, ed=(), twin='', timeout=0):
-    """one open of f in the guest; returns j1 text or None (infrastructure)"""
-    base = tag + os.path.splitext(f)[1]
+DOC_EXT = ('.rvt', '.rte', '.rfa', '.rft')
+
+def doc_ext(out, orig):
+    """guest file extension for an edited output: an edit never changes the document kind, so use the ORIGINAL's extension (c3x-opusjudge 2026-11-22: 7 FAIL rows were
+    Revit 'not a valid .rvt/.saved file, try .rte' on template outputs named .rvt/.saved by their maker, i.e. judge artifacts, not file verdicts)"""
+    e = os.path.splitext(orig)[1].lower()
+    return e if e in DOC_EXT else os.path.splitext(out)[1]
+
+def guest_run(guest, year, f, loc, par, tag, wd, tries=3, ed=(), twin='', timeout=0, ext=None):
+    """one open of f in the guest; returns j1 text or None (infrastructure). ext: guest-side extension (default: f's own)"""
+    base = tag + (ext or os.path.splitext(f)[1])
     cs = open(CS).read().replace('__FILE__', 'C:/wl/' + base).replace('__TAG__', tag).replace('__SCREEN__', '1' if os.environ.get('RVT_JUDGE1_SCREEN') else '0').replace('__LOCIDS__', ','.join(loc)).replace('__TWIN__', twin).replace('__KEEP__', '1' if os.environ.get('RVT_JUDGE1_KEEP_SAVED') else '0').replace('__EDIDS__', ','.join(str(x) for x in ed)).replace('__PARITEMS__', RS.join(par)).replace('__IDT__', 'long' if year >= 2024 else 'int')
     # Revit 2020-2023 API has no ElementId(long) constructor (CS1503 compile error): the id type is per year
     for k in range(tries):
@@ -191,13 +199,13 @@ def judge_batch(cases, wd):
             loc, par = ids_for(c['exp']); ctl_t = ctltxt.get((c['year'], c['osha']))
             if not ctl_t: res.append((c, 3, 'INFRA control produced no output')); continue
             t0 = time.time(); osha = sha(c['out'])
-            txt = guest_run(guest, c['year'], c['out'], loc, par, 'j1o%s' % osha[:8], wd)
+            txt = guest_run(guest, c['year'], c['out'], loc, par, 'j1o%s' % osha[:8], wd, ext=doc_ext(c['out'], c['orig']))
             if not txt: res.append((c, 3, 'INFRA no Revit output for the output file')); continue
             lines = []; code, why = verdict(parse(ctl_t), parse(txt), c['exp'], c['allowed'], lines.append)
             eo = None
             if code == 1 and why.startswith('untouched') and os.environ.get('RVT_JUDGE1_EXPLAIN', '1') == '1':
                 pc, po = parse(ctl_t), parse(txt); ids = sorted((k for k in pc['eh'].keys() & po['eh'].keys() if pc['eh'][k] != po['eh'][k] and k not in c['allowed'] and k not in pc['volatile']))[:20]
-                ec = guest_run(guest, c['year'], c['orig'], [], [], 'j1x%s' % c['osha'][:8], wd, ed=ids); eo = guest_run(guest, c['year'], c['out'], [], [], 'j1y%s' % osha[:8], wd, ed=ids)
+                ec = guest_run(guest, c['year'], c['orig'], [], [], 'j1x%s' % c['osha'][:8], wd, ed=ids); eo = guest_run(guest, c['year'], c['out'], [], [], 'j1y%s' % osha[:8], wd, ed=ids, ext=doc_ext(c['out'], c['orig']))
                 newvol = []
                 if ec and eo:
                     dc, do = parse(ec)['ed'], parse(eo)['ed']
