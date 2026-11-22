@@ -6,12 +6,15 @@ import os, tempfile, shutil
 
 def _headers(buf, eids):
     from . import fastquery
-    d = tempfile.mkdtemp(prefix="rvtballet-hc-")
-    try:
-        f = os.path.join(d, "x.rvt"); open(f, "wb").write(buf)
-        return fastquery.classes(f, set(), header_ids=lambda recs: list(eids))[1]
-    finally:
-        shutil.rmtree(d, ignore_errors=True)
+    for attempt in (0, 1):       # c1x-rvtmatrix 2026-11-22: a private temp copy was once reported 'changed during read' under load (1 in ~5 saves); a pure re-read of the same bytes on a fresh file is a valid answer, a second failure still refuses
+        d = tempfile.mkdtemp(prefix="rvtballet-hc-")
+        try:
+            f = os.path.join(d, "x.rvt"); open(f, "wb").write(buf)
+            return fastquery.classes(f, set(), header_ids=lambda recs: list(eids))[1]
+        except fastquery.FileChanged:
+            if attempt: raise
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
 
 
 def _family_body_cats(buf, eids):
