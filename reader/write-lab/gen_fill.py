@@ -19,6 +19,9 @@ else:
     g=rvtgen.Gen(a.seed,part=a.part); T=g.template(S)
 W=g.W; idS=struct.pack(g.IDF,S); idR=struct.pack(g.IDF,a.reg_src or S); print('building in',g.pn)
 _newest=newest_element_partition(a.seed); _tmpl_from=None if (a.tmpl_seed or a.drop_geomtable) else (a.tmpl_part if (a.tmpl_part and a.tmpl_part!=a.part) else g.pn)
+if _newest and g.pn!=_newest and not os.environ.get('WL_OLD_PART_FORCE'):
+    # c5x-opusdiag 2026-11-22 cases38: even Revit's own current-layout record is silently dropped when placed in an older partition
+    sys.exit('REFUSED: building in %s but the newest element partition is %s: Revit 2025 drops new elements placed in an older partition (VM cases21-38); pass --part %s; nothing written'%(g.pn,_newest,_newest))
 if _tmpl_from and _newest and _tmpl_from!=_newest and not os.environ.get('WL_OLD_PART_FORCE'):
     # c5x-opusdiag 2026-11-22 (VM, Revit 2025 Electrical): a record cloned from an OLDER partition of a multi-epoch file is in an older
     # layout: kept in its partition Revit silently drops the element (cases21/22/29/30), moved to the newest one Revit cannot re-save it
