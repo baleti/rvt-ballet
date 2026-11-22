@@ -691,6 +691,7 @@ def _rvtedit_pass(a, b, ops):
                     if any(str(x[1]).startswith('FamInstCurveDriver.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: move refused, it is a curve-located family instance (beam / brace: FamInstCurveDriver with its own curve, end joins and cached extents); moving only its placement origin makes the box inconsistent (measured on Snowdon Structural 2024 and rst_basic 2023). Columns and point-located instances are supported' % o['eid'])
                     if any(str(x[1]).startswith('LinearDimString') for x in ed.g.e.trace(o['eid'])[3]) or ed.g.e.trace(o['eid'])[2].get('class') == 'LinearDimString': raise EditError('element %d is a dimension: Revit does not honour a moved dimension record, so the move is refused' % o['eid'])
                     _cls = ed.g.e.trace(o['eid'])[2].get('class')
+                    if _cls == 'FamilyInstance' and os.environ.get('RVTBALLET_MOVE_CURTAIN') != '1' and _fi_category(ed, o['eid']) in CURTAIN_PART_CATS: raise EditError('element %d is a curtain wall %s: its position comes from the wall\'s curtain grid (Revit rebuilds it from the grid lines), so moving the record alone is refused; nothing was changed' % (o['eid'], CURTAIN_PART_CATS[_fi_category(ed, o['eid'])]))      # c5x-opusyears: same class as the refused curtain delete (Arch_Link_Model 2021 mullion 235199)
                     if _cls == 'Viewport' and os.environ.get('RVTBALLET_ENABLE_VIEWPORTMOVE') == '1': _move_viewport(ed, o); continue
                     if _cls == 'RvtLinkInstance' and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # Revit VM readback: 2024 HVAC, 2025 Structural and 2026 Structural (origin 1,0,0, other links unchanged); other years not verified
                         import re as _re, cfb as _cfb
@@ -1043,6 +1044,25 @@ MOVE_VM_VERIFIED = {'FamilyInstance', 'ImportInstance', 'TextNote', 'Level', 'Gr
 DELETE_VM_VERIFIED = {'CategoryElem', 'BasePoint', 'BrowserOrganization', 'SWall', 'ColorFillSchema', 'Floor', 'CompoundCeilingType', 'DBViewPlan', 'AutoJoinTracker', 'AssemblyCodeTable', 'Viewport', 'DimensionStyle', 'RoomElem', 'FamilyInstance', 'TextNote', 'IndependentTag', 'RoomTag', 'ScheduleInstance', 'DBViewSchedule', 'ProfileRoof', 'DBDrawing'}      # Revit 2024 VM, single-element delete on the cols2 scene: opens with no repair prompt (SWall: only Revit's own 'Room is not in a properly enclosed region' warning, the true consequence of removing a bounding wall) (c7x-rvtmatrix); RoomElem clean in VM too; FamilyInstance/TextNote/IndependentTag/RoomTag/ScheduleInstance/DBViewSchedule opened clean in the Revit 2024 VM on Snowdon HVAC and Structural (c1x-rvtdel, class-count dumps exact, FamilyInstance cascade took its tags); DBDrawing (sheet, only when _is_sheet; Revit 2024 VM c3x-rvtdel 134: Structural S000 921485 delete, 24 ids = Revit's own, clean open cmp 0/0, element missing, walls 58/56 as baseline; n=1) was REMOVED earlier: delete leaves the sheet's Viewport with m_dbDrawingId pointing at the deleted sheet (dangling; Revit cascades the viewport), the VM open compare did not see it; extend only with a VM verdict
 
 
+CURTAIN_PART_CATS = {-2000171: 'mullion', -2000170: 'panel'}      # OST_CurtainWallMullions / OST_CurtainWallPanels: delete refused (see _delete)
+
+
+def _fi_category(ed, eid):
+    """signed category id of an element (template header; 2026 files: the reader's header table), or None. 4-byte (2020-2023) and 8-byte ids both come back signed"""
+    def _s(v):
+        v = int(v); return v - (1 << 64) if v >= (1 << 63) else (v - (1 << 32) if (1 << 31) <= v < (1 << 32) else v)
+    try:
+        c = ed._category(ed.g.template(eid))
+        if c is not None: return _s(c)
+    except Exception: pass
+    try:
+        import rvt_xcache, re as _re
+        m = _re.search(r'(-?\d+)', str(rvt_xcache.get_x_ro(ed.src)['eh'][eid]['m_categroryId']))
+        if m: return _s(m.group(1))
+    except Exception: pass
+    return None
+
+
 IN_USE_GUARD_CLASSES = {'DimensionStyle', 'CompoundCeilingType', 'AssemblyCodeTable'}      # type-like classes whose users are not in the header deletion lists
 IN_USE_GUARD_ALLOW = 5      # measured: an id occurs 5 times more in the file before delete than after (own record + lists), Structural 2024 DimensionStyle/CategoryElem/CompoundCeilingType
 
@@ -1112,6 +1132,10 @@ def _delete(ed, eid):
                             except Exception: _cat = None
                         if hc == 'SWall' and _cat in (-2000014, -2000023): continue      # c4x-rvtdiff 153: Windows/Doors in a straight wall: Revit regenerates the wall on open and its API Area/Volume of both host walls of Facades 2024 593207 equal the Revit-made delete (VM probes wp2_*), 2025/2026 ledger PASS rows
                         if hc != 'Level': raise EditError('element %d is hosted in a %s (%d): Revit regenerates the host geometry when a hosted instance is deleted (wall cutout and face history records are rewritten) and this editor cannot reproduce that; nothing was changed' % (eid, hc, hid))
+    if cls == 'FamilyInstance' and os.environ.get('RVTBALLET_DELETE_CURTAIN') != '1' and _fi_category(ed, eid) in CURTAIN_PART_CATS:
+        # c5x-opusyears: a curtain mullion / panel belongs to its wall's curtain grid. Autodesk Arch_Link_Model 2021 mullion 235199: Revit's own API Delete refuses it
+        # ('ElementId cannot be deleted'); our delete opened clean but Revit regrew 2 panels and 2 mullions (Width/Length/Area changed), a model Revit cannot produce
+        raise EditError('element %d is a curtain wall %s: it belongs to its wall\'s curtain grid (Revit refuses to delete it, or rebuilds the grid around the gap) and this editor cannot reproduce that; nothing was changed' % (eid, CURTAIN_PART_CATS[_fi_category(ed, eid)]))
     if cls not in ('IndependentTag', 'ViewSheet') and not cls.startswith('DBView'):
         # c4x-rvtmatrix item 81: a tag points at its host through RoomBoundingItem.m_linkInstOrHostId and is NOT in the host's deletion list, so owned_set/cascade never saw it. 2025 Structural column delete (606331) was accepted (gate 0 diffs) and left Tag 869338 dangling; Revit dropped the tag on open (readback 2 elements gone, not 1). Refuse while a tag still names the element.
         tg = [t for t in tags_hosting(ed, eid) if t not in getattr(ed, '_deleted_ids', ())]      # a tag deleted earlier in the same batch is not dangling
