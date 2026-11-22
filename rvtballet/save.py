@@ -215,11 +215,12 @@ import contextlib
 def _pre2024_open(src):
     """opening (loading) a 2020-2023 file is allowed while RVTBALLET_PRE2024_OPS=1; what can be SAVED is decided per op by _pre2024_gate"""
     y = None
-    if os.environ.get('RVTBALLET_PRE2024_OPS') == '1':
-        try:
+    try:
+        with open(src, 'rb') as f: head = f.read(8)
+        if head == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1':
             with open(src, 'rb') as f: y = _buf_year(f.read())
-        except OSError: y = None
-    if y not in PRE2024_OPS: yield; return
+    except OSError: y = None
+    if not (y in PRE2024_OPS and os.environ.get('RVTBALLET_PRE2024_OPS') == '1' or y in PRE2024_DEFAULT_SAVEAS): yield; return      # opening is read-only; what may be WRITTEN is decided per call by _pre2024_gate and enforced in _guard
     from savegate import adapters
     old = adapters.RVT_WRITABLE; adapters.RVT_WRITABLE = tuple(old) + (y,)
     try: yield
@@ -1454,6 +1455,9 @@ def noop_numeric_warnings(ops):
 # without enabling every op. This table lets ONLY the listed ops through, and ONLY when RVTBALLET_PRE2024_OPS=1 (default OFF until 3 files per year are VM-green).
 # Evidence per op (Autodesk samples, Revit VM judged): set_string 2020-2023 (Construction/rme templates), move of a family instance 2020-2023 (rst_basic/rme_basic).
 PRE2024_OPS = {'2020': {'set_string', 'move'}, '2021': {'set_string', 'move'}, '2022': {'set_string', 'move'}, '2023': {'set_string', 'move'}}
+# DEFAULT ON (no env needed), SAVE AS only (never save_overwrite / save_as_light / raw bytes: _guard refuses those for 2020-2023): ops with >= 3 Autodesk files
+# VM-green in that year plus hostile-string and in-place verdicts (c6x-opusyears 2026-11-22; set_string 2022 and 2023: Construction, rst_basic, Precast CHS; judge1 full readback).
+PRE2024_DEFAULT_SAVEAS = {'2022': {'set_string'}, '2023': {'set_string'}}
 def _buf_year(buf):
     import re
     from .edit import WL      # cfb lives in write-lab; edit.py only adds it to sys.path lazily, so a fresh process (open of a 2020-2023 file) had ModuleNotFoundError here
@@ -1466,10 +1470,13 @@ def _pre2024_gate(fn):
     import functools
     @functools.wraps(fn)
     def w(ss, mid, src, *a, **k):
-        if os.environ.get('RVTBALLET_PRE2024_OPS') != '1' or k.get('new_bytes') is not None: return fn(ss, mid, src, *a, **k)
+        env = os.environ.get('RVTBALLET_PRE2024_OPS') == '1'
+        if k.get('new_bytes') is not None or not (env or fn.__name__ == 'save_as'): return fn(ss, mid, src, *a, **k)
         sg = _import(); ops = list(ss.edits(mid).ops)
         if sg is None or not ops: return fn(ss, mid, src, *a, **k)
-        y = _buf_year(ss.doc(mid, src).buf); ok = PRE2024_OPS.get(y)
+        d0 = ss.doc(mid, src); y = str(d0.version) if str(d0.version) in PRE2024_OPS else None      # year sniffed by savegate at open: no second CFB parse of a large buffer on every SAVE AS
+        ok = PRE2024_OPS.get(y) if env else PRE2024_DEFAULT_SAVEAS.get(y)
+        if not env and any(o.get('op') == 'set_string' and not (o.get('kind') == 'AString' and o.get('field') == 'ParamValueAString.m_value' and o.get('param')) for o in ops): ok = None      # default-on covers only the VM-evidenced form (a named text PARAMETER value); raw field writes (type names, ...) still need the env
         if not ok or any(o.get('op') not in ok for o in ops): return fn(ss, mid, src, *a, **k)      # not approved: _guard refuses the write of a pre-2024 document
         from savegate import adapters
         old = adapters.RVT_WRITABLE; adapters.RVT_WRITABLE = tuple(old) + (y,); d = ss.doc(mid, src); d._pre2024_ok = True
