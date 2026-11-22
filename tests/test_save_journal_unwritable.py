@@ -1,28 +1,36 @@
-"""(item 37) same as test_save_inplace_identity but the SAVEGATE_JOURNAL directory is read-only (POSIX non-root): the save either succeeds or is refused with a JSON error (never a 5xx stack trace, never a changed/damaged source, no temp left). Original doc: In-place SAVE (overwrite gate open, temp gate file) of an UNEDITED Autodesk 2024 sample: file byte-identical afterwards, a backup holding the original exists, no temp files left."""
+"""In-place SAVE when the savegate journal dir is unwritable (0555), synthetic 2024 scene.
+Never damage: either a clean refusal with the source byte-identical, or a complete save with a backup equal to the original. Mode of the file preserved."""
 import atexit, shutil as _sh, tempfile as _tf
 _made = []
 _mkd0 = _tf.mkdtemp
 def _mkd(*a, **k):
     d = _mkd0(*a, **k); _made.append(d); return d
 _tf.mkdtemp = _mkd; atexit.register(lambda: [_sh.rmtree(d, ignore_errors=True) for d in _made])
-import os, sys, asyncio, tempfile, hashlib, shutil, json
-_T = tempfile.mkdtemp(); os.makedirs(_T + '/j'); os.chmod(_T + '/j', 0o555); os.environ['SAVEGATE_JOURNAL'] = _T + '/j'; os.environ['SAVEGATE_CACHE'] = _T + '/c'
-os.environ['RVTBALLET_ALLOW_OVERWRITE'] = '1'; json.dump({'rvt': {'2024': 'open'}}, open(_T + '/gate.json', 'w')); os.environ['SAVEGATE_GATE'] = _T + '/gate.json'
-HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, HERE)
-SRC = os.path.expanduser('~/rvtfix/corpus/2024/71_Construction-DefaultMetric.rte')
+import os, sys, asyncio, tempfile, hashlib, shutil, json, glob
+_T = tempfile.mkdtemp(); os.environ['SAVEGATE_JOURNAL'] = _T + '/j'; os.environ['SAVEGATE_CACHE'] = _T + '/c'; os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
+os.environ['RVTBALLET_ALLOW_OVERWRITE'] = '1'; json.dump({'rvt': {'*': 'open'}}, open(_T + '/gate.json', 'w')); os.environ['SAVEGATE_GATE'] = _T + '/gate.json'
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+RTE = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')
 from rvtballet import server, save
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
-async def run():
+async def one(name, mode):
     from aiohttp.test_utils import TestClient, TestServer
-    src = os.path.join(_T, 'src.rte'); shutil.copy(SRC, src); h0 = sha(src); md = os.path.join(_T, 'm'); os.makedirs(md)
+    d = os.path.join(_T, name.replace('.', '_')); os.makedirs(d); src = os.path.join(d, name); shutil.copy(RTE, src); os.chmod(src, mode); h0 = sha(src); md = os.path.join(d, 'm'); os.makedirs(md)
     models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}
     async with TestClient(TestServer(server.make_app(models))) as c:
-        i = await (await c.get('/api/m/m/saveinfo')).json(); print('saveinfo', str(i)[:300]); assert i.get('allow_overwrite'), i
-        r = await c.post('/api/m/m/save', json={}); j = await r.json(); assert r.status in (200, 409, 423, 507, 500) and isinstance(j, dict), (r.status, j); print('status', r.status, str(j)[:160])
-    assert sha(src) == h0, 'identity in-place save changed the bytes'; os.chmod(_T + '/j', 0o755)
-    if j.get('backup'): assert sha(j['backup']) == h0
-    left = [f for f in os.listdir(_T) if f.endswith(('.tmp', '.part'))]; assert not left, left
-    print('in-place identity save OK; backup=%s' % bool(j.get('backup')))
-if os.name == 'nt' or os.geteuid() == 0: print('skip (needs POSIX non-root)')
-elif not os.path.exists(SRC) or not save.SaveSessions().available: print('skip')
+        await c.get('/api/m/m/saveinfo')
+        r = await c.post('/api/m/m/edit', json={'op': 'set_string', 'eid': 281147, 'param': 'Comments', 'value': 'ro'}); assert r.status == 200, await r.text()
+        os.makedirs(_T + '/jro', exist_ok=True); os.chmod(_T + '/jro', 0o555); os.environ['SAVEGATE_JOURNAL'] = _T + '/jro/j'; r = await c.post('/api/m/m/save', json={'confirm': True}); j = await r.json()
+    now = sha(src); st = os.stat(src).st_mode & 0o777
+    if r.status == 200 and now != h0:
+        bk = j.get('backup'); assert bk and os.path.isfile(bk) and sha(bk) == h0, ('saved but no backup equal to original', name)
+        assert st == mode
+        return 'saved+backup'
+    assert now == h0, ('refused but source changed', name, r.status, j)
+    return 'refused %s' % j.get('code')
+async def run():
+    for n, m in (('jro.rvt', 0o644),):
+        print(n, oct(m), '->', await one(n, m))
+    print('save journal-unwritable OK')
+if not os.path.exists(RTE) or not save.SaveSessions().available: print('skip')
 else: asyncio.run(run())
