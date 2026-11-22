@@ -191,9 +191,9 @@ def element_rows(src):
 
 
 def check_memory_early(path):
-    """size-only subset of check_memory, run BEFORE the document is opened: opening plus the damage scan of a huge file already costs several GB (measured 5.1 GB peak for a 509 MB file), so refuse first. Never refuses anything check_memory would accept (same 9 x size term, larger budget because nothing is loaded yet)."""
+    """size-only subset of check_memory, run BEFORE the document is opened: opening plus the damage scan of a huge file already costs several GB (measured 5.1 GB peak for a 509 MB file), so refuse first. Factor 13 x size: the damage scan (source_damage) measured 12-12.7 x file size peak (21 MB real HVAC 267 MB, 125 MB synthetic 1.5 GB). May refuse a file the later check would accept, which is the safe direction."""
     from ._vendor.rvtplat import mem
-    size = os.path.getsize(path); need = size * float(os.environ.get('RVTBALLET_SAVE_MEM_FACTOR', '9')); budget = mem.limit_gb(0.7) * 2 ** 30 - mem.rss_bytes()
+    size = os.path.getsize(path); need = size * float(os.environ.get('RVTBALLET_SAVE_EARLY_FACTOR', '13')); budget = mem.limit_gb(0.7) * 2 ** 30 - mem.rss_bytes()
     if need > budget:
         raise TooBig('saving this %.0f MB file needs roughly %.1f GB of memory but only %.1f GB is available to the viewer (raise RVTPLAT_MEM_GB or close other programs)' % (size / 2 ** 20, need / 2 ** 30, max(budget, 0) / 2 ** 30))
 
@@ -628,6 +628,12 @@ class OutputUnreadable(Exception):
 
 def _guard(fn, *a, **k):
     sg = _import()
+    d = a[0] if a else None
+    if d is not None and str(getattr(d, 'version', '')) in PRE2024_OPS and not getattr(d, '_pre2024_ok', False):
+        # c6x-opusyears: savegate checks the writable years only at OPEN; a 2020-2023 document opened by _pre2024_open would otherwise save ANY op, explicit
+        # new_bytes or a limited-verification SAVE AS. Every write of such a document needs the per-op approval of _pre2024_gate for this exact call.
+        raise sg.UnsupportedVersion('Revit %s file: only these edits can be saved for this year: %s (this save has another op, raw bytes, a no-op save or a limited verification). The file was not touched.'
+                                    % (d.version, ', '.join(sorted(PRE2024_OPS[str(d.version)])) or 'none'))
     try: return fn(*a, **k)
     except (sg.SaveError, OSError, TooBig): raise
     except Exception as e:
@@ -1461,11 +1467,11 @@ def _pre2024_gate(fn):
         sg = _import(); ops = list(ss.edits(mid).ops)
         if sg is None or not ops: return fn(ss, mid, src, *a, **k)
         y = _buf_year(ss.doc(mid, src).buf); ok = PRE2024_OPS.get(y)
-        if not ok or any(o.get('op') not in ok for o in ops): return fn(ss, mid, src, *a, **k)
+        if not ok or any(o.get('op') not in ok for o in ops): return fn(ss, mid, src, *a, **k)      # not approved: _guard refuses the write of a pre-2024 document
         from savegate import adapters
-        old = adapters.RVT_WRITABLE; adapters.RVT_WRITABLE = tuple(old) + (y,)
+        old = adapters.RVT_WRITABLE; adapters.RVT_WRITABLE = tuple(old) + (y,); d = ss.doc(mid, src); d._pre2024_ok = True
         try: return fn(ss, mid, src, *a, **k)
-        finally: adapters.RVT_WRITABLE = old
+        finally: adapters.RVT_WRITABLE = old; d._pre2024_ok = False
     return w
 
 @_pre2024_gate
