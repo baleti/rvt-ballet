@@ -190,6 +190,14 @@ def element_rows(src):
         return None
 
 
+def check_memory_early(path):
+    """size-only subset of check_memory, run BEFORE the document is opened: opening plus the damage scan of a huge file already costs several GB (measured 5.1 GB peak for a 509 MB file), so refuse first. Never refuses anything check_memory would accept (same 9 x size term, larger budget because nothing is loaded yet)."""
+    from ._vendor.rvtplat import mem
+    size = os.path.getsize(path); need = size * float(os.environ.get('RVTBALLET_SAVE_MEM_FACTOR', '9')); budget = mem.limit_gb(0.7) * 2 ** 30 - mem.rss_bytes()
+    if need > budget:
+        raise TooBig('saving this %.0f MB file needs roughly %.1f GB of memory but only %.1f GB is available to the viewer (raise RVTPLAT_MEM_GB or close other programs)' % (size / 2 ** 20, need / 2 ** 30, max(budget, 0) / 2 ** 30))
+
+
 def check_memory(path, buf=None):
     """refuse BEFORE opening when the element-level verify would not fit: need = max(9 x file size, KB-per-row x element rows). Measured on real 2024 projects: a 24 MB file with ~26k rows used ~4.5 GB+
     (~170 KB/row) while a padded 305 MB container with 5.6k rows used 2.4 GB: memory follows element count / geometry, not file size. 200 KB/row is deliberately conservative (refusing is safe, running out of memory is not)."""
@@ -1464,7 +1472,7 @@ def _pre2024_gate(fn):
 def save_as(ss, mid, src, dest, overwrite=False, new_bytes=None, manifest=None):
     """SAVE AS: never touches the source. new_bytes defaults to the loaded bytes (identity save)."""
     if os.path.exists(dest) and (os.path.normcase(os.path.realpath(dest)) == os.path.normcase(os.path.realpath(src)) or os.path.samefile(dest, src)): raise BadDest('destination is the source file (use SAVE to overwrite)')      # library-level guard: SAVE AS must never reach the in-place path (workshared/group/layout gates live in save_overwrite)
-    _cloud_gate(src, dest); ss.progress.pop(mid, None); _stage(ss, mid, 'applying edits'); d = ss.doc(mid, src); d.adapter.report = lambda t: _stage(ss, mid, t); _refuse_damaged(d)
+    _cloud_gate(src, dest); ss.progress.pop(mid, None); _stage(ss, mid, 'applying edits'); check_memory_early(src); d = ss.doc(mid, src); d.adapter.report = lambda t: _stage(ss, mid, t); _refuse_damaged(d)
     check_memory(src, d.buf)      # TooBig (507) before any work; the UI then offers the labelled limited verification
     gw = group_warning(ss, mid, d.buf) if new_bytes is None else None
     explicit = new_bytes is not None
@@ -1498,7 +1506,7 @@ def save_as_light(ss, mid, src, dest, overwrite=False):
 @_pre2024_gate
 def save_overwrite(ss, mid, src, force=False, new_bytes=None, manifest=None):
     """SAVE! : overwrite the source (needs allow_overwrite + open gate; Conflict if the file changed since load unless force)"""
-    _cloud_gate(src); _network_gate(src); ss.progress.pop(mid, None); _stage(ss, mid, 'applying edits'); d = ss.doc(mid, src); d.adapter.report = lambda t: _stage(ss, mid, t); _refuse_damaged(d)
+    _cloud_gate(src); _network_gate(src); ss.progress.pop(mid, None); _stage(ss, mid, 'applying edits'); check_memory_early(src); d = ss.doc(mid, src); d.adapter.report = lambda t: _stage(ss, mid, t); _refuse_damaged(d)
     check_memory(src, d.buf)
     if os.path.islink(d.path): d.path = os.path.realpath(d.path)      # SAVE! of a symlinked source must replace the real file and keep the link (savegate replaces the link itself otherwise)
     ws = worksharing_state(d.buf)
