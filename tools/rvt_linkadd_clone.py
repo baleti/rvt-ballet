@@ -79,4 +79,21 @@ import cfb as _cfb; _w = _cfb.write; pw2 = str(int(pa) + 1)
 def _wr(c, dst, *x, **k):
     e = c.streams()['Partitions/' + pa]; e.name = pw2; nb = (pw2 + '\0').encode('utf-16le'); e.raw = nb + bytes(e.raw[len(nb):64]) + struct.pack('<H', len(nb)) + bytes(e.raw[66:]); return _w(c, dst, *x, **k)
 wledit.cfb.write = _wr
+import uuid
+# BasicFileInfo mirrors the save: increment counters (+1), the document GUID (= the new History entry); byte level, UTF-16 patterns (the text sits at an odd offset), equal length only
+bfi = bytes(ed.m.c.streams()['BasicFileInfo'].data); U = lambda t: t.encode('utf-16le')
+mi = re.search(U('Unique Document Increments: ') + rb'((?:[0-9]\x00)+)', bfi); old_inc = mi.group(1).decode('utf-16le'); new_inc = str(int(old_inc) + 1)
+if len(new_inc) != len(old_inc): sys.exit('REFUSED: increment counter changes digit count (%s -> %s)' % (old_inc, new_inc))
+gs = set(m.decode('utf-16le') for m in re.findall(U('x').replace(b'x\x00', b'') + rb'(?:[0-9a-f]\x00){8}-\x00(?:[0-9a-f]\x00){4}-\x00(?:[0-9a-f]\x00){4}-\x00(?:[0-9a-f]\x00){4}-\x00(?:[0-9a-f]\x00){12}', bfi)) - {'00000000-0000-0000-0000-000000000000'}
+if len(gs) != 1: sys.exit('REFUSED: BasicFileInfo holds %d distinct document GUIDs' % len(gs))
+old_g = gs.pop(); new_g = str(uuid.UUID(bytes_le=bytes(guid)))
+nb_ = bytearray(bfi.replace(U(old_g), U(new_g)).replace(U('Unique Document Increments: ' + old_inc), U('Unique Document Increments: ' + new_inc)).replace(U('last reload latest: ' + old_inc), U('last reload latest: ' + new_inc)))
+assert len(nb_) == len(bfi)
+pos = nb_.find(U(new_g))
+if pos < 8 or int.from_bytes(nb_[pos - 8:pos - 4], 'little') != int(old_inc) or int.from_bytes(nb_[pos - 4:pos], 'little') != 36: sys.exit('REFUSED: BasicFileInfo counter word in front of the GUID not found')
+nb_[pos - 8:pos - 4] = int(new_inc).to_bytes(4, 'little')
+pat = struct.pack('<I', len(old_inc)) + U(old_inc); k = nb_.find(pat)
+if k >= 0 and nb_.count(pat) == 1: nb_[k:k + len(pat)] = struct.pack('<I', len(new_inc)) + U(new_inc)
+elif nb_.count(pat) > 1: sys.exit('REFUSED: ambiguous increments text field')
+ed.m.c.streams()['BasicFileInfo'].data = bytes(nb_)
 ed.save(a.out); print('saved', a.out, 'new ids', NEW1, NEW2)
