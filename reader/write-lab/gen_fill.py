@@ -33,6 +33,15 @@ def _no_geom_cache(rec,L):
     # VM-proven for FillPatternElem only (cases39); other classes need their own VM proof (cases41 pending) or --layout-ref
     if 'FillPatternElem.m_ownerId' not in L and not os.environ.get('WL_NULLGP_ANYCLASS'): return False
     gp=L.get('Element.m_pGeomTable'); return bool(gp) and gp[1]-gp[0]==4 and bytes(rec[gp[0]:gp[1]])==b'\x00'*4
+def _owned_refs(L):
+    # c5x-opusdiag 2026-11-22: Revit's own Duplicate of a text type / dimension type (VM twin, tools/rvt_revit_duptype) creates the type
+    # PLUS its private CategoryElem/GStyleElem/FontElem sub-elements (4 and 8 elements) and points the copy at them; a single-record
+    # clone sharing the source's font/category ids opens but is SILENTLY DROPPED (VM cases41). gen_fill cannot cascade, so refuse.
+    import re; pat=re.compile(r'(m_fontId|ategoryId|CatId)$')
+    return sorted({n for n in L if pat.search(n) and not n.startswith(('Element.','GInfo.'))})
+_own=_owned_refs(L)
+if _own and not os.environ.get('WL_OWNED_FORCE'):
+    sys.exit('REFUSED: template %d references private style sub-elements (%s); Revit duplicates those with the type and drops a clone that shares them (VM cases41, twin); nothing written'%(S,', '.join(_own[:4])))
 def _rvt_year(path):
     import re,olefile
     try: return int(re.search(r'(20[12]\d)',olefile.OleFileIO(path).openstream('BasicFileInfo').read().decode('utf-16le','ignore')).group(1))
