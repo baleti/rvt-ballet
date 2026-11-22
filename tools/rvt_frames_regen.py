@@ -19,46 +19,11 @@ def id_width(S):
     et = zlib.decompressobj(-15).decompress(P[i + 10:]); n = struct.unpack_from('<I', et, 2)[0]
     return 8 if 0 <= len(et) - 6 - 40 * n < 32 else 4
 
-def sections(pt):
-    """member index ranges [a,b) of each section: a 32-byte gap continues a section, any other gap length ends it"""
-    out = []; a = 0
-    for k, g in enumerate(pt.gaps):
-        if len(g) != 32: out.append((a, k + 1)); a = k + 1
-    out.append((a, pt.n)); return out
-
-def walk_section(raws, offs, a, b, W):
-    """records as (offset of the A field, header size)  (id field = A + 4) in section [a,b): header chain hsh until the id=-1 terminator, then records hs. Returns [(start, hdr_size)]"""
-    hsh = 4 + W + 4; hs = 12 + W
-    bj = b''.join(bytes(r) for r in raws[a:b]); base = offs[a]; n = len(bj)
-    recs = []; p = -4
-    while True:                                   # header chain
-        if p + hsh + 4 > n: return recs, bj
-        p += hsh + struct.unpack_from('<I', bj, p + hsh - 4)[0]
-        if p < 0: continue
-        if p + 4 + W > n: return recs, bj
-        recs.append((p, hsh))
-        if int.from_bytes(bj[p + 4:p + 4 + W], 'little') == (1 << (8 * W)) - 1: break
-    q = p + hsh
-    while q + hs <= n:                            # record chain
-        recs.append((q, hs)); q += hs + struct.unpack_from('<I', bj, q + hs - 4)[0]
-    return [(s + base, h) for s, h in recs], bj
-
 def regen(pt, W):
-    """expected (f2,f3,f5) per gap index k (frame in front of member k+1) for every 32-byte gap, from payload only"""
-    raws = [m['raw'] for m in pt.mem]; offs = pt.offs(); exp = {}
-    for a, b in sections(pt):
-        recs, _ = walk_section(raws, offs, a, b, W)
-        starts = [q + 4 for q, _ in recs]; qs = [q for q, _ in recs]
-        for k in range(a, b):
-            if k == 0 or k - 1 >= len(pt.gaps) or len(pt.gaps[k - 1]) != 32: continue
-            lo, hi = offs[k], offs[k + 1]
-            i0 = bisect.bisect_left(starts, lo); i1 = bisect.bisect_left(starts, hi)
-            x1 = i1 - i0; x2 = (hi - lo) - sum(h for _, h in recs[i0:i1])
-            smid = lo not in starts and k != a; emid = hi not in starts and k != b - 1
-            code = 4 if not smid and not emid else 6 if not smid else 7 if emid else 5
-            x2 += {6: 4, 5: -4}.get(code, 0)      # measured on 2020/2023 Revit-written pieces: the record's A field (4 bytes) travels with the first piece's X2 and is taken off the last piece's
-            exp[k - 1] = (code, x1, x2)
-    return exp
+    """expected (code, X1, X2) per gap index k (frame in front of member k+1) for every 32-byte gap, from payload only (core in write-lab/framegen.py, shared with the writer)"""
+    import framegen
+    exp = framegen.derive([m['raw'] for m in pt.mem], [len(g) for g in pt.gaps], W)
+    return {k: v for k, v in exp.items() if k >= 0}
 
 def check(f, verbose=True):
     c = cfb.CFB(open(f, 'rb').read()); S = c.streams(); W = id_width(S); tot = collections.Counter()
@@ -85,6 +50,18 @@ def check(f, verbose=True):
         if verbose: print('%s %s W=%d members %d %s' % (os.path.basename(f)[:22], n, W, pt.n, dict(cnt)))
         for kk, vv in cnt.items(): tot[kk] += vv
     return tot
+
+def mismatches(f):
+    """[(partition, gap, file (code,X1,X2), model (code,X1,X2))] for record-bearing partitions (>3 members). Tolerated: X1 of a last piece (code 5): Revit VM passed fp_fixF1 with a wrong one."""
+    c = cfb.CFB(open(f, 'rb').read()); S = c.streams(); W = id_width(S); out = []
+    for n, e in S.items():
+        if not n.startswith('Partitions/'): continue
+        pt = wlpart.Partition(rvtw.Stream(e.data), 12 + W)
+        if pt.n <= 3: continue
+        for k, m in regen(pt, W).items():
+            u = struct.unpack('<8I', bytes(pt.gaps[k])); got = (u[2], u[3], u[5])
+            if got != m and not (m[0] == 5 and got[0] == 5 and got[2] == m[2]): out.append((n, k, got, m))
+    return out
 
 if __name__ == '__main__':
     for f in sys.argv[1:]:
