@@ -45,7 +45,7 @@ def main(before, edited, out):
         ed.global_edit('Global/ElemTable', et)
         drows[0] = st['rows'] - n0
         ed.global_edit('Global/History', hist)
-        ed.global_edit('Global/DocumentIncrementTable', lambda x: D.dit_next(x, int(os.environ.get('EP_TIME') or time.time()), drows[0]))
+        ed.global_edit('Global/DocumentIncrementTable', lambda x: D.dit_next(x, int(os.environ.get('EP_TIME') or time.time()), drows[0], old_key=int(os.environ.get('EP_OLDKEY') or 0)))      # EP_OLDKEY: lab, new-partition saves
     parts = [n for n in S if n.startswith('Partitions/')]
     if len(parts) == 1 and not os.environ.get('EP_NO_RENAME'):      # Revit renames the single partition stream to old+1 on every save (42->43, 21->22; = DIT save counter)
         e = S[parts[0]]; new = str(int(parts[0].split('/')[1]) + 1)

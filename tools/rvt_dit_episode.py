@@ -33,8 +33,11 @@ def top_counters(x):
     epb = lambda r: U.unpack_from(x, r + 12 + 4 * nw(r) + 4)[0]
     r = [q for q in recs if epb(q) == max(epb(t) for t in recs)][0]
     return list(struct.unpack_from('<10I', x, r + 12 + 4 * nw(r) + 24)) + list(struct.unpack_from('<I', x, r + 12 + 4 * nw(r) + 24 + 44))
-def dit_next(x, now, drows=0, newname=None):
-    """newname: name of the saving user for the NEW record; default = the superseded record's own name (Revit-saved files: 'User').
+def dit_next(x, now, drows=0, newname=None, old_key=0):
+    """old_key: partition key the superseded record points to after the save (its inserted pair's 2nd word and its trailing id word).
+    0 (default) = Revit's single-partition saves (213/215 pairs); a multi-partition incremental save that keeps the old top partition
+    writes that partition's key (Electrical 2026 twin: 2 after Revit re-keyed it; PATTERNS 'partitions keyed by DIT record ids').
+    newname: name of the saving user for the NEW record; default = the superseded record's own name (Revit-saved files: 'User').
     ORIGINAL files: pass the saving user's name (Revit wrote 'User' in the VM)."""
     recs = _recs(x)
     nwords = lambda r: _name_words(U.unpack_from(x, r+12)[0])
@@ -53,8 +56,8 @@ def dit_next(x, now, drows=0, newname=None):
         nr[17] += 1
         nb = struct.pack('<3I', 1, 0xffffffff, hdr[2] + drows) + (_name_block(newname) if newname else nameb) + struct.pack('<18I', *nr) + tail
         # superseded record: count+1, (save,0) inserted after the id, its trailing id word zeroed
-        orr = rest[:]; orr[5] = 0
-        ob = struct.pack('<3I', hdr[0] + 1, hdr[1], hdr[2]) + struct.pack('<2I', rest[4], 0) + nameb + struct.pack('<18I', *orr) + tail
+        orr = rest[:]; orr[5] = old_key
+        ob = struct.pack('<3I', hdr[0] + 1, hdr[1], hdr[2]) + struct.pack('<2I', rest[4], old_key) + nameb + struct.pack('<18I', *orr) + tail
         y[r:r+L+4] = ob + nb + U.pack(T + 1 if r == min(tops) else T)      # only the first copy's trailer is the save counter
     return bytes(y)
 if __name__ == '__main__':

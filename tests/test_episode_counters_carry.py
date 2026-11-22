@@ -1,4 +1,4 @@
-"""Episode bookkeeping counters are u32: a low byte 0xff must carry (rvt_dit_episode.dit_next save counter at 2,
+"""Also: dit_next old_key (superseded record points at its partition key). Episode bookkeeping counters are u32: a low byte 0xff must carry (rvt_dit_episode.dit_next save counter at 2,
 rvt_new_episode.hist_next episode counter at 14). Synthetic bytes only. Fails on the old single-byte increments."""
 import os, sys, struct, uuid
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
@@ -16,6 +16,10 @@ def main():
     assert len(D._recs(x)) == 2, D._recs(x)
     y = D.dit_next(x, 1800000000, 1)
     assert struct.unpack_from('<I', y, 2)[0] == save + 1, hex(struct.unpack_from('<I', y, 2)[0])
+    z = D.dit_next(x, 1800000000, 1, old_key=7)      # superseded record: (save, old_key) pair after its id, trailing id word = old_key
+    k = z.find(struct.pack('<3I', 2, 0xffffffff, 50))
+    assert k >= 0 and struct.unpack_from('<2I', z, k + 12) == (save, 7), z[k:k+24].hex()
+    assert struct.unpack_from('<2I', D.dit_next(x, 1800000000, 1), k + 12) == (save, 0)
     import rvt_new_episode as N
     EP = 0x2ff
     h = bytes(14) + struct.pack('<I', 0x1ff) + b'\x00' * 6 + b'\x66\x0a\x00\x00' + struct.pack('<I', EP) + b'\x00' * 8
