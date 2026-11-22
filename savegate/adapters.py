@@ -8,6 +8,7 @@ RVT_MEMBER_MAX = 131088            # partition member ceiling measured on real 2
 RVT_MEMBER_MAX_BY_YEAR = {'2017': 235174, '2018': 257366}   # largest partition member seen in real files of that year (local corpus; c5x-rvtwrite2); other years use RVT_MEMBER_MAX
 RVT_WRITABLE = ('2024', '2025', '2026')      # write-lab verified years; extend only with oracle evidence (2025: HVAC move, rotate, Mark opened in Revit 2025, c3x-rvtsave 2026-11-07)
 RVT_CONTENTS_LAYOUT = {'2020': 26, '2021': 26, '2022': 26, '2023': 26, '2024': 27}   # Contents byte 4 per year (2025/2026 = 28 by default); 2020 measured on a real sample (c7x-opusyears), 2021-2023 expected 26, re-measure before enabling a year
+RVT_RECORD_SIZES = {'2020': {12}, '2021': {12}, '2022': {12}, '2023': {12}}   # partition record header size per year (2024+ = {16}); measured {12} on 11 Autodesk 2020-2023 samples (c7x-opusyears)
 
 
 def _h(b): return hashlib.sha1(b).hexdigest()
@@ -833,7 +834,7 @@ class RvtAdapter:
                 raise UnsupportedVersion('Revit file says %s but its Contents header layout (%d) belongs to another year: the year field looks edited or damaged. The file was not touched; open it in Revit and Save As.' % (v, l1))
         if v in RVT_WRITABLE:
             hs = _first_member_record_sizes(s)
-            if hs and hs != {16}:       # 2024/2026 partitions hold 16-byte records; 2017-2023 files hold 12 (4-byte ids): a pre-2024 file with a relabelled year would be rewritten with the wrong layout
+            if hs and hs != RVT_RECORD_SIZES.get(v, {16}):       # 2024/2026 partitions hold 16-byte records; 2017-2023 files hold 12 (4-byte ids): a pre-2024 file with a relabelled year would be rewritten with the wrong layout
                 raise UnsupportedVersion('Revit file says %s but its partitions use a %s-byte record layout (a pre-2024 file): the year field looks edited or damaged, so the writer would use the wrong layout. The file was not touched; open it in Revit and Save As.' % (v, '/'.join(str(x) for x in sorted(hs))))
         if v not in RVT_WRITABLE:
             raise UnsupportedVersion('Revit %s file cannot be saved: writable years are %s. The file was not touched; open it in Revit and Save As a '
