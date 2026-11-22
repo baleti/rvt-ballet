@@ -86,6 +86,11 @@ def doc_ext(out, orig):
     e = os.path.splitext(orig)[1].lower()
     return e if e in DOC_EXT else os.path.splitext(out)[1]
 
+def open_flake(txt):
+    """True for an open that Revit aborted with its generic 'Serious Error' dialog or OperationCanceled (observed non-deterministic on identical bytes), as opposed to a
+    CorruptModel / CArchive / ModificationForbidden rejection of the file itself"""
+    return 'RESULT fail' in txt and ('TaskDialog_Serious_Error_Occurred' in txt or 'OperationCanceledException' in txt) and not re.search(r'CorruptModel|CArchive|ModificationForbidden', txt)
+
 def guest_run(guest, year, f, loc, par, tag, wd, tries=3, ed=(), twin='', timeout=0, ext=None):
     """one open of f in the guest; returns j1 text or None (infrastructure). ext: guest-side extension (default: f's own)"""
     base = tag + (ext or os.path.splitext(f)[1])
@@ -201,7 +206,16 @@ def judge_batch(cases, wd):
             t0 = time.time(); osha = sha(c['out'])
             txt = guest_run(guest, c['year'], c['out'], loc, par, 'j1o%s' % osha[:8], wd, ext=doc_ext(c['out'], c['orig']))
             if not txt: res.append((c, 3, 'INFRA no Revit output for the output file')); continue
-            lines = []; code, why = verdict(parse(ctl_t), parse(txt), c['exp'], c['allowed'], lines.append)
+            flaky = ''
+            if open_flake(txt):      # c3x-opusjudge 2026-11-22: identical 2026 bytes gave 'Serious Error' + OperationCanceled and 45 s later a clean full-readback PASS; re-open ONCE in a fresh (cold) Revit before any verdict
+                w0 = os.environ.get('RVT_WARM'); os.environ['RVT_WARM'] = '0'
+                try: t2 = guest_run(guest, c['year'], c['out'], loc, par, 'j1r%s' % osha[:8], wd, ext=doc_ext(c['out'], c['orig']))
+                finally:
+                    if w0 is None: os.environ.pop('RVT_WARM', None)
+                    else: os.environ['RVT_WARM'] = w0
+                flaky = ' [first open: Serious Error/OperationCanceled; re-opened in a fresh Revit: %s]' % ('same' if not t2 or open_flake(t2) else 'opened')
+                if t2: txt = t2
+            lines = []; code, why = verdict(parse(ctl_t), parse(txt), c['exp'], c['allowed'], lines.append); why += flaky
             eo = None
             if code == 1 and why.startswith('untouched') and os.environ.get('RVT_JUDGE1_EXPLAIN', '1') == '1':
                 pc, po = parse(ctl_t), parse(txt); ids = sorted((k for k in pc['eh'].keys() & po['eh'].keys() if pc['eh'][k] != po['eh'][k] and k not in c['allowed'] and k not in pc['volatile']))[:20]

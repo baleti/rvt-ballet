@@ -16,3 +16,10 @@ def test_output_opens_use_doc_ext():
     code = open(J.__file__).read()      # both guest opens of the OUTPUT (judged open + element-dump open) pass the original's kind
     assert "'j1o%s' % osha[:8], wd, ext=doc_ext(c['out'], c['orig']))" in code
     assert "'j1y%s' % osha[:8], wd, ed=ids, ext=doc_ext(c['out'], c['orig']))" in code
+
+def test_open_flake_classifier():
+    serious = 'DIALOG TaskDialog_Serious_Error_Occurred\nRESULT fail phase=open OperationCanceledException: Opening was canceled.'
+    assert J.open_flake(serious)
+    assert not J.open_flake('RESULT fail phase=open CorruptModelException: The model could not be opened (CArchiveException 105)')
+    assert not J.open_flake('RESULT ok')
+    assert not J.open_flake('DIALOG TaskDialog_Serious_Error_Occurred\nRESULT fail phase=open ModificationForbiddenException: x')
