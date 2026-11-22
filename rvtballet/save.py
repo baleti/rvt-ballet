@@ -43,7 +43,7 @@ def _run_worker(argv, lim, timeout):
     child is put in a Job Object with a per-process memory limit (plat.proc.popen_capped): a model that does not fit makes the worker raise MemoryError (-> TooBig), never the viewer."""
     import subprocess
     if sys.platform != 'win32':
-        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=dict(os.environ, MALLOC_ARENA_MAX=os.environ.get('MALLOC_ARENA_MAX', '2')))      # fewer glibc arenas: less reserved address space under the RLIMIT_AS cap
     from . import plat
     p = plat.proc.popen_capped(argv, lim / 2 ** 30, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
@@ -128,7 +128,7 @@ def _cached_adapter():
             lim = os.environ.get('RVTBALLET_SNAPSHOT_MEM_GB'); lim = float(lim) * 2 ** 30 if lim else max(mem.limit_gb(0.7) * 2 ** 30 - mem.rss_bytes(), 2 * 2 ** 30)
             _h = _headroom_bytes()      # c5x-opusyears: the cap must fit in what the WHOLE process tree can still take (cgroup max - current, and system MemAvailable), with a margin: capped at (limit - parent RSS) the worker plus the 6-8 GB parent filled a 14G cgroup and the kernel OOM-killed the PARENT (the viewer), the largest task (real 36 MB 2021-2023 projects; tests/test_save_oom_parent_safe.py)
             if _h is not None and not os.environ.get('RVTBALLET_SNAPSHOT_MEM_GB'):
-                lim = min(lim, _h - max(2 ** 30, 0.15 * _h))
+                lim = min(lim, _cap_from_headroom(_h))
                 if lim < 1.5 * 2 ** 30: raise TooBig('only %.1f GB of memory is still free for the verification worker: this model cannot be verified on this machine now (close other programs), nothing was written' % (max(_h, 0) / 2 ** 30))
             _sweep_stale_snaps(); d = tempfile.mkdtemp(prefix='rvtballet-snap-'); a = os.path.join(d, 'in.rvt'); o = os.path.join(d, 'out.pkl')
             try:
@@ -174,6 +174,14 @@ def _cached_adapter():
             _disk_put(key, snap, self._keys)
             return snap
     return CachedRvtAdapter
+
+
+def _cap_from_headroom(h):
+    """RLIMIT_AS for a verification worker given h bytes of real headroom: h minus a margin of max(1 GB, 15%), but never below min(1.5 GB, h - 0.25 GB).
+    The cap limits ADDRESS SPACE, and the native reader reserves ~1.5 GB of it even for a 5 MB model whose worker peaks at ~0.64 GB resident: with 2.0 GB
+    free the plain margin gave a 1.0 GB cap and the membership check failed falsely (in-place saves refused as GroupOrOption under memory pressure).
+    Resident memory never exceeds the cap, so the worker stays within h + 0.25 GB at worst. c5x-opusyears 2026-11-22"""
+    return max(h - max(2 ** 30, 0.15 * h), min(1.5 * 2 ** 30, h - 2 ** 28))
 
 
 def _headroom_bytes():
@@ -446,10 +454,10 @@ def membership(buf, eids):
         with open(ip, 'w') as f_ids: json.dump(sorted(int(e) for e in eids), f_ids)      # a file, not argv: a long id list exceeds the argument limit
         _h = _headroom_bytes(); _pre = None      # c5x-opusyears: same rule as the snapshot worker: an uncapped child next to a 6-8 GB parent can make the OOM killer take the viewer; capped, it fails with MemoryError -> RuntimeError -> callers treat it as 'unknown' (warning on SAVE AS, refusal in place)
         if _h is not None and sys.platform != 'win32':
-            _lim = int(max(_h - max(2 ** 30, 0.15 * _h), 2 ** 30))
+            _lim = int(max(_cap_from_headroom(_h), 2 ** 28))
             def _pre():
                 import resource; _hard = resource.getrlimit(resource.RLIMIT_AS)[1]; _l = _lim if _hard == resource.RLIM_INFINITY else min(_lim, _hard); resource.setrlimit(resource.RLIMIT_AS, (_l, _l))      # c1x-rvtsave: never ask for more than the inherited hard cap (that raised in preexec_fn and refused every in-place save under ulimit -v)
-        r = subprocess.run([sys.executable, '-c', _MEMBER_WORKER, p, ip], capture_output=True, text=True, timeout=1800, preexec_fn=_pre)
+        r = subprocess.run([sys.executable, '-c', _MEMBER_WORKER, p, ip], capture_output=True, text=True, timeout=1800, preexec_fn=_pre, env=dict(os.environ, MALLOC_ARENA_MAX=os.environ.get('MALLOC_ARENA_MAX', '2')))
         if r.returncode: raise RuntimeError('group/design-option check failed: ' + (r.stderr.strip().splitlines() or ['?'])[-1][:150])
         res = {}
         for e, recs in json.loads(r.stdout.strip().splitlines()[-1]).items():

@@ -50,6 +50,19 @@ def test_membership_worker_capped():
     finally: save._headroom_bytes = _h
 
 
+def test_membership_small_file_tight_headroom_ok():
+    """c5x-opusyears 2026-11-22: with 2.0 GB free the membership worker of a 5 MB template (real peak RSS ~0.64 GB) was capped at 1.0 GB of ADDRESS SPACE and
+    failed falsely (the native reader reserves ~1.5 GB virtual), so in-place saves were refused as GroupOrOption under memory pressure. It must succeed now."""
+    sys.path.insert(0, ROOT); sys.path[:0] = [os.path.expanduser(p) for p in ('~/rvt-research', '~/rvt-research/write-lab')]
+    from rvtballet import save
+    f = glob.glob(os.path.expanduser('~/rvt-research/corpus/2023/*Construction-DefaultMetric.rte'))
+    if not f: print('skip'); return
+    _h = save._headroom_bytes; save._headroom_bytes = lambda: int(2.0 * 2 ** 30)
+    try: save.membership(open(f[0], 'rb').read(), {24}); print('membership ok with 2.0 GB free')
+    finally: save._headroom_bytes = _h
+
+
 if __name__ == '__main__':
     if sys.argv[1:2] == ['membership']: test_membership_worker_capped()
+    elif sys.argv[1:2] == ['membership_small']: test_membership_small_file_tight_headroom_ok()
     else: test_oom_parent_safe(*sys.argv[1:2])
