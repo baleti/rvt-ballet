@@ -22,6 +22,7 @@ async def main(src, n, seed):
                 _o = (_s + 1) * _c.ss; _k = min(_c.ss, _left); _ranges += range(_o, _o + _k); _left -= _k; _s = _c.fat[_s]
             assert [data[i] for i in _ranges[:64]] == list(_st.data[:64]), 'chain walk mismatch'; print('flip chain', len(_ranges), flush=True)
         else: _ranges = list(range(_first, _first + _n)) if _first >= 0 and data.find(_st.data[:64], _first + 1) < 0 and data[_first:_first + _n] == _st.data else []
+        if os.environ.get('FLIP_TAIL'): _ranges = _ranges[-int(os.environ['FLIP_TAIL']):]   # only the last N bytes of the stream (gzip trailer / slack)
         assert _ranges, 'stream not located'
     base = rvt_params.params(src); eid = next(e for e, d in base.items() if g(d).get(PARAM, None) is not None and (g(d).get(PARAM) == '' or os.environ.get('PARAM')))
     for i in range(n):
