@@ -169,9 +169,9 @@ def occurrences_in(sp, members, pats, workers=None):
     _SCAN['sp'] = SegPart.light(sp.path, sp.meta())
     if workers > 1:
         import multiprocessing as mp
-        from rvtballet.elemindex import imap_failfast
+        from rvtballet.elemindex import imap_failfast, sigterm_default
         step = max(1, -(-len(members) // (workers * 4))); chunks = [members[i:i + step] for i in range(0, len(members), step)]
-        with mp.get_context('fork').Pool(workers) as pool: res = list(imap_failfast(pool, _scan_worker, [(c, pats) for c in chunks]))
+        with mp.get_context('fork').Pool(workers, initializer=sigterm_default) as pool: res = list(imap_failfast(pool, _scan_worker, [(c, pats) for c in chunks]))
     else: res = [_scan_worker((members, pats))]
     occ = {p: [] for p in pats}; tails = {}
     for o, t in res:

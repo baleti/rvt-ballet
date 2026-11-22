@@ -1196,7 +1196,8 @@ def prefetch_reader_meshes(ctx, els, prog=None, on_partial=None):
             if lim: _GUARD_GB[0] = max(0.6, min(2.5, (lim / 2 ** 30 - plat.mem.rss_bytes() / 2 ** 30 - 0.7) / nw * 0.8))
         except Exception: pass
         _PF['ctx'] = ctx; chunk = 12; parts = [todo[k:k + chunk] for k in range(0, total, chunk)]
-        with mp.get_context('fork').Pool(nw) as pool:
+        from rvtballet.elemindex import sigterm_default
+        with mp.get_context('fork').Pool(nw, initializer=sigterm_default) as pool:
             for res in imap_failfast(pool, _prefetch_chunk, parts, unordered=True):
                 for e, r, why in res:
                     if why: ctx._why[e] = why
@@ -1436,7 +1437,8 @@ def run_geometry(ctx, els, prog, workers=None, on_partial=None):
         for k, c in enumerate(chunks): res += _geo_chunk(c); prog.set('geometry', (k + 1) / len(chunks), '', done=min(n, (k + 1) * step), total=n)
     else:
         last_partial = time.time(); done_el = 0
-        with mp.get_context('fork').Pool(nw) as pool:
+        from rvtballet.elemindex import sigterm_default
+        with mp.get_context('fork').Pool(nw, initializer=sigterm_default) as pool:
             for k, r in enumerate(imap_failfast(pool, _geo_chunk, chunks, unordered=True)):
                 res += r; done_el = min(n, (k + 1) * step)
                 prog.set('geometry', 0.4 + 0.6 * (k + 1) / len(chunks), 'geometry %d/%d chunks (%d workers)' % (k + 1, len(chunks), nw) if k % 10 == 0 else '', done=done_el, total=n, sub='Building meshes (%d workers)' % nw)

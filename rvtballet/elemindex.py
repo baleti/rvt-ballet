@@ -125,6 +125,13 @@ def imap_failfast(pool, fn, items, chunksize=1, poll=15.0, unordered=False):
             last_cpu = cpu
 
 
+def sigterm_default():
+    """pool initializer: a forked worker gets SIGTERM back as the kernel default. The CLI (stable.py) turns SIGTERM into SystemExit; a worker
+    stuck on an inherited lock never runs that Python handler, so Pool.terminate() would join it for ever (c3x-opusjudge 2026-11-22: a
+    convert sat 10.8 h in waitpid on a 0-CPU futex worker of a build.py pool)"""
+    import signal; signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
 def _workers_cpu(pids):
     """summed utime+stime clock ticks of the given processes from /proc (Linux), or None where /proc is unavailable"""
     t = 0
