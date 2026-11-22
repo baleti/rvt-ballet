@@ -1046,6 +1046,10 @@ def tags_hosting(ed, eid):
         if key[1] == 'IndependentTag' and needle in str(rec.get('fields')): out.append(int(key[0]))
     return sorted(out)
 
+def _noid(x):
+    """element id slot holding 'no element' (-1): 8-byte form (2024+) >= 2**62, 4-byte form (Revit 2020-2023) 0xFFFFFFFF (2**31..2**32-1 never holds a real id)"""
+    return x >= 2 ** 62 or 2 ** 31 <= x < 2 ** 32
+
 def _delete(ed, eid):
     """delete with what Revit's Delete removes: class-specific paths of rvtedit (floor / view / sheet), else owned_set; returns every deleted id (they all go in the manifest)"""
     try: cls = ed.g.e.trace(eid)[2]['class']
@@ -1075,18 +1079,18 @@ def _delete(ed, eid):
         for l in ed.g.e.trace(eid)[3]:
             if l[1] == 'Element.m_ownerDBViewId':
                 m = _re.search(r'(\d+)', str(l[4])); ov = int(m.group(1)) if m else None
-                if ov is not None and ov < 2 ** 62:
+                if ov is not None and not _noid(ov):      # 2020-2023 store 4-byte ids: -1 (no owner view) reads as 4294967295 and was taken for an owner, refusing every model instance (c3x-opusyears)
                     try: oc = ed.g.e.trace(ov)[2]['class']
                     except Exception: oc = '?'
                     raise EditError('element %d belongs to a view (owner %s %d: a title block, detail component or annotation symbol): deleting it makes Revit also drop dependent elements (a schedule and related records were lost in the Revit readback of a measured 2026 delete) that this editor cannot reproduce; nothing was changed' % (eid, oc, ov))
                 break
-    if cls == 'FamilyInstance' and os.environ.get('RVTBALLET_DELETE_HOSTED') != '1' and not any(l[1] == 'FamilyInstance.m_superInstanceId' and 0 < (int(__import__('re').findall(r'\d+', str(l[4]))[0]) if __import__('re').findall(r'\d+', str(l[4])) else 0) < 2 ** 62 for l in ed.g.e.trace(eid)[3]):      # nested children are refused by the membership check below with its own message
+    if cls == 'FamilyInstance' and os.environ.get('RVTBALLET_DELETE_HOSTED') != '1' and not any(l[1] == 'FamilyInstance.m_superInstanceId' and 0 < (int(__import__('re').findall(r'\d+', str(l[4]))[0]) if __import__('re').findall(r'\d+', str(l[4])) else 0) and not _noid(int(__import__('re').findall(r'\d+', str(l[4]))[0])) for l in ed.g.e.trace(eid)[3]):      # nested children are refused by the membership check below with its own message
         # c4x-rvtdiff 151 (ESCAPE): deleting a window hosted in a wall was accepted (gate 0 diffs, Facades 2024 593207) but Revit-made delete (witness c4x_wdel1) also regenerates the host walls (cutout list, face/edge history, record lengths -1.2/-2.4 KB) and a dimension; the writer leaves the walls stale
         import re as _re
         for l in ed.g.e.trace(eid)[3]:
             if l[1] in ('InsertableInst.m_hostId', 'InsertableInst.m_extraHostIds'):
                 for hid in (int(x) for x in _re.findall(r'\d+', str(l[4]))):
-                    if 0 < hid < 2 ** 62:
+                    if 0 < hid and not _noid(hid):
                         try: hc = ed.g.e.trace(hid)[2]['class']
                         except Exception: hc = '?'
                         try: _cat = ed._category(ed.g.template(eid))

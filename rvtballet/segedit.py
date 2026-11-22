@@ -741,7 +741,7 @@ def verify_output(sess, out, patches, delta, pages):
             if 'FamilyInstance.m_instOrigin' in st and 'Trf.m_or' in mv:
                 _hv = [v for n_, o_, e_, v in T['log'] if n_ == 'InsertableInst.m_hostId']; _ho = (lambda m: int(m.group(1)) if m else None)(__import__('re').search(r'(\d+)', str(_hv[0]))) if _hv else None
                 q0, q1, _ = o1s['FamilyInstance.m_instOrigin']; t0 = o1s['Trf.m_or'][0]
-                if not (_ho is not None and _ho < 2**62) and max(abs(q0[j] - t0[j]) for j in range(2)) <= 1e-6: raise Refused('verify: element %d is unhosted with equal xy origin fields but only Trf.m_or moved: origin fields now inconsistent' % eid)
+                if not (_ho is not None and not (_ho >= 2**62 or 2**31 <= _ho < 2**32)) and max(abs(q0[j] - t0[j]) for j in range(2)) <= 1e-6: raise Refused('verify: element %d is unhosted with equal xy origin fields but only Trf.m_or moved: origin fields now inconsistent' % eid)
             o1 = o1s['Trf.m_or'][1] if 'Trf.m_or' in o1s else o1s['FamilyInstance.m_instOrigin'][1]
             rb.append((eid, 'move', o1))
         elif kind == 'num':
