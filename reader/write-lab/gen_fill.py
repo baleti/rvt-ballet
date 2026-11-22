@@ -1,7 +1,7 @@
 """add ONE FillPatternElement to a seed (any year) through rvtgen (member-splitting insertion) - 2020 feasibility test"""
 import sys,struct,os,argparse; sys.path.insert(0,'~/rvt-research/write-lab')
 import rvtgen,genlib
-ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True); ap.add_argument('--name',default='WL pattern'); ap.add_argument('--n',type=int,default=1); ap.add_argument('--triple'); ap.add_argument('--skip',type=int,default=0); ap.add_argument('--part',help='build the new element in this partition (default: the first)'); ap.add_argument('--tmpl-part',help='partition that holds the source element (template only)'); ap.add_argument('--reg-src',type=int,help='register the new id in the Latest list that holds THIS id (default --src); needed with --tmpl-seed'); ap.add_argument('--tmpl-seed',help='take the template from ANOTHER file (e.g. a Revit-made twin); the source id is replaced by the new id like any clone')
+ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True); ap.add_argument('--name',default='WL pattern'); ap.add_argument('--n',type=int,default=1); ap.add_argument('--triple'); ap.add_argument('--skip',type=int,default=0); ap.add_argument('--part',help='build the new element in this partition (default: the first)'); ap.add_argument('--tmpl-part',help='partition that holds the source element (template only)'); ap.add_argument('--drop-geomtable',action='store_true',help='upgrade an older-epoch record to the current layout: null Element.m_pGeomTable and remove the serialized geometry table after FillPatternElem.m_ownerId (c5x-opusdiag, twin vs src 21)'); ap.add_argument('--reg-src',type=int,help='register the new id in the Latest list that holds THIS id (default --src); needed with --tmpl-seed'); ap.add_argument('--tmpl-seed',help='take the template from ANOTHER file (e.g. a Revit-made twin); the source id is replaced by the new id like any clone')
 a=ap.parse_args()
 S=a.src
 def newest_element_partition(path):
@@ -18,7 +18,7 @@ if a.tmpl_seed or (a.tmpl_part and a.tmpl_part!=a.part):      # c5x-opusdiag H_l
 else:
     g=rvtgen.Gen(a.seed,part=a.part); T=g.template(S)
 W=g.W; idS=struct.pack(g.IDF,S); idR=struct.pack(g.IDF,a.reg_src or S); print('building in',g.pn)
-_newest=newest_element_partition(a.seed); _tmpl_from=None if a.tmpl_seed else (a.tmpl_part if (a.tmpl_part and a.tmpl_part!=a.part) else g.pn)
+_newest=newest_element_partition(a.seed); _tmpl_from=None if (a.tmpl_seed or a.drop_geomtable) else (a.tmpl_part if (a.tmpl_part and a.tmpl_part!=a.part) else g.pn)
 if _tmpl_from and _newest and _tmpl_from!=_newest and not os.environ.get('WL_OLD_PART_FORCE'):
     # c5x-opusdiag 2026-11-22 (VM, Revit 2025 Electrical): a record cloned from an OLDER partition of a multi-epoch file is in an older
     # layout: kept in its partition Revit silently drops the element (cases21/22/29/30), moved to the newest one Revit cannot re-save it
@@ -35,6 +35,14 @@ for k in range(a.n):
     nid=g.nextid; g.nextid+=1; idN=struct.pack(g.IDF,nid); new_ids.append(nid)
     rec=bytearray(T['rec']); rec[4:4+W]=idN; rec[L['Element.m_id'][0]:L['Element.m_id'][1]]=idN
     nm=a.name+(str(k) if a.n>1 else ''); o,e=L['FillPattern.m_name']; rec[o:e]=genlib.ustr(nm)
+    if a.drop_geomtable:      # old-epoch -> current layout (2025 Electrical: src 21 record vs the Revit-made twin's new pattern differ only here)
+        gp=L.get('Element.m_pGeomTable'); ow=L.get('FillPatternElem.m_ownerId')
+        if not gp or not ow: sys.exit('REFUSED: --drop-geomtable needs Element.m_pGeomTable and FillPatternElem.m_ownerId in the template log; nothing written')
+        (g0,g1),(o0,o1)=gp,ow
+        if g1-g0!=6 or rec[g0:g0+4]!=b'\xff'*4: sys.exit('REFUSED: template m_pGeomTable is not a 6-byte (-1, class) pointer: %s; nothing written'%bytes(rec[g0:g1]).hex())
+        blob=bytes(rec[o1:o1+25])
+        if blob!=b'\xff'*8+b'\x00'*17: sys.exit('REFUSED: the 25 bytes after m_ownerId are not the empty geometry table seen in the 2025 sample: %s; nothing written'%blob.hex())
+        rec=rec[:g0]+b'\x00'*4+rec[g1:o1]+rec[o1+25:]
     rec=g.stamp(bytes(rec))
     hdr=bytearray(T['hdr']); genlib.rep(hdr,idS,idN)
     item=bytearray(T['item']); genlib.rep(item,idS,idN)
