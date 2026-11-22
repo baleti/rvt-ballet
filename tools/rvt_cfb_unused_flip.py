@@ -33,12 +33,22 @@ def cfb_unused(b):
             o=(sec+1)*ss+128*k
             if b[o+66]==0:
                 out.append(('dirfree_name',o,b'A\x00')); out.append(('dirfree_start',o+116,b'\x05\x00\x00\x00')); out.append(('dirfree_size',o+120,b'\x01\x00\x00\x00')); out.append(('dirfree_clsid',o+80,b'\x01'))
+    ms=struct.unpack_from('<I',b,0x38)[0]
+    for sec in chain(struct.unpack_from('<I',b,0x30)[0]):
+        for k in range(ss//128):
+            o=(sec+1)*ss+128*k
+            if b[o+66] and b[o+66]!=0 and b[o+66]>0 and b[o+0x42]in(2,):  # stream
+                size=struct.unpack_from('<Q',b,o+120)[0]; st=struct.unpack_from('<I',b,o+116)[0]
+                if size>=ms and size%ss:
+                    ch=chain(st)
+                    if len(ch)*ss>size: out.append(('slack_tail',(ch[-1]+1)*ss+ss-1,b'\x5a'))
     return out
 async def main(src, n, seed):
     R = random.Random(seed); data = open(src, 'rb').read(); ext = os.path.splitext(src)[1]; c = collections.Counter(); bad = []
     base = rvt_params.params(src); eid = next(e for e, d in base.items() if g(d).get('Comments', None) == '')
     muts = cfb_unused(data); by = collections.defaultdict(list)
-    for m in muts: by[m[0]].append(m)
+    for m in muts:
+        if not os.environ.get('KINDS') or m[0] in os.environ['KINDS'].split(','): by[m[0]].append(m)
     print('candidates', {k: len(v) for k, v in by.items()}, flush=True)
     sel = [m for v in by.values() for m in R.sample(v, min(n, len(v)))]
     os.makedirs(os.path.expanduser('~/rb-tmp/c4x/i221m'), exist_ok=True)
