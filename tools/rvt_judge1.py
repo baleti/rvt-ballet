@@ -98,10 +98,23 @@ def open_flake(txt):
     CorruptModel / CArchive / ModificationForbidden rejection of the file itself"""
     return 'RESULT fail' in txt and ('TaskDialog_Serious_Error_Occurred' in txt or 'OperationCanceledException' in txt) and not re.search(r'CorruptModel|CArchive|ModificationForbidden', txt)
 
+def _cs_lit(s):
+    """text -> body of a C# regular string literal: backslash, quote and every non-printable or non-ASCII char escaped (\\uXXXX, UTF-16 units),
+    so a hostile expected value (quotes, CRLF, tab, BOM, CJK, non-BMP) reaches the twin edit intact instead of breaking the script compile (c5x-opusyears: 2021 hostile-string twin failed '; expected')"""
+    o = []
+    for ch in s:
+        if ch == '\\': o.append('\\\\')
+        elif ch == '"': o.append('\\"')
+        elif 32 <= ord(ch) < 127 or ch == RS: o.append(ch)      # RS (chr 30) is legal raw in a C# literal and was always sent raw: keeps cached control script hashes
+        else:
+            b = ch.encode('utf-16-le')
+            o.extend('\\u%04x' % int.from_bytes(b[i:i + 2], 'little') for i in range(0, len(b), 2))
+    return ''.join(o)
+
 def guest_run(guest, year, f, loc, par, tag, wd, tries=3, ed=(), twin='', timeout=0, ext=None):
     """one open of f in the guest; returns j1 text or None (infrastructure). ext: guest-side extension (default: f's own)"""
     base = tag + (ext or os.path.splitext(f)[1])
-    cs = open(CS).read().replace('__FILE__', 'C:/wl/' + base).replace('__TAG__', tag).replace('__SCREEN__', '1' if os.environ.get('RVT_JUDGE1_SCREEN') else '0').replace('__LOCIDS__', ','.join(loc)).replace('__TWIN__', twin).replace('__KEEP__', '1' if os.environ.get('RVT_JUDGE1_KEEP_SAVED') else '0').replace('__EDIDS__', ','.join(str(x) for x in ed)).replace('__PARITEMS__', RS.join(par)).replace('__IDT__', 'long' if year >= 2024 else 'int')
+    cs = open(CS).read().replace('__FILE__', 'C:/wl/' + base).replace('__TAG__', tag).replace('__SCREEN__', '1' if os.environ.get('RVT_JUDGE1_SCREEN') else '0').replace('__LOCIDS__', ','.join(loc)).replace('__TWIN__', _cs_lit(twin)).replace('__KEEP__', '1' if os.environ.get('RVT_JUDGE1_KEEP_SAVED') else '0').replace('__EDIDS__', ','.join(str(x) for x in ed)).replace('__PARITEMS__', _cs_lit(RS.join(par))).replace('__IDT__', 'long' if year >= 2024 else 'int')
     # Revit 2020-2023 API has no ElementId(long) constructor (CS1503 compile error): the id type is per year
     for k in range(tries):
         port = guest.fresh(year)
