@@ -105,6 +105,13 @@ def main():
         _n,_bad=rvt_pieces.check(a.file)
         if _bad: E('frame piece-code chain broken (Revit CorruptModel 105 rule, c5x-opusdiag): %s'%(_bad[:3],))
     except ImportError: W('rvt_pieces not importable: piece-code rule skipped')
+    try:
+        import rvt_frames_regen as _fr
+        _mm=_fr.mismatches(a.file)
+        if _mm and a.seed:
+            _sm={(x[0],x[1]) for x in _fr.mismatches(a.seed)}; _mm=[x for x in _mm if (x[0],x[1]) not in _sm]
+        if _mm: E('%d frames disagree with the payload-derived model (piece code / X1 / X2 stale; c5x-opusdiag 2026-11-22), e.g. %s'%(len(_mm),_mm[:2]))
+    except ImportError: W('rvt_frames_regen not importable: frame model skipped')
     if w:
         if w['badad']: E('%d records with a wrong Adler32 stamp'%w['badad'])
         if w['badL']: E('%d records whose successor A != L'%w['badL'])

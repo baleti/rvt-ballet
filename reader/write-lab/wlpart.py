@@ -206,6 +206,9 @@ class Partition:
                 x1=m['x1set'] if 'x1set' in m else struct.unpack_from('<I',hdr,24)[0]+m.get('dx1',0); struct.pack_into('<I',hdr,24,x1)
                 struct.pack_into('<I',hdr,32,len(m['raw'])-m['hs']*x1)
         if getattr(self,'hdr_dn',0): struct.pack_into('<I',hdr,14,struct.unpack_from('<I',hdr,14)[0]+self.hdr_dn)
+        if not os.environ.get('WL_NOFRAME') and not os.environ.get('WL_NOFRAMEGEN') and not self.legacy and self.n>3 and self.hs in (16,20):      # serializer rule (c5x-opusdiag 2026-11-22): every derived frame field is recomputed from the final members, nothing is carried by index
+            import framegen
+            self.framegen_changed=framegen.apply(fr,hdr,[len(x) for x in newmem],[m['raw'] for m in self.mem],[len(g) for g in self.gaps],self.hs-12)
         out=bytearray(hdr)
         for k in range(self.n): out+=newmem[k]; out+=fr[k]
         return bytes(out)
