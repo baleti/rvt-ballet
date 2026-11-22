@@ -448,7 +448,7 @@ def membership(buf, eids):
         if _h is not None and sys.platform != 'win32':
             _lim = int(max(_h - max(2 ** 30, 0.15 * _h), 2 ** 30))
             def _pre():
-                import resource; resource.setrlimit(resource.RLIMIT_AS, (_lim, _lim))
+                import resource; _hard = resource.getrlimit(resource.RLIMIT_AS)[1]; _l = _lim if _hard == resource.RLIM_INFINITY else min(_lim, _hard); resource.setrlimit(resource.RLIMIT_AS, (_l, _l))      # c1x-rvtsave: never ask for more than the inherited hard cap (that raised in preexec_fn and refused every in-place save under ulimit -v)
         r = subprocess.run([sys.executable, '-c', _MEMBER_WORKER, p, ip], capture_output=True, text=True, timeout=1800, preexec_fn=_pre)
         if r.returncode: raise RuntimeError('group/design-option check failed: ' + (r.stderr.strip().splitlines() or ['?'])[-1][:150])
         res = {}
