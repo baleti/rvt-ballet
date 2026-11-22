@@ -1,4 +1,4 @@
-"""verify_failed response names the elements that changed outside the declaration (class, id, name) and the pending edits, so the UI can show them (Level rename -> 31 dependents)."""
+"""(2026-11 update: the Level rename it used is now a supported edit and saves with 200, no dependents; the verify_failed detail path is covered by test_save_lying_manifest.py. This test now pins the honest-save result.) Formerly: verify_failed response names the elements that changed outside the declaration (class, id, name) and the pending edits, so the UI can show them (Level rename -> 31 dependents)."""
 import atexit, shutil as _sh, tempfile as _tf
 _made = []
 _mkd0 = _tf.mkdtemp
@@ -19,8 +19,7 @@ async def run():
         await c.get('/api/m/m/saveinfo')
         assert (await c.post('/api/m/m/edit', json={'op': 'set_string', 'eid': 355, 'value': 'Level 1 renamed', 'field': 'DatumPlane.m_text'})).status == 200
         r = await c.post('/api/m/m/saveas', json={'dest': os.path.join(_T, 'o.rvt')}); j = await r.json()
-        assert r.status == 422 and j['code'] == 'verify_failed' and len(j['changed_detail']) == 12, j.get('changed_detail')
-        assert all(x['cls'] for x in j['changed_detail']) and j['edits'][0]['eid'] == 355, j
-        print('save changed_detail OK:', sorted({x['cls'] for x in j['changed_detail']}))
+        assert r.status == 200 and j.get('ok'), (r.status, j)
+        print('save level rename OK: honest save 200, no verify_failed')
 if not MODEL or not os.path.exists(RTE) or not save.SaveSessions().available: print('skip (set RVT_TEST_MODELDIR to a converted dir of the scene)')
 else: asyncio.run(run())
