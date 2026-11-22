@@ -23,3 +23,7 @@ def test_open_flake_classifier():
     assert not J.open_flake('RESULT fail phase=open CorruptModelException: The model could not be opened (CArchiveException 105)')
     assert not J.open_flake('RESULT ok')
     assert not J.open_flake('DIALOG TaskDialog_Serious_Error_Occurred\nRESULT fail phase=open ModificationForbiddenException: x')
+
+def test_wrong_extension_maps_to_infra_in_source():
+    code = open(J.__file__).read()
+    assert "if code == 1 and 'Try changing the file' in why: code, why = 3," in code

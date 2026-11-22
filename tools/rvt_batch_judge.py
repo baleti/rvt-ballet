@@ -24,6 +24,7 @@ def parse_rows(txt):
     return rows
 
 def row_verdict(st, txt):
+    if 'Try changing the file' in txt: return 'INFRA', 'wrong file extension for the document kind (Revit: %s); not a file verdict' % txt[:160]      # 2026-11-22: .rte content named .rvt
     bad = [d for d in re.findall(r'DIALOG (\S+?);', txt) if d != 'Dialog_Revit_DocWarnDialog']
     if st == 'ok' and not bad and 'FAILURE Error' not in txt: return 'PASS', 'opens (audit open + close; no readback)' + (' [warnings dialog]' if 'DocWarnDialog' in txt else '')
     return 'FAIL', 'rejected/dialog: ' + txt[:220]

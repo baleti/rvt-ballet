@@ -33,3 +33,7 @@ def test_flake_is_reopened_once(tmp_path, monkeypatch):
     assert calls == [['flaky', 'bad'], ['flaky']]      # only the flake is re-opened; a CorruptModel stays conclusive
     rows = {r['name']: r for r in map(json.loads, led.read_text().splitlines())}
     assert rows['flaky']['verdict'] == 'PASS' and 're-open' in rows['flaky']['why'] and rows['bad']['verdict'] == 'FAIL'
+
+def test_wrong_extension_is_infra():
+    v, why = b.row_verdict('fail', "FileAccessException: File f0.rvt is not a valid .rvt file. Try changing the file's extension to .rte and opening it again.")
+    assert v == 'INFRA' and 'not a file verdict' in why

@@ -172,6 +172,7 @@ def judge_batch(cases, wd):
                 elif 'RESULT ok screen' in txt: code, why = 0, 'SCREEN opens (audit open + close; no readback)'
                 else:
                     m = re.search(r'RESULT fail (.*)', txt); code, why = 1, 'SCREEN rejected: %s' % ((m.group(1) if m else 'no RESULT')[:220])
+                    if 'Try changing the file' in why: code = 3; why = 'INFRA wrong file extension for the document kind, not a file verdict: ' + why
                     for k in ('EXFULL', 'DETACH_RETRY'):
                         mm = re.search(r'^%s (.*)$' % k, txt, re.M)
                         if mm: why += ' | %s %s' % (k, mm.group(1)[:80])
@@ -216,6 +217,7 @@ def judge_batch(cases, wd):
                 flaky = ' [first open: Serious Error/OperationCanceled; re-opened in a fresh Revit: %s]' % ('same' if not t2 or open_flake(t2) else 'opened')
                 if t2: txt = t2
             lines = []; code, why = verdict(parse(ctl_t), parse(txt), c['exp'], c['allowed'], lines.append); why += flaky
+            if code == 1 and 'Try changing the file' in why: code, why = 3, 'INFRA wrong file extension for the document kind, not a file verdict: ' + why      # .rte content under a .rvt/.saved name (2026-11-22)
             eo = None
             if code == 1 and why.startswith('untouched') and os.environ.get('RVT_JUDGE1_EXPLAIN', '1') == '1':
                 pc, po = parse(ctl_t), parse(txt); ids = sorted((k for k in pc['eh'].keys() & po['eh'].keys() if pc['eh'][k] != po['eh'][k] and k not in c['allowed'] and k not in pc['volatile']))[:20]
