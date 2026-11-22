@@ -12,9 +12,14 @@ PARAM = os.environ.get('PARAM', 'Comments')
 g = lambda x: (x.get('params', x) if isinstance(x, dict) else {})
 async def main(src, n, seed):
     R = random.Random(seed); data = open(src, 'rb').read(); ext = os.path.splitext(src)[1]; c = collections.Counter(); why = ''; bad = []; savedpos = []
+    _ranges = []
+    if os.environ.get('FLIP_STREAM'):   # research: flip only inside the named CFB stream (regular-sector streams, size >= cutoff)
+        import cfb; _c = cfb.CFB(data); 
+        _st = _c.streams()[os.environ['FLIP_STREAM']]; _n = len(_st.data); _first = data.find(_st.data[:64]); _ranges = list(range(_first, _first + _n)) if _first >= 0 and data.find(_st.data[:64], _first + 1) < 0 else []
+        assert _ranges and data[_first:_first + _n] == _st.data, 'stream not located contiguously'; print('flip range', _first, _n, flush=True)
     base = rvt_params.params(src); eid = next(e for e, d in base.items() if g(d).get(PARAM, None) is not None and (g(d).get(PARAM) == '' or os.environ.get('PARAM')))
     for i in range(n):
-        work = _T + '/w%d%s' % (i, ext); b = bytearray(data); pos = R.randrange(len(b)); b[pos] ^= (0 if os.environ.get('NOFLIP') else 1) << R.randrange(8); open(work, 'wb').write(b); flipped = bytes(b)
+        work = _T + '/w%d%s' % (i, ext); b = bytearray(data); pos = R.choice(_ranges) if os.environ.get('FLIP_STREAM') else R.randrange(len(b)); b[pos] ^= (0 if os.environ.get('NOFLIP') else 1) << R.randrange(8); open(work, 'wb').write(b); flipped = bytes(b)
         try: ref = rvt_params.params(work)
         except Exception: ref = None
         md = '%s/m%d' % (_T, i); os.makedirs(md); models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': work}
