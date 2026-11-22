@@ -6,16 +6,17 @@ def _mkd(*a, **k):
 _tf.mkdtemp = _mkd; atexit.register(lambda: [_sh.rmtree(d, ignore_errors=True) for d in _made])
 import os, sys, asyncio, tempfile, shutil, json, hashlib, signal, resource
 _T = tempfile.mkdtemp(); os.environ['SAVEGATE_JOURNAL'] = _T + '/j'; os.environ['SAVEGATE_CACHE'] = _T + '/c'; os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
-os.environ['RVTBALLET_ALLOW_OVERWRITE'] = '1'; json.dump({'rvt': {'2024': 'open'}}, open(_T + '/gate.json', 'w')); os.environ['SAVEGATE_GATE'] = _T + '/gate.json'
+os.environ['RVTBALLET_ALLOW_OVERWRITE'] = '1'; json.dump({'rvt': {os.environ.get('FS_YEAR', '2024'): 'open'}}, open(_T + '/gate.json', 'w')); os.environ['SAVEGATE_GATE'] = _T + '/gate.json'
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, HERE)
-RTE = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')
+RTE = os.path.expanduser(os.environ.get('FS_SRC', '~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte'))      # c3x-opusjudge: FS_SRC/FS_YEAR/FS_EID run the same check on other years (2020-2023 need RVTBALLET_PRE2024_OPS=1)
+EID = int(os.environ.get('FS_EID', '281147'))
 from rvtballet import server, save
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 async def run():
     from aiohttp.test_utils import TestClient, TestServer
-    src = os.path.join(_T, 'a.rvt'); shutil.copy(RTE, src); h0 = sha(src); md = os.path.join(_T, 'm'); os.makedirs(md); models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}
+    src = os.path.join(_T, 'a' + os.path.splitext(RTE)[1]); shutil.copy(RTE, src); h0 = sha(src); md = os.path.join(_T, 'm'); os.makedirs(md); models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}
     async with TestClient(TestServer(server.make_app(models))) as c:
-        await c.get('/api/m/m/saveinfo'); r = await c.post('/api/m/m/edit', json={'op': 'set_string', 'eid': 281147, 'param': 'Comments', 'value': 'ro'}); assert r.status == 200, await r.text()
+        await c.get('/api/m/m/saveinfo'); r = await c.post('/api/m/m/edit', json={'op': 'set_string', 'eid': EID, 'param': 'Comments', 'value': 'ro'}); assert r.status == 200, await r.text()
         signal.signal(signal.SIGXFSZ, signal.SIG_IGN); lo = resource.getrlimit(resource.RLIMIT_FSIZE)
         resource.setrlimit(resource.RLIMIT_FSIZE, (os.path.getsize(src) // 2, lo[1]))
         try: r = await c.post('/api/m/m/save', json={'confirm': True}); j = await r.json()
