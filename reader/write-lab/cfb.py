@@ -160,3 +160,61 @@ def write(cfbobj, path, v3_hint=None):
     with open(path,'wb') as f:
         f.write(out)
         for s in sectors: f.write(s)
+
+def _cfb_key(name):
+    """CFB directory order (MS-CFB 2.6.4): shorter name first, then code-point compare of the upper-cased names"""
+    return (len(name), name.upper())
+
+def add_stream(c, storage, name, data, template=None):
+    """c3x-opusjudge 2026-11-22: add a NEW stream entry `name` under storage path `storage` ('' = root) holding `data`
+    (Revit adds a partition stream on some saves). The storage's child tree is rebuilt as a balanced binary search tree in CFB order and
+    coloured as a valid red-black tree (nodes above the shallowest empty link black, the rest red; MS-CFB colour 0 = red, 1 = black).
+    template: an existing stream entry whose clsid/state/times bytes are copied (default zero). Returns the new Entry; serialise with write()."""
+    if storage:
+        par = next(e for e in c.entries if e.type == 1 and c.path(e).lstrip('/') == storage.strip('/'))
+    else:
+        par = c.entries[0]
+    kids = []
+    def walk(i):
+        if i == NOSTREAM: return
+        e = c.entries[i]; walk(e.left); kids.append(e); walk(e.right)
+    walk(par.child)
+    if any(k.name.upper() == name.upper() for k in kids): raise ValueError('entry %r already exists under %r' % (name, storage))
+    nb = name.encode('utf-16le') + b'\0\0'
+    if len(nb) > 64: raise ValueError('name too long')
+    e = next((x for x in c.entries if x.type == 0 and x.idx > 0), None)
+    if e is None:
+        e = Entry(); e.idx = len(c.entries); c.entries.append(e)
+    raw = bytearray(128); raw[:len(nb)] = nb; struct.pack_into('<H', raw, 64, len(nb)); raw[66] = 2
+    if template is not None: raw[80:116] = template.raw[80:116]
+    e.raw = bytes(raw); e.name = name; e.type = 2; e.color = 1; e.left = e.right = e.child = NOSTREAM
+    e.clsid = bytes(raw[80:96]); e.state = struct.unpack_from('<I', raw, 96)[0]; e.ctime = bytes(raw[100:108]); e.mtime = bytes(raw[108:116])
+    e.start = ENDOFCHAIN; e.data = bytes(data); e.size = len(e.data)
+    kids.append(e); kids.sort(key=lambda k: _cfb_key(k.name))
+    depth = {}
+    def build(lo, hi, d):
+        if lo > hi: return NOSTREAM, d
+        m = (lo + hi + 1) // 2; k = kids[m]; depth[k.idx] = d
+        k.left, a = build(lo, m - 1, d + 1); k.right, b = build(m + 1, hi, d + 1)
+        return k.idx, min(a, b)
+    par.child, bh = build(0, len(kids) - 1, 0)      # bh = depth of the shallowest empty link = black height
+    for k in kids: k.color = 1 if depth[k.idx] < bh else 0
+    for k in kids + [par]:
+        b = bytearray(k.raw); b[67] = k.color; struct.pack_into('<III', b, 68, k.left, k.right, k.child); k.raw = bytes(b)
+    if hasattr(c, '_pp'): del c._pp      # path cache is stale now
+    return e
+
+def rb_check(c, root):
+    """(ok, why): BST order in CFB key, no red node with a red child, equal black height on every path"""
+    bad = []
+    def go(i, lo, hi, parent_red):
+        if i == NOSTREAM: return 1
+        e = c.entries[i]; k = _cfb_key(e.name)
+        if (lo is not None and not lo < k) or (hi is not None and not k < hi): bad.append('order at %r' % e.name)
+        red = e.color == 0
+        if red and parent_red: bad.append('red-red at %r' % e.name)
+        a = go(e.left, lo, k, red); b = go(e.right, k, hi, red)
+        if a != b: bad.append('black height at %r' % e.name)
+        return a + (0 if red else 1)
+    go(root, None, None, False)
+    return (not bad, bad)
