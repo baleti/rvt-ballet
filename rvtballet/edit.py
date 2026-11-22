@@ -469,7 +469,6 @@ def _trf_or(ed, eid):
     except Exception: return None
 
 
-def _is_pinned(ed, eid):
 WALL_ISO_EMPTY = ('Element.m_constrInfo', 'VWall.m_embeddedTo', 'CurveDriver.m_sideJoins', 'CurveDriver.m_controlJoinsSet', 'VWallDriver.m_noJoinAtMidEnds',
                   'WallJoinTweakGStep.m_affectedEdgesTags', 'WallJoinTweakGStep.m_idGeomJoined', 'WallJoinTweakGStep.m_healingParents')
 WALL_MOVE_YEARS = (2024, 2026)      # isolated SWall move, Revit VM full readback: 2024 Facades vendor sample 802667 (location +1, bbox +1, 5619 elements, only the wall differs) and writer-added isolated walls 2024/2026
@@ -487,6 +486,7 @@ def _wall_not_isolated(ed, eid):
     return bad
 
 
+def _is_pinned(ed, eid):
     """Element.m_locked (Revit Pinned): Revit-made witness, Grid 1363058 HVAC 2024 pinned by the API flips exactly Element.m_locked 0 -> 1. Revit's own API refuses to move a pinned element, so we refuse too."""
     try:
         for l in ed.g.e.trace(eid)[3]:
