@@ -37,7 +37,12 @@ async def trial(eid, data, k, ro=None):
     if ro == 'fsize': resource.setrlimit(resource.RLIMIT_FSIZE, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
     left = [f for f in os.listdir(d) if f not in ('w.rvt', 'real.rvt', 'other.rvt') and not f.startswith('m')]
     same = sha(work) == before
+    if ro == 'hard':
+        b2 = open(work, 'rb').read(); print('  differing bytes work vs orig: %d' % (sum(x != y for x, y in zip(data, b2)) if len(b2) == len(data) else -1))
     if ro == 'hard': print('  hardlink: other==orig %s, work==orig %s, nlink work=%d' % (sha(d + '/other.rvt') == before, same, os.stat(work).st_nlink))
+    if ro == 'link':
+        a = data; b2 = open(real, 'rb').read(); nd = sum(x != y for x, y in zip(a, b2)) if len(a) == len(b2) else -1
+        print('  differing bytes target vs orig: %d; extra files: %s' % (nd, [(f, os.path.getsize(d + '/' + f) == len(a)) for f in os.listdir(d) if f not in ('w.rvt', 'real.rvt')]))
     if ro == 'link': print('  link kept=%s target_size=%d (orig %d)' % (os.path.islink(work), os.path.getsize(real), len(data)))
     kind = 'ESCAPE?' if ss == 200 else ('refused' if same else 'REFUSED-BUT-CHANGED')
     os.chmod(d, 0o755)
