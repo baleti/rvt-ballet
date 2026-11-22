@@ -114,7 +114,7 @@ def main():
     except ImportError: W('rvt_frames_regen not importable: frame model skipped')
     if a.seed and not os.environ.get('VCHECK_NO_TRIPLE'):
         # c5x-opusdiag 2026-11-22: a NEW element's ElemTable increment f0 must be one the seed already uses in the partition that holds
-        # the record (fp25: Revit 2025 silently drops a /31 record carrying the /33-only f0 1252). WARN until the VM proves it (cases30).
+        # the record. Layout hygiene only: cases30 showed it is NOT what makes Revit 2025 drop the fp25 fill pattern.
         try:
             import rvtgen
             tr_o,wh_o=rvtgen.row_partitions(a.file); tr_s,wh_s=rvtgen.row_partitions(a.seed)
@@ -123,7 +123,7 @@ def main():
             for i in sorted(set(tr_o)-set(tr_s)):
                 pn=wh_o.get(i)
                 if pn is None: W('new element %d: no header found in any partition'%i)
-                elif tr_o[i][0] not in f0s.get(pn,set()): W('new element %d in %s has ElemTable f0 %d, never used by the seed in that partition (max %d): Revit 2025 drops such elements (fp25, hypothesis)'%(i,pn,tr_o[i][0],max(f0s.get(pn,{0}))))
+                elif tr_o[i][0] not in f0s.get(pn,set()): W('new element %d in %s has ElemTable f0 %d, never used by the seed in that partition (max %d): layout differs from the rows Revit writes (NOT the cause of the fp25 drop, cases30)'%(i,pn,tr_o[i][0],max(f0s.get(pn,{0}))))
         except Exception as ex: W('triple/partition rule skipped: %s'%ex)
     if w:
         if w['badad']: E('%d records with a wrong Adler32 stamp'%w['badad'])
