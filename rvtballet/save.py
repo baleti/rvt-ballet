@@ -105,10 +105,14 @@ def _disk_put(key, snap, keys, keep=6):
     except Exception: pass
 
 
+_SWEEP_PREFIXES = ('rvtballet-snap-', 'rvtballet-rb-', 'rvtballet-mem-', 'rvtballet-hc-', 'rvtballet-hf-', 'rvtballet-dc-', 'rvtballet-lrb-', 'rvtballet-trf-', 'rvtballet-gl-', 'rvtballet-gd-')
+
+
 def _sweep_stale_snaps(max_age=6 * 3600):
     """verification-worker dirs (rvtballet-snap-*) that a killed process left behind (SIGKILL skips the finally): remove those untouched for max_age seconds, so /tmp does not fill with copies of models."""
     import glob, shutil, tempfile, time
-    for d in glob.glob(os.path.join(tempfile.gettempdir(), 'rvtballet-snap-*')) + glob.glob(os.path.join(tempfile.gettempdir(), 'rvtballet-rb-*')):    # rb-* = readback dirs of _rb_params, same SIGKILL leak
+    # rb-* = readback dirs of _rb_params; mem/hc/hf/dc/lrb/trf/gl/gd = the other save-path workers, each a full copy of the model (c5x-opusyears: SIGKILL in the edit phase left mem-* and hc-*)
+    for d in [x for pfx in _SWEEP_PREFIXES for x in glob.glob(os.path.join(tempfile.gettempdir(), pfx + '*'))]:
         try:
             if os.path.isdir(d) and not os.path.islink(d) and os.stat(d).st_uid == os.getuid() and time.time() - os.stat(d).st_mtime > max_age: shutil.rmtree(d, ignore_errors=True)
         except OSError: pass
