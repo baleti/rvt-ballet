@@ -229,4 +229,8 @@ def main():
     for m in errs: print('FAIL',m)
     print('RESULT','PASS' if not errs else 'FAIL',len(errs),'errors',len(warns),'warnings')
     sys.exit(1 if errs else 0)
-main()
+if __name__=='__main__':
+    try: main()
+    except SystemExit: raise
+    except Exception as _ex:      # c5x-opusdiag 2026-11-22: a damaged container (e.g. cut CFB header, bad mini-FAT) must give a verdict, not a traceback
+        print('FAIL file unreadable as a Revit container: %s: %s'%(type(_ex).__name__,str(_ex)[:200])); print('RESULT FAIL 1 errors 0 warnings'); sys.exit(1)
