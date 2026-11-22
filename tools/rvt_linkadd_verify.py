@@ -39,7 +39,7 @@ cands = [i for i in hs if i != (1 << 64) - 1][:6]
 tmp = tempfile.mkdtemp(); res = None
 for c in cands:
     t = tmp + '/t.rvt'
-    r = subprocess.run([sys.executable, os.path.expanduser('~/src/rvt-extract/tools/rvt_linkadd_clone.py'), src, t, '--inst', str(c), '--new1', str(new[0]), '--new2', str(new[1]), '--clock', str(clock), '--guid', guid.hex()] + (['--keep-contents'] if raw(src, 'Contents') == raw(out, 'Contents') else []), capture_output=True, text=True)
+    r = subprocess.run([sys.executable, os.path.expanduser('~/src/rvt-extract/tools/rvt_linkadd_clone.py'), src, t, '--inst', str(c), '--new1', str(new[0]), '--new2', str(new[1]), '--clock', str(clock), '--guid', guid.hex()] + (['--rewrite-contents'] if raw(src, 'Contents') != raw(out, 'Contents') else []), capture_output=True, text=True)
     if r.returncode == 0 and os.path.exists(t):
         _, pt = part(t)
         if pt == po: res = t; break
