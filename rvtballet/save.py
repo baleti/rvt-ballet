@@ -1457,7 +1457,7 @@ def noop_numeric_warnings(ops):
 PRE2024_OPS = {'2020': {'set_string', 'move'}, '2021': {'set_string', 'move'}, '2022': {'set_string', 'move'}, '2023': {'set_string', 'move'}}
 # DEFAULT ON (no env needed), SAVE AS only (never save_overwrite / save_as_light / raw bytes: _guard refuses those for 2020-2023): ops with >= 3 Autodesk files
 # VM-green in that year plus hostile-string and in-place verdicts (c6x-opusyears 2026-11-22; set_string 2022 and 2023: Construction, rst_basic, Precast CHS; judge1 full readback).
-PRE2024_DEFAULT_SAVEAS = {'2021': {'set_string'}, '2022': {'set_string'}, '2023': {'set_string'}}      # 2021 added c5x-opusyears: 3 VM-green files (rst_basic, Construction, Precast CHS) + hostile + in-place PASS; 2020 pending its test run (rst_basic needs > 3 GB)
+PRE2024_DEFAULT_SAVEAS = {'2020': {'set_string'}, '2021': {'set_string'}, '2022': {'set_string'}, '2023': {'set_string'}}      # 2020/2021 added c5x-opusyears: 3 VM-green files each (2020 rst_basic/Commercial/rme_basic, 2021 rst_basic/Construction/Precast CHS) + hostile + in-place PASS; 2020 test run on remote-host (DS_YEARS=2020, rst_basic > 3 GB)
 def _buf_year(buf):
     import re
     from .edit import WL      # cfb lives in write-lab; edit.py only adds it to sys.path lazily, so a fresh process (open of a 2020-2023 file) had ModuleNotFoundError here
