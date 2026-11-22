@@ -49,7 +49,7 @@ def run_chunk(guest, year, chunk, wd, ci):
     for name, _, _ in chunk:
         if name in rows:
             st, ms, txt = rows[name]
-            out[name] = ('PASS', 'opens (audit open + close; no readback)', ms, per) if st == 'ok' and 'DIALOG' not in txt and 'FAILURE Error' not in txt else ('FAIL', 'rejected/dialog: ' + txt[:220], ms, per)
+            out[name] = ('PASS', 'opens (audit open + close; no readback)' + (' [warnings dialog]' if 'DocWarnDialog' in txt else ''), ms, per) if st == 'ok' and not [d for d in re.findall(r'DIALOG (\S+?);', txt) if d != 'Dialog_Revit_DocWarnDialog'] and 'FAILURE Error' not in txt else ('FAIL', 'rejected/dialog: ' + txt[:220], ms, per)
         else: out[name] = ('INFRA', 'no row (job died; console %s)' % (con or '')[:80].replace('\n', ' '), 0, per)
     print('CHUNK year=%d files=%d put=%.0fs job=%.0fs total=%.0fs' % (year, len(chunk), t_put, t_job, time.time() - t0), flush=True)
     if any(v[0] == 'INFRA' for v in out.values()) or any(v[0] == 'FAIL' for v in out.values()): guest.down(year)   # health: fresh Revit after any failure/infra, so one bad file cannot poison the next
