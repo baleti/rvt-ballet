@@ -859,7 +859,7 @@ def _set_type_eid(ed, src, o):
     import re as _re, cfb as _cfb, struct
     try: fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
     except Exception: raise EditError('type parameter edit refused: cannot read the Revit version of the file')
-    if fy not in (2024, 2026): raise EditError('type parameter edit is only verified on Revit 2024/2026 files (this file is %d): refused' % fy)
+    if fy not in (2024, 2026) and os.environ.get('RVTBALLET_TYPEEID_ANY_YEAR') != '1': raise EditError('type parameter edit is only verified on Revit 2024/2026 files (this file is %d): refused' % fy)
     tr = ed.g.e.trace(o['eid']); log = tr[3]
     if tr[2].get('class') != 'FamilySymbol': raise EditError('element %d is not a FamilySymbol (type); nothing was changed' % o['eid'])
     _mid = _field64(ed, o['eid'], 'FamilySymbol.m_masterId')
