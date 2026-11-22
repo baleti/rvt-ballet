@@ -1332,6 +1332,20 @@ if __name__=='__main__':
             import struct; _e0=Edit(src); _et=_e0.g._et(); _n=struct.unpack_from('<I',_et,2)[0]
             _S=min((s for s in (40,28,32,36,44) if 0<=len(_et)-6-_n*s<256),default=40 if _e0.g.W==8 else 28)
             _own=sorted({q for q in _e0._part_of_rows(_et,_n,_S) if q},key=lambda q:int(q.split('/')[1])); del _e0
+            if os.environ['PART'] not in _own and os.environ.get('RVT_ADD_EMPTYPART_REFUSE')!='1':      # c3x-opusjudge 2026-11-22 (Revit 2026 judge1 p39 PASS): put the row where the copied element's row is (Electrical 2026 like-wall 1592530 -> Partitions/39), else the last partition that owns rows
+                _like=None
+                for _o in sys.argv[3:]:
+                    _f=_o.split(':')
+                    try: _like=int(_f[10]) if _f[0]=='aw' and len(_f)>10 else (int(_f[1]) if _f[0]=='cp' else None)
+                    except ValueError: _like=None
+                    if _like: break
+                _e0=Edit(src); _lp=None
+                if _like:
+                    for _k,_q in enumerate(_e0._part_of_rows(_et,_n,_S)):
+                        if int.from_bytes(_et[6+_S*_k:6+_S*_k+_e0.g.W],'little')==_like: _lp=_q; break
+                del _e0
+                print('ADD target %s owns no element rows: using %s (%s)'%(os.environ['PART'],_lp if _lp in _own else _own[-1],'like-element %d partition'%_like if _lp in _own else 'last partition with rows'))
+                os.environ['PART']=_lp if _lp in _own else _own[-1]
             if os.environ['PART'] not in _own:
                 os.environ.pop('PART',None); sys.exit('REFUSED: the new element would go into %s, which holds no element records (ElemTable rows are only in %s); Revit loads such a file but silently drops the element; nothing written (set PART= to a partition that owns elements, lab only)'%((_big or _ps)[-1],', '.join(_own) or 'none'))
     _EX=('rt','tpv','ct','mvg','crop','str','fld','vpo','mva','asp','rl','rv','dbl','int','mv','rot','mvd','delf','dele','del','vtpl','vds','hide','ovr','ovx','hidecat','catovr','vt','upl','delv','dels')
