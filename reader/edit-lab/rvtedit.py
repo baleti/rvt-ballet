@@ -1328,6 +1328,12 @@ if __name__=='__main__':
         _ps=sorted((n for n in cfb.CFB(open(src,'rb').read()).streams() if n.startswith('Partitions/')),key=lambda n:int(n.split('/')[1]))
         _big=[n for n in _ps if len(cfb.CFB(open(src,'rb').read()).streams()[n].data)>20000] if len(_ps)>1 else _ps
         os.environ['PART']=(_big or _ps)[-1]      # the last partition can be a tiny stub without the serialized dummy item that anchors new zone items (Site 2026, 2022 multi-partition files)
+        if len(_ps)>1 and not os.environ.get('RVT_ADD_EMPTYPART_OK'):      # c1x-opusjudge 2026-11-22: Electrical 2026 original (4 partitions): every ElemTable row belongs to Partitions/38 or 39, the rule above picked 41 (owns NO element), and Revit 2026 opened the output and silently dropped the new wall (VM); never write a new element into a partition that holds no element records
+            import struct; _e0=Edit(src); _et=_e0.g._et(); _n=struct.unpack_from('<I',_et,2)[0]
+            _S=min((s for s in (40,28,32,36,44) if 0<=len(_et)-6-_n*s<256),default=40 if _e0.g.W==8 else 28)
+            _own=sorted({q for q in _e0._part_of_rows(_et,_n,_S) if q},key=lambda q:int(q.split('/')[1])); del _e0
+            if os.environ['PART'] not in _own:
+                os.environ.pop('PART',None); sys.exit('REFUSED: the new element would go into %s, which holds no element records (ElemTable rows are only in %s); Revit loads such a file but silently drops the element; nothing written (set PART= to a partition that owns elements, lab only)'%((_big or _ps)[-1],', '.join(_own) or 'none'))
     _EX=('rt','tpv','ct','mvg','crop','str','fld','vpo','mva','asp','rl','rv','dbl','int','mv','rot','mvd','delf','dele','del','vtpl','vds','hide','ovr','ovx','hidecat','catovr','vt','upl','delv','dels')
     if not os.environ.get('PART') and not os.environ.get('PARTSET'):      # existing-element edits must run in the partition that owns the element
         _x=[o.split(':') for o in sys.argv[3:] if o.split(':')[0] in _EX]
