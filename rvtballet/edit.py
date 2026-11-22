@@ -692,10 +692,20 @@ def _move_datum(ed, o):
     n = tuple(c / L for c in n); d = (o['dx'], o['dy'], o['dz']); dn = sum(d[i] * n[i] for i in range(3))
     inplane = math.sqrt(max(0.0, sum(c * c for c in d) - dn * dn))
     if inplane > 1e-9: raise EditError('element %d: only a move perpendicular to the %s (along its normal) is supported; the in-plane part (%.6g) was refused' % (o['eid'], 'level plane' if o['cls'] == 'Level' else 'grid plane', inplane))
+    if o['cls'] == 'Level':      # c1x-opusmoves 2026-11-22: Revit-made Level.Elevation +1 (twin elvl26, Structural 2026 level 329) rewrites 177 other records: every wall/floor/instance/curve/room naming the level in m_assocLevelId or m_upToLevelId plus their joined/hosted neighbours; this writer moves the level planes only, so refuse a level that elements are placed on
+        on = _placed_on_level(ed, o['eid'])
+        if on: raise EditError('level %d: %d element(s) are placed on or constrained to it (first %s); Revit moves them with the level, this writer would leave them at the old height, so the move is refused; nothing changed' % (o['eid'], len(on), on[:4]))
     sh = tuple(dn * c for c in n); edits = []
     for l in org:
         v = struct.unpack_from('<3d', B, l[2]); edits.append((l[2], 24, struct.pack('<3d', *(v[i] + sh[i] for i in range(3)))))
     ed._rec_edit(o['eid'], edits)
+
+
+def _placed_on_level(ed, lvl):
+    """ids of records that name Level lvl in m_assocLevelId / m_upToLevelId (elements Revit rewrites when the level moves; views, sketch planes and settings use other fields and stay unchanged, twin elvl26)"""
+    import rvt_xcache, re as _re
+    pat = _re.compile(r"'m_(?:assocLevelId|upToLevelId)': EID\(%d\)" % int(lvl))
+    return sorted(int(k[0]) for k, r in rvt_xcache.get_x(ed.src)['recs'].items() if int(k[0]) != int(lvl) and pat.search(str(r.get('fields'))))
 
 
 def _move_viewport(ed, o):
