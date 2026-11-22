@@ -4,12 +4,26 @@ import rvtgen,genlib
 ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True); ap.add_argument('--name',default='WL pattern'); ap.add_argument('--n',type=int,default=1); ap.add_argument('--triple'); ap.add_argument('--skip',type=int,default=0); ap.add_argument('--part',help='build the new element in this partition (default: the first)'); ap.add_argument('--tmpl-part',help='partition that holds the source element (template only)'); ap.add_argument('--reg-src',type=int,help='register the new id in the Latest list that holds THIS id (default --src); needed with --tmpl-seed'); ap.add_argument('--tmpl-seed',help='take the template from ANOTHER file (e.g. a Revit-made twin); the source id is replaced by the new id like any clone')
 a=ap.parse_args()
 S=a.src
+def newest_element_partition(path):
+    """highest-numbered Partitions/N whose header count (u32 at offset 14 of the stream) is non-zero"""
+    import olefile; o=olefile.OleFileIO(path); best=None
+    for e in o.listdir():
+        if e[0]=='Partitions' and len(e)==2 and e[1].isdigit():
+            d=o.openstream(e).read(64)
+            if len(d)>=18 and struct.unpack_from('<I',d,14)[0]>0 and (best is None or int(e[1])>int(best.split('/')[1])): best='Partitions/'+e[1]
+    o.close(); return best
 if a.tmpl_seed or (a.tmpl_part and a.tmpl_part!=a.part):      # c5x-opusdiag H_last: template from the source's partition, build in another one (newest epoch)
     import gc; _gt=rvtgen.Gen(a.tmpl_seed or a.seed,part=a.tmpl_part); T=_gt.template(S); del _gt; gc.collect()
     g=rvtgen.Gen(a.seed,part=a.part)
 else:
     g=rvtgen.Gen(a.seed,part=a.part); T=g.template(S)
 W=g.W; idS=struct.pack(g.IDF,S); idR=struct.pack(g.IDF,a.reg_src or S); print('building in',g.pn)
+_newest=newest_element_partition(a.seed); _tmpl_from=None if a.tmpl_seed else (a.tmpl_part if (a.tmpl_part and a.tmpl_part!=a.part) else g.pn)
+if _tmpl_from and _newest and _tmpl_from!=_newest and not os.environ.get('WL_OLD_PART_FORCE'):
+    # c5x-opusdiag 2026-11-22 (VM, Revit 2025 Electrical): a record cloned from an OLDER partition of a multi-epoch file is in an older
+    # layout: kept in its partition Revit silently drops the element (cases21/22/29/30), moved to the newest one Revit cannot re-save it
+    # (cases34, 'incorrect schema'); a current-layout record (Revit twin) in the newest partition passes (cases36). Fail closed.
+    sys.exit('REFUSED: template record of %d comes from %s but the newest element partition is %s: an as-is clone of an older-epoch record is dropped or breaks the re-save in Revit 2025 (VM cases21-34); use a current-layout template (--tmpl-seed) or WL_OLD_PART_FORCE=1 for experiments; nothing written'%(S,_tmpl_from,_newest))
 L={n:(o,e) for n,o,e,_ in T['log']}
 et=g._et(); RW=g.RW; n_=struct.unpack_from('<I',et,2)[0]
 tr=g.best_triple(own_partition=not os.environ.get('WL_GLOBAL_TRIPLE'))      # best row of the partition the record goes into (fp25 drop); WL_GLOBAL_TRIPLE=1 = old rule
