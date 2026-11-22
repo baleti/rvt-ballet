@@ -7,7 +7,7 @@ def _refuse_hook(t, v, tb):
     sys.stderr.write('REFUSED: input could not be read or edited safely (%s: %s); nothing written\n' % (t.__name__, str(v)[:160])); sys.exit(2)
 sys.excepthook = _refuse_hook
 WL = os.path.expanduser('~/rvt-research/write-lab'); sys.path[:0] = [WL, os.path.expanduser('~/rvt-research'), os.path.dirname(os.path.abspath(__file__))]; os.environ['RVT_GEOM'] = '1'
-import rvtgen, genlib, genlib2, adiff
+import rvtgen, genlib, genlib2, adiff, rvt_geometry as G
 base, tf, out = sys.argv[1:4]; x0, y0, W, D = map(float, sys.argv[4:8])
 g = rvtgen.Gen(base); G2 = rvtgen.Gen(tf)
 new = sorted(set(G2.e.m.ids) - set(g.e.m.ids))
@@ -23,18 +23,40 @@ for _ in range(8): nids.append(g.nextid); g.nextid += 1
 for hd, rec, it, nid, row in genlib2.make_floor(g, FT, nids, x0, y0, W, D):
     r = bytearray(row); struct.pack_into('<3I', r, 8, *tr); g.new.append((hd, rec, it, nid)); g.rows.append(bytes(r))
 fid = nids[2]
+EXF = sorted(e for e, v in G.file_geometry_index(base).items() if str(v) == 'Floor')
 EMPTY = bytes.fromhex('00000000008228010000000000928a0100000000000100000000000000ffffffffffffffff0100000000000000ffffffffffffffff')
+import bisect, array
+def _lists_with_all(raw, floors):
+    """maximal [count u32][ids u64 ascending][...] runs that contain EVERY existing floor id: returns (count_pos, n, first_pos)"""
+    f0 = struct.pack('<Q', min(floors)); res = []; k = -1
+    while True:
+        k = raw.find(f0, k + 1)
+        if k < 0: break
+        # walk back over ascending u64 ids (< 2^40) to the run start, then require the count word to equal the run length found going forward from the start
+        s0 = k
+        while s0 - 8 >= 4:
+            v = struct.unpack_from('<Q', raw, s0 - 8)[0]
+            if v >= 1 << 40 or v >= struct.unpack_from('<Q', raw, s0)[0]: break
+            s0 -= 8
+        for st in range(s0, k + 1, 8):
+            n = struct.unpack_from('<I', raw, st - 4)[0]
+            if not 1 <= n < 200000 or st + 8 * n > len(raw): continue
+            ids = struct.unpack_from('<%dQ' % n, raw, st)
+            if any(i >= 1 << 40 for i in ids) or list(ids) != sorted(ids): continue
+            if set(floors) <= set(ids) and (st - 4, n, st) not in res: res.append((st - 4, n, st))
+    return res
+_exfloors = sorted(i for i in g.e.m.ids if G2.template(i)['cls'] == 'Floor' and i not in new) if False else []
 def _latest(raw):
-    ex = [i for i in g.e.m.ids if G2.template(i)['cls'] == 'Floor'] if False else []
-    ops = []
-    c = raw.count(EMPTY)
-    if c != 1: raise AssertionError('Latest floor registry grammar not recognised (%d candidates)' % c)
-    k = raw.find(EMPTY) + len(EMPTY) - 12 - 8      # the n=0 word sits before the trailing ffff*8
-    # EMPTY ends with: [01000000][00000000 n][ffff..]; layout: flag(4) n(4) ffff(8)
-    p = len(EMPTY) + raw.find(EMPTY) - 8
-    o = bytearray(raw); assert o[p-4:p] == b'\0\0\0\0' and o[p-8:p-4] == b'\1\0\0\0'
-    o[p-4:p] = struct.pack('<I', 1); o[p:p] = struct.pack('<Q', fid)
-    return bytes(o)
+    floors = [i for i in g.e.m.ids if i not in set(new) and str(G.file_geometry_index(base).get(i)) == 'Floor'] if False else EXF
+    if not floors:
+        if raw.count(EMPTY) != 1: raise AssertionError('Latest floor registry grammar not recognised (%d empty-list candidates)' % raw.count(EMPTY))
+        p = len(EMPTY) + raw.find(EMPTY) - 8
+        o = bytearray(raw); assert o[p-4:p] == b'\0\0\0\0' and o[p-8:p-4] == b'\1\0\0\0'
+        o[p-4:p] = struct.pack('<I', 1); o[p:p] = struct.pack('<Q', fid); return bytes(o)
+    c = _lists_with_all(raw, floors)
+    if len(c) != 1: raise AssertionError('Latest floor registry grammar not recognised (%d lists hold every existing floor)' % len(c))
+    cp, n, st = c[0]; ids = list(struct.unpack_from('<%dQ' % n, raw, st)); at = bisect.bisect(ids, fid)
+    o = bytearray(raw); o[st + 8 * at:st + 8 * at] = struct.pack('<Q', fid); o[cp:cp + 4] = struct.pack('<I', n + 1); return bytes(o)
 g.latest_edits = [('Latest', _latest)]; g.edits = []
 g.itag = FT.T['sp']['item'][16:18]
 import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote', out, 'floor id', fid, 'ids', nids)
