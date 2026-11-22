@@ -8,6 +8,8 @@ import os, sys, asyncio, tempfile, shutil, hashlib, json, random, collections
 _T = tempfile.mkdtemp(); os.environ.update(SAVEGATE_JOURNAL=_T + '/j', SAVEGATE_CACHE=_T + '/c', RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ALLOW_OVERWRITE='1', SAVEGATE_GATE=_T + '/gate.json')
 if os.environ.get('XDEV'):  # journal + cache + backups on tmpfs, work dir on the disk: cross-device paths
     _X = tempfile.mkdtemp(dir='/dev/shm'); os.environ.update(SAVEGATE_JOURNAL=_X + '/j', SAVEGATE_CACHE=_X + '/c', SAVEGATE_BACKUPS='cache')
+if os.environ.get('JFILE'):  # journal path is a regular file: journal cannot be created
+    open(_T + '/jfile', 'w').write('x'); os.environ['SAVEGATE_JOURNAL'] = _T + '/jfile'
 json.dump({'rvt': {str(y): 'open' for y in range(2015, 2030)}}, open(_T + '/gate.json', 'w'))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 for p in (os.path.expanduser('~/rvt-research'), os.path.expanduser('~/rvt-research/write-lab')): sys.path.insert(0, p)
@@ -60,7 +62,7 @@ async def trial(eid, data, k, ro=None):
 async def main(src, mode, n, seed):
     b = open(src, 'rb').read(); r = random.Random(seed)
     eid = [e for e, dd in rvt_params.params(src).items() if (dd.get('params', dd) if isinstance(dd, dict) else {}).get('Comments') == ''][0]
-    if mode in ('rofile', 'rodir', 'link', 'fsize', 'hard', 'flock'): cases = [b]
+    if mode in ('rofile', 'rodir', 'link', 'fsize', 'hard', 'flock', 'plain'): cases = [b]
     elif mode == 'tiny': cases = [b'', b[:1]]
     elif mode == 'trunc': cases = [b[:int(len(b) * f)] for f in (0.001, 0.5, 0.999)] + [b[:-4096]] + [b[:r.randrange(1, len(b))] for _ in range(max(0, n - 4))]
     else:
@@ -69,6 +71,6 @@ async def main(src, mode, n, seed):
             x = bytearray(b); x[r.randrange(len(x))] ^= 1 << r.randrange(8); cases.append(bytes(x))
     tot = collections.Counter()
     for k, data in enumerate(cases):
-        line, kind = await trial(eid, data, k, {'rofile': 'file', 'rodir': 'dir', 'link': 'link', 'fsize': 'fsize', 'hard': 'hard', 'flock': 'flock'}.get(mode)); tot[kind] += 1; print(mode, k, len(data), line, flush=True)
+        line, kind = await trial(eid, data, k, {'rofile': 'file', 'rodir': 'dir', 'link': 'link', 'fsize': 'fsize', 'hard': 'hard', 'flock': 'flock', 'plain': 'plain'}.get(mode)); tot[kind] += 1; print(mode, k, len(data), line, flush=True)
     print('SUMMARY', mode, dict(tot))
 asyncio.run(main(sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])))
