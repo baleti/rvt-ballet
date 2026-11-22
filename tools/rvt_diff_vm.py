@@ -80,15 +80,24 @@ try {
   Directory.CreateDirectory(@"C:\\wl\\out");
   var so = new SaveAsOptions(); so.OverwriteExistingFile = true;
   %(ws)s
-  d.SaveAs(@"C:\\wl\\out\\%(t)s_base%(ext)s", so); log.AppendLine("SAVED base");
+  %(saveb)s
   using (var t = new Transaction(d, "rvtdiff")) { t.Start();
     %(b)s
     var cst = t.Commit(); log.AppendLine("OP commit " + cst); }
-  d.SaveAs(@"C:\\wl\\out\\%(t)s_after%(ext)s", so); log.AppendLine("SAVED after");
-  d.Close(false);
+  %(savea)s
 } catch (Exception ex) { log.AppendLine("RESULT fail " + ex.Message.Replace("\\n", " ")); log.AppendLine("EXTRACE " + ex.GetType().Name + " " + (ex.StackTrace ?? "").Replace("\\n", " | ")); }
 Console.WriteLine(log.ToString());
-''' % {'f': file.replace('\\', '\\\\'), 't': tag, 'ext': os.path.splitext(file)[1] or '.rvt', 'b': '\n    '.join(body), 'ws': ('if (!d.IsWorkshared) d.EnableWorksharing("Shared Levels and Grids", "Workset1"); var wso = new WorksharingSaveAsOptions(); wso.SaveAsCentral = true; so.SetWorksharingOptions(wso); log.AppendLine("WORKSHARING central requested");' if 'workshare' in ops.split(';') else '')}
+''' % {'f': file.replace('\\', '\\\\'), 't': tag, 'ext': os.path.splitext(file)[1] or '.rvt', 'b': '\n    '.join(body), **save_lines(tag, os.path.splitext(file)[1] or '.rvt'), 'ws': ('if (!d.IsWorkshared) d.EnableWorksharing("Shared Levels and Grids", "Workset1"); var wso = new WorksharingSaveAsOptions(); wso.SaveAsCentral = true; so.SetWorksharingOptions(wso); log.AppendLine("WORKSHARING central requested");' if 'workshare' in ops.split(';') else '')}
+
+def save_lines(tag, ext):
+    """RVTDIFF_INPLACE=1 (c1x-opusjudge 2026-11-22): no SaveAs at all; the ops are committed and the OPENED guest copy is saved INCREMENTALLY
+    (Document.Save, what a user's Ctrl+S does), then copied to the out dir as AFTER. SaveAs compacts every partition into one, so only an
+    incremental save shows where Revit itself writes new elements in a multi-partition original. BASE is the untouched source (copied host side)."""
+    sa = 'd.SaveAs(@"C:\\wl\\out\\%s_%%s%s", so); log.AppendLine("SAVED %%s");' % (tag, ext)
+    if os.environ.get('RVTDIFF_INPLACE') == '1':
+        return {'saveb': 'log.AppendLine("INPLACE no base SaveAs");',
+                'savea': 'd.Save(); string pth = d.PathName; d.Close(false); File.Copy(pth, @"C:\\wl\\out\\%s_after%s", true); log.AppendLine("SAVED after (incremental Save of " + pth + ")");' % (tag, ext)}
+    return {'saveb': sa % ('base', 'base'), 'savea': sa % ('after', 'after') + ' d.Close(false);'}
 
 def one(year, port, src, tag, ops):
     rem = 'C:/wl/diff_%s_src%s' % (tag, os.path.splitext(src)[1] or '.rvt')
@@ -105,7 +114,10 @@ def one(year, port, src, tag, ops):
       try: print('[%s] JOURNAL tail (dialog text hunt):' % tag, guest.journal_tail(year, 80).replace('\r', '')[-3500:], flush=True)
       except Exception as e: print('[%s] journal_tail failed %r' % (tag, e), flush=True)
     wd = os.path.expanduser('~/c2x-diff/%s' % tag); os.makedirs(wd, exist_ok=True)
-    ok = 'SAVED after' in out and all(_pull(guest, tag, k, src, wd) for k in ('base', 'after'))
+    if os.environ.get('RVTDIFF_INPLACE') == '1':
+        import shutil; shutil.copyfile(src, os.path.join(wd, 'base' + EXT(src)))
+        ok = 'SAVED after' in out and _pull(guest, tag, 'after', src, wd)
+    else: ok = 'SAVED after' in out and all(_pull(guest, tag, k, src, wd) for k in ('base', 'after'))
     return ok, wd
 
 def _pull(guest, tag, k, src, wd):
