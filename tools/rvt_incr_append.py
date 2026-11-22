@@ -19,7 +19,7 @@ def _section(p, start, end, n_ids, t, last_end_is_pad):
     return i, end, bytes(prev), bytes(new), seq
 def increment_append(p, n_ids, t):
     p = bytearray(p); M = bytes(p[6:10]) + b'\xff' * 4; occ = [i for i in range(7, len(p)) if p[i:i + 8] == M]; k = min(occ, key=lambda i: abs(i - len(p) / 2)) if occ else -1   # c1x-rvtlink 2026-11-22: section count differs per host (7 la, 6 ls) and the marker also occurs inside data; the 2nd (mirror) section starts nearest the middle. Exact except clock on la_a1->a2 and ls_a1->a2
-    if k < 0 or p[:2] != b'\x03\x05': raise ValueError('not an increment table')
+    if k < 0 or bytes(p[:2]) not in (b'\x03\x05', b'\x3c\x05'): raise ValueError('not an increment table')
     out = bytearray(p[:6]); parts = []
     i1, e1, prev1, new1, seq = _section(p, 6, k, n_ids, t, False)
     i2, e2, prev2, new2, _ = _section(p, k, len(p), n_ids, t, True)
