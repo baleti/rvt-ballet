@@ -3,6 +3,7 @@ import sys, os, struct
 WL = os.path.expanduser('~/rvt-research/write-lab'); sys.path[:0] = [WL, os.path.expanduser('~/rvt-research'), os.path.dirname(os.path.abspath(__file__))]; os.environ['RVT_GEOM'] = '1'
 import rvtgen, genlib, genlib2, rvt_geometry as G, rvt_column_latest_patch as P
 base, tid, x, y, out = sys.argv[1], int(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4]), sys.argv[5]
+import rvt_layout_guard as _lg0; _lg0.require_year(base, ('2024',), 'column ADD')
 ix = G.file_geometry_index(base); assert str(ix.get(tid)) == 'FamilyInstance', 'template is not a FamilyInstance'
 g = rvtgen.Gen(base); T = g.template(tid); g.itag = T['item'][8 + 8:8 + 10]
 et = g._et(); n = struct.unpack_from('<I', et, 2)[0]

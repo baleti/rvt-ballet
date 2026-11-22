@@ -12,6 +12,10 @@ def year_of(path):
     sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab')]
     import cfb
     t = cfb.CFB(open(path, 'rb').read()).streams()['BasicFileInfo'].data.decode('utf-16-le', 'ignore'); m = re.search(r'(20\d\d)', t); return m.group(1) if m else None
+def require_year(base, allowed, what):
+    """REFUSE (clean exit, nothing written) unless BASE is a Revit year this ADD was judge-verified on (c6x items 72-81)"""
+    y = year_of(base)
+    if y not in allowed: raise SystemExit('REFUSED: %s is only judge-verified for Revit %s (this base is %s); nothing written' % (what, '/'.join(allowed), y))
 def same_year(base, tf):
     a, b = year_of(base), year_of(tf); assert a and a == b, ('base and template are from different Revit years (or unknown)', a, b)
 def atomic_commit(g, out, base=None):

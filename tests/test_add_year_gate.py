@@ -1,13 +1,16 @@
-"""ADD on a Revit 2025+ file is refused (the 2025 HVAC FI ADD build failed to open in the Revit VM, CArchiveException 105); nothing is written.
-Needs $RVT_ADD_SAMPLE_2025 (Autodesk Snowdon HVAC 2025) and $RVT_ADD_SRC_2025 (e.g. 1377544)."""
-import os, sys, subprocess, tempfile, unittest
-S = os.environ.get('RVT_ADD_SAMPLE_2025'); SRC = os.environ.get('RVT_ADD_SRC_2025', '1377544')
-TOOL = os.path.join(os.path.dirname(__file__), '..', 'tools', 'rvt_add_clone.py')
-@unittest.skipUnless(S and os.path.exists(S), 'RVT_ADD_SAMPLE_2025 not set')
-class T(unittest.TestCase):
-    def test_refused(self):
+"""ADD generators refuse a Revit year they were not judge-verified on (c6x item 83): column ADD is 2024 only (Revit 2025 silently drops it), grid/text/sheet/level 2024 and 2025. Clean REFUSED, nonzero exit, no output, no traceback."""
+import os, subprocess, sys, tempfile, unittest
+T = os.path.join(os.path.dirname(__file__), '..', 'tools')
+S25 = os.path.expanduser('~/rvt-research/corpus/2025/49_Snowdon_Towers_Sample_Structural.rvt')
+class G(unittest.TestCase):
+    def _refused(self, tool, args):
+        if not os.path.exists(S25): self.skipTest('sample not present')
         with tempfile.TemporaryDirectory() as d:
-            o = os.path.join(d, 'a.rvt')
-            r = subprocess.run([sys.executable, TOOL, S, o, '--src', SRC], capture_output=True, text=True)
-            self.assertNotEqual(r.returncode, 0); self.assertIn('no Revit-open PASS', r.stderr + r.stdout); self.assertFalse(os.path.exists(o))
+            out = os.path.join(d, 'o.rvt')
+            r = subprocess.run([sys.executable, os.path.join(T, tool)] + [a.replace('OUT', out) for a in args], capture_output=True, text=True, timeout=600)
+            self.assertNotEqual(r.returncode, 0); self.assertIn('only judge-verified for Revit 2024 (this base is 2025)', r.stderr + r.stdout)
+            self.assertNotIn('Traceback', r.stderr); self.assertFalse(os.path.exists(out))
+    def test_column_gen3_2025(self): self._refused('rvt_add_column_gen3.py', [S25, '1', S25, '1', '0', '0', 'OUT'])
+    def test_column_gen2_2025(self): self._refused('rvt_add_column_gen2.py', [S25, '1', S25, '1', '0', '0', 'OUT'])
+    def test_column_gen_2025(self): self._refused('rvt_add_column_gen.py', [S25, '1', '0', '0', 'OUT'])
 if __name__ == '__main__': unittest.main()

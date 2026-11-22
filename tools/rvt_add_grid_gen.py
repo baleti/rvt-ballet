@@ -3,6 +3,7 @@ import sys, os, struct
 WL = os.path.expanduser('~/rvt-research/write-lab'); sys.path[:0] = [WL, os.path.expanduser('~/rvt-research'), os.path.dirname(os.path.abspath(__file__))]; os.environ['RVT_GEOM'] = '1'
 import rvtgen, genlib, rvt_geometry as G, rvt_level_latest_patch as P
 base, tf, tid, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+import rvt_layout_guard as _lg0; _lg0.require_year(base, ('2024', '2025'), 'grid ADD')
 ix = G.file_geometry_index(base); lv = sorted(e for e, v in ix.items() if str(v) == 'Level'); gr = sorted(e for e, v in ix.items() if str(v) == 'Grid')
 g = rvtgen.Gen(base); T = rvtgen.Gen(tf).template(tid); g.itag = T['item'][8 + 8:8 + 10]
 et = g._et(); n = struct.unpack_from('<I', et, 2)[0]

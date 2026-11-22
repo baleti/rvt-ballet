@@ -28,6 +28,7 @@ def make_textnote(g,T,nid,x,y,text,width_per_char=0.121751968503937/18,z=0.0):
     return bytes(hdr),bytes(rec),bytes(item)
 
 base, tf, tid, x, y, text, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), float(sys.argv[4]), float(sys.argv[5]), sys.argv[6], sys.argv[7]
+import rvt_layout_guard as _lg0; _lg0.require_year(base, ('2024', '2025'), 'text ADD')
 g = rvtgen.Gen(base); T = rvtgen.Gen(tf).template(tid); g.itag = T['item'][8 + 8:8 + 10]
 import rvt_layout_guard, rvt_geometry as _G
 rvt_layout_guard.same_year(base, tf); rvt_layout_guard.check(_G.file_geometry_index(base), _G.file_geometry_index(tf), tid, [T['rec'], T['hdr']])
