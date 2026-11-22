@@ -470,6 +470,23 @@ def _trf_or(ed, eid):
 
 
 def _is_pinned(ed, eid):
+WALL_ISO_EMPTY = ('Element.m_constrInfo', 'VWall.m_embeddedTo', 'CurveDriver.m_sideJoins', 'CurveDriver.m_controlJoinsSet', 'VWallDriver.m_noJoinAtMidEnds',
+                  'WallJoinTweakGStep.m_affectedEdgesTags', 'WallJoinTweakGStep.m_idGeomJoined', 'WallJoinTweakGStep.m_healingParents')
+WALL_MOVE_YEARS = (2024, 2026)      # isolated SWall move, Revit VM full readback: 2024 Facades vendor sample 802667 (location +1, bbox +1, 5619 elements, only the wall differs) and writer-added isolated walls 2024/2026
+
+
+def _wall_not_isolated(ed, eid):
+    """reasons why SWall eid is NOT an isolated straight wall (empty list = isolated): the same record predicate as the isolated-wall rotate (rvtedit._rotated_wall):
+    no joins, embeds, constraints, join tweaks or lock, a straight location line and its 4 face planes. Revit-made moves of joined walls rewrite the neighbours
+    (end params, envelopes, edge history: Site 2024 1139388, Structural 2024 585072), which the writer does not do (c3x-opusmoves 2026-11-22)."""
+    T = ed.g.template(eid); vals = {n: (o, e, v) for n, o, e, v in T['log']}
+    bad = [n.split('.')[-1] for n in WALL_ISO_EMPTY if not (n in vals and vals[n][1] - vals[n][0] == 4 and str(vals[n][2]) in ('[]', 'None', '0', '()'))]
+    if 'Element.m_locked' in vals and str(vals['Element.m_locked'][2]) not in ('0', 'False'): bad.append('locked')
+    if 'GLine.m_origin' not in vals: bad.append('no straight location line')
+    if sum(1 for n, *_ in T['log'] if n == 'Plane.m_origin') < 4: bad.append('face planes')
+    return bad
+
+
     """Element.m_locked (Revit Pinned): Revit-made witness, Grid 1363058 HVAC 2024 pinned by the API flips exactly Element.m_locked 0 -> 1. Revit's own API refuses to move a pinned element, so we refuse too."""
     try:
         for l in ed.g.e.trace(eid)[3]:
@@ -699,6 +716,13 @@ def _rvtedit_pass(a, b, ops):
                         except Exception: _fy = 0
                         if _fy not in (2024, 2025, 2026): raise EditError('element %d: Revit link instance move is only verified on Revit 2024/2025/2026 files (this file is %s): refused' % (o['eid'], _fy or 'unknown'))
                     elif _cls not in MOVE_VM_VERIFIED and os.environ.get('RVTBALLET_MOVE_ANY') != '1': raise EditError('element %d is a %s: moving this class has no Revit-verified implementation (verified: %s), so the move is refused' % (o['eid'], _cls, ', '.join(sorted(MOVE_VM_VERIFIED))))
+                    elif _cls == 'SWall' and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # isolated straight walls only; rvtedit.move adds the hosted/cutting-dependents and touching-wall (auto-join) refusals
+                        import re as _re, cfb as _cfb
+                        try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
+                        except Exception: _fy = 0
+                        if _fy not in WALL_MOVE_YEARS: raise EditError('element %d is a wall: wall move is only Revit-verified on %s files (this file is %s): refused, nothing changed' % (o['eid'], '/'.join(map(str, WALL_MOVE_YEARS)), _fy or 'unknown'))
+                        _wb = _wall_not_isolated(ed, o['eid'])
+                        if _wb: raise EditError('element %d is a wall that is not isolated (%s): Revit moves joined walls together with their neighbours (end params, envelopes, edge history), the writer would leave them stale, so the move is refused; nothing changed' % (o['eid'], ', '.join(_wb)))
                     ed.move(o['eid'], o['dx'], o['dy'], o['dz'])
                 except NotImplementedError as ne:
                     if ('class Level' in str(ne) or 'class Grid' in str(ne)) and os.environ.get('RVTBALLET_ENABLE_LEVELMOVE') == '1': _move_datum(ed, dict(o, cls='Level' if 'class Level' in str(ne) else 'Grid')); continue      # view annotations (TextNote): origin in TextElement.m_orig, 2D in the view plane

@@ -9,5 +9,5 @@ if not os.path.exists(F): print('skip'); sys.exit(0)
 buf = open(F, 'rb').read()
 for e in (301553, 301554, 301555, 301556, 301557):
     try: edit.apply_full(buf, [edit.validate_op({'op': 'move', 'eid': e, 'dx': 1.0})]); print('FAIL wall move accepted', e); sys.exit(1)
-    except edit.EditError as x: assert 'no Revit-verified implementation' in str(x), str(x)
+    except edit.EditError as x: assert 'no Revit-verified implementation' in str(x) or 'not isolated' in str(x) or 'only Revit-verified on' in str(x), str(x)      # c3x-opusmoves: isolated walls became movable; these scene walls are joined
 print('default policy refuses all 5 cols2 wall moves OK')
