@@ -17,4 +17,11 @@ rec = g.stamp(bytes(rec)); hdr, _ = genlib.hdr_ids(T, nid, W)
 item = bytearray(T['item']); item[0:W] = idb
 g.new.append((bytes(hdr), rec, bytes(item), nid)); g.rows.append(genlib._row(g, T, nid, W, tr))
 g.latest_edits = [('Latest', lambda raw: P.patch_grid(raw, lv, gr, nid, ch)[0])]; g.edits = []
+# item 188: Revit also rewrites the existing GridIntersection holder when the new grid crosses others (HVAC 2024 pair: element 379382). Opt-in: RVT_GRID_HOLDER=<id> copies that element's record+header from the TEMPLATE file.
+_hid = os.environ.get('RVT_GRID_HOLDER')
+if _hid:
+    _hid = int(_hid); _G2 = rvtgen.Gen(tf)
+    if _hid not in g.e.m.ids or _hid not in _G2.e.m.ids: raise AssertionError('holder %d must exist in BASE and TEMPLATE' % _hid)
+    if set(g.e.m.ids) - set(_G2.e.m.ids): raise AssertionError('BASE is not contained in TEMPLATE project')
+    _H = _G2.template(_hid); g.replace_existing(_hid, hdr=_H['hdr'], rec=_H['rec']); print('holder replaced', _hid)
 import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote', out, 'grid id', nid, 'name', ch, 'grids before', len(gr))
