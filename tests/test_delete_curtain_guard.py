@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from rvtballet import edit
 
 _G = glob.glob(os.path.expanduser('~/rvt-research/corpus/2021/*Arch_Link_Model.rvt'))
-CASES = [(235199, 'mullion'), (232745, 'panel')]      # Curtain Wall Mullions / Curtain Panels in the 2021 sample (rvt-ballet query elements)
+CASES = [(235199, 'curtain wall mullion'), (232745, 'curtain wall panel'), (229766, 'railing baluster')]      # baluster: no host id, so only this guard refuses it (the research path saved it; the 2024 DEFAULT path accepted Snowdon Site balusters)      # Curtain Wall Mullions / Curtain Panels in the 2021 sample (rvt-ballet query elements)
 
 
 def run():
@@ -22,7 +22,7 @@ def run():
         try:
             edit.apply_full(buf, [edit.validate_op({'op': 'delete', 'eid': eid})])
         except edit.EditError as e:
-            assert 'curtain wall %s' % kind in str(e) or 'is hosted in a SWall' in str(e), (eid, str(e)[:200])      # current code: the hosted guard already refuses it (4-byte host ids read right since a10bf1b); the curtain guard is the backstop under RVTBALLET_DELETE_HOSTED=1
+            assert kind in str(e) or ('curtain' in kind and 'is hosted in a SWall' in str(e)), (eid, str(e)[:200])      # current code: the hosted guard already refuses it (4-byte host ids read right since a10bf1b); the curtain guard is the backstop under RVTBALLET_DELETE_HOSTED=1
             print('refused', eid, kind); continue
         raise AssertionError('delete of curtain %s %d was accepted' % (kind, eid))
     os.environ['RVTBALLET_DELETE_HOSTED'] = '1'      # hosted guard off: the curtain guard alone must refuse
