@@ -7,7 +7,7 @@ os.environ.setdefault('RVT_GEOM', '1')
 for p in ('~/rvt-research', '~/rvt-research/write-lab', '~/src/rvt-extract/tools', '~/pubprep/rvt-ballet/tools'): sys.path.insert(0, os.path.expanduser(p))
 import olefile, rvtfmt, rvtw, wledit, rvt_linkadd_build as LB
 ap = argparse.ArgumentParser(); ap.add_argument('before'); ap.add_argument('out'); ap.add_argument('--inst', type=int, required=True)
-ap.add_argument('--new1', type=int); ap.add_argument('--new2', type=int); ap.add_argument('--witness')
+ap.add_argument('--new1', type=int); ap.add_argument('--new2', type=int); ap.add_argument('--witness'); ap.add_argument('--clock', type=int); ap.add_argument('--guid', help='32 hex chars (History entry)')
 a = ap.parse_args()
 if os.path.realpath(a.before) == os.path.realpath(a.out): sys.exit('REFUSED: output equals input')
 GZ = b'\x1f\x8b\x08\x00'
@@ -69,6 +69,8 @@ if a.witness:
     guid = wg('Global/History'); c2 = guid.find(struct.pack('<I', struct.unpack_from('<I', guid, 14)[0]), 18); guid = guid[c2 + 4:c2 + 20]
 else:
     import time; clock = int(time.time()); guid = os.urandom(16)      # the clock word is a unix timestamp in seconds (la 1794743818, ls 1795248222; grows between saves)
+if a.clock is not None: clock = a.clock
+if a.guid: guid = bytes.fromhex(a.guid)
 el, lt, inc, hi = LB.instance_add_auto(b_el, b_lt, b_in, b_hi, I1, I2, NEW1, NEW2, clock, guid)
 ed = wledit.Editor(a.before); pn = 'Partitions/' + pa; pt = ed.part(pn)
 pt.replace(0, 0, stubs); pt.replace(OFF1, 0, bodies); pt.replace(OFF2, 0, tab)
