@@ -7,7 +7,7 @@ os.environ.setdefault('RVT_GEOM', '1')
 for p in ('~/rvt-research', '~/rvt-research/write-lab', '~/src/rvt-extract/tools', '~/pubprep/rvt-ballet/tools'): sys.path.insert(0, os.path.expanduser(p))
 import olefile, rvtfmt, rvtw, wledit, rvt_linkadd_build as LB
 ap = argparse.ArgumentParser(); ap.add_argument('before'); ap.add_argument('out'); ap.add_argument('--inst', type=int, required=True)
-ap.add_argument('--new1', type=int); ap.add_argument('--new2', type=int); ap.add_argument('--witness'); ap.add_argument('--clock', type=int); ap.add_argument('--guid', help='32 hex chars (History entry)')
+ap.add_argument('--new1', type=int); ap.add_argument('--new2', type=int); ap.add_argument('--witness'); ap.add_argument('--clock', type=int); ap.add_argument('--guid', help='32 hex chars (History entry)'); ap.add_argument('--keep-contents', action='store_true', help='leave the Contents stream untouched (its 47 B footer changes per Revit save and is not understood)')
 a = ap.parse_args()
 if os.path.realpath(a.before) == os.path.realpath(a.out): sys.exit('REFUSED: output equals input')
 GZ = b'\x1f\x8b\x08\x00'
@@ -108,4 +108,6 @@ for k in list(range(156, 192, 4)) + [196]: struct.pack_into('<I', cd, k, struct.
 ch = bytearray(cc[:gi]); struct.pack_into('<I', ch, gi - 4, struct.unpack_from('<I', ch, gi - 4)[0] + 1)
 co = _z.compressobj(6, _z.DEFLATED, -15); raw = co.compress(bytes(cd)) + co.flush()
 ed.m.c.streams()['Contents'].data = bytes(ch) + cc[gi:gi + 10] + raw + struct.pack('<II', _z.crc32(bytes(cd)) & 0xffffffff, len(cd)) + footer
+if not a.keep_contents: pass
+else: ed.m.c.streams()['Contents'].data = cc
 ed.save(a.out); print('saved', a.out, 'new ids', NEW1, NEW2)
