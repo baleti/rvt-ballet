@@ -13,6 +13,9 @@ SLOTS = (72, 120, 837, 869, 1063, 1095, 1160, 1176, 1402, 1434, 1499, 1515, 1741
 NSLOTS = len(SLOTS)
 
 
+YEARS = {'2021', '2022', '2023', '2024', '2025', '2026'}      # c6x-opusfams 2026-11-22: Z item byte-equal to a Revit-made a/b pair (solid + void) for 2021/2022/2023/2025 and 2026 solid; 2020 has no Revit-made pair
+
+
 def patch_body(body, new):
     """-> (new body, slot count); raises SE.Refused when the measured layout does not hold"""
     if len(body) != 3060: raise SE.Refused('Z item is %d bytes: the slot layout was measured only on the 3060-byte Z item of a 4-sided rectangle profile (Autodesk sample families have 6912..9650-byte ones)' % len(body))
@@ -29,11 +32,12 @@ def patch_body(body, new):
     return bytes(nb), n
 
 
-def patch_body_generic(body, new, start):
+def patch_body_generic(body, new, start, W=8):
     """other profiles (hexagon 4254 B, 2-arc circle 4234 B, triangle 2463 B measured, 3 Revit-made pairs): the changed slots are exactly the unaligned doubles equal to E (end) or E-start.
     START comes from the R record. Value matching is only safe when those values cannot collide with profile coordinates: refuses when E or E-start is 0 or +-1, when slots 72/120 disagree, or when fewer than 8 slots match."""
     if not (2000 < len(body) < 12000): raise SE.Refused('Z item is %d bytes: outside the measured range 2463..4254' % len(body))
-    e0, e1 = struct.unpack_from('<d', body, 72)[0], struct.unpack_from('<d', body, 120)[0]
+    o = 72 if W == 8 else 68      # c6x-opusfams: 4-byte-id files (2021-2023) store the end slots 4 bytes earlier (68/116; Revit-made a/b pairs 2021/2022/2023, 31 changed slots)
+    e0, e1 = struct.unpack_from('<d', body, o)[0], struct.unpack_from('<d', body, o + 48)[0]
     if e0 != e1 or not (-1e4 < e0 < 1e4): raise SE.Refused('end offset slots 72/120 disagree (%r vs %r)' % (e0, e1))
     d0 = e0 - start
     for v in (e0, d0, new, new - start):
@@ -55,12 +59,12 @@ def main(a):
     if os.path.exists(dst): print('refused: output exists'); return 2
     try:
         yr = SE.file_version(src)
-        if str(yr) != '2024': raise SE.Refused('Revit year %r: the slot layout was measured on Revit 2024 files only' % (yr,))
+        if str(yr) not in YEARS: raise SE.Refused('Revit year %r: the slot layout was measured on Revit %s files only' % (yr, '/'.join(sorted(YEARS))))
         s = SE.Session(src); T = s.template(eid); W = s.ctx.W
         if T['cls'] != 'ExtrusionElem': raise SE.Refused('element %d is %s, not ExtrusionElem' % (eid, T['cls']))
         zk = T['_zk']; L = struct.unpack('<I', s.J.get(zk + W + 4, 4))[0]; body = s.J.get(zk + W + 8, L)
         if zlib.adler32(body) & 0xffffffff != struct.unpack('<I', s.J.get(zk + W, 4))[0]: raise SE.Refused('Z stamp does not match its body')
-        e0 = struct.unpack_from('<d', body, 72)[0]
+        e0 = struct.unpack_from('<d', body, 72 if W == 8 else 68)[0]
         i, r, log, q = s.trace(eid)
         dbl = [l for l in log if l[1] == 'ParamValueDouble.m_value' and l[3] - l[2] == 8]
         if abs(new - e0) < 1e-12: raise SE.Refused('new end offset %r equals the current one: nothing to change (a no-op edit would still re-store the end slots 1 ulp away from the source)' % new)
@@ -68,13 +72,13 @@ def main(a):
         if len(dbl) == 2 and abs(struct.unpack('<d', s.J.get(dbl[0][2], 8))[0] - e0) < 1e-12:
             st_ = struct.unpack('<d', s.J.get(dbl[1][2], 8))[0]
             if new <= st_ + 1e-9: raise SE.Refused('new end offset %r is not above the start offset %r (zero or negative depth)' % (new, st_))
-        if len(body) == 3060:
+        if len(body) == 3060 and W == 8:
             try: nb, n = patch_body(body, new)
             except SE.Refused: nb = None      # e.g. a void extrusion (8 slots 32 B later): fall back to guarded value matching with the same slot count
         if nb is None:
             ends = [k for k, l in enumerate(dbl) if abs(struct.unpack('<d', s.J.get(l[2], 8))[0] - e0) < 1e-12]
             if len(ends) != 1 or ends[0] + 1 >= len(dbl) or len(dbl) != 2: raise SE.Refused('R record does not hold exactly (end, start) ParamValueDouble pair')
-            nb, n = patch_body_generic(body, new, struct.unpack('<d', s.J.get(dbl[ends[0] + 1][2], 8))[0])
+            nb, n = patch_body_generic(body, new, struct.unpack('<d', s.J.get(dbl[ends[0] + 1][2], 8))[0], W)
             if len(body) == 3060 and n != 31: raise SE.Refused('3060-byte Z item with %d matching slots (measured 31)' % n)
             # collision guard: E or E-start anywhere in the partition OUTSIDE this element's Z item / header / R record (e.g. sketch curve coordinates) means value matching cannot be trusted
             st0 = struct.unpack('<d', s.J.get(dbl[ends[0] + 1][2], 8))[0]; pats = [struct.pack('<d', e0), struct.pack('<d', e0 - st0)]
@@ -92,7 +96,7 @@ def main(a):
         s._replace(zk + W, 4, struct.pack('<I', zlib.adler32(nb) & 0xffffffff), 'z stamp')
         s._replace(T['_hk'] + hh[0], 8, struct.pack('<d', new), 'header end offset')
         s._modify(i, q, r, [(pv[0][2], 8, struct.pack('<d', new))], 'R end offset')
-        s.write(dst, mode='fit')
+        s.write(dst, mode='fit' if int(yr) >= 2024 else 'auto')      # pre-2024: segedit allows only the shift layout (fit outputs failed to open in Revit 2020)
     except SE.Refused as e:
         print('refused:', e); return 2
     except Exception as e:      # unreadable / not an OLE file etc.: clean refusal, nothing written

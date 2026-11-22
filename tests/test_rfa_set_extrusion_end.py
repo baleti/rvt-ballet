@@ -66,11 +66,16 @@ if os.path.exists(fa):
         for a_, b_, v in ((fa, c1, '3.3'), (c1, c2, '2.5'), (fa, c3, '2.5')):
             assert subprocess.run([sys.executable, TOOL, a_, b_, '2916', v], capture_output=True).returncode == 0
         assert open(c2, 'rb').read() == open(c3, 'rb').read(), 'chained edit differs from the direct edit'
-smp = '~/rvt-samples/racbasicsamplefamily-2025.rfa'
+smp = '~/rvt-samples/racbasicsamplefamily-2025.rfa'      # 2025 is a measured year since c6x-opusfams; this Autodesk family must still refuse (value collision guard)
 if os.path.exists(smp):
     with tempfile.TemporaryDirectory() as d:
         r = subprocess.run([sys.executable, TOOL, smp, os.path.join(d, 'o.rfa'), '82', '7.5'], capture_output=True, text=True)
-        assert r.returncode == 2 and not os.path.exists(os.path.join(d, 'o.rfa')) and 'measured on Revit 2024' in r.stdout, 'non-2024 file accepted: ' + r.stdout
+        assert r.returncode == 2 and not os.path.exists(os.path.join(d, 'o.rfa')) and 'refused' in r.stdout, 'ambiguous 2025 sample accepted: ' + r.stdout
+smp = '~/rvt-samples/racbasicsamplefamily-2020.rfa'      # 2020: no Revit-made pair, the year gate refuses
+if os.path.exists(smp):
+    with tempfile.TemporaryDirectory() as d:
+        r = subprocess.run([sys.executable, TOOL, smp, os.path.join(d, 'o.rfa'), '82', '7.5'], capture_output=True, text=True)
+        assert r.returncode == 2 and not os.path.exists(os.path.join(d, 'o.rfa')) and 'measured on Revit' in r.stdout, 'unmeasured 2020 file accepted: ' + r.stdout
 with tempfile.TemporaryDirectory() as d:
     z = os.path.join(d, 'z.rfa'); open(z, 'wb').write(bytes(100))
     r = subprocess.run([sys.executable, TOOL, z, os.path.join(d, 'o.rfa'), '2916', '3.3'], capture_output=True, text=True)
