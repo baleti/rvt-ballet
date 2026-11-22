@@ -262,7 +262,15 @@ def judge_batch(cases, wd):
             if not ctl_t: res.append((c, 3, 'INFRA control produced no output')); continue
             t0 = time.time(); osha = sha(c['out'])
             txt = guest_run(guest, c['year'], c['out'], loc, par, 'j1o%s' % osha[:8], wd, ext=doc_ext(c['out'], c['orig']))
-            if not txt: res.append((c, 3, 'INFRA no Revit output for the output file')); continue
+            if not txt:      # c3x-opusjudge 2026-11-22: was silent (no CASE line, no ledger row): 7 of 22 b9 cases vanished this way. Still INFRA (never a verdict), but reported: the control opened, so a file that crashes/hangs Revit on every fresh try shows up here
+                why = 'INFRA no Revit output for the output file (control opened clean; fresh retries gave no result: suspected Revit crash/hang on this file OR a lane fault; re-run before reading it as a file verdict) [sha %s]' % osha[:12]
+                print('CASE', c['name'], 'INFRA', why, flush=True); res.append((c, 3, why))
+                try:
+                    import json as _j
+                    open(os.path.expanduser(os.environ.get('RVT_JUDGE1_LEDGER', '~/demo-state/rvt-edit/judge1-verdicts.jsonl')), 'a').write(_j.dumps({'ts': time.strftime('%Y-%m-%d %H:%M:%S'), 'year': c['year'], 'name': c['name'],
+                        'orig_sha': c['osha'][:16], 'out_sha': osha[:16], 'verdict': 'INFRA', 'why': why[:300], 'cs': cshash, 'lane': os.path.basename(guest.RD.rstrip('/')), 'agent': os.environ.get('RVT_AGENT', '')}) + '\n')
+                except Exception as e: print('ledger write failed', e)
+                continue
             flaky = ''
             if open_flake(txt):      # c3x-opusjudge 2026-11-22: identical 2026 bytes gave 'Serious Error' + OperationCanceled and 45 s later a clean full-readback PASS; re-open ONCE in a fresh (cold) Revit before any verdict
                 w0 = os.environ.get('RVT_WARM'); os.environ['RVT_WARM'] = '0'
