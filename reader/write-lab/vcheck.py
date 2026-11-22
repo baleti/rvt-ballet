@@ -13,7 +13,7 @@ def load(f):
     c=cfb.CFB(open(f,'rb').read()); return c,c.streams()
 def stream_checks(S):
     for n,e in S.items():
-        if n in rvtw.PLAIN: continue
+        if n in rvtw.PLAIN or n.startswith('\x05'): continue      # \x05...: standard OLE property sets (DocumentSummaryInformation), not Revit page streams
         d=e.data; full=len(d)//rvtw.PAGE_STORED
         for i in range(full):
             if not ecc.check(d[i*rvtw.PAGE_STORED:(i+1)*rvtw.PAGE_STORED]): E('%s: ECC bad on page %d'%(n,i))
@@ -90,6 +90,13 @@ def walk(info):
         q=nxt
     if q!=sec-4: E('first-section chain ends at %d, expected %d'%(q,sec-4))
     return dict(hdr=hdr,recs=recs,badad=badad,badL=badL,sec=sec)
+def _rows_of(i):
+    return [int.from_bytes(i['et'][6+i['RW']*k:6+i['RW']*k+i['W']],'little') for k in range(i['n'])]
+def _seed_row_anoms(seed):
+    # c5x-opusdiag 2026-11-22: untouched Revit 2025 Structural has 20 ElemTable rows with no element header anywhere and 2 descents
+    # in id order (placeholder rows); on multi-partition files these are compared with the seed instead of being hard errors
+    si=analyse(seed); sw,_=walk_all(si); r=_rows_of(si); h={i for _,i in sw['hdr']}; rec={i for _,i,_,_ in sw['recs']}
+    return {'desc':{(r[k-1],r[k]) for k in range(1,len(r)) if r[k]<=r[k-1]},'nohdr':set(r)-h,'norec':{x for x in r if x not in rec}}
 _WCACHE={}
 def walk_all(info):
     k=id(info)
@@ -125,7 +132,10 @@ def frames(info):
     return out
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('file'); ap.add_argument('--seed'); ap.add_argument('--manifest'); ap.add_argument('--quiet',action='store_true'); a=ap.parse_args()
-    info=analyse(a.file); S=info['S']
+    _c,_S0=load(a.file)
+    if 'PartAtom' in _S0:      # c5x-opusdiag 2026-11-22: family files have another element layout; an untouched .rfa 'FAILED' here
+        print('UNSUPPORTED family file (PartAtom stream): vcheck covers project files only, no verdict'); print('RESULT UNSUPPORTED'); sys.exit(2)
+    info=analyse(a.file,None,_S0); _ACACHE[(a.file,None)]=info; S=info['S']; del _S0
     stream_checks(S)
     w,hc_sum=walk_all(info)
     try:
@@ -159,7 +169,12 @@ def main():
         hid=[i for _,i in w['hdr']]; 
         et=info['et']; n=info['n']; RW=info['RW']; Wd=info['W']
         rows=[int.from_bytes(et[6+RW*k:6+RW*k+Wd],'little') for k in range(n)]
-        if rows!=sorted(rows) or len(set(rows))!=len(rows): E('ElemTable ids not strictly ascending')
+        _mp=len(element_partitions(S))>1; _sa=_seed_row_anoms(a.seed) if (_mp and a.seed) else None
+        _desc={(rows[k-1],rows[k]) for k in range(1,len(rows)) if rows[k]<=rows[k-1]}
+        if _sa is not None:
+            if _desc-_sa['desc']: E('ElemTable ids not strictly ascending at %d places the seed does not have (e.g. %s)'%(len(_desc-_sa['desc']),sorted(_desc-_sa['desc'])[:2]))
+        elif _desc and _mp: W('ElemTable ids not strictly ascending at %d places (seen in untouched Revit multi-partition files; pass --seed)'%len(_desc))
+        elif rows!=sorted(rows) or len(set(rows))!=len(rows): E('ElemTable ids not strictly ascending')
         hc=hc_sum
         if len(element_partitions(S))<=1:
             if len(set(hid))!=len(hid): E('duplicate header ids')
@@ -169,7 +184,10 @@ def main():
             # c5x-opusdiag 2026-11-22: untouched Revit-written multi-epoch files (2025 Electrical) carry header ids in older partitions that are
             # duplicated or have no ElemTable row, and sum(header counts) > rows. Legal Revit state, so: every row needs a header (hard rule),
             # the extra/duplicate sets and the count surplus must equal the seed's (relative rule), without a seed they are warnings.
-            if set(rows)-set(hid): E('%d ElemTable ids have no element header in any partition (e.g. %s)'%(len(set(rows)-set(hid)),sorted(set(rows)-set(hid))[:3]))
+            _nh=set(rows)-set(hid)
+            if _sa is not None: _nh-=_sa['nohdr']
+            elif _nh and not a.seed: W('%d ElemTable ids have no element header (seen in untouched Revit multi-partition files; pass --seed)'%len(_nh)); _nh=set()
+            if _nh: E('%d ElemTable ids have no element header in any partition (e.g. %s)'%(len(_nh),sorted(_nh)[:3]))
             import collections as _c
             dup={i for i,c in _c.Counter(hid).items() if c>1}; xtra=set(hid)-set(rows); st=(dup,xtra,hc-n)
             if a.seed:
@@ -185,6 +203,8 @@ def main():
         recids=[i for _,i,_,_ in w['recs']]
         ids_in_recs=set(recids)
         miss=[r for r in rows if r not in ids_in_recs]
+        if _sa is not None: miss=[r for r in miss if r not in _sa['norec']]
+        elif _mp and miss: W('%d ElemTable ids have no record (multi-partition, no --seed)'%len(miss)); miss=[]
         if miss: E('%d ElemTable ids have no record in the first section of their partition (e.g. %s)'%(len(miss),miss[:3]))
         if a.seed:
             si=analyse(a.seed); sw,_=walk_all(si)
