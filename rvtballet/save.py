@@ -1438,7 +1438,10 @@ def noop_numeric_warnings(ops):
 # Evidence per op (Autodesk samples, Revit VM judged): set_string 2020-2023 (Construction/rme templates), move of a family instance 2020-2023 (rst_basic/rme_basic).
 PRE2024_OPS = {'2020': {'set_string', 'move'}, '2021': {'set_string', 'move'}, '2022': {'set_string', 'move'}, '2023': {'set_string', 'move'}}
 def _buf_year(buf):
-    import re, cfb
+    import re
+    from .edit import WL      # cfb lives in write-lab; edit.py only adds it to sys.path lazily, so a fresh process (open of a 2020-2023 file) had ModuleNotFoundError here
+    if WL not in sys.path: sys.path.insert(0, WL)
+    import cfb
     try: t = cfb.CFB(bytes(buf)).streams()['BasicFileInfo'].data.decode('utf-16le', 'ignore')
     except Exception: return None
     m = re.search(r'(20[12]\d)', t); return m.group(1) if m else None
