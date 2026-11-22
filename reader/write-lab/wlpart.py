@@ -124,7 +124,7 @@ class Partition:
                 # c5x-rvttype 2026-11-13: the record-chain walk stops early (members cut mid-record at 131072, or hs mismatch): cutting at the last walked A would push ~all bytes into the next member and give a >131088 member = CorruptModelException in Revit (vendor Structural 2024)
                 raise AssertionError('cannot re-split member %d safely: record walk covers %d of %d bytes (limit %d); refused, nothing written'%(j,pos[-1] if pos else 0,len(buf),self.LIMIT))
             if len(buf)>self.LIMIT and pos:
-                if not (j+1<self.n and len(self.gaps[j])==32 and self.mem[j+1]['hs']==hs):
+                if not (j+1<self.n and len(self.gaps[j])==32 and self.mem[j+1]['hs']==hs and self.mem[j+1].get('f1',4)==4):      # c1x-rvtlink 2026-11-22: never push overflow into a member that is a piece (frame code 5/6/7) of a record cut mid-record: give the overflow its own new member
                     assert len(self.gaps[j])==32,'cannot add a member after a section end (member %d)'%j
                     self.add_member_after(j)
                 if bisect.bisect_right(pos,self.LIMIT-4)==0:      # c6x-corruptdiag 2026-11-20: no record boundary at or below LIMIT (one record longer than a member: Revit cuts it mid-record). Index -1 used to pick the LAST boundary, i.e. no cut and an oversize member (add_fp 261029 B, r23c 204953 B = CorruptModelException). Refuse instead.
