@@ -10,7 +10,7 @@ app.FailuresProcessing += (s0, e0) => { var fa = e0.GetFailuresAccessor(); fa.De
 Action<string, Action<Document>> job = (tag, act) => {
   try {
     var d = app.OpenDocumentFile(@"C:\wl\wit_base.rvt");
-    if (act != null && !tag.EndsWith("mv")) using (var t = new Transaction(d, "x")) { t.Start(); act(d); t.Commit(); }
+    if (act != null && tag.EndsWith("mv")) act(d); else if (act != null) using (var t = new Transaction(d, "x")) { t.Start(); act(d); t.Commit(); }
     d.SaveAs(@"C:\wl\out\w_" + tag + ".rvt", new SaveAsOptions { OverwriteExistingFile = true });
     d.Close(false); Console.WriteLine("ok " + tag);
   } catch (Exception e) { Console.WriteLine("FAIL " + tag + " " + e.Message); }

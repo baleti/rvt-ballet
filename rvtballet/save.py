@@ -747,7 +747,7 @@ def _pending(ss, mid, d, new_bytes, manifest, light=False):
     else: _readback(d.buf, nb, cops)
     _frame_check(d.buf, nb)
     mf = m.manifest(deleted); echoes = [] if light else derived_echoes(d.buf, nb, cops)
-    if False and _ed.ROOM_HOLDERS: mf['modified'] = sorted(set(mf['modified']) | {'el:%d' % h for h in _ed.ROOM_HOLDERS})      # room-delete cascade rewrote the plan holder's PlanTopology list (one validated 73-byte entry; member digests still pin the bytes)
+    if _ed.ROOM_HOLDERS: mf['modified'] = sorted(set(mf['modified']) | {'el:%d' % h for h in _ed.ROOM_HOLDERS})      # room-delete cascade rewrote the plan holder's PlanTopology list (one validated 73-byte entry; member digests still pin the bytes)
     from .edit import last_dirty_members, BACKEND
     dm = last_dirty_members() if BACKEND() == 'rvtedit' and os.environ.get('RVTBALLET_DIRTY_MEMBERS', '1') == '1' else None
     _drop_reader_caches()
@@ -1493,6 +1493,7 @@ PRE2024_OPS = {'2020': {'set_string', 'move', 'set_num'}, '2021': {'set_string',
 # VM-green in that year plus hostile-string and in-place verdicts (c6x-opusyears 2026-11-22; set_string 2022 and 2023: Construction, rst_basic, Precast CHS; judge1 full readback).
 PRE2024_DEFAULT_SAVEAS = {'2020': {'set_string'}, '2021': {'set_string', 'set_num'}, '2022': {'set_string', 'set_num'}, '2023': {'set_string', 'set_num'}}      # 2020/2021 added c5x-opusyears: 3 VM-green files each (2020 rst_basic/Commercial/rme_basic, 2021 rst_basic/Construction/Precast CHS) + hostile + in-place PASS; 2020 test run on remote-host (DS_YEARS=2020, rst_basic > 3 GB)
 PRE2024_DEFAULT_NUM_PARAMS = {'Width on side 2', 'Width Factor'}      # c5x-opusyears: set_num default-on 2021-2023 covers ONLY these parameters: 3 Autodesk files per year VM-green (rst_basic Width Factor j15, Construction j19 + Precast CHS j28 'Width on side 2'); negative sizes refused by validate_op; tests/test_pre2024_default_setnum.py
+PRE2024_DEFAULT_OVERWRITE = {'2020': {'set_string'}, '2021': {'set_string'}, '2022': {'set_string'}, '2023': {'set_string'}}      # c5x-opusyears: SAVE! (overwrite) of 2020-2023, ONLY when the user switched SAVE! on (Config.allow_overwrite / RVTBALLET_ALLOW_OVERWRITE=1; off by default for every year) and with the same scope as the SAVE AS default (Comments, .rvt/.rte, non-workshared). Evidence: product in-place SAVE! VM-green on 3 Autodesk files per year (j32 + jnext/j15: 2020 rst_basic/Commercial/Residential, 2021-2023 Construction/rst_basic/Precast CHS), kill -9 / disk-full / backup+restore offline PASS per year; tests/test_pre2024_overwrite_optin.py
 def _buf_year(buf):
     import re
     from .edit import WL      # cfb lives in write-lab; edit.py only adds it to sys.path lazily, so a fresh process (open of a 2020-2023 file) had ModuleNotFoundError here
@@ -1506,11 +1507,12 @@ def _pre2024_gate(fn):
     @functools.wraps(fn)
     def w(ss, mid, src, *a, **k):
         env = os.environ.get('RVTBALLET_PRE2024_OPS') == '1'
-        if k.get('new_bytes') is not None or not (env or fn.__name__ == 'save_as'): return fn(ss, mid, src, *a, **k)
+        ow = fn.__name__ == 'save_overwrite' and bool(getattr(ss.cfg, 'allow_overwrite', False))      # SAVE! only when the user switched it on
+        if k.get('new_bytes') is not None or not (env or fn.__name__ == 'save_as' or ow): return fn(ss, mid, src, *a, **k)
         sg = _import(); ops = list(ss.edits(mid).ops)
         if sg is None or not ops: return fn(ss, mid, src, *a, **k)
         d0 = ss.doc(mid, src); y = str(d0.version) if str(d0.version) in PRE2024_OPS else None      # year sniffed by savegate at open: no second CFB parse of a large buffer on every SAVE AS
-        ok = PRE2024_OPS.get(y) if env else PRE2024_DEFAULT_SAVEAS.get(y)
+        ok = PRE2024_OPS.get(y) if env else (PRE2024_DEFAULT_OVERWRITE if ow else PRE2024_DEFAULT_SAVEAS).get(y)
         if not env and os.path.splitext(src)[1].lower() not in ('.rvt', '.rte'): ok = None      # c5x-opusyears: default-on evidence is project/template files only; a 2022 family (.rfa) was saved by default with no Revit evidence
         if not env and ok and not (worksharing_state(d0.buf) or '').startswith('Not enabled'): ok = None      # c5x-opusyears: default-on evidence is non-workshared files only (17 of 25 real 2020-2023 files are workshared)
         if not env and any(o.get('op') == 'set_string' and not (o.get('kind') == 'AString' and o.get('field') == 'ParamValueAString.m_value' and o.get('param') == 'Comments') for o in ops): ok = None      # default-on covers only the VM-evidenced form (a named text PARAMETER value); raw field writes (type names, ...) still need the env
