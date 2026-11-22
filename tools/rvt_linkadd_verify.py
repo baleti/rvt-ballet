@@ -5,6 +5,10 @@ import sys, os, subprocess, tempfile, struct, zlib
 for p in ('~/rvt-research', '~/rvt-research/write-lab', '~/src/rvt-extract/tools', '~/pubprep/rvt-ballet/tools'): sys.path.insert(0, os.path.expanduser(p))
 import olefile, rvtfmt
 src, out = sys.argv[1:3]
+def _hook(t, v, tb):
+    if issubclass(t, SystemExit): raise v
+    print('VERIFY FAILED: unreadable or damaged output (%s: %s)' % (t.__name__, v)); sys.exit(1)
+sys.excepthook = _hook
 O = lambda f: olefile.OleFileIO(f)
 def raw(f, n): return O(f).openstream(n).read()
 g = lambda f, n: rvtfmt.inflate_stream(raw(f, n))[1]
