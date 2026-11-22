@@ -97,6 +97,42 @@ def _seed_row_anoms(seed):
     # in id order (placeholder rows); on multi-partition files these are compared with the seed instead of being hard errors
     si=analyse(seed); sw,_=walk_all(si); r=_rows_of(si); h={i for _,i in sw['hdr']}; rec={i for _,i,_,_ in sw['recs']}
     return {'desc':{(r[k-1],r[k]) for k in range(1,len(r)) if r[k]<=r[k-1]},'nohdr':set(r)-h,'norec':{x for x in r if x not in rec}}
+def owned_share(path,new_ids,rowset,W,cap=200):
+    """c5x-opusdiag 2026-11-22 (VM cases41 + Revit API twin): a new element that references a sub-element (CategoryElem/FontElem/
+    GStyleElem: a record with *.m_ownerId) OWNED BY ANOTHER element is a record-only clone of an owner type; Revit silently drops it
+    (it duplicates the sub-elements with the type). Returns error strings."""
+    import gc as _gc, collections as _co
+    try: import rvtgen
+    except ImportError: return []
+    tr,wh=rvtgen.row_partitions(path); fmt='<Q' if W==8 else '<I'; out=[]; refs=_co.defaultdict(set); recs={}
+    by=_co.defaultdict(list)
+    for n in new_ids: by[wh.get(n)].append(n)
+    for p,ns in by.items():
+        if not p: continue
+        g=rvtgen.Gen(path,part=p)
+        for n in ns:
+            try: T0=g.template(n)
+            except Exception: continue
+            for nm,o,e,_ in T0['log']:      # decoded id-sized fields only (a raw byte scan hits small ids by chance)
+                if e-o==W and not nm.startswith('Element.m_id'):
+                    v=int.from_bytes(T0['rec'][o:e],'little')
+                    if v!=n and v in rowset: refs[n].add(v)
+        del g; _gc.collect()
+    cand=_co.defaultdict(list)
+    for n,vs in refs.items():
+        for v in sorted(vs)[:cap]: cand[wh.get(v)].append((n,v))
+    for p,pairs in cand.items():
+        if not p: continue
+        g=rvtgen.Gen(path,part=p); seen={}
+        for n,v in pairs:
+            if v not in seen:
+                try:
+                    T=g.template(v); seen[v]=[(nm,int.from_bytes(T['rec'][o:e],'little')) for nm,o,e,_ in T['log'] if nm.endswith('.m_ownerId') and not nm.startswith('Element.') and e-o==W]
+                except Exception: seen[v]=[]
+            for nm,ow in seen[v]:
+                if ow not in (n,(1<<(8*W))-1): out.append('new element %d references %d (%s = %d): a sub-element owned by another element; a record-only clone of an owner type is silently dropped by Revit (VM cases41)'%(n,v,nm,ow))
+        del g; _gc.collect()
+    return out
 _WCACHE={}
 def walk_all(info):
     k=id(info)
@@ -213,6 +249,8 @@ def main():
                     x=S[nme].data if nme in rvtw.PLAIN else graw(S,nme)[1]; y=si['S'][nme].data if nme in rvtw.PLAIN else graw(si['S'],nme)[1]
                     if x!=y: W('stream %s differs from the seed (%d vs %d bytes)'%(nme,len(x),len(y)))
             sh={i for _,i in sw['hdr']}; new=set(hid)-sh; gone=sh-set(hid)
+            if new and not os.environ.get('VCHECK_NO_OWNED'):
+                for _m in owned_share(a.file,sorted(new),set(rows),Wd): E(_m)
             dele=set()
             if a.manifest:
                 mm=json.load(open(a.manifest)); dele=set(mm.get('deleted',[])) if isinstance(mm,dict) else set()
