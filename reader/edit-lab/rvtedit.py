@@ -135,6 +135,10 @@ def _verify_declared(dst,ops,new_view=None,new_sheet=None,src=None,new_texts=(),
         if old is not None: os.environ['PART']=old
     return probs
 
+def _noid(x):
+    """element id slot holding 'no element' (-1): 8-byte form (2024+) >= 2**62, 4-byte form (Revit 2020-2023) 0xFFFFFFFF; real ids never lie in 2**31..2**32-1 (c3x-opusyears 2026-11-22)"""
+    return x >= 2**62 or 2**31 <= x < 2**32
+
 class Edit:
     def __init__(self,src):
         self.src=src
@@ -422,7 +426,7 @@ class Edit:
             for (te,tc),tr in _x['recs'].items():
                 if tc!='IndependentTag': continue
                 _r=[]; _fnd(tr.get('fields'),_r)
-                _t={int(m_) for v_ in _r for m_ in _re.findall(r'\d+',str(v_)) if int(m_)<2**62}
+                _t={int(m_) for v_ in _r for m_ in _re.findall(r'\d+',str(v_)) if not _noid(int(m_))}
                 if eid in _t and _t<={eid}: out.add(te)
         except Exception as _ex: raise RuntimeError('REFUSED: cannot check tags of %d (%s)'%(eid,_ex))
         return sorted(out)
@@ -476,7 +480,7 @@ class Edit:
                 if len(b)>=4:
                     cnt=struct.unpack_from('<I',b,0)[0]; st=W+4
                     out=[int.from_bytes(b[4+k*st:4+k*st+W],'little') for k in range(cnt) if 4+k*st+W<=len(b)]
-        return [x for x in out if 0<x<(1<<62)]
+        return [x for x in out if 0<x and not _noid(x)]
     @staticmethod
     def _category(T):
         """signed BuiltInCategory id of the element (ElementHeader.m_categroryId), None if absent"""
@@ -496,7 +500,7 @@ class Edit:
             for l in log:
                 if l[1]==fld:
                     m=re.search(r'EID\((\d+)\)',str(l[4])); o=int(m.group(1)) if m else None
-                    if o is not None and o<(1<<62) and o!=eid:
+                    if o is not None and not _noid(o) and o!=eid:
                         try: return g.e.trace(o)[2]['class'],o
                         except Exception: return 'FamilyInstance',o
         return None
