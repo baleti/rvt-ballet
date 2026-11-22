@@ -465,10 +465,13 @@ def _ecc_bad_pages(d, rvtw):
     except ImportError: return []
     if d[:5] == b'<?xml' or d[:2] == b'\x1f\x8b': return []
     full = len(d) // rvtw.PAGE_STORED
-    pg = [d[i * rvtw.PAGE_STORED:(i + 1) * rvtw.PAGE_STORED] for i in range(full)]
-    try: ok = ecc.check_many(pg) if pg else []
-    except AttributeError: ok = [ecc.check(q) for q in pg]
-    bad = [i for i in range(full) if not ok[i]]; last = d[full * rvtw.PAGE_STORED:]
+    bad = []; B = 32      # batches: check_many on all pages at once peaked at 10 x the stream size (196 MB for a 19 MB partition, item 137)
+    for b0 in range(0, full, B):
+        pg = [d[i * rvtw.PAGE_STORED:(i + 1) * rvtw.PAGE_STORED] for i in range(b0, min(full, b0 + B))]
+        try: ok = ecc.check_many(pg)
+        except AttributeError: ok = [ecc.check(q) for q in pg]
+        bad.extend(b0 + j for j in range(len(pg)) if not ok[j])
+    last = d[full * rvtw.PAGE_STORED:]
     if last and (ecc.params(len(last)) is None or not ecc.check(last)): bad.append(full)
     return bad
 
