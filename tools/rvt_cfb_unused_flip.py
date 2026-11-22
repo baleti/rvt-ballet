@@ -33,6 +33,8 @@ def cfb_unused(b):
             o=(sec+1)*ss+128*k
             if b[o+66]==0:
                 out.append(('dirfree_name',o,b'A\x00')); out.append(('dirfree_start',o+116,b'\x05\x00\x00\x00')); out.append(('dirfree_size',o+120,b'\x01\x00\x00\x00')); out.append(('dirfree_clsid',o+80,b'\x01'))
+    for off in (0x18,0x1A,0x1C,0x22,0x38):  # minor ver, major ver, byte order, mini shift, mini cutoff
+        out.append(('hdr_field%x'%off,off,bytes([b[off]^1])))
     ms=struct.unpack_from('<I',b,0x38)[0]
     for sec in chain(struct.unpack_from('<I',b,0x30)[0]):
         for k in range(ss//128):
