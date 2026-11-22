@@ -110,11 +110,28 @@ def imap_failfast(pool, fn, items, chunksize=1, poll=15.0, unordered=False):
     """pool.imap that raises RuntimeError instead of waiting for ever when a worker process dies (OOM kill, memory guard): multiprocessing.Pool respawns the worker silently and the lost task never completes."""
     import multiprocessing as mp
     pids = {p.pid for p in pool._pool}; it = (pool.imap_unordered if unordered else pool.imap)(fn, items, chunksize=chunksize)
+    stall = float(os.environ.get('RVTBALLET_POOL_STALL_SEC', '120')); last_cpu = None; still = 0.0      # c3x-opusjudge 2026-11-22: a forked worker deadlocked on an inherited lock (futex, 0 CPU) hung an in-place SAVE! for 21 min
     while True:
-        try: yield it.next(poll)
+        try: yield it.next(poll); last_cpu = None; still = 0.0
         except StopIteration: return
         except mp.TimeoutError:
             if not pids <= {p.pid for p in pool._pool}: raise RuntimeError("a pool worker died (killed, likely out of memory); refusing to wait for ever")
+            cpu = _workers_cpu(pids)
+            if cpu is None or stall <= 0: continue
+            if last_cpu is not None and cpu == last_cpu:
+                still += poll
+                if still >= stall: raise RuntimeError("pool workers used no CPU for %.0f s without returning a result (deadlocked forked worker); refusing to wait for ever" % still)
+            else: still = 0.0
+            last_cpu = cpu
+
+
+def _workers_cpu(pids):
+    """summed utime+stime clock ticks of the given processes from /proc (Linux), or None where /proc is unavailable"""
+    t = 0
+    for p in pids:
+        try: f = open('/proc/%d/stat' % p).read().rsplit(')', 1)[1].split(); t += int(f[11]) + int(f[12])
+        except (OSError, IndexError, ValueError): return None
+    return t
 
 
 def _winit(path):
