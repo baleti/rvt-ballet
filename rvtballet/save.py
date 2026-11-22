@@ -1502,6 +1502,19 @@ def _buf_year(buf):
     try: t = cfb.CFB(bytes(buf)).streams()['BasicFileInfo'].data.decode('utf-16le', 'ignore')
     except Exception: return None
     m = re.search(r'(20[12]\d)', t); return m.group(1) if m else None
+def _release_frozen(fn):
+    """c5x-opusyears: gc.freeze() calls inside a save (rvt_fast extract, fastquery Engine before its worker fork) move every object of that save, cyclic
+    garbage included, into the permanent generation, which is never collected: a long-lived viewer grew ~0.22 GB per 5 MB save (0.72 -> 2.71 GB over 10).
+    The readers keep their fast path during the save; when the save entry point returns, the permanent generation goes back to the collector and is collected.
+    tests/test_save_memory_not_retained.py"""
+    import functools
+    @functools.wraps(fn)
+    def w(*a, **k):
+        try: return fn(*a, **k)
+        finally:
+            import gc
+            if gc.get_freeze_count(): gc.unfreeze(); gc.collect()
+    return w
 def _pre2024_gate(fn):
     import functools
     @functools.wraps(fn)
@@ -1524,6 +1537,7 @@ def _pre2024_gate(fn):
         finally: adapters.RVT_WRITABLE = old; d._pre2024_ok = False
     return w
 
+@_release_frozen
 @_pre2024_gate
 def save_as(ss, mid, src, dest, overwrite=False, new_bytes=None, manifest=None):
     """SAVE AS: never touches the source. new_bytes defaults to the loaded bytes (identity save)."""
@@ -1545,6 +1559,7 @@ def save_as(ss, mid, src, dest, overwrite=False, new_bytes=None, manifest=None):
     return r
 
 
+@_release_frozen
 def save_as_light(ss, mid, src, dest, overwrite=False):
     """SAVE AS with LIMITED verification (rvtballet.lightverify) for models too large for the element-level verify. Explicit opt-in, SAVE AS only: never used for overwrite."""
     from .lightverify import light_verify
@@ -1559,6 +1574,7 @@ def save_as_light(ss, mid, src, dest, overwrite=False):
     return r
 
 
+@_release_frozen
 @_pre2024_gate
 def save_overwrite(ss, mid, src, force=False, new_bytes=None, manifest=None):
     """SAVE! : overwrite the source (needs allow_overwrite + open gate; Conflict if the file changed since load unless force)"""
@@ -1672,6 +1688,7 @@ def _refuse_edit_of_deleted(prior, new_ops):
         if o.get('op') == 'delete': gone.add(o.get('eid'))
 
 
+@_release_frozen
 def add_edit(ss, mid, src, op):
     """record an edit after a trial replay on the loaded bytes (so an op the writer cannot apply is refused now, not at save time)"""
     from .edit import apply_full, validate_op
