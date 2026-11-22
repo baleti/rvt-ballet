@@ -12,7 +12,7 @@ with guest.vmlock():
             guest.put(f, 'C:/wl/' + base)
             cs = open(os.path.expanduser('~/src/rvt-ballet/tools/rvt_revit_addfill.cs')).read().replace('__FILE__', 'C:/wl/' + base).replace('__OUT__', 'C:/wl/out_' + base)
             out = guest.run_job(year, port, cs, 'raddfill%d' % i, 300)
-            print(base, [l for l in out.replace('\r', '').splitlines() if l.startswith('RESULT')][:1], flush=True)
+            print('GUEST_OUT', out[-900:].replace('\r','')); print(base, [l for l in out.replace('\r', '').splitlines() if l.startswith('RESULT')][:1], flush=True)
             if 'RESULT ok' in out:
                 ok = bool(guest.get('C:/wl/out_' + base, os.path.join(outd, 'revit_addfill_%d_%s' % (year, os.path.basename(f))), timeout=900)); print('copy-out', 'ok' if ok else 'FAILED (file not copied)', flush=True)
             guest.down(year); break

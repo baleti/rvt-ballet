@@ -9,7 +9,8 @@ try {
   using (var t = new Transaction(d, "add fill")) {
     t.Start();
     var fp = new FillPattern("WL twin pattern", FillPatternTarget.Drafting, FillPatternHostOrientation.ToHost);
-    fp.SetFillGrids(new FillGrid[] { new FillGrid(0, 0, 0, 0.1, 0) });
+    var fg = new FillGrid(); fg.Angle = 0; fg.Origin = new UV(0, 0); fg.Shift = 0; fg.Offset = 0.1;
+    fp.SetFillGrids(new FillGrid[] { fg });
     var fe = FillPatternElement.Create(d, fp);
     log.AppendLine("NEWID " + fe.Id.ToString());
     t.Commit();
