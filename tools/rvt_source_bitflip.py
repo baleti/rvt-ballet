@@ -11,7 +11,7 @@ from aiohttp.test_utils import TestClient, TestServer
 PARAM = os.environ.get('PARAM', 'Comments')
 g = lambda x: (x.get('params', x) if isinstance(x, dict) else {})
 async def main(src, n, seed):
-    R = random.Random(seed); data = open(src, 'rb').read(); ext = os.path.splitext(src)[1]; c = collections.Counter(); bad = []; savedpos = []
+    R = random.Random(seed); data = open(src, 'rb').read(); ext = os.path.splitext(src)[1]; c = collections.Counter(); why = ''; bad = []; savedpos = []
     base = rvt_params.params(src); eid = next(e for e, d in base.items() if g(d).get(PARAM, None) is not None and (g(d).get(PARAM) == '' or os.environ.get('PARAM')))
     for i in range(n):
         work = _T + '/w%d%s' % (i, ext); b = bytearray(data); pos = R.randrange(len(b)); b[pos] ^= (0 if os.environ.get('NOFLIP') else 1) << R.randrange(8); open(work, 'wb').write(b); flipped = bytes(b)
@@ -22,12 +22,13 @@ async def main(src, n, seed):
             cl.session._timeout = aiohttp.ClientTimeout(total=None)
             try:
                 await cl.get('/api/m/m/saveinfo')
-                r = await cl.post('/api/m/m/edit', json={'op': 'set_string', 'eid': eid, 'param': PARAM, 'value': 'flip %d' % i}); st = r.status
-                if st == 200: r = await cl.post('/api/m/m/save', json={}); st = r.status
-            except Exception as e: st = -1
+                r = await cl.post('/api/m/m/edit', json={'op': 'set_string', 'eid': eid, 'param': PARAM, 'value': 'flip %d' % i}); st = r.status; why = (await r.text())[:200]
+                if st == 200: r = await cl.post('/api/m/m/save', json={}); st = r.status; why = (await r.text())[:200]
+            except Exception as e: st = -1; why = repr(e)[:200]
         cur = open(work, 'rb').read()
         if st != 200:
             c['REFUSED'] += 1
+            if os.environ.get('SHOWWHY'): print('why', i, st, why, flush=True)
             if cur != flipped: c['ORIG_CHANGED'] += 1; bad.append((i, hex(pos), 'original changed'))
         else:
             c['SAVED'] += 1; savedpos.append(pos)
