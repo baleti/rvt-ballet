@@ -14,6 +14,7 @@ for pn in [x for x in S if x.startswith('Partitions/')]:
     for k, (code, x1, x2) in sorted(exp.items()):
         g = pt.gaps[k]; u = struct.unpack_from('<8I', bytes(g))
         if (u[2], u[3], u[5]) != (code, x1, x2):
-            print('patch %s gap %d: code/X1/X2 %s -> %s' % (pn, k, (u[2], u[3], u[5]), (code, x1, x2))); struct.pack_into('<II', g, 8, code, x1); struct.pack_into('<I', g, 20, x2); n += 1
+            print('patch %s gap %d: code/X1/X2 %s -> %s' % (pn, k, (u[2], u[3], u[5]), (code, x1, x2))); struct.pack_into('<II', g, 8, code, x1); struct.pack_into('<I', g, 20, x2); pt.mem[k + 1]['f1'] = code; n += 1      # the editor re-tags piece codes from the member's carried f1 on save
+
 print('patched frames:', n)
 ed.save(dst)
