@@ -45,6 +45,13 @@ def parse(txt):
     r['opened'] = r['raw_ok'] and r['cmp'] == ('0', '0') and r['bboxnull'] is not None and 'CorruptModel' not in txt and not any('Repair' in d for d in r['dialogs'])
     return r
 
+def volatile_flip_ok(why):
+    """The 'differing ids proven volatile on the unedited control' rescue may turn a FAIL into PASS only when the differing ids were
+    the ONLY reason: 'untouched elements: N differ outside allowed, 0 undeclared missing, 0 new'. c5x-opusdiag 2026-11-22: cases30
+    fp25_p31 (2025 fill-pattern ADD, element silently dropped, its id taken by the shifted load-time block) failed with '58 differ,
+    0 undeclared missing, 1 new' and the rescue printed PASS for the dropped element."""
+    return why.startswith('untouched') and ', 0 undeclared missing, 0 new' in why
+
 def verdict(c, o, exp, allowed, emit=print):
     """c, o = parse() of control and output. Returns (code, why): 0 PASS, 1 FAIL, 2 no usable oracle output."""
     import rvt_expect_check as X
@@ -232,7 +239,7 @@ def judge_batch(cases, wd):
                             lines.append('EXPLAIN %d %s: %s' % (k, a_.split('|')[0], '; '.join('%s: %s -> %s' % (n, fa.get(n), fb.get(n)) for n in sorted(set(fa) | set(fb)) if fa.get(n) != fb.get(n))[:600] or 'params equal; tail %r -> %r' % (a_[-160:], b_[-160:])))
                         elif pc['eh'][k] != parse(ec)['eh'].get(k): lines.append('EXPLAIN %d unstable in the UNEDITED control: hash changed between two opens (volatile)' % k); newvol.append(k)
                         else: lines.append('EXPLAIN %d unstable only in the output: hash changed between two opens of the output (kept as FAIL)' % k)
-                    if newvol and set(newvol) >= set(ids):      # every differing id is proven volatile on the unedited control: the verdict is the rest of the checks (all passed)
+                    if newvol and set(newvol) >= set(ids) and volatile_flip_ok(why):      # every differing id is proven volatile on the unedited control AND nothing else failed (no missing, no new element)
                         vf = os.path.join(CAC, 'volatile_%s_%s_%s.txt' % (c['year'], c['osha'][:24], cshash)); open(vf, 'a').write(''.join('VOLATILE %d\n' % k for k in newvol))
                         code, why = 0, 'control and output open clean, readback exact, differing ids %s proven volatile on the unedited control (added to the noise floor)' % newvol
             force_twin = os.environ.get('RVT_JUDGE1_TWIN_FORCE') == '1' and code == 0      # evidence only: run the twin on a PASS too, never changes the verdict

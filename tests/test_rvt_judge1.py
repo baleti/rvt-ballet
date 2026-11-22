@@ -112,3 +112,13 @@ def test_warn_diff_counts_new_and_resolved(tmp_path):
     o.write_text("FAILURE Warning A\nFAILURE Warning C\nFAILURE Warning C\nDIALOG d\n")
     new, gone = w.diff(str(c), str(o))
     assert new == {"FAILURE Warning C": 2} and gone == {"FAILURE Warning A": 1, "FAILURE Warning B": 1}
+
+def test_volatile_rescue_never_hides_a_new_or_missing_element():      # cases30 fp25_p31: dropped ADD + 58 volatile ids printed PASS
+    assert J.volatile_flip_ok('untouched elements: 58 differ outside allowed, 0 undeclared missing, 0 new')
+    assert not J.volatile_flip_ok('untouched elements: 58 differ outside allowed, 0 undeclared missing, 1 new')
+    assert not J.volatile_flip_ok('untouched elements: 58 differ outside allowed, 2 undeclared missing, 0 new')
+    assert not J.volatile_flip_ok('ADD: expected new element(s) [9] missing in the Revit view of the output (silently dropped)')
+def test_dropped_add_in_generated_block_fails_before_rescue():      # the base verdict itself must FAIL with '1 new' (shifted block, our element absent)
+    G = "aaaaaaaa"; c = {**BASE, 10: G, 11: G, 12: G}
+    code, why = J.verdict(J.parse(txt(c)), J.parse(txt({**BASE, 11: G, 12: G, 13: G})), [], {10}, lambda s: None)
+    assert code == 1 and not J.volatile_flip_ok(why), why
