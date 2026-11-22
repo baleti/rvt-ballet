@@ -77,6 +77,7 @@ class Editor:
         """fn(raw bytes)->new raw for a single-gzip-member Global/* stream"""
         c=self.m.c; s=rvtw.Stream(c.streams()[name].data); P=s.payload; st0=P.find(rvtw.GZ)
         raw,end=rvtw.read_member(P,st0); new=fn(raw)
+        if new==raw and not os.environ.get('WLEDIT_RESTORE_NOOP'): return      # c3x-opusjudge 2026-11-22: content unchanged -> keep the stored bytes (Revit 2020 rejected a 2020 text-note ADD whose Latest was only RE-STORED, content identical; restoring the source's stored Latest made it open: lat20)
         tgt=(end-8)-(st0+10)
         try: mem=rvtw.gz_member(new,P[st0:st0+10],tgt) if os.environ.get('EXACT') else rvtw.gz_member(new,P[st0:st0+10],None)
         except ValueError: mem=rvtw.gz_member(new,P[st0:st0+10],None)
