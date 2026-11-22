@@ -726,7 +726,6 @@ def _rvtedit_pass(a, b, ops):
                         try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
                         except Exception: _fy = 0
                         if _fy not in (2024, 2025, 2026): raise EditError('element %d: Revit link instance move is only verified on Revit 2024/2025/2026 files (this file is %s): refused' % (o['eid'], _fy or 'unknown'))
-                    elif _cls not in MOVE_VM_VERIFIED and os.environ.get('RVTBALLET_MOVE_ANY') != '1': raise EditError('element %d is a %s: moving this class has no Revit-verified implementation (verified: %s), so the move is refused' % (o['eid'], _cls, ', '.join(sorted(MOVE_VM_VERIFIED))))
                     elif _cls == 'SWall' and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # isolated straight walls only; rvtedit.move adds the hosted/cutting-dependents and touching-wall (auto-join) refusals
                         import re as _re, cfb as _cfb
                         try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
@@ -734,6 +733,7 @@ def _rvtedit_pass(a, b, ops):
                         if _fy not in WALL_MOVE_YEARS: raise EditError('element %d is a wall: wall move is only Revit-verified on %s files (this file is %s): refused, nothing changed' % (o['eid'], '/'.join(map(str, WALL_MOVE_YEARS)), _fy or 'unknown'))
                         _wb = _wall_not_isolated(ed, o['eid'])
                         if _wb: raise EditError('element %d is a wall that is not isolated (%s): Revit moves joined walls together with their neighbours (end params, envelopes, edge history), the writer would leave them stale, so the move is refused; nothing changed' % (o['eid'], ', '.join(_wb)))
+                    elif _cls not in MOVE_VM_VERIFIED and os.environ.get('RVTBALLET_MOVE_ANY') != '1': raise EditError('element %d is a %s: moving this class has no Revit-verified implementation (verified: %s), so the move is refused' % (o['eid'], _cls, ', '.join(sorted(MOVE_VM_VERIFIED))))
                     ed.move(o['eid'], o['dx'], o['dy'], o['dz'])
                 except NotImplementedError as ne:
                     if ('class Level' in str(ne) or 'class Grid' in str(ne)) and os.environ.get('RVTBALLET_ENABLE_LEVELMOVE') == '1': _move_datum(ed, dict(o, cls='Level' if 'class Level' in str(ne) else 'Grid')); continue      # view annotations (TextNote): origin in TextElement.m_orig, 2D in the view plane
