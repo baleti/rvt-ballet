@@ -1,9 +1,9 @@
-"""rvt_add_level_gen on a file whose Latest level registries do not match the known layout (HVAC 2024) must print REFUSED, exit nonzero and leave no output (no traceback). Local-only corpus sample; skipped when absent."""
+"""rvt_add_level_gen on a file whose Latest level registries do not match the known layout (Site 2024, original unsaved Structural 2025) must print REFUSED, exit nonzero and leave no output (no traceback). Local-only corpus sample; skipped when absent."""
 import os, subprocess, sys, tempfile, unittest
 TOOL = os.path.join(os.path.dirname(__file__), '..', 'tools', 'rvt_add_level_gen.py')
 F = os.path.expanduser('~/rvt-research/corpus/2024/42_Snowdon_Towers_Sample_HVAC.rvt')
 class T(unittest.TestCase):
-    def test_refused_clean(self): self._run(F)
+    def test_refused_clean_2025(self): self._run(os.path.expanduser('~/rvt-research/corpus/2025/49_Snowdon_Towers_Sample_Structural.rvt'))
     def test_refused_clean_site(self): self._run(os.path.expanduser('~/rvt-research/corpus/2024/47_Snowdon_Towers_Sample_Site.rvt'))
     def _run(self, F):
         if not os.path.exists(F): self.skipTest('sample not present')
