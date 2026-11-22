@@ -10,10 +10,9 @@ var d = app.OpenDocumentFile(@"C:\wl\door_base.rvt");
 var syms = new FilteredElementCollector(d).OfCategory(BuiltInCategory.OST_Doors).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().ToList();
 Console.WriteLine("door symbols " + syms.Count);
 if (syms.Count == 0) {
-  var root = Directory.GetDirectories(@"C:\ProgramData\Autodesk", "RVT*").SelectMany(x => Directory.GetFiles(x, "*.rfa", SearchOption.AllDirectories)).Where(f => f.Contains("Doors") && f.Contains("Single")).ToList();
-  Console.WriteLine("rfa found " + root.Count);
-  if (root.Count > 0) using (var t = new Transaction(d, "lf")) { t.Start(); Family fam; d.LoadFamily(root[0], out fam); t.Commit(); }
+  using (var t = new Transaction(d, "lf")) { t.Start(); Family fam; Console.WriteLine("load " + d.LoadFamily(@"C:\wl\door_fam.rfa", out fam)); t.Commit(); }
   syms = new FilteredElementCollector(d).OfCategory(BuiltInCategory.OST_Doors).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().ToList();
+  Console.WriteLine("door symbols after load " + syms.Count);
 }
 var wall = new FilteredElementCollector(d).OfClass(typeof(Wall)).Cast<Wall>().First(w => w.Location is LocationCurve lc && lc.Curve.Length > 8 && w.Document.GetElement(w.LevelId) != null);
 var lc2 = (LocationCurve)wall.Location; var p = lc2.Curve.Evaluate(0.5, true);
@@ -22,6 +21,6 @@ using (var t = new Transaction(d, "door")) { t.Start(); var s = syms.First(); if
 d.SaveAs(@"C:\wl\out\door.rvt", new SaveAsOptions { OverwriteExistingFile = true }); d.Close(false); Console.WriteLine("done");'''
 os.makedirs(out, exist_ok=True)
 with guest.vmlock():
-    guest.put(base, 'C:/wl/door_base.rvt'); p = guest.fresh(YEAR)
+    guest.put(base, 'C:/wl/door_base.rvt'); guest.put(os.path.expanduser(os.environ.get('DOOR_RFA', '~/rfa-thumbs/gt/063_Doors_IntSgl.rfa')), 'C:/wl/door_fam.rfa'); p = guest.fresh(YEAR)
     o = guest.run_job(YEAR, p, cs, 'doorwit', 3000); print(o[-1500:])
     guest.get('C:/wl/out/door.rvt', out + '/door.rvt', 900); guest.down(YEAR)
