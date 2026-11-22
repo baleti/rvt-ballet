@@ -28,6 +28,11 @@ def test_shrink_span_below_first_part():
     p._replace(4, 8, b'WW')
     assert b''.join(bytes(m['raw']) for m in p.mem) == b'aaaaWWbbbb' and sizes(p) == [6, 4]
 
+def test_three_member_span_keeps_all_cuts():
+    p = mk([b'aaAA', b'BBBB', b'CCcc'])
+    p._replace(2, 8, b'12345678')
+    assert sizes(p) == [4, 4, 4] and b''.join(bytes(m['raw']) for m in p.mem) == b'aa12345678cc'
+
 if __name__ == '__main__':
     for n, f in list(globals().items()):
         if n.startswith('test_'): f(); print('ok', n)

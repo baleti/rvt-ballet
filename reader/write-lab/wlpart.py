@@ -61,15 +61,15 @@ class Partition:
         k,a=self.locate(off); m=self.mem[k]
         if a+oldlen>len(m['raw']):      # deletion/replacement spanning a member boundary: the new bytes go into the first member, the rest is cut from the following members
             # c6x-rvtread 2026-11-22 (2026 Snowdon Site, same-value rewrite of a record that starts 4 B before a member cut: Revit 2026 CorruptModelException): keep the member boundary where Revit put it. The replacement is split like the old bytes were: the first `first` bytes (or all of it, when shorter) stay in the first member, the remainder replaces the consumed head of the last touched member. Before, ALL new bytes went into the first member and the following members were cut, which moved the cut by the record length.
-            first=len(m['raw'])-a; head=bytes(new[:first]); tail=bytes(new[first:])
-            m['raw'][a:]=head; m['dirty']=True; m['delta']+=len(head)-first
-            rest=oldlen-first; j=k+1; last=None
+            new=bytes(new); first=len(m['raw'])-a; rest=oldlen-first; segs=[(m,a,first)]; j=k+1   # (member, start, old bytes consumed)
             while rest>0:
                 assert j<self.n, 'edit runs past the last member'
-                mj=self.mem[j]; take=min(rest,len(mj['raw'])); del mj['raw'][:take]; mj['dirty']=True; mj['delta']-=take; rest-=take; last=mj; j+=1
-            if tail:
-                if last is None: m['raw']+=tail; m['delta']+=len(tail)
-                else: last['raw'][:0]=tail; last['delta']+=len(tail)
+                mj=self.mem[j]; take=min(rest,len(mj['raw'])); segs.append((mj,0,take)); rest-=take; j+=1
+            pos=0
+            for idx,(mm,st,tk) in enumerate(segs):       # every cut stays: each member gets as many new bytes as it gave old ones, the last touched member takes the size change
+                last=idx==len(segs)-1
+                chunk=new[pos:] if last else new[pos:pos+tk]; pos+=len(chunk)
+                mm['raw'][st:st+tk]=chunk; mm['dirty']=True; mm['delta']+=len(chunk)-tk
             return k
         m['raw'][a:a+oldlen]=new; m['dirty']=True; m['delta']+=len(new)-oldlen
         return k
