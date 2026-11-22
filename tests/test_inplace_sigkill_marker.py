@@ -1,15 +1,15 @@
 """SIGKILL (uncatchable, no cleanup possible) at several moments of an in-place save: afterwards the target is either byte-identical to the original or a complete file (check clean) with backup == original; no .tmp leftovers beside it. python tests/test_inplace_signals.py"""
 import os, sys, shutil, hashlib, subprocess, tempfile, time, signal
-S = os.path.expanduser("~/rvtfix/corpus/2024/42_Snowdon_Towers_Sample_HVAC.rvt")
+S = os.path.expanduser(os.environ.get("SK_SRC") or "~/rvtfix/corpus/2024/42_Snowdon_Towers_Sample_HVAC.rvt"); YEAR = os.environ.get("SK_YEAR", "2024")      # SK_SRC / SK_YEAR / SK_FRACS: same marker kills on another year (c2x-rvtquery)
 if not os.path.exists(S): print("skipped"); sys.exit(0)
 BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin", "rvt-ballet")
 sha = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()
-CASES = [(signal.SIGKILL, d) for d in (5, 25, 50, 75, 95, 100)]
+CASES = [(signal.SIGKILL, d) for d in map(int, os.environ.get("SK_FRACS", "5,25,50,75,95,100").split(","))]
 T = tempfile.mkdtemp(); fails = []
 try:
     for sg, delay in CASES:
         D = "%s/%s_%d" % (T, sg.name, delay); os.makedirs(D); P = D + "/ip.rvt"; shutil.copy(S, P); before = sha(P)
-        open(D + "/gate.json", "w").write(chr(123) + chr(34) + "rvt" + chr(34) + ": " + chr(123) + chr(34) + "2024" + chr(34) + ": " + chr(34) + "open" + chr(34) + chr(125) + chr(125))
+        open(D + "/gate.json", "w").write(chr(123) + chr(34) + "rvt" + chr(34) + ": " + chr(123) + chr(34) + YEAR + chr(34) + ": " + chr(34) + "open" + chr(34) + chr(125) + chr(125))
         env = dict(os.environ, SAVEGATE_JOURNAL=D + "/j", SAVEGATE_CACHE=D + "/c", RVTBALLET_ALLOW_OVERWRITE="1", SAVEGATE_GATE=D + "/gate.json")
         p = subprocess.Popen([BIN, "edit", P, "--in-place", "--set-string", "1365188", "Mark", "sig"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, start_new_session=True)
         # marker kill: wait until a new file beside the target (the tmp copy) reaches FRAC of the source size, then SIGKILL
