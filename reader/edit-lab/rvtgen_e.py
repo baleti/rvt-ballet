@@ -1,6 +1,6 @@
 """rvtgen: add many generated elements (clones of template records) to a Revit-written .rte/.rvt using my own writer (see LOG.md M9-M11).
 Seed = a Revit-saved file that already contains ONE element of the wanted kind (its header/record/dummy-item records are the templates)."""
-import sys,struct,os,zlib; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,os,zlib; sys.path.insert(0,os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'write-lab'))
 os.environ.setdefault('RVT_GEOM','1')
 import wledit,wlrec,rvtw,cfb,wlpart
 

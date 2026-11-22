@@ -2,7 +2,7 @@
     ed=Edit(src); ed.set_string(eid,old,new); ed.delete(eid,...); ed.save(dst)
 Findings: Gen.locate's 'zone' heuristic also matches 21-byte tag-0x100 (L=1) byte patterns that are not records (a Wall id appears 8 times);
 deleting them breaks the record chain -> zone candidates with L<2 are dropped here."""
-import sys,os,re; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,os,re; sys.path.insert(0,os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'write-lab'))      # was hardcoded ~/...: another checkout (remote-host) mixed write-lab versions
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import rvtgen_e as rvtgen
 def _modify_span(e,eid,edits,which=0):
@@ -959,7 +959,7 @@ class Edit:
         """new straight wall: the writer's fitted wall template (Revit-made rosetta wall) with level/type/phase ids remapped to this project;
         registered in Global/Latest next to like_wall (an existing wall of the project)"""
         import struct,genlib,genlib2,rvtgen
-        WL='~/rvt-research/write-lab/'
+        WL=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'write-lab')+'/'
         import re as _re, cfb as _cfb
         try: _fy=int(_re.search(r'(20[12]\d)',bytes(_cfb.CFB(open(self.src,'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le','ignore')).group(1))
         except Exception: raise RuntimeError('add_wall: cannot read the Revit version of the file; refused')
