@@ -7,4 +7,7 @@ for needle in ('Level.Create(d, 60)', 'Grid.Create(d', 'NewFamilyInstance(new XY
     assert needle in cs, needle
 try: m.cs_for('bogus:1', 't', 'x.rvt'); raise AssertionError('accepted unknown op')
 except SystemExit: pass
+cs = m.cs_for('addroom:10:7.5;adddoor:0:7.5', 't', 'C:\\x.rvt')      # c3x-opusjudge: Revit-made room/door bases
+for needle in ('NewRoom(lv, new UV(10, 7.5))', 'OST_Doors', 'new XYZ(0, 7.5, lv.Elevation), sym, host, lv'):
+    assert needle in cs, needle
 print('diff_vm new ops OK')
