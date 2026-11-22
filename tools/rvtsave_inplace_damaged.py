@@ -22,15 +22,18 @@ async def trial(eid, data, k, ro=None):
     if ro == 'file': os.chmod(work, 0o444)
     if ro == 'dir': os.chmod(d, 0o555)
     models = server.Models(); models.m['m'] = {'dir': d, 'name': 'a', 'src': work}; es = ss = None; code = ''
+    import resource
     try:
         async with TestClient(TestServer(server.make_app(models))) as c:
             c.session._timeout = aiohttp.ClientTimeout(total=None)
             r = await c.get('/api/m/m/saveinfo')
             r = await c.post('/api/m/m/edit', json={'op': 'set_string', 'eid': eid, 'param': 'Comments', 'value': 'dmg %d' % k}); es = r.status
             if es == 200:
+                if ro == 'fsize': resource.setrlimit(resource.RLIMIT_FSIZE, (len(data) // 2, resource.RLIM_INFINITY))
                 r = await c.post('/api/m/m/save', json={}); ss = r.status; j = await r.json(); code = str(j.get('code') or '')
             else: j = await r.json(); code = str(j.get('code') or '')
     except Exception as e: code = 'EXC ' + type(e).__name__
+    if ro == 'fsize': resource.setrlimit(resource.RLIMIT_FSIZE, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
     left = [f for f in os.listdir(d) if f not in ('w.rvt', 'real.rvt') and not f.startswith('m')]
     same = sha(work) == before
     if ro == 'link': print('  link kept=%s target_size=%d (orig %d)' % (os.path.islink(work), os.path.getsize(real), len(data)))
@@ -42,7 +45,7 @@ async def trial(eid, data, k, ro=None):
 async def main(src, mode, n, seed):
     b = open(src, 'rb').read(); r = random.Random(seed)
     eid = [e for e, dd in rvt_params.params(src).items() if (dd.get('params', dd) if isinstance(dd, dict) else {}).get('Comments') == ''][0]
-    if mode in ('rofile', 'rodir', 'link'): cases = [b]
+    if mode in ('rofile', 'rodir', 'link', 'fsize'): cases = [b]
     elif mode == 'tiny': cases = [b'', b[:1]]
     elif mode == 'trunc': cases = [b[:int(len(b) * f)] for f in (0.001, 0.5, 0.999)] + [b[:-4096]] + [b[:r.randrange(1, len(b))] for _ in range(max(0, n - 4))]
     else:
@@ -51,6 +54,6 @@ async def main(src, mode, n, seed):
             x = bytearray(b); x[r.randrange(len(x))] ^= 1 << r.randrange(8); cases.append(bytes(x))
     tot = collections.Counter()
     for k, data in enumerate(cases):
-        line, kind = await trial(eid, data, k, {'rofile': 'file', 'rodir': 'dir', 'link': 'link'}.get(mode)); tot[kind] += 1; print(mode, k, len(data), line, flush=True)
+        line, kind = await trial(eid, data, k, {'rofile': 'file', 'rodir': 'dir', 'link': 'link', 'fsize': 'fsize'}.get(mode)); tot[kind] += 1; print(mode, k, len(data), line, flush=True)
     print('SUMMARY', mode, dict(tot))
 asyncio.run(main(sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])))
