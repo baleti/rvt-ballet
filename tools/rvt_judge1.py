@@ -112,10 +112,16 @@ def _cs_lit(s):
             o.extend('\\u%04x' % int.from_bytes(b[i:i + 2], 'little') for i in range(0, len(b), 2))
     return ''.join(o)
 
+def guest_cs_text():
+    """guest C# template. The stored-warnings line (//WARNLINE, WARN/WARNCOUNT) is ON by default since 2026-11-22: it compiled and
+    logged on Revit 2020/2021/2022/2023 (rme_basic 124 warnings each) and 2026 (HVAC 67). RVT_JUDGE1_WARN=0 strips it.
+    It is logged only, never a verdict rule; the control cache key (sha of the .cs file) is unchanged."""
+    return ''.join(l for l in open(CS).read().splitlines(True) if os.environ.get('RVT_JUDGE1_WARN') != '0' or '//WARNLINE' not in l)
+
 def guest_run(guest, year, f, loc, par, tag, wd, tries=3, ed=(), twin='', timeout=0, ext=None):
     """one open of f in the guest; returns j1 text or None (infrastructure). ext: guest-side extension (default: f's own)"""
     base = tag + (ext or os.path.splitext(f)[1])
-    cs = ''.join(l for l in open(CS).read().splitlines(True) if os.environ.get('RVT_JUDGE1_WARN') == '1' or '//WARNLINE' not in l)      # c3x-opusjudge: stored-warnings line is opt-in until compiled on every Revit year
+    cs = guest_cs_text()
     cs = cs.replace('__FILE__', 'C:/wl/' + base).replace('__TAG__', tag).replace('__SCREEN__', '1' if os.environ.get('RVT_JUDGE1_SCREEN') else '0').replace('__LOCIDS__', ','.join(loc)).replace('__TWIN__', _cs_lit(twin)).replace('__KEEP__', '1' if os.environ.get('RVT_JUDGE1_KEEP_SAVED') else '0').replace('__EDIDS__', ','.join(str(x) for x in ed)).replace('__PARITEMS__', _cs_lit(RS.join(par))).replace('__IDT__', 'long' if year >= 2024 else 'int')
     # Revit 2020-2023 API has no ElementId(long) constructor (CS1503 compile error): the id type is per year
     for k in range(tries):
