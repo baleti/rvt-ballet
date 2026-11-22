@@ -202,6 +202,21 @@ def check_memory(path, buf=None):
                      % (size / 2 ** 20, '%d' % rows if rows else '?', need / 2 ** 30, max(budget, 0) / 2 ** 30))
 
 
+import contextlib
+@contextlib.contextmanager
+def _pre2024_open(src):
+    """opening (loading) a 2020-2023 file is allowed while RVTBALLET_PRE2024_OPS=1; what can be SAVED is decided per op by _pre2024_gate"""
+    y = None
+    if os.environ.get('RVTBALLET_PRE2024_OPS') == '1':
+        try:
+            with open(src, 'rb') as f: y = _buf_year(f.read())
+        except OSError: y = None
+    if y not in PRE2024_OPS: yield; return
+    from savegate import adapters
+    old = adapters.RVT_WRITABLE; adapters.RVT_WRITABLE = tuple(old) + (y,)
+    try: yield
+    finally: adapters.RVT_WRITABLE = old
+
 class SaveSessions:
     """one savegate Doc per model id, opened lazily from the source .rvt (fingerprint taken at first use = load time)"""
     def __init__(self, cfg=None):
@@ -228,7 +243,7 @@ class SaveSessions:
             pass      # the memory estimate is enforced when a non-limited save starts (save_as / save_overwrite), not at open
             if d is not None: d.close(); self.docs.pop(mid, None)       # replaced: do not leak its journal
             from savegate import rvt_elements
-            d = sg.open_doc(src, _cached_adapter()(elements_fn=rvt_elements.elements), cfg=self.cfg)      # element-level verify
+            with _pre2024_open(src): d = sg.open_doc(src, _cached_adapter()(elements_fn=rvt_elements.elements), cfg=self.cfg)      # element-level verify
             if d.version == '?':          # an explicit adapter skips pick_adapter's refusal of non-Revit bytes
                 d.close()
                 if open(src, 'rb').read(8) == b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1': raise SourceDamaged('the model file is damaged (an OLE container whose Revit streams cannot be read); nothing was written')
@@ -1393,6 +1408,31 @@ def noop_numeric_warnings(ops):
     return ['element %s: Unconnected Height was changed in the file, but if this wall\'s top is attached to a level Revit ignores that stored value and the wall keeps its height; change Top Offset / Base Offset instead, or verify in Revit' % o.get('eid') for o in ops if o.get('op') == 'set_num' and o.get('param') == 'Unconnected Height']
 
 
+# Per-operation year gate for Revit 2020-2023 (c7x-opusyears). The savegate year list (RVT_WRITABLE) is year-wide, so a pre-2024 year can not be enabled
+# without enabling every op. This table lets ONLY the listed ops through, and ONLY when RVTBALLET_PRE2024_OPS=1 (default OFF until 3 files per year are VM-green).
+# Evidence per op (Autodesk samples, Revit VM judged): set_string 2020-2023 (Construction/rme templates), move of a family instance 2020-2023 (rst_basic/rme_basic).
+PRE2024_OPS = {'2020': {'set_string', 'move'}, '2021': {'set_string', 'move'}, '2022': {'set_string', 'move'}, '2023': {'set_string', 'move'}}
+def _buf_year(buf):
+    import re, cfb
+    try: t = cfb.CFB(bytes(buf)).streams()['BasicFileInfo'].data.decode('utf-16le', 'ignore')
+    except Exception: return None
+    m = re.search(r'(20[12]\d)', t); return m.group(1) if m else None
+def _pre2024_gate(fn):
+    import functools
+    @functools.wraps(fn)
+    def w(ss, mid, src, *a, **k):
+        if os.environ.get('RVTBALLET_PRE2024_OPS') != '1' or k.get('new_bytes') is not None: return fn(ss, mid, src, *a, **k)
+        sg = _import(); ops = list(ss.edits(mid).ops)
+        if sg is None or not ops: return fn(ss, mid, src, *a, **k)
+        y = _buf_year(ss.doc(mid, src).buf); ok = PRE2024_OPS.get(y)
+        if not ok or any(o.get('op') not in ok for o in ops): return fn(ss, mid, src, *a, **k)
+        from savegate import adapters
+        old = adapters.RVT_WRITABLE; adapters.RVT_WRITABLE = tuple(old) + (y,)
+        try: return fn(ss, mid, src, *a, **k)
+        finally: adapters.RVT_WRITABLE = old
+    return w
+
+@_pre2024_gate
 def save_as(ss, mid, src, dest, overwrite=False, new_bytes=None, manifest=None):
     """SAVE AS: never touches the source. new_bytes defaults to the loaded bytes (identity save)."""
     if os.path.exists(dest) and (os.path.normcase(os.path.realpath(dest)) == os.path.normcase(os.path.realpath(src)) or os.path.samefile(dest, src)): raise BadDest('destination is the source file (use SAVE to overwrite)')      # library-level guard: SAVE AS must never reach the in-place path (workshared/group/layout gates live in save_overwrite)
@@ -1427,6 +1467,7 @@ def save_as_light(ss, mid, src, dest, overwrite=False):
     return r
 
 
+@_pre2024_gate
 def save_overwrite(ss, mid, src, force=False, new_bytes=None, manifest=None):
     """SAVE! : overwrite the source (needs allow_overwrite + open gate; Conflict if the file changed since load unless force)"""
     _cloud_gate(src); _network_gate(src); ss.progress.pop(mid, None); _stage(ss, mid, 'applying edits'); d = ss.doc(mid, src); d.adapter.report = lambda t: _stage(ss, mid, t); _refuse_damaged(d)
