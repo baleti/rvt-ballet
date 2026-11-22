@@ -1258,6 +1258,10 @@ def _delete(ed, eid):
         ivs = [i for i in allids if cl(i) == 'InitialViewSettings' and any(l[1] == 'InitialViewSettings.m_initialViewId' and int(_re.search(r'\d+', str(l[4])).group(0)) == int(eid) for l in ed.g.e.trace(i)[3])]
         ed.delete(*ids)
         for v in un: ed.set_field(v, 'DBView.m_sheetViewportElemId', b'\xff' * 8, '8s')
+        import rvt_xcache as _xc      # c1x-rvtdel item 157 (ESCAPE): Construction 2024 DBDrawing 269 was accepted as [269] alone while Viewport 268 (id BELOW it, outside the id+1..+8 window) and view 266 still name it (m_dbDrawingId): dangling. Refuse when any surviving Viewport names this drawing
+        _nm = ("'m_dbDrawingId': EID(%d)" % int(eid), "'m_ownerDBViewId': EID(%d)" % int(eid))
+        _left = [int(k2[0]) for k2, r2 in _xc.get_x(ed.src)['recs'].items() if k2[1] == 'Viewport' and int(k2[0]) not in ids and any(n in str(r2.get('fields')) for n in _nm)]
+        if _left: raise EditError('element %d: viewport(s) %s name it but are not part of the delete set this editor reproduces (Revit removes them with the sheet); nothing was changed' % (eid, _left[:5]))
         for i in ivs: ed.set_field(i, 'InitialViewSettings.m_initialViewId', b'\xff' * 8, '8s')
         return ids
     ids = ed.owned_set(eid); ed.delete(*ids); return list(ids)
