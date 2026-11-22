@@ -21,9 +21,15 @@ def counter_fallback(raw, names):
         for m_ in re.finditer(re.escape(struct.pack('<I', L_)) + rb'(?:[\x20-\x7e]\x00){%d}' % (L_ - 1) + rb'[0-9]\x00[\x00-\xff]\x7a\xe1\xff\xff', raw):
             t = raw[m_.start() + 4:m_.start() + 4 + 2 * L_].decode('utf-16-le'); pre = t.rstrip('0123456789')
             if pre and re.search(r'\d$', t) and any(nm.startswith(pre) for nm in names): ms.append((m_.start(), L_, t))
+    ex = [x for x in ms if x[2] in names]    # the counter equal to an existing level name wins (HVAC 2024: 'R2' vs the zero-padded 'M001' counter)
+    if len(ex) == 1: return ex[0]
     return ms[0] if len(ms) == 1 else None
 def bump_counter(raw, mm, names):
     """-> (pos, delete_len, insert_bytes)"""
+    f = counter_fallback(raw, names)
+    if f:
+        s0, L_, t = f; pre = t.rstrip('0123456789'); nt = pre + str(int(t[len(pre):]) + 1)
+        return (s0, 4 + 2 * L_, struct.pack('<I', len(nt)) + nt.encode('utf-16-le'))
     if len(mm) == 1:
         s0 = mm[0].start(); L_ = u32(raw, s0); digs = raw[s0 + 6:s0 + 4 + 2 * L_:2].decode(); nd = str(int(digs) + 1)
         return (s0, 4 + 2 * L_, struct.pack('<I', len(nd) + 1) + 'M'.encode('utf-16-le') + nd.encode('utf-16-le'))
@@ -111,18 +117,18 @@ def patch_v2(raw, levels, new_id, names=None):
     for h in hits:
         if h <= a or u32(raw, h - 4) != n: continue
         try:
-            k1, e1 = var(h - 4); k2, e2 = var(e1); assert k2 == n
-            k3, e3 = std(e2); k4, e4 = std(e3); assert k3 == k4 == n - 1 and u32(raw, e2 + 4) == levels[0]
+            k1, e1 = var(h - 4); k2, e2 = var(e1); k3, e3 = var(e2); k4, e4 = var(e3)   # four registries (std or variable entries), counts n or n-1 (Plumbing 2024: n,n,n-1,n-1; HVAC 2024: n,n-1,n-1,n-1)
+            assert k1 == n and all(k in (n, n - 1) for k in (k2, k3, k4))
         except (AssertionError, struct.error): continue
         cands.append((h - 4, e1, e2, e3, e4, k1))
     assert len(cands) == 1, ('Plumbing-grammar registries not unique', len(cands))
-    r1, e1, e2, e3, e4, k1 = cands[0]
+    r1, e1, e2, e3, e4, k1 = cands[0]; ks = (n, u32(raw, e1), u32(raw, e2), u32(raw, e3))
     mid = [h for h in hits if a < h < r1]; assert len(mid) == 2, ('B/C anchors', mid); b_, c = mid
-    assert u32(raw, b_ - 4) == n and raw[c - 8:c - 4] == b'\1\0\0\0', 'B/C grammar'
+    nb = u32(raw, b_ - 4); assert 0 < nb <= n and raw[c - 8:c - 4] == b'\1\0\0\0', 'B/C grammar'
     m = u32(raw, c - 4); assert 0 < m < 100000 and raw[c:c + 8 * m].count(lo) == 1
-    ops = [(a - 4, 4, struct.pack('<I', n + 1)), (a + 8 * n, 0, struct.pack('<Q', new_id)), (b_ - 4, 4, struct.pack('<I', n + 1)), (c - 8, 0, struct.pack('<QI', new_id, 0)),
+    ops = [(a - 4, 4, struct.pack('<I', n + 1)), (a + 8 * n, 0, struct.pack('<Q', new_id)), (b_ - 4, 4, struct.pack('<I', nb + 1)), (c - 8, 0, struct.pack('<QI', new_id, 0)),
            (c - 4, 4, struct.pack('<I', m + 1)), (c + 8 * m, 0, struct.pack('<Q', new_id))]
-    for cnt_pos, end, k in ((r1, e1, n), (e1, e2, n), (e2, e3, n - 1), (e3, e4, n - 1)):
+    for cnt_pos, end, k in ((r1, e1, ks[0]), (e1, e2, ks[1]), (e2, e3, ks[2]), (e3, e4, ks[3])):
         ops.append((cnt_pos, 4, struct.pack('<I', k + 1))); ops.append((end, 0, entry(new_id)))
     mm = [m_ for L_ in range(2, 6) for m_ in re.finditer(struct.pack('<I', L_) + b'M\x00' + rb'(?:[0-9]\x00){%d}' % (L_ - 1) + rb'[\x00-\xff]\x7a\xe1\xff\xff', raw)]
     ops.append(bump_counter(raw, mm, names))
