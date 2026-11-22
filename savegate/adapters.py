@@ -1299,8 +1299,11 @@ class RvtAdapter:
                 _x = [k for kind in ('modified', 'deleted') for k in manifest.get(kind, ())]
                 _d = {k if isinstance(k, int) else int(k[3:]) for k in _x if isinstance(k, int) or (isinstance(k, str) and k.startswith('el:') and k[3:].isdigit())}
                 if _d and len(_d) == len(_x):      # every declared id understood, else stay silent
-                    _ba = _hl_bad(_hl_entries(bufs[0]), _hl_entries(bufs[1]), _d)
-                    if _ba: pre = pre + [('header_list', 'header-list entries of %d element(s) not named by the edit changed (ids %s)' % (len(_ba), _ba[:5]))]
+                    _ea, _eb = _hl_entries(bufs[0]), _hl_entries(bufs[1]); _ba = _hl_bad(_ea, _eb, _d)
+                    if self.elements_fn and not _ba:      # item 392: a DECLARED id whose header-list entry changed must be an element whose decoded content changed too (8 of 8 entry flips on a declared id were accepted otherwise)
+                        _la, _lb = self.elements_fn(bufs[0]), self.elements_fn(bufs[1])
+                        _ba = sorted(k for k in _d if _ea.get(k) != _eb.get(k) and k in _ea and k in _eb and _la.get(k) == _lb.get(k))
+                    if _ba: pre = pre + [('header_list', 'header-list entries of %d id(s) changed without a declared edit that explains them (ids %s)' % (len(_ba), _ba[:5]))]
             except Exception: pass
         if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted') or manifest.get('modified')):      # c7x-fam2020 11-15 item 369: framing records of a changed partition stay self-consistent: u32 at +2 and +20 = adjacent member length + 8 (0 bad in 598 modify and 3 add partitions, 2024+2025), and every column constant across the SOURCE's 32-byte records keeps that value in the output; closes the add-edit side of gap_framing (Revit 2024 refused a flipped framing byte)
             try:

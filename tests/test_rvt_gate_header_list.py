@@ -16,5 +16,6 @@ def test_flip_refused_with_header_list_reason(tmp_path):
     from savegate.rvt_elements import elements
     ids = sorted(elements(open(CTL, 'rb').read()))
     assert 'header-list' in _try(tmp_path, {'modified': ['el:%d' % ids[0]]})
-def test_declared_flip_not_a_header_list_reason(tmp_path):
-    assert 'header-list' not in _try(tmp_path, {'modified': ['el:163744']})
+def test_declared_flip_with_unchanged_element_refused(tmp_path):
+    # item 392: naming the flipped id as the edit must not excuse a header-list change when the element's decoded content did not change
+    assert 'header-list' in _try(tmp_path, {'modified': ['el:163744']})
