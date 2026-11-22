@@ -6,6 +6,10 @@ import sys, os, struct, zlib, argparse, re
 os.environ.setdefault('RVT_GEOM', '1')
 for p in ('~/rvt-research', '~/rvt-research/write-lab', '~/src/rvt-extract/tools', '~/pubprep/rvt-ballet/tools'): sys.path.insert(0, os.path.expanduser(p))
 import olefile, rvtfmt, rvtw, wledit, rvt_linkadd_build as LB
+def _hook(t, v, tb):
+    if issubclass(t, SystemExit): raise v
+    print('REFUSED: unsupported or unexpected file layout (%s: %s); nothing written' % (t.__name__, v)); sys.exit(1)
+sys.excepthook = _hook
 ap = argparse.ArgumentParser(); ap.add_argument('before'); ap.add_argument('out'); ap.add_argument('--inst', type=int, required=True)
 ap.add_argument('--new1', type=int); ap.add_argument('--new2', type=int); ap.add_argument('--force', action='store_true', help='overwrite an existing OUT'); ap.add_argument('--witness'); ap.add_argument('--clock', type=int); ap.add_argument('--guid', help='32 hex chars (History entry)'); ap.add_argument('--rewrite-contents', action='store_true', help='EXPERIMENTAL: rewrite Contents (counters +1); default leaves it untouched because the 47 B footer changes per Revit save, is not understood, and the rewritten clone la_c failed to open in Revit 2024 (CArchiveException 105)')
 a = ap.parse_args()
