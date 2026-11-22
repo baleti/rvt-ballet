@@ -800,7 +800,6 @@ def _rvtedit_pass(a, b, ops):
             raise EditError('edit refused by the edit backend: %s%s' % (e, hint))
     try: ed.save(b)
     except RuntimeError as e: raise EditError('save refused by the edit backend: %s' % e)
-    try:      # the members this writer actually rewrote, declared to the gate (savegate dirty_members rule): a flip in any OTHER member of the partition is then refused
     _ids = sorted({o['eid'] for o in ops if o['op'] in ('set_type_yesno', 'set_type_eid', 'set_type_material', 'set_type_num')})
     if _ids and os.path.getsize(b) < 400 * 1024 * 1024:      # (a second Gen of a huge file would double the memory: the gate still checks those)      # c1x-rvttype 2026-11-22: a type edit whose output no longer lets the reader find the edited element (seen: yes/no create bypassed onto a 2025 file) must fail here, not reach the gate or the user
         import rvtgen as _rg
@@ -810,6 +809,7 @@ def _rvtedit_pass(a, b, ops):
             for _i in _ids: _g2.e.trace(_i)
         except Exception as _e: raise EditError('type edit refused: the output no longer reads back element %s (%s); nothing was changed' % (_i, type(_e).__name__))
         finally: _g2 = None
+    try:      # the members this writer actually rewrote, declared to the gate (savegate dirty_members rule): a flip in any OTHER member of the partition is then refused
         for pn, pt in ed.g.e.parts.items(): _DIRTY.d.setdefault(pn, set()).update(k for k, m in enumerate(pt.mem) if m.get('dirty'))
     except Exception: _DIRTY.d = None      # unknown: declare nothing (the gate's other checks still apply)
     for _e, _par, _kids, _dx, _dy, _dz in ed.__dict__.get('_asm_moved', []):
@@ -1107,7 +1107,7 @@ MOVE_VM_VERIFIED = {'FamilyInstance', 'ImportInstance', 'TextNote', 'Level', 'Gr
 DELETE_VM_VERIFIED = {'CategoryElem', 'BasePoint', 'BrowserOrganization', 'SWall', 'ColorFillSchema', 'Floor', 'CompoundCeilingType', 'DBViewPlan', 'AutoJoinTracker', 'AssemblyCodeTable', 'Viewport', 'DimensionStyle', 'RoomElem', 'FamilyInstance', 'TextNote', 'IndependentTag', 'RoomTag', 'ScheduleInstance', 'DBViewSchedule', 'ProfileRoof', 'DBDrawing'}      # Revit 2024 VM, single-element delete on the cols2 scene: opens with no repair prompt (SWall: only Revit's own 'Room is not in a properly enclosed region' warning, the true consequence of removing a bounding wall) (c7x-rvtmatrix); RoomElem clean in VM too; FamilyInstance/TextNote/IndependentTag/RoomTag/ScheduleInstance/DBViewSchedule opened clean in the Revit 2024 VM on Snowdon HVAC and Structural (c1x-rvtdel, class-count dumps exact, FamilyInstance cascade took its tags); DBDrawing (sheet, only when _is_sheet; Revit 2024 VM c3x-rvtdel 134: Structural S000 921485 delete, 24 ids = Revit's own, clean open cmp 0/0, element missing, walls 58/56 as baseline; n=1) was REMOVED earlier: delete leaves the sheet's Viewport with m_dbDrawingId pointing at the deleted sheet (dangling; Revit cascades the viewport), the VM open compare did not see it; extend only with a VM verdict
 
 
-CURTAIN_PART_CATS = {-2000171: 'curtain wall mullion', -2000170: 'curtain wall panel', -2000127: 'railing baluster'}      # parts owned by a host system (curtain grid / railing): move and delete refused (see _delete). Balusters c5x-opusyears: 2021 Arch_Link delete saved by the research path, Snowdon Site 2024 delete accepted by the DEFAULT path, no Revit evidence
+CURTAIN_PART_CATS = {-2000171: 'curtain wall mullion', -2000170: 'curtain wall panel', -2000127: 'railing baluster', -2008165: 'division profile'}      # parts owned by a host system (curtain grid / railing): move and delete refused (see _delete). Balusters c5x-opusyears: 2021 Arch_Link delete saved by the research path, Snowdon Site 2024 delete accepted by the DEFAULT path, no Revit evidence
 
 
 def _fi_category(ed, eid):
