@@ -11,7 +11,7 @@ async def run():
     from aiohttp.test_utils import TestClient, TestServer
     import aiohttp, subprocess
     src = os.path.join(_T, 'src.rvt'); shutil.copy(SRC, src); h0 = sha(src); md = os.path.join(_T, 'm'); os.makedirs(md)
-    r = subprocess.run([os.path.join(HERE, 'rvt-ballet'), 'convert', src, _T + '/c0'], capture_output=True, text=True); assert r.returncode == 0, r.stderr[-300:]; db = sqlite3.connect(_T + '/c0/model.sqlite'); EID = db.execute("select %s(id) from el where cls=?" % os.environ.get('GRID_AGG', 'min'), (os.environ.get('GRID_CLS', 'Grid'),)).fetchone()[0]; print('grid', EID); assert EID
+    r = subprocess.run([os.path.join(HERE, 'rvt-ballet'), 'convert', src, _T + '/c0'], capture_output=True, text=True); assert r.returncode == 0, r.stderr[-300:]; db = sqlite3.connect(_T + '/c0/model.sqlite'); EID = db.execute("select id from el where cls=? order by id %s limit 1 offset ?" % ('desc' if os.environ.get('GRID_AGG') == 'max' else 'asc'), (os.environ.get('GRID_CLS', 'Grid'), int(os.environ.get('GRID_OFF', 0)))).fetchone()[0]; print('grid', EID); assert EID
     cases = [('grid_string', {'op': 'set_string', 'eid': EID, 'value': 'c2x inplace', 'match': ''}), ('grid_move', {'op': 'move', 'eid': EID, 'dx': 1.0})]
     if False: cases = [c for c in cases if c[0] in os.environ['CAD_ONLY'].split(',')]      # e.g. CAD_ONLY=cad_move_dz: one case per run (each save costs minutes on a loaded host)
     if os.environ.get('GRID_CASES'): cases = [c for c in cases if c[0] in os.environ['GRID_CASES'].split(',')]
