@@ -1,15 +1,15 @@
 """add ONE FillPatternElement to a seed (any year) through rvtgen (member-splitting insertion) - 2020 feasibility test"""
 import sys,struct,os,argparse; sys.path.insert(0,'~/rvt-research/write-lab')
 import rvtgen,genlib
-ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True); ap.add_argument('--name',default='WL pattern'); ap.add_argument('--n',type=int,default=1); ap.add_argument('--triple'); ap.add_argument('--skip',type=int,default=0); ap.add_argument('--part',help='build the new element in this partition (default: the first)'); ap.add_argument('--tmpl-part',help='partition that holds the source element (template only)')
+ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True); ap.add_argument('--name',default='WL pattern'); ap.add_argument('--n',type=int,default=1); ap.add_argument('--triple'); ap.add_argument('--skip',type=int,default=0); ap.add_argument('--part',help='build the new element in this partition (default: the first)'); ap.add_argument('--tmpl-part',help='partition that holds the source element (template only)'); ap.add_argument('--reg-src',type=int,help='register the new id in the Latest list that holds THIS id (default --src); needed with --tmpl-seed'); ap.add_argument('--tmpl-seed',help='take the template from ANOTHER file (e.g. a Revit-made twin); the source id is replaced by the new id like any clone')
 a=ap.parse_args()
 S=a.src
-if a.tmpl_part and a.tmpl_part!=a.part:      # c5x-opusdiag H_last: template from the source's partition, build in another one (newest epoch)
-    import gc; _gt=rvtgen.Gen(a.seed,part=a.tmpl_part); T=_gt.template(S); del _gt; gc.collect()
+if a.tmpl_seed or (a.tmpl_part and a.tmpl_part!=a.part):      # c5x-opusdiag H_last: template from the source's partition, build in another one (newest epoch)
+    import gc; _gt=rvtgen.Gen(a.tmpl_seed or a.seed,part=a.tmpl_part); T=_gt.template(S); del _gt; gc.collect()
     g=rvtgen.Gen(a.seed,part=a.part)
 else:
     g=rvtgen.Gen(a.seed,part=a.part); T=g.template(S)
-W=g.W; idS=struct.pack(g.IDF,S); print('building in',g.pn)
+W=g.W; idS=struct.pack(g.IDF,S); idR=struct.pack(g.IDF,a.reg_src or S); print('building in',g.pn)
 L={n:(o,e) for n,o,e,_ in T['log']}
 et=g._et(); RW=g.RW; n_=struct.unpack_from('<I',et,2)[0]
 tr=g.best_triple(own_partition=not os.environ.get('WL_GLOBAL_TRIPLE'))      # best row of the partition the record goes into (fp25 drop); WL_GLOBAL_TRIPLE=1 = old rule
@@ -28,7 +28,7 @@ for k in range(a.n):
     struct.pack_into('<3I',row,8,*tr)
     g.new.append((bytes(hdr),rec,bytes(item),nid)); g.rows.append(bytes(row))
 def reg(raw):
-    LIM=1<<(31 if W==4 else 40); cand=[]; pos=raw.find(idS)
+    LIM=1<<(31 if W==4 else 40); cand=[]; pos=raw.find(idR)
     while pos>=0:       # every occurrence of the source id; small ids also occur by chance, keep only those that sit in a sorted id run whose count field matches
         try:
             p=pos
@@ -38,7 +38,7 @@ def reg(raw):
             cnt=struct.unpack_from('<I',raw,p-4)[0]
             if cnt==(last-p)//W+1 and cnt>1: cand.append((p,last,cnt))
         except struct.error: pass
-        pos=raw.find(idS,pos+1)
+        pos=raw.find(idR,pos+1)
     cand=sorted(set(cand))
     assert len(cand)==1,('source id sits in %d valid sorted id lists (need exactly 1)'%len(cand),cand[:4])
     p,last,cnt=cand[0]
