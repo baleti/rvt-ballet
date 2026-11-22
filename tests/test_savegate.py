@@ -842,3 +842,26 @@ def test_rvt_relabelled_2023_as_2024_refused_by_layout(tmp_path):
         pick_adapter(out.read_bytes())
     m = str(ei.value)      # refused either by the Contents header layout check (earlier gate) or by the partition record size
     assert ('record layout' in m or 'Contents header layout' in m) and 'not touched' in m
+
+
+def test_rvt_build_stamp_one_year_newer_accepted(tmp_path, monkeypatch):
+    """c5x-opusyears 2026-11-22: a REAL Revit 2020 project (local test set, id f08) says Format 2020 with build 20210420_1515 (a Revit 2020
+    update shipped in 2021) and was refused as 'year field damaged'. A build stamp ONE year newer than the label is accepted where the
+    Contents layout byte / record size still separate the neighbouring years (2017-2024); two years newer is still refused, and 2025
+    (layout identical to 2026) stays strict."""
+    import glob, re
+    cfb = pytest.importorskip('cfb', reason='write-lab module, local only')
+    import savegate.adapters as ad
+    from savegate.adapters import pick_adapter
+    fs = sorted(glob.glob(os.path.expanduser('~/rvt-research/corpus/2020/*rst_basic*.rvt')))
+    if not fs: pytest.skip('Autodesk 2020 sample absent')
+    monkeypatch.setattr(ad, 'RVT_WRITABLE', tuple(ad.RVT_WRITABLE) + ('2020', '2025'))
+    c = cfb.CFB(open(fs[0], 'rb').read()); e = c.streams()['BasicFileInfo']; txt = e.data.decode('utf-16le', 'ignore')
+    def with_stamp(t, stamp):
+        e.data = re.sub(r'20\d{6}_\d{4}', stamp, t).encode('utf-16le'); out = tmp_path / ('s%s.rvt' % stamp[:4]); cfb.write(c, str(out)); return out.read_bytes()
+    assert pick_adapter(with_stamp(txt, '20210420_1515')) is not None          # 2020 label, 2021 build: real Revit 2020 update
+    with pytest.raises(sg.UnsupportedVersion):
+        pick_adapter(with_stamp(txt, '20220420_1515'))                          # two years newer: still refused
+    t25 = re.sub(r'(?<![0-9])2020(?![0-9_])', '2025', txt, count=1)
+    with pytest.raises(sg.UnsupportedVersion):
+        pick_adapter(with_stamp(t25, '20260101_1200'))                          # 2025 label, 2026 build: strict (layouts identical)
