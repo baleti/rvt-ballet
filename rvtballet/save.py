@@ -714,8 +714,9 @@ def _pending(ss, mid, d, new_bytes, manifest, light=False):
     from .edit import apply_full, Edits
     from .edit import compose
     e = ss.edits(mid); ops = list(e.ops); ss.applied[mid] = len(ops)
-    nb, deleted = apply_full(d.buf, ops)
     from . import edit as _ed
+    _ed.ROOM_HOLDERS[:] = []      # c3x-opusjudge: filled by the room-delete cascade during apply_full
+    nb, deleted = apply_full(d.buf, ops)
     if _ed.ASM_MOVED:      # c4x-rvtdiff 144: the writer moved a whole nested assembly (parent + sub-components) for one move op: declare every other member as its own move so the gate checks each one
         ops = ops + [{'op': 'move', 'eid': _m, 'dx': _dx, 'dy': _dy, 'dz': _dz, 'via_assembly': True} for _m, _dx, _dy, _dz in _ed.ASM_MOVED if _m not in {o.get('eid') for o in ops}]
     m = Edits(); m.ops = ops; cops = compose(ops)
@@ -723,6 +724,7 @@ def _pending(ss, mid, d, new_bytes, manifest, light=False):
     else: _readback(d.buf, nb, cops)
     _frame_check(d.buf, nb)
     mf = m.manifest(deleted); echoes = [] if light else derived_echoes(d.buf, nb, cops)
+    if False and _ed.ROOM_HOLDERS: mf['modified'] = sorted(set(mf['modified']) | {'el:%d' % h for h in _ed.ROOM_HOLDERS})      # room-delete cascade rewrote the plan holder's PlanTopology list (one validated 73-byte entry; member digests still pin the bytes)
     from .edit import last_dirty_members, BACKEND
     dm = last_dirty_members() if BACKEND() == 'rvtedit' and os.environ.get('RVTBALLET_DIRTY_MEMBERS', '1') == '1' else None
     _drop_reader_caches()
@@ -747,6 +749,9 @@ def _pending(ss, mid, d, new_bytes, manifest, light=False):
         from .edit import member_raw_digests
         mf["member_raw_sha256"] = member_raw_digests(nb, dm)
     _declare_bucket0(mf)
+    if _ed.VP_UNPLACED and not light:      # c6x-opusyears: the view of a deleted Viewport leaves its sheet; declare it ONLY when its reader change is exactly the sheet readouts going empty
+        _g = lambda x: (x.get('params', x) if isinstance(x, dict) else {}); _a, _b = _read_params(d.buf), _read_params(nb); _dl = {int(str(x).replace('el:', '')) for x in deleted}
+        echoes = list(echoes) + [v for v in _ed.VP_UNPLACED if v not in _dl and v in _a and v in _b and _g(_a[v]) != _g(_b[v]) and _sheet_unplace_only(_g(_a[v]), _g(_b[v]), True, v)]
     if echoes: mf['modified'] = sorted(set(mf['modified']) | {'el:%d' % i for i in echoes}); ss.derived[mid] = len(echoes)
     else: ss.derived.pop(mid, None)
     return nb, mf
@@ -1460,10 +1465,11 @@ def noop_numeric_warnings(ops):
 # Per-operation year gate for Revit 2020-2023 (c7x-opusyears). The savegate year list (RVT_WRITABLE) is year-wide, so a pre-2024 year can not be enabled
 # without enabling every op. This table lets ONLY the listed ops through, and ONLY when RVTBALLET_PRE2024_OPS=1 (default OFF until 3 files per year are VM-green).
 # Evidence per op (Autodesk samples, Revit VM judged): set_string 2020-2023 (Construction/rme templates), move of a family instance 2020-2023 (rst_basic/rme_basic).
-PRE2024_OPS = {'2020': {'set_string', 'move'}, '2021': {'set_string', 'move'}, '2022': {'set_string', 'move'}, '2023': {'set_string', 'move'}}
+PRE2024_OPS = {'2020': {'set_string', 'move', 'set_num'}, '2021': {'set_string', 'move', 'set_num'}, '2022': {'set_string', 'move', 'set_num'}, '2023': {'set_string', 'move', 'set_num'}}      # set_num: research generators widened it in-process; the env path now matches
 # DEFAULT ON (no env needed), SAVE AS only (never save_overwrite / save_as_light / raw bytes: _guard refuses those for 2020-2023): ops with >= 3 Autodesk files
 # VM-green in that year plus hostile-string and in-place verdicts (c6x-opusyears 2026-11-22; set_string 2022 and 2023: Construction, rst_basic, Precast CHS; judge1 full readback).
-PRE2024_DEFAULT_SAVEAS = {'2020': {'set_string'}, '2021': {'set_string'}, '2022': {'set_string'}, '2023': {'set_string'}}      # 2020/2021 added c5x-opusyears: 3 VM-green files each (2020 rst_basic/Commercial/rme_basic, 2021 rst_basic/Construction/Precast CHS) + hostile + in-place PASS; 2020 test run on remote-host (DS_YEARS=2020, rst_basic > 3 GB)
+PRE2024_DEFAULT_SAVEAS = {'2020': {'set_string'}, '2021': {'set_string', 'set_num'}, '2022': {'set_string', 'set_num'}, '2023': {'set_string', 'set_num'}}      # 2020/2021 added c5x-opusyears: 3 VM-green files each (2020 rst_basic/Commercial/rme_basic, 2021 rst_basic/Construction/Precast CHS) + hostile + in-place PASS; 2020 test run on remote-host (DS_YEARS=2020, rst_basic > 3 GB)
+PRE2024_DEFAULT_NUM_PARAMS = {'Width on side 2', 'Width Factor'}      # c5x-opusyears: set_num default-on 2021-2023 covers ONLY these parameters: 3 Autodesk files per year VM-green (rst_basic Width Factor j15, Construction j19 + Precast CHS j28 'Width on side 2'); negative sizes refused by validate_op; tests/test_pre2024_default_setnum.py
 def _buf_year(buf):
     import re
     from .edit import WL      # cfb lives in write-lab; edit.py only adds it to sys.path lazily, so a fresh process (open of a 2020-2023 file) had ModuleNotFoundError here
@@ -1485,6 +1491,7 @@ def _pre2024_gate(fn):
         if not env and os.path.splitext(src)[1].lower() not in ('.rvt', '.rte'): ok = None      # c5x-opusyears: default-on evidence is project/template files only; a 2022 family (.rfa) was saved by default with no Revit evidence
         if not env and ok and not (worksharing_state(d0.buf) or '').startswith('Not enabled'): ok = None      # c5x-opusyears: default-on evidence is non-workshared files only (17 of 25 real 2020-2023 files are workshared)
         if not env and any(o.get('op') == 'set_string' and not (o.get('kind') == 'AString' and o.get('field') == 'ParamValueAString.m_value' and o.get('param') == 'Comments') for o in ops): ok = None      # default-on covers only the VM-evidenced form (a named text PARAMETER value); raw field writes (type names, ...) still need the env
+        if not env and any(o.get('op') == 'set_num' and o.get('param') not in PRE2024_DEFAULT_NUM_PARAMS for o in ops): ok = None      # default-on numbers: only the VM-evidenced parameters (raw fields have no param name)
         if not ok or any(o.get('op') not in ok for o in ops): return fn(ss, mid, src, *a, **k)      # not approved: _guard refuses the write of a pre-2024 document
         from savegate import adapters
         old = adapters.RVT_WRITABLE; adapters.RVT_WRITABLE = tuple(old) + (y,); d = ss.doc(mid, src); d._pre2024_ok = True

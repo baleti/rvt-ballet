@@ -10,6 +10,8 @@ if os.environ.get('XDEV'):  # journal + cache + backups on tmpfs, work dir on th
     _X = tempfile.mkdtemp(dir='/dev/shm'); os.environ.update(SAVEGATE_JOURNAL=_X + '/j', SAVEGATE_CACHE=_X + '/c', SAVEGATE_BACKUPS='cache')
 if os.environ.get('JFILE'):  # journal path is a regular file: journal cannot be created
     open(_T + '/jfile', 'w').write('x'); os.environ['SAVEGATE_JOURNAL'] = _T + '/jfile'
+if os.environ.get('ROCACHE'):  # backups forced into a read-only cache dir
+    os.makedirs(_T + '/rocache'); os.chmod(_T + '/rocache', 0o555); os.environ.update(SAVEGATE_CACHE=_T + '/rocache', SAVEGATE_BACKUPS='cache')
 json.dump({'rvt': {str(y): 'open' for y in range(2015, 2030)}}, open(_T + '/gate.json', 'w'))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 for p in (os.path.expanduser('~/rvt-research'), os.path.expanduser('~/rvt-research/write-lab')): sys.path.insert(0, p)
@@ -58,6 +60,7 @@ async def trial(eid, data, k, ro=None):
     os.chmod(d, 0o755)
     if ro != 'link': os.chmod(work, 0o644)
     shutil.rmtree(d, True)
+    if os.environ.get('ROCACHE'): print('  rocache entries:', os.listdir(_T + '/rocache'))
     return '%s edit=%s save=%s %s same=%s leftover=%d' % (kind, es, ss, code, same, len(left)), kind
 async def main(src, mode, n, seed):
     b = open(src, 'rb').read(); r = random.Random(seed)

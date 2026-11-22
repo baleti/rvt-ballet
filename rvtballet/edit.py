@@ -308,11 +308,12 @@ def _sweep_stale_edit_dirs(max_age=6 * 3600):
 
 
 ASM_MOVED = []      # (member eid, dx, dy, dz) of every nested-assembly member the lab writer moved besides the op's own element (c4x-rvtdiff 144): the save path declares them as moves so the gate checks each one
+VP_UNPLACED = []      # c6x-opusyears: views whose Viewport was deleted in this apply; the save path declares ONLY their derived sheet readouts going empty (save._sheet_unplace_only)
 
 
 def apply_full(buf, ops):
     """replay ops on bytes -> new bytes (the source bytes are never modified). Backend: env RVTBALLET_EDIT_BACKEND = wledit (default) | rvtedit"""
-    ops = compose(ops); _DIRTY.d = {}; ASM_MOVED[:] = []
+    ops = compose(ops); _DIRTY.d = {}; ASM_MOVED[:] = []; VP_UNPLACED[:] = []
     if not ops: return buf, []
     _sweep_stale_edit_dirs()
     d = tempfile.mkdtemp(prefix='rvtballet-edit-'); a = os.path.join(d, 'in.rvt'); b = os.path.join(d, 'out.rvt')
@@ -863,7 +864,7 @@ def _set_type_material(ed, src, o):
     import re as _re, cfb as _cfb, struct
     try: fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
     except Exception: raise EditError('type material edit refused: cannot read the Revit version of the file')
-    if fy not in (2024, 2026): raise EditError('type material edit is only verified on Revit 2024/2026 files (this file is %d): refused' % fy)
+    if fy not in (2024, 2026) and os.environ.get('RVTBALLET_TYPEMAT_ANY_YEAR') != '1': raise EditError('type material edit is only verified on Revit 2024/2026 files (this file is %d): refused' % fy)
     try: tr = ed.g.e.trace(o['eid'])
     except Exception: raise EditError('element %d does not exist; nothing was changed' % o['eid'])
     log = tr[3]; n = [l for l in log if l[1] == 'Symbol.m_renderStyleId']
@@ -1146,16 +1147,6 @@ def _delete(ed, eid):
     """delete with what Revit's Delete removes: class-specific paths of rvtedit (floor / view / sheet), else owned_set; returns every deleted id (they all go in the manifest)"""
     try: cls = ed.g.e.trace(eid)[2]['class']
     except (IndexError, KeyError, StopIteration): raise EditError('element %d does not exist in this file (no record with that id); nothing was changed' % eid)
-    if cls.startswith('DBView') and cls != 'DBViewType' and _is_sheet(ed, eid): cls = 'DBDrawing'      # c3x-rvtdel 134: a sheet (named by the Viewport.m_ownerDBViewId of its views) is gated as a sheet, not as the drafting view class it reads as
-    if os.environ.get('RVTBALLET_DELETE_ANY') != '1' and cls not in DELETE_VM_VERIFIED:
-        raise EditError('element %d is a %s: delete is only enabled for classes whose output was opened in Revit without a repair prompt (%s); other classes are refused (override for experiments: RVTBALLET_DELETE_ANY=1)' % (eid, cls, ', '.join(sorted(DELETE_VM_VERIFIED))))
-    if os.environ.get('RVTBALLET_DELETE_ANY') != '1':      # year gate: the whitelist is 2024-verified; 2026 verified only for SWall/FamilyInstance/Floor (Revit 2026 VM open clean) and IndependentTag (VM open clean + API readback: 1 id gone, 0 others changed; c3x-rvtdel); other years never gated
-        import re as _re, cfb as _cfb
-        try: fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
-        except Exception: raise EditError('delete refused: cannot read the Revit version of the file')
-        if fy != 2024 and os.environ.get('RVTBALLET_DELETE_YEAR_ANY') != '1' and not (fy == 2026 and cls in ('SWall', 'FamilyInstance', 'Floor', 'IndependentTag')) and not (fy == 2025 and cls in ('SWall', 'FamilyInstance')): raise EditError('delete of a %s is not VM-verified on Revit %d files (verified: 2024; 2025 only SWall/FamilyInstance, ledger PASS rows Snowdon Structural column/beam/wall and Facades window, Revit 2025 VM open clean + readback; 2026 only SWall/FamilyInstance/Floor/IndependentTag): refused, nothing changed' % (cls, fy))
-    if cls not in DELETE_VM_VERIFIED and UNIQUE_CLASS.search(cls): raise EditError('element %d is a %s: a project-wide settings / tracker / table element that Revit expects to exist exactly once (deleting AllProjectRevisions made Revit show "Repair Missing Unique Elements"); not deleted' % (eid, cls))
-    if cls == 'RoomElem' and os.environ.get('RVTBALLET_DELETE_ROOM_CASCADE') == '1': return _delete_room(ed, eid)      # c3x-opusmoves: Revit's witnessed cascade (opt-in until the Revit VM verdict)
     if cls in ('Viewport', 'CategoryElem'):      # c1x-rvtdel item 158 (ESCAPE, raw EID scan tools/rvt_dangling_raw.py, Construction 2024): CategoryElem 142100 delete left DBViewSchedule 5499 and GStyleElem 142101 naming it; Viewport 268 delete left DBDrawing 269 naming it. Refuse while any other record still mentions the id
         import rvt_xcache as _xc2
         _nd = 'EID(%d)' % int(eid); _nb = [int(k2[0]) for k2, r2 in _xc2.get_x(ed.src)['recs'].items() if int(k2[0]) != int(eid) and _nd in str(r2.get('fields')) and int(k2[0]) not in getattr(ed, '_deleted_ids', ())]
@@ -1167,6 +1158,16 @@ def _delete(ed, eid):
             except (IndexError, KeyError, StopIteration): _sv = None
             if _sv == eid: raise EditError('viewport %d: its view %d still names it in DBView.m_sheetViewportElemId; deleting only the viewport would leave that reference dangling (not reproduced for a single viewport delete); nothing was changed' % (eid, _v))
             VP_UNPLACED.append(_v)
+    if cls.startswith('DBView') and cls != 'DBViewType' and _is_sheet(ed, eid): cls = 'DBDrawing'      # c3x-rvtdel 134: a sheet (named by the Viewport.m_ownerDBViewId of its views) is gated as a sheet, not as the drafting view class it reads as
+    if os.environ.get('RVTBALLET_DELETE_ANY') != '1' and cls not in DELETE_VM_VERIFIED:
+        raise EditError('element %d is a %s: delete is only enabled for classes whose output was opened in Revit without a repair prompt (%s); other classes are refused (override for experiments: RVTBALLET_DELETE_ANY=1)' % (eid, cls, ', '.join(sorted(DELETE_VM_VERIFIED))))
+    if os.environ.get('RVTBALLET_DELETE_ANY') != '1':      # year gate: the whitelist is 2024-verified; 2026 verified only for SWall/FamilyInstance/Floor (Revit 2026 VM open clean) and IndependentTag (VM open clean + API readback: 1 id gone, 0 others changed; c3x-rvtdel); other years never gated
+        import re as _re, cfb as _cfb
+        try: fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
+        except Exception: raise EditError('delete refused: cannot read the Revit version of the file')
+        if fy != 2024 and os.environ.get('RVTBALLET_DELETE_YEAR_ANY') != '1' and not (fy == 2026 and cls in ('SWall', 'FamilyInstance', 'Floor', 'IndependentTag')) and not (fy == 2025 and cls in ('SWall', 'FamilyInstance')): raise EditError('delete of a %s is not VM-verified on Revit %d files (verified: 2024; 2025 only SWall/FamilyInstance, ledger PASS rows Snowdon Structural column/beam/wall and Facades window, Revit 2025 VM open clean + readback; 2026 only SWall/FamilyInstance/Floor/IndependentTag): refused, nothing changed' % (cls, fy))
+    if cls not in DELETE_VM_VERIFIED and UNIQUE_CLASS.search(cls): raise EditError('element %d is a %s: a project-wide settings / tracker / table element that Revit expects to exist exactly once (deleting AllProjectRevisions made Revit show "Repair Missing Unique Elements"); not deleted' % (eid, cls))
+    if cls == 'RoomElem' and os.environ.get('RVTBALLET_DELETE_ROOM_CASCADE') == '1': return _delete_room(ed, eid)      # c3x-opusmoves: Revit's witnessed cascade (opt-in until the Revit VM verdict)
     if cls == 'RoomElem' and os.environ.get('RVTBALLET_DELETE_ROOM_TAGGED') != '1':
         # c1x-rvtdel item 114: after a room delete the room's RoomTag(s) and the LevelRoomPlan still hold its id (dangling, measured Structural 2024 room 583143: RoomTag 583144, LevelRoomPlan 582607); Revit's own cascade for tags is not verified, so tagged rooms are refused
         import rvt_xcache, re as _re
@@ -1247,6 +1248,10 @@ def _delete(ed, eid):
     if cls.startswith('DBView') and cls not in ('DBViewType',):
         if any(l[1] == 'DBView.m_isTemplate' and str(l[4]).strip() in ('1', 'True') for l in ed.g.e.trace(eid)[3]):      # Structural 2024 template 780021 was deleted (2 ids) while dozens of views carry DBView.m_viewTemplateId = 780021: dangling template refs (escape)
             raise EditError('element %d is a view template: views may still use it (DBView.m_viewTemplateId) and deleting it would leave dangling references; nothing was changed' % eid)
+        try: _sv = _field64(ed, eid, 'DBView.m_sheetViewportElemId')      # c1x-rvtdel item 154 (ESCAPE): Structural 2024 view 843511 placed on sheet S100 was accepted; delete_view only handles views that are not on a sheet, so its Viewport (m_dbViewId) would dangle
+        except (IndexError, KeyError, StopIteration): _sv = None
+        if _sv is not None and not _noid(_sv):
+            raise EditError('element %d is a view placed on a sheet (viewport %d): Revit removes the viewport with it and this editor does not reproduce that; nothing was changed' % (eid, _sv))
         return list(ed.delete_view(eid))
     if cls == 'ViewSheet': return list(ed.delete_sheet(eid) or [eid])
     if cls == 'ProfileRoof':      # c1x-rvtdel item 127: the generic path kept the roof's VarSketch as an orphan; the floor cascade (sketch + curves + plane named in the deletion list) removes it
@@ -1256,10 +1261,6 @@ def _delete(ed, eid):
             if n == 'ElementParents.m_appearanceParents':
                 out |= {int(x) for x in _re.findall(r'EID\((\d+)\)', str(v)) if int(eid) - 3 <= int(x) < int(eid) and cl(int(x)) == 'VarSketch'}
         todo = [x for x in out if x != int(eid)]
-        try: _sv = _field64(ed, eid, 'DBView.m_sheetViewportElemId')      # c1x-rvtdel item 154 (ESCAPE): Structural 2024 view 843511 placed on sheet S100 was accepted; delete_view only handles views that are not on a sheet, so its Viewport (m_dbViewId) would dangle
-        except (IndexError, KeyError, StopIteration): _sv = None
-        if _sv is not None and not _noid(_sv):
-            raise EditError('element %d is a view placed on a sheet (viewport %d): Revit removes the viewport with it and this editor does not reproduce that; nothing was changed' % (eid, _sv))
         while todo:
             n = todo.pop()
             for y in ed.dependents(n):
@@ -1280,6 +1281,10 @@ def _delete(ed, eid):
                 m = [l for l in ed.g.e.trace(i)[3] if l[1] == 'Viewport.m_dbViewId']; v = int(_re.search(r'\d+', str(m[0][4])).group(0))
                 if v not in ids and v < 2**40 and _own(v) == int(eid): ids.append(v)
         ids = sorted(ids)
+        import rvt_xcache as _xc      # c1x-rvtdel item 157 (ESCAPE): Construction 2024 DBDrawing 269 was accepted as [269] alone while Viewport 268 (id BELOW it, outside the id+1..+8 window) and view 266 still name it (m_dbDrawingId): dangling. Refuse when any surviving Viewport names this drawing
+        _nm = ("'m_dbDrawingId': EID(%d)" % int(eid), "'m_ownerDBViewId': EID(%d)" % int(eid))
+        _left = [int(k2[0]) for k2, r2 in _xc.get_x(ed.src)['recs'].items() if k2[1] == 'Viewport' and int(k2[0]) not in ids and any(n in str(r2.get('fields')) for n in _nm)]
+        if _left: raise EditError('element %d: viewport(s) %s name it but are not part of the delete set this editor reproduces (Revit removes them with the sheet); nothing was changed' % (eid, _left[:5]))
         un = []
         for i in ids:
             if cl(i) == 'Viewport':
@@ -1288,13 +1293,12 @@ def _delete(ed, eid):
         ivs = [i for i in allids if cl(i) == 'InitialViewSettings' and any(l[1] == 'InitialViewSettings.m_initialViewId' and int(_re.search(r'\d+', str(l[4])).group(0)) == int(eid) for l in ed.g.e.trace(i)[3])]
         ed.delete(*ids)
         for v in un: ed.set_field(v, 'DBView.m_sheetViewportElemId', b'\xff' * 8, '8s')
-        import rvt_xcache as _xc      # c1x-rvtdel item 157 (ESCAPE): Construction 2024 DBDrawing 269 was accepted as [269] alone while Viewport 268 (id BELOW it, outside the id+1..+8 window) and view 266 still name it (m_dbDrawingId): dangling. Refuse when any surviving Viewport names this drawing
-        _nm = ("'m_dbDrawingId': EID(%d)" % int(eid), "'m_ownerDBViewId': EID(%d)" % int(eid))
-        _left = [int(k2[0]) for k2, r2 in _xc.get_x(ed.src)['recs'].items() if k2[1] == 'Viewport' and int(k2[0]) not in ids and any(n in str(r2.get('fields')) for n in _nm)]
-        if _left: raise EditError('element %d: viewport(s) %s name it but are not part of the delete set this editor reproduces (Revit removes them with the sheet); nothing was changed' % (eid, _left[:5]))
         for i in ivs: ed.set_field(i, 'InitialViewSettings.m_initialViewId', b'\xff' * 8, '8s')
         return ids
     ids = ed.owned_set(eid); ed.delete(*ids); return list(ids)
+
+
+ROOM_HOLDERS = []      # c3x-opusjudge 2026-11-22: plan holders (AreaSchemePlanTopologies 2024 / AllPlanTopologies 2026) whose PlanTopology entry _delete_room removed in this apply; the save path declares them modified (Revit 2026 twin opus_delroom26 changes exactly that entry of 441)
 
 
 def _delete_room(ed, eid):
@@ -1335,6 +1339,7 @@ def _delete_room(ed, eid):
             keep = [hdr[o + 4 + j * W:o + 4 + (j + 1) * W] for j in range(c)]; kept = [x for x in keep if bytes(x) not in drop]
             if len(kept) != c: hdr[o:e] = _st.pack('<I', len(kept)) + b''.join(kept)
         ed.delete(*ids); g.replace_existing(holder, hdr=bytes(hdr) if bytes(hdr) != T['hdr'] else None, rec=bytes(nrec))
+        ROOM_HOLDERS.append(int(holder))
     else: ed.delete(*ids)
     return ids
 
