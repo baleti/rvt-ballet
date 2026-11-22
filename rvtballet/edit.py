@@ -1128,6 +1128,7 @@ def _delete(ed, eid):
         ed.g.e.trace = tr; ed.delete = dele
         try: return list(ed.delete_floor(eid))
         finally: ed.g.e.trace = tr0; ed.delete = d0
+    if cls.startswith('DBView') and cls not in ('DBViewType',) and _is_sheet(ed, eid): cls = 'DBDrawing'      # c1x-rvtdel 132: a sheet can read as DBViewDrafting; it is a sheet when some Viewport names it in m_dbDrawingId or m_ownerDBViewId
     if cls.startswith('DBView') and cls not in ('DBViewType',):
         if any(l[1] == 'DBView.m_isTemplate' and str(l[4]).strip() in ('1', 'True') for l in ed.g.e.trace(eid)[3]):      # Structural 2024 template 780021 was deleted (2 ids) while dozens of views carry DBView.m_viewTemplateId = 780021: dangling template refs (escape)
             raise EditError('element %d is a view template: views may still use it (DBView.m_viewTemplateId) and deleting it would leave dangling references; nothing was changed' % eid)
@@ -1160,6 +1161,12 @@ def _delete(ed, eid):
         for i in ivs: ed.set_field(i, 'InitialViewSettings.m_initialViewId', b'\xff' * 8, '8s')
         return ids
     ids = ed.owned_set(eid); ed.delete(*ids); return list(ids)
+
+
+def _is_sheet(ed, eid):
+    import rvt_xcache
+    needles = ("'m_dbDrawingId': EID(%d)" % int(eid), "'m_ownerDBViewId': EID(%d)" % int(eid))      # Structural 2024 S000 921485 (reader class DBViewDrafting) is named only by m_ownerDBViewId of the viewports placed on it
+    return any(k2[1] == 'Viewport' and any(n in str(r2.get('fields')) for n in needles) for k2, r2 in rvt_xcache.get_x(ed.src)['recs'].items())
 
 
 def struct_error():
