@@ -16,7 +16,7 @@ async def run():
     from aiohttp.test_utils import TestClient, TestServer
     src = os.path.join(_T, 'src.rte'); shutil.copy(SRC, src); h0 = sha(src); md = os.path.join(_T, 'm'); os.makedirs(md)
     models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}
-    async with TestClient(TestServer(server.make_app(models))) as c:
+    async with TestClient(TestServer(server.make_app(models)), timeout=__import__('aiohttp').ClientTimeout(total=float(os.environ.get('IDENT_TIMEOUT', '300')))) as c:
         i = await (await c.get('/api/m/m/saveinfo')).json(); assert i['allow_overwrite'] and i['gate_open'], i
         r = await c.post('/api/m/m/save', json={}); j = await r.json(); assert r.status == 200, (r.status, j)
     assert sha(src) == h0, 'identity in-place save changed the bytes'
