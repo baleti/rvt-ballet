@@ -22,6 +22,11 @@ def parse_rows(txt):
         if p[0] == 'ROW' and len(p) >= 4: rows[p[1]] = (p[2], p[3], p[4] if len(p) > 4 else '')
     return rows
 
+def row_verdict(st, txt):
+    bad = [d for d in re.findall(r'DIALOG (\S+?);', txt) if d != 'Dialog_Revit_DocWarnDialog']
+    if st == 'ok' and not bad and 'FAILURE Error' not in txt: return 'PASS', 'opens (audit open + close; no readback)' + (' [warnings dialog]' if 'DocWarnDialog' in txt else '')
+    return 'FAIL', 'rejected/dialog: ' + txt[:220]
+
 def run_chunk(guest, year, chunk, wd, ci):
     """chunk: [(name, path, sha)] -> {name: (verdict, why, open_ms, sec)}. Files are put once, the guest copy is verified with ONE hash call."""
     tag = 'bj%d_%d' % (os.getpid(), ci); gd = 'C:/wl/batch_%s' % tag; t0 = time.time()
@@ -48,8 +53,7 @@ def run_chunk(guest, year, chunk, wd, ci):
     out = {}; per = (time.time() - t0) / max(1, len(chunk))
     for name, _, _ in chunk:
         if name in rows:
-            st, ms, txt = rows[name]
-            out[name] = ('PASS', 'opens (audit open + close; no readback)' + (' [warnings dialog]' if 'DocWarnDialog' in txt else ''), ms, per) if st == 'ok' and not [d for d in re.findall(r'DIALOG (\S+?);', txt) if d != 'Dialog_Revit_DocWarnDialog'] and 'FAILURE Error' not in txt else ('FAIL', 'rejected/dialog: ' + txt[:220], ms, per)
+            st, ms, txt = rows[name]; v, why = row_verdict(st, txt); out[name] = (v, why, ms, per)
         else: out[name] = ('INFRA', 'no row (job died; console %s)' % (con or '')[:80].replace('\n', ' '), 0, per)
     print('CHUNK year=%d files=%d put=%.0fs job=%.0fs total=%.0fs' % (year, len(chunk), t_put, t_job, time.time() - t0), flush=True)
     if any(v[0] == 'INFRA' for v in out.values()) or any(v[0] == 'FAIL' for v in out.values()): guest.down(year)   # health: fresh Revit after any failure/infra, so one bad file cannot poison the next
