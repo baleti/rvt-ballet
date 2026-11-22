@@ -126,6 +126,10 @@ def _cached_adapter():
             import subprocess, tempfile, pickle
             from ._vendor.rvtplat import mem
             lim = os.environ.get('RVTBALLET_SNAPSHOT_MEM_GB'); lim = float(lim) * 2 ** 30 if lim else max(mem.limit_gb(0.7) * 2 ** 30 - mem.rss_bytes(), 2 * 2 ** 30)
+            _h = _headroom_bytes()      # c5x-opusyears: the cap must fit in what the WHOLE process tree can still take (cgroup max - current, and system MemAvailable), with a margin: capped at (limit - parent RSS) the worker plus the 6-8 GB parent filled a 14G cgroup and the kernel OOM-killed the PARENT (the viewer), the largest task (real 36 MB 2021-2023 projects; tests/test_save_oom_parent_safe.py)
+            if _h is not None and not os.environ.get('RVTBALLET_SNAPSHOT_MEM_GB'):
+                lim = min(lim, _h - max(2 ** 30, 0.15 * _h))
+                if lim < 1.5 * 2 ** 30: raise TooBig('only %.1f GB of memory is still free for the verification worker: this model cannot be verified on this machine now (close other programs), nothing was written' % (max(_h, 0) / 2 ** 30))
             _sweep_stale_snaps(); d = tempfile.mkdtemp(prefix='rvtballet-snap-'); a = os.path.join(d, 'in.rvt'); o = os.path.join(d, 'out.pkl')
             try:
                 with open(a, 'wb') as f: f.write(buf)
@@ -170,6 +174,20 @@ def _cached_adapter():
             _disk_put(key, snap, self._keys)
             return snap
     return CachedRvtAdapter
+
+
+def _headroom_bytes():
+    """memory the whole process tree can still take before an OOM killer acts: min(cgroup v2 memory.max - memory.current, /proc/meminfo MemAvailable); None when unknown (non-Linux). memory.current counts reclaimable cache, so this errs low (safe direction)"""
+    h = []
+    try:
+        cg = open('/proc/self/cgroup').read().strip().split('::')[-1]; b = '/sys/fs/cgroup%s/' % cg; mx = open(b + 'memory.max').read().strip()
+        if mx != 'max': h.append(int(mx) - int(open(b + 'memory.current').read().strip()))
+    except Exception: pass
+    try:
+        for l in open('/proc/meminfo'):
+            if l.startswith('MemAvailable:'): h.append(int(l.split()[1]) * 1024); break
+    except Exception: pass
+    return min(h) if h else None
 
 
 class TooBig(Exception):
