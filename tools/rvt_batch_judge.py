@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""rvt_batch_judge.py MANIFEST.tsv [--chunk N]  (c3x-opusjudge): BATCH screen judge. ONE lane lock, ONE warm Revit per year, ONE guest job per chunk of files.
+MANIFEST: YEAR<TAB>FILE<TAB>NAME per line (# comments ok). Verdict per file: PASS = opens (audit open + close), FAIL = rejected (exception text), INFRA = no result.
+Same semantics as rvt_judge1.py with RVT_JUDGE1_SCREEN=1 (not a replacement for the full judge: no readback), but no per-file job dispatch/sha round trips.
+One row per file appended to ~/demo-state/rvt-edit/judge1-screen.jsonl (judge='batch') as soon as its chunk returns; chunks are small so a crash loses little.
+Autodesk samples / synthetic only; Revit VM offline."""
+import sys, os, re, json, time, hashlib
+H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab/campaign'))
+CSF = os.path.join(H, 'rvt_batch_screen.cs')
+LEDGER = os.path.expanduser(os.environ.get('RVT_JUDGE1_SCREEN_LEDGER', '~/demo-state/rvt-edit/judge1-screen.jsonl'))
+
+def sha(f):
+    h = hashlib.sha256()
+    with open(f, 'rb') as fh:
+        for b in iter(lambda: fh.read(1 << 20), b''): h.update(b)
+    return h.hexdigest().upper()
+
+def parse_rows(txt):
+    rows = {}
+    for l in txt.splitlines():
+        p = l.split('\t')
+        if p[0] == 'ROW' and len(p) >= 4: rows[p[1]] = (p[2], p[3], p[4] if len(p) > 4 else '')
+    return rows
+
+def run_chunk(guest, year, chunk, wd, ci):
+    """chunk: [(name, path, sha)] -> {name: (verdict, why, open_ms, sec)}. Files are put once, the guest copy is verified with ONE hash call."""
+    tag = 'bj%d_%d' % (os.getpid(), ci); gd = 'C:/wl/batch_%s' % tag; t0 = time.time()
+    guest.gssh("New-Item -ItemType Directory -Force '%s' | Out-Null" % gd, 60)
+    lst = []; names = {}
+    for i, (name, path, hs) in enumerate(chunk):
+        gn = '%s/f%d%s' % (gd, i, os.path.splitext(path)[1]); guest.put(path, gn, 900); lst.append('%s\t%s' % (name, gn)); names[gn.split('/')[-1]] = (name, hs)
+    t_put = time.time() - t0
+    r = guest.gssh("Get-ChildItem '%s' | ForEach-Object { $_.Name + ' ' + (Get-FileHash -Algorithm SHA256 $_.FullName).Hash }" % gd, 900)
+    gh = dict(l.split() for l in (getattr(r, 'stdout', r) or '').splitlines() if len(l.split()) == 2)
+    bad = [names[k][0] for k, v in names.items() if gh.get(k, '').upper() != v[1]]
+    if bad: return {n: ('INFRA', 'transfer hash mismatch', 0, 0) for n, _, _ in chunk}
+    lf = os.path.join(wd, tag + '_list.txt'); open(lf, 'w').write('\n'.join(lst) + '\n'); guest.put(lf, gd + '/list.txt', 60)
+    cs = open(CSF).read().replace('__LIST__', (gd + '/list.txt').replace('/', '\\')).replace('__TAG__', tag)
+    port = guest.fresh(year)
+    if not port: return {n: ('INFRA', 'no Revit port', 0, 0) for n, _, _ in chunk}
+    t1 = time.time(); con = guest.run_job(year, port, cs, tag, int(os.environ.get('RVT_BATCH_TIMEOUT', str(300 + 120 * len(chunk)))))
+    t_job = time.time() - t1; rf = os.path.join(wd, tag + '_batch.txt')
+    if os.path.exists(rf): os.remove(rf)
+    guest.get('C:/wl/out/%s_batch.txt' % tag, rf, 600)
+    try: guest.gssh("Remove-Item -Recurse -Force -EA 0 '%s','C:/wl/out/%s_batch.txt','C:/wl/job_%s.cs'" % (gd, tag, tag), 120)
+    except Exception: pass
+    rows = parse_rows(open(rf, errors='replace').read()) if os.path.exists(rf) else {}
+    out = {}; per = (time.time() - t0) / max(1, len(chunk))
+    for name, _, _ in chunk:
+        if name in rows:
+            st, ms, txt = rows[name]
+            out[name] = ('PASS', 'opens (audit open + close; no readback)', ms, per) if st == 'ok' and 'DIALOG' not in txt and 'FAILURE Error' not in txt else ('FAIL', 'rejected/dialog: ' + txt[:220], ms, per)
+        else: out[name] = ('INFRA', 'no row (job died; console %s)' % (con or '')[:80].replace('\n', ' '), 0, per)
+    print('CHUNK year=%d files=%d put=%.0fs job=%.0fs total=%.0fs' % (year, len(chunk), t_put, t_job, time.time() - t0), flush=True)
+    if any(v[0] == 'INFRA' for v in out.values()) or any(v[0] == 'FAIL' for v in out.values()): guest.down(year)   # health: fresh Revit after any failure/infra, so one bad file cannot poison the next
+    return out
+
+def main(argv):
+    chunk_n = 10
+    if '--chunk' in argv: i = argv.index('--chunk'); chunk_n = int(argv[i + 1]); del argv[i:i + 2]
+    man = [l.rstrip('\n').split('\t') for l in open(argv[0]) if l.strip() and not l.startswith('#')]
+    wd = os.path.expanduser('~/c3x-opusjudge-work/b%d' % time.time()); os.makedirs(wd, exist_ok=True)
+    import guest
+    os.environ.setdefault('RVT_WARM', '1')
+    items = {}
+    for l in man: y = int(l[0]); items.setdefault(y, []).append((l[2] if len(l) > 2 else os.path.basename(l[1]).rsplit('.', 1)[0], os.path.abspath(l[1]), sha(l[1])))
+    tot = {'PASS': 0, 'FAIL': 0, 'INFRA': 0}; t_enq = time.time()
+    with guest.vmlock():
+        print('LOCK lane=%s wait=%.0fs' % (os.path.basename(guest.RD.rstrip('/')), time.time() - t_enq), flush=True); t_acq = time.time()
+        for year, lst in sorted(items.items()):
+            for ci in range(0, len(lst), chunk_n):
+                ch = lst[ci:ci + chunk_n]; res = run_chunk(guest, year, ch, wd, ci)
+                for name, path, hs in ch:
+                    v, why, ms, sec = res[name]; tot[v] += 1
+                    print('CASE', year, name, v, why, '[open %s ms, sec/file %.1f]' % (ms, sec), flush=True)
+                    open(LEDGER, 'a').write(json.dumps({'ts': time.strftime('%Y-%m-%d %H:%M:%S'), 'year': year, 'name': name, 'out_sha': hs[:16].lower(), 'verdict': v, 'why': why[:300], 'sec': round(sec, 1), 'lane': os.path.basename(guest.RD.rstrip('/')), 'judge': 'batch'}) + '\n')
+        print('LOCK held=%.0fs files=%d' % (time.time() - t_acq, len(man)), flush=True)
+    print('BATCH', tot)
+    return 0 if tot['FAIL'] == 0 and tot['INFRA'] == 0 else 1
+if __name__ == '__main__': sys.exit(main(sys.argv[1:]))
