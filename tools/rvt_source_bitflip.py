@@ -15,8 +15,14 @@ async def main(src, n, seed):
     _ranges = []
     if os.environ.get('FLIP_STREAM'):   # research: flip only inside the named CFB stream (regular-sector streams, size >= cutoff)
         import cfb; _c = cfb.CFB(data); 
-        _st = _c.streams()[os.environ['FLIP_STREAM']]; _n = len(_st.data); _first = data.find(_st.data[:64]); _ranges = list(range(_first, _first + _n)) if _first >= 0 and data.find(_st.data[:64], _first + 1) < 0 else []
-        assert _ranges and data[_first:_first + _n] == _st.data, 'stream not located contiguously'; print('flip range', _first, _n, flush=True)
+        _st = _c.streams()[os.environ['FLIP_STREAM']]; _n = len(_st.data); _first = data.find(_st.data[:64])
+        if _st.size >= _c.cutoff:   # regular-sector stream: follow the FAT chain (the stream need not be contiguous in the file)
+            _s = _st.start; _left = _st.size; _ranges = []
+            while _s < 0xFFFFFFFA and _left > 0:
+                _o = (_s + 1) * _c.ss; _k = min(_c.ss, _left); _ranges += range(_o, _o + _k); _left -= _k; _s = _c.fat[_s]
+            assert [data[i] for i in _ranges[:64]] == list(_st.data[:64]), 'chain walk mismatch'; print('flip chain', len(_ranges), flush=True)
+        else: _ranges = list(range(_first, _first + _n)) if _first >= 0 and data.find(_st.data[:64], _first + 1) < 0 and data[_first:_first + _n] == _st.data else []
+        assert _ranges, 'stream not located'
     base = rvt_params.params(src); eid = next(e for e, d in base.items() if g(d).get(PARAM, None) is not None and (g(d).get(PARAM) == '' or os.environ.get('PARAM')))
     for i in range(n):
         work = _T + '/w%d%s' % (i, ext); b = bytearray(data); pos = R.choice(_ranges) if os.environ.get('FLIP_STREAM') else R.randrange(len(b)); b[pos] ^= (0 if os.environ.get('NOFLIP') else 1) << R.randrange(8); open(work, 'wb').write(b); flipped = bytes(b)
