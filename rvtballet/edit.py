@@ -1151,6 +1151,17 @@ def _delete(ed, eid):
         import re as _re, struct as _st
         cl = lambda x: ed.g.e.trace(x)[2]['class']
         allids = list(ed.cascade(eid)); ids = sorted(i for i in allids if cl(i) not in ('InitialViewSettings', 'ScheduleInstanceBaseOnSheetsTracker'))
+        def _own(x):
+            for l in ed.g.e.trace(x)[3]:
+                if l[1] == 'Element.m_ownerDBViewId':
+                    m = _re.search(r'(\d+)', str(l[4])); return int(m.group(1)) if m else None
+        # c2x-rvtwrite item 44: HVAC 2024 sheet 1363532, Revit's own Delete = 18 ids = the sheet + elements OWNED by it + its 3 neighbours (Viewer, Viewport, DBDrawing at id+1..+3); the generic cascade took 49 (annotations and groups owned by OTHER views). Keep only that set.
+        ids = [i for i in ids if i == int(eid) or _own(i) == int(eid) or (int(eid) < i <= int(eid) + 8 and cl(i) in ('Viewer', 'Viewport', 'DBDrawing'))]
+        for i in list(ids):      # a schedule placed on the sheet is owned by it (HVAC 1542773 is Viewport 1542775's m_dbViewId, a dependency not a dependent, so the cascade misses it); Revit deletes it with the sheet
+            if cl(i) == 'Viewport':
+                m = [l for l in ed.g.e.trace(i)[3] if l[1] == 'Viewport.m_dbViewId']; v = int(_re.search(r'\d+', str(m[0][4])).group(0))
+                if v not in ids and v < 2**40 and _own(v) == int(eid): ids.append(v)
+        ids = sorted(ids)
         un = []
         for i in ids:
             if cl(i) == 'Viewport':
