@@ -37,4 +37,19 @@ def test_oom_parent_safe(mem='3G'):
     finally: shutil.rmtree(T, ignore_errors=True)
 
 
-if __name__ == '__main__': test_oom_parent_safe(*sys.argv[1:2])
+def test_membership_worker_capped():
+    """the group/design-option membership worker obeys the same headroom cap: with 1.2 GB forced free it must fail as RuntimeError (callers: warning on SAVE AS, refusal in place), not run uncapped"""
+    sys.path.insert(0, ROOT); sys.path[:0] = [os.path.expanduser(p) for p in ('~/rvt-research', '~/rvt-research/write-lab')]
+    from rvtballet import save
+    f = glob.glob(os.path.expanduser('~/rvt-research/corpus/2023/*Construction-DefaultMetric.rte'))
+    if not f: print('skip'); return
+    _h = save._headroom_bytes; save._headroom_bytes = lambda: int(1.2 * 2 ** 30)
+    try: save.membership(open(f[0], 'rb').read(), {407, 2607})
+    except RuntimeError as e: print('membership refused under the cap:', str(e)[:100])
+    else: raise AssertionError('membership worker ran uncapped with 1.2 GB free')
+    finally: save._headroom_bytes = _h
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['membership']: test_membership_worker_capped()
+    else: test_oom_parent_safe(*sys.argv[1:2])

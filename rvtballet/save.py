@@ -444,7 +444,12 @@ def membership(buf, eids):
         with open(p, 'wb') as f: f.write(buf)
         ip = os.path.join(d, 'ids.json')
         with open(ip, 'w') as f_ids: json.dump(sorted(int(e) for e in eids), f_ids)      # a file, not argv: a long id list exceeds the argument limit
-        r = subprocess.run([sys.executable, '-c', _MEMBER_WORKER, p, ip], capture_output=True, text=True, timeout=1800)
+        _h = _headroom_bytes(); _pre = None      # c5x-opusyears: same rule as the snapshot worker: an uncapped child next to a 6-8 GB parent can make the OOM killer take the viewer; capped, it fails with MemoryError -> RuntimeError -> callers treat it as 'unknown' (warning on SAVE AS, refusal in place)
+        if _h is not None and sys.platform != 'win32':
+            _lim = int(max(_h - max(2 ** 30, 0.15 * _h), 2 ** 30))
+            def _pre():
+                import resource; resource.setrlimit(resource.RLIMIT_AS, (_lim, _lim))
+        r = subprocess.run([sys.executable, '-c', _MEMBER_WORKER, p, ip], capture_output=True, text=True, timeout=1800, preexec_fn=_pre)
         if r.returncode: raise RuntimeError('group/design-option check failed: ' + (r.stderr.strip().splitlines() or ['?'])[-1][:150])
         res = {}
         for e, recs in json.loads(r.stdout.strip().splitlines()[-1]).items():
