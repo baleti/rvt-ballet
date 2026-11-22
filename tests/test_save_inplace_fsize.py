@@ -15,7 +15,8 @@ sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 async def run():
     from aiohttp.test_utils import TestClient, TestServer
     src = os.path.join(_T, 'a' + os.path.splitext(RTE)[1]); shutil.copy(RTE, src); h0 = sha(src); md = os.path.join(_T, 'm'); os.makedirs(md); models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}
-    async with TestClient(TestServer(server.make_app(models))) as c:
+    import aiohttp      # the in-place save of a 2020-2023 file runs the full gate in one executor thread: under host load it exceeds aiohttp's 300 s default (fs 2020/2021 timed out with the thread still computing, c1x-opusjudge 2026-11-22)
+    async with TestClient(TestServer(server.make_app(models)), timeout=aiohttp.ClientTimeout(total=float(os.environ.get('FS_TIMEOUT', '1800')))) as c:
         await c.get('/api/m/m/saveinfo'); r = await c.post('/api/m/m/edit', json={'op': 'set_string', 'eid': EID, 'param': 'Comments', 'value': 'ro'}); assert r.status == 200, await r.text()
         signal.signal(signal.SIGXFSZ, signal.SIG_IGN); lo = resource.getrlimit(resource.RLIMIT_FSIZE)
         resource.setrlimit(resource.RLIMIT_FSIZE, (os.path.getsize(src) // 2, lo[1]))
