@@ -494,7 +494,16 @@ def _wall_not_isolated(ed, eid):
     if 'Element.m_locked' in vals and str(vals['Element.m_locked'][2]) not in ('0', 'False'): bad.append('locked')
     if 'GLine.m_origin' not in vals: bad.append('no straight location line')
     if sum(1 for n, *_ in T['log'] if n == 'Plane.m_origin') < 4: bad.append('face planes')
+    h = _hosted_on(ed, eid)      # c1x-opusmoves 2026-11-22: Facades 2024 wall 802674 hosts window 802675 (InsertableInst.m_hostId) that its header deletion list does not name, so rvtedit's dependents() missed it and the wall alone was moved
+    if h: bad.append('hosts %d element(s) %s' % (len(h), h[:4]))
     return bad
+
+
+def _hosted_on(ed, eid):
+    """ids of elements whose record names eid as host or embedding wall (m_hostId / m_embeddedTo), from the record index of the source file"""
+    import rvt_xcache, re as _re
+    pat = _re.compile(r"'m_(?:hostId|embeddedTo)': EID\(%d\)" % int(eid))
+    return sorted(int(k[0]) for k, r in rvt_xcache.get_x(ed.src)['recs'].items() if int(k[0]) != int(eid) and pat.search(str(r.get('fields'))))
 
 
 def _is_pinned(ed, eid):

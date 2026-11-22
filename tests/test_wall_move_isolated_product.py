@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 for k in ('RVTBALLET_MOVE_ANY', 'RVTEDIT_MOVE_WALL_DEPS', 'RVTEDIT_MOVE_WALL_TOUCH'): os.environ.pop(k, None)
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
 F = os.path.expanduser(os.environ.get('WMI_SRC', '~/rvt-research/corpus/2024/46_Snowdon_Towers_Sample_Facades.rvt'))
-ISO = int(os.environ.get('WMI_ISO', '802674')); JOINED = int(os.environ.get('WMI_JOINED', '593194'))
+ISO = int(os.environ.get('WMI_ISO', '802696')); JOINED = int(os.environ.get('WMI_JOINED', '593194'))
 if not os.path.exists(F): print('skip'); sys.exit(0)
 from rvtballet import edit
 buf = open(F, 'rb').read()
