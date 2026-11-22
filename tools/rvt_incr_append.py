@@ -34,9 +34,10 @@ if __name__ == '__main__':
     print(len(a), len(b), len(r), 'equal' if r == b else 'differs at %s' % [i for i in range(min(len(r), len(b))) if r[i] != b[i]][:20])
 
 def history_append(p, guid16):
-    """Global/History payload: u32 counter at 14 and again at 934 (= increment Q, +1 per save); entries (16 B guid + 0x28) listed newest first from 938.
-    One new increment = both counters +1 and a fresh 17-byte entry [guid16][0x28] inserted at 938. Verified byte for byte on la_a1->la_a2 (guid supplied).
+    """Global/History payload: u32 counter at 14 and again later (934 on la, 962 on ls: depends on the header strings; = increment Q, +1 per save); entries (16 B guid + 0x28) newest first right after the second counter.
+    One new increment = both counters +1 and a fresh 17-byte entry [guid16][0x28] inserted there. Byte exact on la_a1->la_a2 and ls_a1->ls_a2 (guid supplied).
     On the FIRST resave of an original file Revit also re-GUIDs the previous head entry (la_noop->la_added), not derivable, so not reproduced."""
-    if len(guid16) != 16 or _u(p, 14) != _u(p, 934): raise ValueError('unexpected History layout')
-    r = bytearray(p); _p(r, 14, _u(p, 14) + 1); _p(r, 934, _u(p, 934) + 1)
-    return bytes(r[:938]) + bytes(guid16) + b'\x28' + bytes(r[938:])
+    q = struct.pack('<I', _u(p, 14)); c2 = p.find(q, 18)
+    if len(guid16) != 16 or c2 < 0 or c2 > 2000: raise ValueError('unexpected History layout')
+    r = bytearray(p); _p(r, 14, _u(p, 14) + 1); _p(r, c2, _u(p, 14) + 1)
+    return bytes(r[:c2 + 4]) + bytes(guid16) + b'\x28' + bytes(r[c2 + 4:])
