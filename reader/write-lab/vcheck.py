@@ -96,7 +96,7 @@ def _seed_row_anoms(seed):
     # c5x-opusdiag 2026-11-22: untouched Revit 2025 Structural has 20 ElemTable rows with no element header anywhere and 2 descents
     # in id order (placeholder rows); on multi-partition files these are compared with the seed instead of being hard errors
     si=analyse(seed); sw,_=walk_all(si); r=_rows_of(si); h={i for _,i in sw['hdr']}; rec={i for _,i,_,_ in sw['recs']}
-    return {'desc':{(r[k-1],r[k]) for k in range(1,len(r)) if r[k]<=r[k-1]},'nohdr':set(r)-h,'norec':{x for x in r if x not in rec}}
+    return {'desc':{(r[k-1],r[k]) for k in range(1,len(r)) if r[k]<=r[k-1]},'nohdr':set(r)-h,'hdronly':h-set(r),'norec':{x for x in r if x not in rec}}
 def owned_share(path,new_ids,rowset,W,cap=200):
     """c5x-opusdiag 2026-11-22 (VM cases41 + Revit API twin): a new element that references a sub-element (CategoryElem/FontElem/
     GStyleElem: a record with *.m_ownerId) OWNED BY ANOTHER element is a record-only clone of an owner type; Revit silently drops it
@@ -205,7 +205,7 @@ def main():
         hid=[i for _,i in w['hdr']]; 
         et=info['et']; n=info['n']; RW=info['RW']; Wd=info['W']
         rows=[int.from_bytes(et[6+RW*k:6+RW*k+Wd],'little') for k in range(n)]
-        _mp=len(element_partitions(S))>1; _sa=_seed_row_anoms(a.seed) if (_mp and a.seed) else None
+        _mp=len(element_partitions(S))>1; _sa=_seed_row_anoms(a.seed) if a.seed else None      # seed-relative on any file: untouched 2024 Structural (single partition) has the same 20 anomalous rows
         _desc={(rows[k-1],rows[k]) for k in range(1,len(rows)) if rows[k]<=rows[k-1]}
         if _sa is not None:
             if _desc-_sa['desc']: E('ElemTable ids not strictly ascending at %d places the seed does not have (e.g. %s)'%(len(_desc-_sa['desc']),sorted(_desc-_sa['desc'])[:2]))
@@ -214,7 +214,9 @@ def main():
         hc=hc_sum
         if len(element_partitions(S))<=1:
             if len(set(hid))!=len(hid): E('duplicate header ids')
-            if set(rows)!=set(hid): E('ElemTable ids != header ids (rows-only %d, headers-only %d)'%(len(set(rows)-set(hid)),len(set(hid)-set(rows))))
+            _ro=set(rows)-set(hid); _ho=set(hid)-set(rows)
+            if _sa is not None: _ro-=_sa['nohdr']; _ho-=_sa['hdronly']
+            if _ro or _ho: E('ElemTable ids != header ids (rows-only %d, headers-only %d)'%(len(_ro),len(_ho)))
             if hc!=n: E('partition header count %d != ElemTable count %d'%(hc,n))
         else:
             # c5x-opusdiag 2026-11-22: untouched Revit-written multi-epoch files (2025 Electrical) carry header ids in older partitions that are
