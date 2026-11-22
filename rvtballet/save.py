@@ -1510,8 +1510,11 @@ def _release_frozen(fn):
     import functools
     @functools.wraps(fn)
     def w(*a, **k):
+        prev = os.environ.get('RVT_CORE_NOCACHE'); os.environ['RVT_CORE_NOCACHE'] = '1'      # c5x-opusyears: a save only decodes TEMP copies; rvt_fast cached each as a .rvtc keyed by path/mtime/inode (never reused, never pruned): 2 saves of a 5 MB template left 12 files / 109 MB, a remote-host HOME reached 79 GB. Workers inherit the switch. tests/test_save_no_cache_litter.py
         try: return fn(*a, **k)
         finally:
+            if prev is None: os.environ.pop('RVT_CORE_NOCACHE', None)
+            else: os.environ['RVT_CORE_NOCACHE'] = prev
             import gc
             if gc.get_freeze_count(): gc.unfreeze(); gc.collect()
     return w
