@@ -12,4 +12,5 @@ r = subprocess.run([sys.executable, '-c', 'import sys; sys.path.insert(0,%r); fr
 assert os.path.exists(o), r.stdout + r.stderr
 r2 = subprocess.run([sys.executable, os.path.join(here, '..', 'tools', 'rvt_diff.py'), S, o, '--ids', '976108', '--max', '20'], capture_output=True, text=True)
 assert 'GLine.m_origin' in r2.stdout, 'GLine.m_origin not moved:\n' + r2.stdout[-800:]
+assert 'FamilyInstance.m_instOrigin' not in r2.stdout, 'zero m_instOrigin of a line-based instance must stay (Revit leaves it):\n' + r2.stdout[-800:]
 print('line-based instance move ok')
