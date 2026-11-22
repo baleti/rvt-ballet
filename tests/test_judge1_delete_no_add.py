@@ -16,6 +16,9 @@ def main():
     L = {1: {'loc': [0.0, 0.0, 0.0]}}
     code, why = J.verdict(dump({1: 'a'}, L), dump({1: 'a'}, L), [{'kind': 'at', 'eid': 1, 'pos': [0, 0, 0]}], {12}, emit=lambda *a: None)
     assert code == 1 and why.startswith('ADD'), (code, why)
+    # allowed id 0 (an empty allowed field written as '0') is never an expected new element
+    code, why = J.verdict(dump({1: 'a'}, L), dump({1: 'a'}, L), [{'kind': 'at', 'eid': 1, 'pos': [0, 0, 0]}], {0}, emit=lambda *a: None)
+    assert code == 0, (code, why)
     print('ok')
 
 if __name__ == '__main__':
