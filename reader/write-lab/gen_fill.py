@@ -30,6 +30,8 @@ L={n:(o,e) for n,o,e,_ in T['log']}
 def _no_geom_cache(rec,L):
     # c5x-opusdiag 2026-11-22 cases39 (VM PASS, Revit 2025 full readback): an older-partition FillPatternElement whose
     # Element.m_pGeomTable is the 4-byte null (no cached empty geometry table) is already in the current layout and clones as-is
+    # VM-proven for FillPatternElem only (cases39); other classes need their own VM proof (cases41 pending) or --layout-ref
+    if 'FillPatternElem.m_ownerId' not in L and not os.environ.get('WL_NULLGP_ANYCLASS'): return False
     gp=L.get('Element.m_pGeomTable'); return bool(gp) and gp[1]-gp[0]==4 and bytes(rec[gp[0]:gp[1]])==b'\x00'*4
 if _tmpl_from and _newest and _tmpl_from!=_newest and g.pn==_newest and _no_geom_cache(T['rec'],L):
     print('old-partition template %d has no geometry-table cache: current layout, cloned as-is (VM cases39)'%S); _tmpl_from=None
