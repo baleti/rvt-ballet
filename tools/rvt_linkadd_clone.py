@@ -100,10 +100,10 @@ ed.m.c.streams()['BasicFileInfo'].data = bytes(nb_)
 import zlib as _z
 cc = bytes(ed.m.c.streams()['Contents'].data); gi = cc.find(b'\x1f\x8b')
 if gi < 4: sys.exit('REFUSED: Contents has no gzip blob')
-cd = bytearray(_z.decompressobj(31).decompress(cc[gi:]))
+_do = _z.decompressobj(31); cd = bytearray(_do.decompress(cc[gi:])); footer = _do.unused_data      # bytes after the gzip member (>= 42 in genuine files) are kept
 if len(cd) != 240: sys.exit('REFUSED: unexpected Contents blob size %d' % len(cd))
 for k in list(range(156, 192, 4)) + [196]: struct.pack_into('<I', cd, k, struct.unpack_from('<I', cd, k)[0] + 1)
 ch = bytearray(cc[:gi]); struct.pack_into('<I', ch, gi - 4, struct.unpack_from('<I', ch, gi - 4)[0] + 1)
 co = _z.compressobj(6, _z.DEFLATED, -15); raw = co.compress(bytes(cd)) + co.flush()
-ed.m.c.streams()['Contents'].data = bytes(ch) + cc[gi:gi + 10] + raw + struct.pack('<II', _z.crc32(bytes(cd)) & 0xffffffff, len(cd))
+ed.m.c.streams()['Contents'].data = bytes(ch) + cc[gi:gi + 10] + raw + struct.pack('<II', _z.crc32(bytes(cd)) & 0xffffffff, len(cd)) + footer
 ed.save(a.out); print('saved', a.out, 'new ids', NEW1, NEW2)
