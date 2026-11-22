@@ -9,6 +9,9 @@ sys.excepthook = _refuse_hook
 WL = os.path.expanduser('~/rvt-research/write-lab'); sys.path[:0] = [WL, os.path.expanduser('~/rvt-research'), os.path.dirname(os.path.abspath(__file__))]; os.environ['RVT_GEOM'] = '1'
 import rvtgen, genlib, genlib2, adiff, rvt_geometry as G
 base, tf, out = sys.argv[1:4]; x0, y0, W, D = map(float, sys.argv[4:8])
+import rvt_layout_guard as _lg
+_y = _lg.year_of(base)
+if _y != '2024': raise AssertionError('floor ADD is only judge-verified for Revit 2024 (this base is %s): Revit 2025 silently drops the add (c6x item 81)' % _y)
 g = rvtgen.Gen(base); G2 = rvtgen.Gen(tf)
 new = sorted(set(G2.e.m.ids) - set(g.e.m.ids))
 _gone = set(g.e.m.ids) - set(G2.e.m.ids)
