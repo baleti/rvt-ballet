@@ -1845,6 +1845,9 @@ def _by_id(E, tasks, need, jspec, rule, what):
     return out
 
 
+_PARAM_KEEP = ('params',)      # SLIM keep filters the _lite output, whose key for the parameter sets is 'params'; it must survive when --fields asks for a built-in parameter (Mark): _lite builds row params from them (c7x-rvtqmap: 2025 HVAC instance Mark was blank)
+
+
 def collect(path, cls=None, category=None, fields=None, where=None, workers=None, log=None, rule='last', names=True):
     """rows of every element of class `cls` (Revit API or schema class name / list; subclasses included) and/or `category` (built-in name or id), like
     FilteredElementCollector(doc).OfClass(..).OfCategory(..). Each row: id, class, name, type_id, type_name, level_id, level, category_id, category,
@@ -1879,7 +1882,7 @@ def collect(path, cls=None, category=None, fields=None, where=None, workers=None
     stags = sorted(tag_of[n] for n in sym - {'Level'} if n in tag_of)
     if names and stags and LOCATE: spec.append({'tags': stags, 'locate': True})
     if lazy: spec = [x for x in spec if not x.get('locate')] + [{'tags': sorted(set(stags if names else []) | {tag_of[n] for n in lazy}), 'locate': True}]
-    akp = frozenset(('name', 'm_assocLevelId', 'm_text', 'm_parentCategoryId') + TYPE_FIELDS + tuple(fields or ()))
+    akp = frozenset(('name', 'm_assocLevelId', 'm_text', 'm_parentCategoryId') + TYPE_FIELDS + tuple(fields or ()) + (_PARAM_KEEP if fields else ()))
     def aspec(names_):      # the decode spec pass 1 would have used for these aux classes
         o = []
         for n in sorted(names_):
@@ -1895,7 +1898,7 @@ def collect(path, cls=None, category=None, fields=None, where=None, workers=None
     E = Engine(workers, log)
     try:
         if SLIM:
-            kp = frozenset(('name', 'm_assocLevelId', 'm_text', 'm_parentCategoryId') + TYPE_FIELDS + tuple(fields or ()))
+            kp = frozenset(('name', 'm_assocLevelId', 'm_text', 'm_parentCategoryId') + TYPE_FIELDS + tuple(fields or ()) + (_PARAM_KEEP if fields else ()))
             spec = [dict(x, keep=kp) if not x.get('locate') else x for x in spec]
             if INLINE and not fields and spec and not spec[0].get('full') and not spec[0].get('locate'):
                 # split the plain spec: classes whose read fields are all inline -> inline decoder; the rest (MaterialElem: name in m_pMaterial) as before
