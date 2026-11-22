@@ -49,6 +49,18 @@ def _rvt_year(path):
 # c5x-opusdiag 2026-11-22 cases42: the same null-gp fill-pattern clone /38 -> /39 on the 2026 Electrical sample is SILENTLY DROPPED by
 # Revit 2026 (cases39 passed on 2025). Cross-partition as-is clones are VM-proven on Revit 2025 only; other years stay refused.
 _XPART_OK=(_rvt_year(a.seed)==2025) or bool(os.environ.get('WL_XPART_ANYYEAR'))
+def _header_partitions(path):
+    import olefile; o=olefile.OleFileIO(path); r=[]
+    for e in o.listdir():
+        if e[0]=='Partitions' and len(e)==2 and e[1].isdigit():
+            d=o.openstream(e).read(64)
+            if len(d)>=18 and struct.unpack_from('<I',d,14)[0]>0: r.append('Partitions/'+e[1])
+    o.close(); return r
+# c5x-opusdiag 2026-11-22: on Revit 2026 the only gen_fill PASS is a single-partition file (HVAC, cases42 h26fp); on the Electrical
+# sample (header-only partitions /40 /41) fill-pattern clones were SILENTLY DROPPED both across (/38->/39, cases42) and within a
+# partition (/38, cases44). Until a multi-partition 2026 build passes, refuse every 2026+ file with more than one element partition.
+if (_rvt_year(a.seed) or 0)>=2026 and len(_header_partitions(a.seed))>1 and not os.environ.get('WL_2026_MULTIPART_FORCE'):
+    sys.exit('REFUSED: Revit %d file with %d element partitions (%s): gen_fill clones on such 2026 files were silently dropped by Revit (VM cases42/44); only single-partition 2026 files are proven; nothing written'%(_rvt_year(a.seed),len(_header_partitions(a.seed)),', '.join(_header_partitions(a.seed))))
 if _tmpl_from and _newest and _tmpl_from!=_newest and not _XPART_OK and not os.environ.get('WL_OLD_PART_FORCE'):
     sys.exit('REFUSED: cloning a record from %s into %s is VM-proven on Revit 2025 only; Revit 2026 silently dropped the same fill-pattern clone (cases42 e26fp); build from a template in %s; nothing written'%(_tmpl_from,_newest,_newest))
 if _tmpl_from and _newest and _tmpl_from!=_newest and g.pn==_newest and _no_geom_cache(T['rec'],L):
