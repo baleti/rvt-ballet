@@ -1351,8 +1351,7 @@ class RvtAdapter:
                 _a, _b = (_c.CFB(x).streams() for x in bufs)
                 for _k in sorted(_a.keys() & _b.keys()):
                     if not _k.startswith('Partitions/') or _k in manifest.get('allow_changed_streams', ()) or bytes(_a[_k].data) == bytes(_b[_k].data): continue
-                    _ta, _tb = bytes(_wl.Partition(_w.Stream(_a[_k].data)).tail), bytes(_wl.Partition(_w.Stream(_b[_k].data)).tail)
-                    if _ta.rstrip(b'\0') != _tb.rstrip(b'\0'): pre = pre + [('partition_tail', '%s: bytes after its last gzip member are not the source tail followed by zeros' % _k)]
+                    if not partition_tail_ok(bytes(_a[_k].data), bytes(_b[_k].data)): pre = pre + [('partition_tail', '%s: bytes after its last gzip member are not the source tail followed by zeros' % _k)]
             except Exception: pass
         if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted')):      # c7x-fam2020 11-14 item 321: add/delete change only Global/ElemTable, Global/Latest and partitions in the 5 real writer add/delete pairs (Revit-own add re-saves change many more, they never reach an in-place save); every other stream must stay raw identical, so a tail append is seen
             try:
@@ -1552,3 +1551,16 @@ def pick_adapter(buf, adapter=None):
         a = cls(); v = a.sniff(buf)
         if v: return a, v
     raise UnsupportedVersion('unknown or unsupported file format (not a writable DWG/RVT)')
+
+
+def partition_tail_ok(da, db):
+    """bytes after the last gzip member of a changed partition (stream data da -> db) must be the source tail followed only by zeros, EXCEPT the own-size field
+    (bytes 2..6) of the trailing frame when the writer rewrote the LAST member: there the source must already hold (its last member length + 8) and the output
+    (the new last member length + 8). c5x-opusyears 2026-11-22: a real 2022 move in the last member of Partitions/2 was refused although only offset 2 differed."""
+    import struct, rvtw as _w, wlpart as _wl
+    pa, pb = _wl.Partition(_w.Stream(da)), _wl.Partition(_w.Stream(db)); ta, tb = bytes(pa.tail), bytes(pb.tail)
+    if ta.rstrip(b'\0') == tb.rstrip(b'\0'): return True
+    if len(ta) < 6 or len(tb) < 6 or not pa.mem or not pb.mem: return False
+    la, lb = pa.mem[-1]['end'] - pa.mem[-1]['pos'], pb.mem[-1]['end'] - pb.mem[-1]['pos']
+    return (ta[:2] == tb[:2] and struct.unpack_from('<I', ta, 2)[0] == la + 8 and struct.unpack_from('<I', tb, 2)[0] == lb + 8
+            and ta[6:].rstrip(b'\0') == tb[6:].rstrip(b'\0'))
