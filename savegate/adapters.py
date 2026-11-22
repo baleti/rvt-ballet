@@ -472,6 +472,35 @@ def _cd_digest(buf):
     except Exception: return None
 
 
+def _hl_entries(buf):
+    """c3x-rvtread 2026-11-22 (items 378-388): {record id: header-list body} of every header-list entry >= 100 bytes in all Partitions/N streams (8-byte ids, 2024+ layout; any parse failure leaves that stream's entries out, so the rule stays silent there). The entries are NOT covered by the Adler stamp, gzip CRC or page ECC: 8 of 8 flipped entries were accepted by every other check (Revit 2024 also opens them, damage unwitnessed)."""
+    import zlib as _z, struct as _st, cfb as _c, rvtw as _w
+    out = {}
+    for n, st in _c.CFB(buf).streams().items():
+        if not n.startswith('Partitions/'): continue
+        try:
+            P = _w.Stream(st.data).payload; p = P.find(_w.GZ); parts = []
+            while p >= 0:
+                d = _z.decompressobj(-15); parts.append(d.decompress(P[p + 10:])); p = P.find(_w.GZ, len(P) - len(d.unused_data) + 8)
+            j = b''.join(parts); q = 0; first = True; n_ = len(j); tmp = {}
+            while True:
+                while True:
+                    if not first: q += 4
+                    first = False
+                    idv = int.from_bytes(j[q:q + 8], 'little'); L, = _st.unpack_from('<I', j, q + 8); body = j[q + 12:q + 12 + L]; q += 12 + L
+                    if L >= 100: tmp[idv] = bytes(body)
+                    if idv == (1 << 64) - 1: break
+                for _r in 'RZ':
+                    while True:
+                        q += 4; idv = int.from_bytes(j[q:q + 8], 'little'); _s, L = _st.unpack_from('<II', j, q + 8); q += 16 + L
+                        if idv == (1 << 64) - 1: break
+                if q + 4 >= n_: break
+            out.update(tmp)
+        except Exception: continue
+    return out
+def _hl_bad(ea, eb, declared):
+    """ids whose header-list entry differs between source and output (changed, added or removed) and is not declared edited"""
+    return sorted(k for k in set(ea) | set(eb) if ea.get(k) != eb.get(k) and k not in declared)
 def _et_episode_bad(ta, tb):
     """c1x-rvtread 264: the ElemTable episode changes only together with a Global/ContentDocuments rewrite (0 exceptions in 63 writer/Revit outputs vs sources: 37 both equal, 26 both changed). Episode changed alone = refused."""
     ea, eb = getattr(ta, 'episode', None), getattr(tb, 'episode', None); ca, cb = getattr(ta, 'cd', None), getattr(tb, 'cd', None)
@@ -1264,6 +1293,13 @@ class RvtAdapter:
                     _md = {_i for _i in range(len(_pa.mem)) if _mb(_sa, _pa, _i) != _mb(_sb, _pb, _i)}
                     _bad = [_i for _i in range(len(_pa.gaps)) if bytes(_pa.gaps[_i]) != bytes(_pb.gaps[_i]) and not ({_i - 1, _i, _i + 1} & _md)]
                     if _bad: pre = pre + [('gap_framing', '%s: framing record(s) %s changed though no neighbouring member did' % (_k, _bad[:5]))]
+            except Exception: pass
+        if len(bufs) == 2 and (manifest.get('modified') or manifest.get('deleted')) and not manifest.get('added'):      # c3x-rvtread 388: header-list entries of elements the op does not name stay byte-identical (0 changed on 5 rename, 2 no-edit, 1 move, 1 delete real pairs; 8 of 8 flips refused)
+            try:
+                _d = {k for kind in ('modified', 'deleted') for k in manifest.get(kind, ()) if isinstance(k, int)}
+                if _d:
+                    _ba = _hl_bad(_hl_entries(bufs[0]), _hl_entries(bufs[1]), _d)
+                    if _ba: pre = pre + [('header_list', 'header-list entries of %d element(s) not named by the edit changed (ids %s)' % (len(_ba), _ba[:5]))]
             except Exception: pass
         if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted') or manifest.get('modified')):      # c7x-fam2020 11-15 item 369: framing records of a changed partition stay self-consistent: u32 at +2 and +20 = adjacent member length + 8 (0 bad in 598 modify and 3 add partitions, 2024+2025), and every column constant across the SOURCE's 32-byte records keeps that value in the output; closes the add-edit side of gap_framing (Revit 2024 refused a flipped framing byte)
             try:
