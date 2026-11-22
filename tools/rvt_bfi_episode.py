@@ -20,11 +20,11 @@ def bfi_next(x, new_guids):
     assert i >= 0, 'no locale marker'
     j = i + 7
     y = bytearray(y); n = struct.unpack_from('<I', y, j)[0]; struct.pack_into('<I', y, j, n + 1)
-    # the save count n also appears as decimal text: after the length marker 02 00 00 00 (2-char string), after 'latest: ' and after 'Increments: '
+    # the save count n also appears as decimal text: after its u32 length marker (digit count, e.g. 02 00 00 00 for '42'), after 'latest: ' and after 'Increments: '
     txt = str(n).encode('utf-16le'); nxt = str(n + 1).encode('utf-16le')
     if len(txt) != len(nxt): raise ValueError('save-count digit carry changes the string length; refused')
     ys = bytes(y); cnt = 0
-    for pre in (b'\x02\x00\x00\x00', 'latest: '.encode('utf-16le'), 'Increments: '.encode('utf-16le')):
+    for pre in (struct.pack('<I', len(str(n))), 'latest: '.encode('utf-16le'), 'Increments: '.encode('utf-16le')):      # length prefix = digit count (Site 2026: '102' after 03 00 00 00; was hard-coded 2)
         k = ys.find(pre + txt)
         assert k >= 0, 'save-count text not found after %r' % pre
         ys = ys[:k+len(pre)] + nxt + ys[k+len(pre)+len(txt):]; cnt += 1
