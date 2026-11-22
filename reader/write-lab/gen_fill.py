@@ -33,6 +33,15 @@ def _no_geom_cache(rec,L):
     # VM-proven for FillPatternElem only (cases39); other classes need their own VM proof (cases41 pending) or --layout-ref
     if 'FillPatternElem.m_ownerId' not in L and not os.environ.get('WL_NULLGP_ANYCLASS'): return False
     gp=L.get('Element.m_pGeomTable'); return bool(gp) and gp[1]-gp[0]==4 and bytes(rec[gp[0]:gp[1]])==b'\x00'*4
+def _rvt_year(path):
+    import re,olefile
+    try: return int(re.search(r'(20[12]\d)',olefile.OleFileIO(path).openstream('BasicFileInfo').read().decode('utf-16le','ignore')).group(1))
+    except Exception: return None
+# c5x-opusdiag 2026-11-22 cases42: the same null-gp fill-pattern clone /38 -> /39 on the 2026 Electrical sample is SILENTLY DROPPED by
+# Revit 2026 (cases39 passed on 2025). Cross-partition as-is clones are VM-proven on Revit 2025 only; other years stay refused.
+_XPART_OK=(_rvt_year(a.seed)==2025) or bool(os.environ.get('WL_XPART_ANYYEAR'))
+if _tmpl_from and _newest and _tmpl_from!=_newest and not _XPART_OK and not os.environ.get('WL_OLD_PART_FORCE'):
+    sys.exit('REFUSED: cloning a record from %s into %s is VM-proven on Revit 2025 only; Revit 2026 silently dropped the same fill-pattern clone (cases42 e26fp); build from a template in %s; nothing written'%(_tmpl_from,_newest,_newest))
 if _tmpl_from and _newest and _tmpl_from!=_newest and g.pn==_newest and _no_geom_cache(T['rec'],L):
     print('old-partition template %d has no geometry-table cache: current layout, cloned as-is (VM cases39)'%S); _tmpl_from=None
 def layout_sig(T):
