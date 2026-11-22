@@ -1127,6 +1127,7 @@ def _delete(ed, eid):
         except Exception: raise EditError('delete refused: cannot read the Revit version of the file')
         if fy != 2024 and not (fy == 2026 and cls in ('SWall', 'FamilyInstance', 'Floor', 'IndependentTag')) and not (fy == 2025 and cls in ('SWall', 'FamilyInstance')): raise EditError('delete of a %s is not VM-verified on Revit %d files (verified: 2024; 2025 only SWall/FamilyInstance, ledger PASS rows Snowdon Structural column/beam/wall and Facades window, Revit 2025 VM open clean + readback; 2026 only SWall/FamilyInstance/Floor/IndependentTag): refused, nothing changed' % (cls, fy))
     if cls not in DELETE_VM_VERIFIED and UNIQUE_CLASS.search(cls): raise EditError('element %d is a %s: a project-wide settings / tracker / table element that Revit expects to exist exactly once (deleting AllProjectRevisions made Revit show "Repair Missing Unique Elements"); not deleted' % (eid, cls))
+    if cls == 'RoomElem' and os.environ.get('RVTBALLET_DELETE_ROOM_CASCADE') == '1': return _delete_room(ed, eid)      # c3x-opusmoves: Revit's witnessed cascade (opt-in until the Revit VM verdict)
     if cls == 'RoomElem' and os.environ.get('RVTBALLET_DELETE_ROOM_TAGGED') != '1':
         # c1x-rvtdel item 114: after a room delete the room's RoomTag(s) and the LevelRoomPlan still hold its id (dangling, measured Structural 2024 room 583143: RoomTag 583144, LevelRoomPlan 582607); Revit's own cascade for tags is not verified, so tagged rooms are refused
         import rvt_xcache, re as _re
@@ -1251,6 +1252,48 @@ def _delete(ed, eid):
         for i in ivs: ed.set_field(i, 'InitialViewSettings.m_initialViewId', b'\xff' * 8, '8s')
         return ids
     ids = ed.owned_set(eid); ed.delete(*ids); return list(ids)
+
+
+def _delete_room(ed, eid):
+    """Revit's own room delete, learnt from the Revit-made witness c1xdel_room583143 (Structural 2024, the only room on its level): removed = the room,
+    its RoomTag(s) and the level's LevelRoomPlan; the plan's holder (AreaSchemePlanTopologies, LevelRoomPlan.m_planId) loses exactly that level's
+    73-byte PlanTopology entry (u32 count before the entries -1, rest byte-identical) and its header id lists drop the deleted ids. Refused when another
+    room shares the level (Revit's plan update for that case is not witnessed) or when the entry is not the empty-cache form seen in the witness."""
+    import re as _re, struct as _st, rvt_xcache
+    g = ed.g; X = rvt_xcache.get_x(ed.src)['recs']; W = g.W
+    num = lambda v: [int(x) for x in _re.findall(r'EID\((\d+)\)', str(v))]
+    lv = [l for l in g.e.trace(eid)[3] if l[1] == 'Element.m_assocLevelId']
+    lvl = num(lv[0][4])[0] if lv and num(lv[0][4]) else None
+    if lvl is None or _noid(lvl): raise EditError('room %d has no level (Element.m_assocLevelId): the room-delete cascade is only witnessed for a placed room; nothing was changed' % eid)
+    others = [int(k[0]) for k, r in X.items() if k[1] == 'RoomElem' and int(k[0]) != int(eid) and ("'m_assocLevelId': EID(%d)" % lvl) in str(r.get('fields'))]
+    if others: raise EditError('room %d shares level %d with %d other room(s) (%s): Revit\'s update of the shared LevelRoomPlan is not witnessed, so the delete is refused; nothing was changed' % (eid, lvl, len(others), others[:3]))
+    tags = [int(k[0]) for k, r in X.items() if k[1] == 'RoomTag' and ('EID(%d)' % int(eid)) in str(r.get('fields'))]
+    plans = [int(k[0]) for k, r in X.items() if k[1] == 'LevelRoomPlan' and ("'m_levelId': EID(%d)" % lvl) in str(r.get('fields'))]
+    if len(plans) > 1: raise EditError('room %d: %d LevelRoomPlans name level %d (%s); not the witnessed layout, nothing was changed' % (eid, len(plans), lvl, plans))
+    ids = sorted({int(eid)} | set(tags) | set(plans))
+    if plans:
+        pl = plans[0]; hl = [l for l in g.e.trace(pl)[3] if l[1] == 'LevelRoomPlan.m_planId']
+        holder = num(hl[0][4])[0] if hl else None
+        if holder is None or _noid(holder): raise EditError('LevelRoomPlan %d has no plan holder; nothing was changed' % pl)
+        T = g.template(holder); rec = bytes(T['rec']); log = T['log']
+        starts = [o for n, o, e, v in log if n == 'PlanTopology.m_elevOffset']; ent = [o for n, o, e, v in log if n == 'PlanTopology.m_levelRoomPlanId' and num(v) == [pl]]
+        if len(ent) != 1 or not starts: raise EditError('plan holder %d: no single PlanTopology entry for LevelRoomPlan %d; nothing was changed' % (holder, pl))
+        k = max(s for s in starts if s <= ent[0]); nxt = [s for s in starts if s > k]; end = nxt[0] if nxt else max(e for n, o, e, v in log if n.startswith('PlanTopology.'))
+        cnt_at = starts[0] - 4; cnt = _st.unpack_from('<I', rec, cnt_at)[0]
+        empt = [v for n, o, e, v in log if k <= o < end and n.split('.')[-1] in ('m_segments', 'm_circuits', 'm_components', 'm_rooms', 'm_unusedItems', 'm_rbSeedCache')]
+        if cnt != len(starts) or end - k != 73 or len(empt) != 6 or any(str(v) != '[]' for v in empt):
+            raise EditError('plan holder %d: PlanTopology list is not the witnessed form (count %d, entries %d, entry %d B, caches %s); nothing was changed' % (holder, cnt, len(starts), end - k, empt))
+        nrec = bytearray(rec[:k] + rec[end:]); _st.pack_into('<I', nrec, cnt_at, cnt - 1)
+        hdr = bytearray(T['hdr']); drop = {i.to_bytes(W, 'little') for i in ids}
+        for n, o, e, v in sorted(T['hlog'], key=lambda t: -t[1]):      # id lists in the header (u32 count + ids): remove the deleted ids, back to front so offsets stay valid
+            if not n.startswith('ElementParents.') or str(v) in ('[]', '0', '1') or not num(v): continue
+            c = _st.unpack_from('<I', hdr, o)[0]
+            if e - o != 4 + c * W: continue
+            keep = [hdr[o + 4 + j * W:o + 4 + (j + 1) * W] for j in range(c)]; kept = [x for x in keep if bytes(x) not in drop]
+            if len(kept) != c: hdr[o:e] = _st.pack('<I', len(kept)) + b''.join(kept)
+        ed.delete(*ids); g.replace_existing(holder, hdr=bytes(hdr) if bytes(hdr) != T['hdr'] else None, rec=bytes(nrec))
+    else: ed.delete(*ids)
+    return ids
 
 
 def _is_sheet(ed, eid):
