@@ -101,10 +101,14 @@ for k,sid in enumerate(trip):
     for o,n in mp.items():
         for buf in (rec,hdr,item,row): genlib.rep(buf,struct.pack(g.IDF,o),struct.pack(g.IDF,n))
     # the header's deletion list (N entries of 22 bytes after the 6-byte prefix) names the SOURCE's dependents (views, tags ...): the clone owns none; a Revit-made new link has N=0 (measured 2020 + 2024 pairs: header 193/183/175 B with N=0, the source link in HVAC 413/337/219 B with N=10/7/2)
-    _n=struct.unpack_from('<I',hdr,14)[0]      # hdr = id(8) + body size(4) + body (tag = g.EHT, ElementHeader schema index + 12: 0x059f in 2024, 0x05e5 in 2026, count, entries ...)
+    # hdr = id(W) + body size(4) + body (tag = g.EHT at W+4, count at W+6, entries ...); W = 8 in 2024+, 4 in 2020-2023 (c6x-opusfams: rst_basic 2020 link
+    # headers: tag f804 at 8, size at 4 = len-8, count 0 at 10; the fixed 2024 offsets read tag bytes as the count and refused every 2020-2023 link)
+    assert bytes(hdr[W+4:W+6])==g.EHT and struct.unpack_from('<I',hdr,W)[0]==len(hdr)-(W+4),'header layout'
+    _n=struct.unpack_from('<I',hdr,W+6)[0]
     if _n:
-        assert bytes(hdr[12:14])==g.EHT and struct.unpack_from('<I',hdr,8)[0]==len(hdr)-12 and 18+22*_n<=len(hdr),'header layout'
-        del hdr[18:18+22*_n]; struct.pack_into('<I',hdr,14,0); struct.pack_into('<I',hdr,8,len(hdr)-12)
+        if W!=8: sys.exit('REFUSED: the source link header lists %d dependents; their entry size on 4-byte-id files (Revit 2020-2023) is not measured; nothing written'%_n)
+        assert W+10+22*_n<=len(hdr),'header layout'
+        del hdr[W+10:W+10+22*_n]; struct.pack_into('<I',hdr,W+6,0); struct.pack_into('<I',hdr,W,len(hdr)-(W+4))
     rec=g.stamp(bytes(rec))
     assert struct.unpack_from('<I',item,W+4)[0]==len(item)-(W+8),'item layout'
     struct.pack_into('<I',item,W,zlib.adler32(bytes(item[W+8:]))&0xffffffff)
