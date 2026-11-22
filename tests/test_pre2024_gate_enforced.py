@@ -3,7 +3,9 @@ them at open (RVTBALLET_PRE2024_OPS=1), so before the fix in save._guard an open
 and a no-op SAVE AS although none is on the per-op allow-list. Autodesk Construction 2021 template; the approved set_string SAVE AS must still save.
 Fails without the fix (the three unapproved saves write a file)."""
 import os, sys, glob, tempfile, shutil, hashlib
-os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; os.environ['RVTBALLET_PRE2024_OPS'] = '1'; T = tempfile.mkdtemp()
+os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; T = tempfile.mkdtemp()
+if os.environ.get('GE_ENV', '1') == '1': os.environ['RVTBALLET_PRE2024_OPS'] = '1'      # GE_ENV=0 with GE_YEAR=2022/2023: the default-on SAVE AS path (3bd5613) widens the year at open without the env
+else: os.environ.pop('RVTBALLET_PRE2024_OPS', None)
 os.environ['SAVEGATE_JOURNAL'] = T + '/j'; os.environ['SAVEGATE_CACHE'] = T + '/c'
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path[:0] = [os.path.expanduser(p) for p in ('~/rvt-research', '~/rvt-research/write-lab')]
@@ -13,7 +15,7 @@ g = lambda x: (x.get('params', x) if isinstance(x, dict) else {})
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 
 def test_gate_enforced_at_write():
-    f = (glob.glob(os.path.expanduser('~/rvt-research/corpus/2021/*Construction-DefaultMetric.rte')) or [None])[0]; assert f, 'Autodesk 2021 template missing'
+    f = (glob.glob(os.path.expanduser('~/rvt-research/corpus/%s/*Construction-DefaultMetric.rte' % os.environ.get('GE_YEAR', '2021'))) or [None])[0]; assert f, 'Autodesk 2021 template missing'
     src = T + '/s.rte'; shutil.copy(f, src); h0 = sha(src); P0 = rvt_params.params(src)
     E = next(e for e, d in P0.items() if g(d).get('Comments') == '')
     op = lambda: edit.validate_op({'op': 'set_string', 'eid': E, 'param': 'Comments', 'value': 'gate'})
