@@ -1477,7 +1477,7 @@ def _pre2024_gate(fn):
         d0 = ss.doc(mid, src); y = str(d0.version) if str(d0.version) in PRE2024_OPS else None      # year sniffed by savegate at open: no second CFB parse of a large buffer on every SAVE AS
         ok = PRE2024_OPS.get(y) if env else PRE2024_DEFAULT_SAVEAS.get(y)
         if not env and os.path.splitext(src)[1].lower() not in ('.rvt', '.rte'): ok = None      # c5x-opusyears: default-on evidence is project/template files only; a 2022 family (.rfa) was saved by default with no Revit evidence
-        if not env and any(o.get('op') == 'set_string' and not (o.get('kind') == 'AString' and o.get('field') == 'ParamValueAString.m_value' and o.get('param')) for o in ops): ok = None      # default-on covers only the VM-evidenced form (a named text PARAMETER value); raw field writes (type names, ...) still need the env
+        if not env and any(o.get('op') == 'set_string' and not (o.get('kind') == 'AString' and o.get('field') == 'ParamValueAString.m_value' and o.get('param') == 'Comments') for o in ops): ok = None      # default-on covers only the VM-evidenced form (a named text PARAMETER value); raw field writes (type names, ...) still need the env
         if not ok or any(o.get('op') not in ok for o in ops): return fn(ss, mid, src, *a, **k)      # not approved: _guard refuses the write of a pre-2024 document
         from savegate import adapters
         old = adapters.RVT_WRITABLE; adapters.RVT_WRITABLE = tuple(old) + (y,); d = ss.doc(mid, src); d._pre2024_ok = True

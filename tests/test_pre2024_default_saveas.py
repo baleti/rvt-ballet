@@ -40,6 +40,7 @@ def test_default_saveas():
                 bad = [e for e in P0 if e != E and (e not in P or g(P0[e]) != g(P[e]))]; assert not bad, (y, bad[:5]); n += 1
                 run(src, y, st, 'overwrite', False); run(src, y, [{'op': 'delete', 'eid': E}], 'saveas', False)
                 run(src, y, [{'op': 'set_string', 'eid': E, 'field': 'SymbolInfo.m_name', 'value': 'raw'}], 'saveas', False)      # raw field write: not the evidenced form
+                if 'Manufacturer' in g(P0[E]): run(src, y, [{'op': 'set_string', 'eid': E, 'param': 'Manufacturer', 'value': 'other text param'}], 'saveas', False)      # only Comments has Revit evidence on 2020-2023
             print(y, 'ok', 'saved' if on else 'refused')
         for y in ('2022',):      # family documents are NOT covered by the default (evidence is .rvt/.rte only): an Autodesk sample family must be refused, untouched
             fam = os.path.expanduser('~/rvt-samples/racbasicsamplefamily-%s.rfa' % y)
