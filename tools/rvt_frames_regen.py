@@ -51,6 +51,15 @@ def check(f, verbose=True):
         for kk, vv in cnt.items(): tot[kk] += vv
     return tot
 
+def stream_mismatches(n, data, W):
+    """mismatches of ONE Partitions stream (name n, raw stream bytes, id width W); [] for tiny non-record partitions"""
+    pt = wlpart.Partition(rvtw.Stream(data), 12 + W); out = []
+    if pt.n <= 3: return out
+    for k, m in regen(pt, W).items():
+        u = struct.unpack('<8I', bytes(pt.gaps[k])); got = (u[2], u[3], u[5])
+        if got != m and not (m[0] == 5 and got[0] == 5 and got[2] == m[2]): out.append((n, k, got, m))
+    return out
+
 def mismatches(f):
     """[(partition, gap, file (code,X1,X2), model (code,X1,X2))] for record-bearing partitions (>3 members). Tolerated: X1 of a last piece (code 5): Revit VM passed fp_fixF1 with a wrong one."""
     c = cfb.CFB(open(f, 'rb').read()); S = c.streams(); W = id_width(S); out = []

@@ -703,6 +703,7 @@ def _pending(ss, mid, d, new_bytes, manifest, light=False):
     m = Edits(); m.ops = ops; cops = compose(ops)
     if light: _light_readback(d.buf, nb, cops)
     else: _readback(d.buf, nb, cops)
+    _frame_check(d.buf, nb)
     mf = m.manifest(deleted); echoes = [] if light else derived_echoes(d.buf, nb, cops)
     from .edit import last_dirty_members, BACKEND
     dm = last_dirty_members() if BACKEND() == 'rvtedit' and os.environ.get('RVTBALLET_DIRTY_MEMBERS', '1') == '1' else None
@@ -738,6 +739,30 @@ def _declare_bucket0(mf):
     edit although Revit opens the output clean and reads it correctly). The byte-level bounds (dirty_members + member_span_max) stay the safety net for them, so the bucket is declared only when those bounds are active."""
     if mf.get('member_span_max') and mf.get('dirty_members') and os.environ.get('RVTBALLET_BUCKET0', '1') == '1': mf['modified'] = sorted(set(mf.get('modified', ())) | {'el:0'})
     return mf
+
+
+def _frame_check(src_buf, nb):
+    """frame-layer gate (c7x-opusyears 2026-11-22): every Partitions stream the save changed must not gain frame mismatches (piece code / X1 / X2 of the 32-byte
+    member frames vs the payload-derived model, tools/rvt_frames_regen.py). Revit VM evidence: stale X1/X2 made Revit REJECT (e25c 2025, cp 2024) and the same
+    stale X1 is the signature of the silent drop of chained ADDs (rst_basic 2023 r1/r2); validator 0 false PASS / 0 false BAD on 18 VM-judged files. Only
+    changed streams are checked (cost ~5 s per 7 MB file for all streams). Opt-out for experiments: RVTBALLET_FRAME_CHECK=0. Fails closed if the model cannot run."""
+    if os.environ.get('RVTBALLET_FRAME_CHECK', '1') != '1' or bytes(src_buf) == bytes(nb): return
+    try:
+        import cfb, sys as _s
+        _t = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools')
+        if _t not in _s.path: _s.path.insert(0, _t)
+        import rvt_frames_regen as _fr
+        A = cfb.CFB(bytes(src_buf)).streams(); B = cfb.CFB(bytes(nb)).streams(); W = _fr.id_width(B)
+        bad = []
+        for n, e in B.items():
+            if not n.startswith('Partitions/') or (n in A and bytes(A[n].data) == bytes(e.data)): continue
+            mo = _fr.stream_mismatches(n, bytes(e.data), W)
+            if not mo: continue
+            ms = _fr.stream_mismatches(n, bytes(A[n].data), W) if n in A else []
+            if len(mo) > len(ms): bad += mo[:3]
+    except Exception as ex:
+        raise OutputUnreadable('frame-layer check could not run (%s: %s): the output is not confirmed to have consistent partition frames; nothing was written' % (type(ex).__name__, str(ex)[:120]))
+    if bad: raise OutputUnreadable('frame-layer check: the output has partition member frames that disagree with their contents (%s): Revit rejects such files or silently drops elements; nothing was written' % '; '.join('%s gap %d frame %s model %s' % b for b in bad[:3]))
 
 
 def _light_readback(src_buf, nb, ops):
