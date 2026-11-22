@@ -1698,10 +1698,17 @@ def add_edit(ss, mid, src, op):
     """record an edit after a trial replay on the loaded bytes (so an op the writer cannot apply is refused now, not at save time)"""
     from .edit import apply_full, validate_op
     op = validate_op(op)
+    from .edit import EditError
     try: d = ss.doc(mid, src); _refuse_dim_moves(d.buf, [op]); e = ss.edits(mid); _refuse_edit_of_deleted(e.ops, [op]); _, deleted = apply_full(d.buf, e.ops + [op])
     except ValueError as ex:      # the reader's own refusal of a damaged file ('file truncated: ...'): a clean 409, not a bare 500
         if 'truncated' in str(ex).lower() or 'corrupt' in str(ex).lower(): raise SourceDamaged('the model file is damaged (%s); nothing was written' % str(ex)[:160])
         raise
+    except EditError as ex:      # c5x-opusyears: setting a parameter BACK to its value in the file undoes the pending edits of that parameter (it was refused while the earlier edit stayed queued, so a later save wrote the value the user had cleared); tests/test_edit_revert_to_source_value.py
+        key = lambda o: (o.get('eid'), o.get('op'), o.get('param'), o.get('param_id'), o.get('field'))
+        if 'already has the value' not in str(ex) or op.get('op') != 'set_string' or not any(key(o) == key(op) for o in e.ops): raise
+        rest = [o for o in e.ops if key(o) != key(op)]; _, deleted = apply_full(d.buf, rest) if rest else (None, [])
+        e.ops[:] = rest; sync_edits(ss, mid, src)
+        return {'ok': True, 'n': len(e.ops), 'ops': e.ops, 'manifest': e.manifest(deleted), 'reverted': True}
     e.ops.append(op); sync_edits(ss, mid, src)
     return {'ok': True, 'n': len(e.ops), 'ops': e.ops, 'manifest': e.manifest(deleted)}
 
