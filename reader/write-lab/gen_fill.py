@@ -22,11 +22,18 @@ _newest=newest_element_partition(a.seed); _tmpl_from=None if (a.tmpl_seed or a.d
 if _newest and g.pn!=_newest and not os.environ.get('WL_OLD_PART_FORCE'):
     # c5x-opusdiag 2026-11-22 cases38: even Revit's own current-layout record is silently dropped when placed in an older partition
     sys.exit('REFUSED: building in %s but the newest element partition is %s: Revit 2025 drops new elements placed in an older partition (VM cases21-38); pass --part %s; nothing written'%(g.pn,_newest,_newest))
+L={n:(o,e) for n,o,e,_ in T['log']}
+def _no_geom_cache(rec,L):
+    # c5x-opusdiag 2026-11-22 cases39 (VM PASS, Revit 2025 full readback): an older-partition FillPatternElement whose
+    # Element.m_pGeomTable is the 4-byte null (no cached empty geometry table) is already in the current layout and clones as-is
+    gp=L.get('Element.m_pGeomTable'); return bool(gp) and gp[1]-gp[0]==4 and bytes(rec[gp[0]:gp[1]])==b'\x00'*4
+if _tmpl_from and _newest and _tmpl_from!=_newest and g.pn==_newest and _no_geom_cache(T['rec'],L):
+    print('old-partition template %d has no geometry-table cache: current layout, cloned as-is (VM cases39)'%S); _tmpl_from=None
 if _tmpl_from and _newest and _tmpl_from!=_newest and not os.environ.get('WL_OLD_PART_FORCE'):
     # c5x-opusdiag 2026-11-22 (VM, Revit 2025 Electrical): a record cloned from an OLDER partition of a multi-epoch file is in an older
     # layout: kept in its partition Revit silently drops the element (cases21/22/29/30), moved to the newest one Revit cannot re-save it
     # (cases34, 'incorrect schema'); a current-layout record (Revit twin) in the newest partition passes (cases36). Fail closed.
-    sys.exit('REFUSED: template record of %d comes from %s but the newest element partition is %s: an as-is clone of an older-epoch record is dropped or breaks the re-save in Revit 2025 (VM cases21-34); use a current-layout template (--tmpl-seed), or --drop-geomtable --part <newest> (layout upgrade, VM cases37 PASS), or WL_OLD_PART_FORCE=1 for experiments; nothing written'%(S,_tmpl_from,_newest))
+    sys.exit('REFUSED: template record of %d comes from %s but the newest element partition is %s: an as-is clone of an older-epoch record is dropped or breaks the re-save in Revit 2025 (VM cases21-34); this record carries the cached geometry table (non-null m_pGeomTable); use a current-layout template (--tmpl-seed), or --drop-geomtable --part <newest> (layout upgrade, VM cases37 PASS), or WL_OLD_PART_FORCE=1 for experiments; nothing written'%(S,_tmpl_from,_newest))
 L={n:(o,e) for n,o,e,_ in T['log']}
 et=g._et(); RW=g.RW; n_=struct.unpack_from('<I',et,2)[0]
 tr=g.best_triple(own_partition=not os.environ.get('WL_GLOBAL_TRIPLE'))      # best row of the partition the record goes into (fp25 drop); WL_GLOBAL_TRIPLE=1 = old rule
