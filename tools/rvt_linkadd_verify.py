@@ -45,14 +45,10 @@ for c in cands:
         if pt == po: res = t; break
         os.remove(t)
 if not res: fail('no clone of any of the first %d source records reproduces the output partition' % len(cands))
-for n in ('Global/ElemTable', 'Global/Latest', 'Global/History', 'Global/DocumentIncrementTable'):
-    if g(res, n) != g(out, n): fail(n + ' differs from the exact rebuild')
-if raw(res, 'BasicFileInfo').replace(b'', b'') != raw(out, 'BasicFileInfo'): fail('BasicFileInfo differs from the exact rebuild')
-def blob(f): c = raw(f, 'Contents'); i = c.find(b'\x1f\x8b'); return c[:i], zlib.decompressobj(31).decompress(c[i:])
-if blob(res) != blob(out): fail('Contents differs from the exact rebuild')
-sa, sb = set('/'.join(s) for s in O(src).listdir()), set('/'.join(s) for s in O(out).listdir())
-if sa - sb != {'Partitions/' + ns} or sb - sa != {'Partitions/' + no}: fail('stream set changed beyond the partition rename: %s / %s' % (sa - sb, sb - sa))
-for n in sorted(sa & sb):
-    if n in ('Global/ElemTable', 'Global/Latest', 'Global/History', 'Global/DocumentIncrementTable', 'BasicFileInfo', 'Contents', 'ProjectInformation'): continue
-    if raw(src, n) != raw(out, n): fail('stream %s changed' % n)
-print('VERIFY OK: output is exactly the add of instance pair %s from source record %s' % (new, c))
+# the rebuild is deterministic (same deflate, same CFB writer) given ids, clock and GUID: the WHOLE output file must equal it byte for byte (a first version compared only decompressed content and a flipped bit in a frame/padding byte of the partition escaped, tamper sweep case 2)
+ba, bb = open(res, 'rb').read(), open(out, 'rb').read()
+if ba != bb:
+    for n in sorted('/'.join(s) for s in O(res).listdir()):
+        if raw(res, n) != raw(out, n): fail('stream %s differs from the exact rebuild' % n)
+    fail('file bytes differ from the exact rebuild outside any stream (CFB structure)')
+print('VERIFY OK: output is byte-identical to the exact rebuild of the add of instance pair %s from source record %s' % (new, c))
