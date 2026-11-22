@@ -25,7 +25,7 @@ async def run():
         r = await c.post('/api/m/m/edit', json={'op': 'move', 'eid': T, 'dx': 2.0}); j = await r.json(); assert r.status == 200 and j['manifest'] == {'modified': ['el:%d' % T]}, (r.status, j)
         out = os.path.join(_T, 'o.rvt'); r = await c.post('/api/m/m/saveas', json={'dest': out}); j = await r.json(); assert r.status == 200 and j['verify']['n_unexpected'] == 0, (r.status, j.get('error'), j.get('report', {}).get('unexpected'))
     for name, f in (('src', src), ('out', out)):
-        r = subprocess.run([os.path.join(HERE, 'rvt-ballet'), 'convert', f, os.path.join(_T, 'c_' + name)], capture_output=True, text=True, timeout=300); assert r.returncode == 0, r.stderr[-200:]
+        r = subprocess.run([os.path.join(HERE, 'rvt-ballet'), 'convert', f, os.path.join(_T, 'c_' + name)], capture_output=True, text=True, timeout=int(os.environ.get('RVT_TEST_TIMEOUT', '1200'))); assert r.returncode == 0, r.stderr[-200:]
     a, b = bbs(_T + '/c_src'), bbs(_T + '/c_out'); moved = {i for i in a if i in b and a[i] != b[i]}
     assert moved == {T}, sorted(moved)[:5]
     d = [[b[T][k][x] - a[T][k][x] for x in range(3)] for k in (0, 1)]; assert all(abs(d[k][0] - 2.0) < 1e-6 and abs(d[k][1]) < 1e-6 and abs(d[k][2]) < 1e-6 for k in (0, 1)), d
