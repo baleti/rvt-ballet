@@ -8,6 +8,13 @@ H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, H)
 for p in ('~/rvt-research/write-lab', '~/rvt-research/edit-lab', '~/rvt-research'): sys.path.insert(0, os.path.expanduser(p))
 import adiff, wledit
 import rvt_dit_episode as D, rvt_bfi_episode as B, rvt_contents_episode as C
+def hist_next(raw, EP, guid):
+    """Global/History for a new episode: u32 at 14 + 1; after the (0x0a66, EP) field, EP+1 + the episode GUID + 0x28 are inserted (17 B)."""
+    raw = bytearray(raw); struct.pack_into('<I', raw, 14, struct.unpack_from('<I', raw, 14)[0] + 1)      # u32, not one byte (a low byte 0xff must carry)
+    pat = b'\x66\x0a\x00\x00' + struct.pack('<I', EP); k = bytes(raw).find(pat)
+    assert k >= 0, 'History episode field not found'
+    k += 4; raw[k:k+4] = struct.pack('<I', EP + 1) + guid.bytes_le + b'\x28'
+    return bytes(raw)
 def main(before, edited, out):
     if os.path.realpath(out) in (os.path.realpath(before), os.path.realpath(edited)): sys.exit('REFUSED: output equals an input')
     dit0 = adiff.graw(before, 'Global/DocumentIncrementTable')
@@ -26,12 +33,7 @@ def main(before, edited, out):
             elif bytes(raw[o:o+40]) != old[i]:
                 a = struct.unpack_from('<I', raw, o + 8)[0]; struct.pack_into('<3I', raw, o + 8, a, EP, EP); st['chg'] += 1
         return bytes(raw)
-    def hist(raw):
-        raw = bytearray(raw); raw[14] = (raw[14] + 1) & 255
-        pat = b'\x66\x0a\x00\x00' + struct.pack('<I', EP); k = bytes(raw).find(pat)
-        assert k >= 0, 'History episode field not found'
-        k += 4; raw[k:k+4] = struct.pack('<I', EP + 1) + EPG.bytes_le + b'\x28'
-        return bytes(raw)
+    hist = lambda raw: hist_next(raw, EP, EPG)
     drows = [0]
     EPG = uuid.uuid4()      # ONE new episode GUID: History and BasicFileInfo must carry the same one (Revit-made files do; c4x 2026-11-11 offline finding)
     only_rename = bool(os.environ.get('EP_ONLY_RENAME'))      # experiment: partition rename alone

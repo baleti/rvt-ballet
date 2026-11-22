@@ -42,7 +42,7 @@ def dit_next(x, now, drows=0, newname=None):
     best = max(epb(r) for r in recs)           # newest epB
     tops = [r for r in recs if epb(r) == best]
     assert len(tops) == 2, 'expected the mirrored pair, got %d' % len(tops)
-    y = bytearray(x); y[2] = (y[2] + 1) & 255
+    y = bytearray(x); U.pack_into(y, 2, U.unpack_from(x, 2)[0] + 1)      # u32 save counter, not one byte (a low byte 0xff must carry)
     for r in sorted(tops, reverse=True):
         nw = nwords(r); L = _rec_len(U.unpack_from(x, r+12)[0]); T = U.unpack_from(x, r+L)[0]
         hdr = list(struct.unpack_from('<3I', x, r)); nameb = bytes(x[r+12:r+12+4*nw])
