@@ -23,3 +23,18 @@ def test_mismatches_flags_a_stale_frame(tmp_path):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
     import rvt_frames_regen as R
     assert R.mismatches(S) == []
+
+_SAMPLES = ['2021/24_rst_basic_sample_project.rvt', '2023/36_rst_basic_sample_project.rvt', '2024/42_Snowdon_Towers_Sample_HVAC.rvt', '2025/48_Snowdon_Towers_Sample_HVAC.rvt', '2026/54_Snowdon_Towers_Sample_HVAC.rvt']
+
+@pytest.mark.parametrize('rel', _SAMPLES)
+def test_noop_save_through_the_writer_changes_no_frame(rel, tmp_path):
+    """load + save of the largest partition with the rule-based frame emitter on: 0 frames change, partition payload and every other stream identical (Autodesk samples, several Revit years)"""
+    f = os.path.expanduser('~/rvt-research/corpus/' + rel)
+    if not os.path.exists(f): pytest.skip('sample missing')
+    os.environ.setdefault('EXACT', '1'); os.environ.setdefault('KEEPREST', '1')
+    import wledit, cfb, rvtw
+    S0 = cfb.CFB(open(f, 'rb').read()).streams(); pn = max((n for n in S0 if n.startswith('Partitions/')), key=lambda n: len(S0[n].data))
+    ed = wledit.Editor(f); pt = ed.part(pn); out = str(tmp_path / 'o.rvt'); ed.save(out)
+    S1 = cfb.CFB(open(out, 'rb').read()).streams()
+    assert getattr(pt, 'framegen_changed', None) == 0
+    assert rvtw.Stream(S0[pn].data).payload == rvtw.Stream(S1[pn].data).payload and all(S0[n].data == S1[n].data for n in S0 if n != pn)
