@@ -149,20 +149,24 @@ g.commit(a.out)
 if not os.environ.get('RVT_ADD_LAYOUT_FORCE'):
     try:
         import rvtgen as _rg
-        _src = _rg.Gen(a.seed); _dst = _rg.Gen(a.out)
+        _src = _rg.Gen(a.seed); _dst = _rg.Gen(a.out); _splits = []
         for _pn in sorted(n for n in _src.e.m.parts if n.startswith('Partitions/')):
             _o = _src.e.part(_pn).offs(); _n = _dst.e.part(_pn).offs()
             if len(_o) > 2 and len(_n) > 2 and _o[1] > 20000 and not (_n[1] - _n[0] >= _o[1] - _o[0] or _n[2] - _n[1] == _o[1] - _o[0] or (_PROFILE_B and len(_n) > 3 and (_n[1] - _n[0]) + (_n[3] - _n[2]) == _o[1] - _o[0])):      # the original first member must survive whole (grown in place or pushed back intact)
-                # c5x-opusdiag 2026-11-22: the 2026-11-08 rejections of this layout predate the frame rules (piece codes, X1/X2); with every
-                # frame emitted by rule the same layout opens clean (VM: 2025 Plumbing cases32, 2024 HVAC guard case cases33). Refuse only
-                # when the output's frames disagree with the payload-derived model beyond what the seed itself shows.
-                try:
-                    import rvt_frames_regen as _fr
-                    _sm = {(x[0], x[1]) for x in _fr.mismatches(a.seed)}; _mm = [x for x in _fr.mismatches(a.out) if (x[0], x[1]) not in _sm]
-                except Exception as _e2: _mm = ['frame model unavailable: %s' % _e2]
+                _splits.append((_pn, _o[1], _n[:4]))
+        del _src, _dst; import gc as _gc; _gc.collect()      # free both models before the frame model loads the files (2026 Electrical peaked at 2.9 GB otherwise)
+        if _splits:
+            # c5x-opusdiag 2026-11-22: the 2026-11-08 rejections of this layout predate the frame rules (piece codes, X1/X2); with every
+            # frame emitted by rule the same layout opens clean (VM: 2025 Plumbing cases32, 2024 HVAC guard case cases33). Refuse only
+            # when the output's frames disagree with the payload-derived model beyond what the seed itself shows.
+            try:
+                import rvt_frames_regen as _fr
+                _sm = {(x[0], x[1]) for x in _fr.mismatches(a.seed)}; _mm = [x for x in _fr.mismatches(a.out) if (x[0], x[1]) not in _sm]
+            except Exception as _e2: _mm = ['frame model unavailable: %s' % _e2]
+            for _pn, _o1, _n4 in _splits:
                 if _mm or os.environ.get('RVT_ADD_SPLIT_STRICT'):
-                    os.remove(a.out); sys.exit('REFUSED: %s first member was split (%d B no longer present as one member in the first 8; new first members start %s) and %s; output removed. RVT_ADD_LAYOUT_FORCE=1 to keep it for experiments' % (_pn, _o[1], _n[:4], ('frames disagree with the payload model: %s' % (_mm[:2],)) if _mm else 'RVT_ADD_SPLIT_STRICT is set'))
-                print('layout: first member of %s split (%d B -> %s), frames consistent with the model: kept' % (_pn, _o[1], _n[:4]))
+                    os.remove(a.out); sys.exit('REFUSED: %s first member was split (%d B no longer present as one member in the first 8; new first members start %s) and %s; output removed. RVT_ADD_LAYOUT_FORCE=1 to keep it for experiments' % (_pn, _o1, _n4, ('frames disagree with the payload model: %s' % (_mm[:2],)) if _mm else 'RVT_ADD_SPLIT_STRICT is set'))
+                print('layout: first member of %s split (%d B -> %s), frames consistent with the model: kept' % (_pn, _o1, _n4))
     except SystemExit: raise
     except Exception as _e: os.remove(a.out); sys.exit('REFUSED: layout check failed (%s); output removed' % _e)
 try:      # the OUTPUT must itself be free of damaged gzip members / ECC-bad pages (a writer bug would otherwise ship a self-damaged file as ok)
