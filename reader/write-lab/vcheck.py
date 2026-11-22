@@ -56,6 +56,7 @@ def walk(info):
     sec=None
     for k,g in enumerate(pt.gaps):
         if len(g)!=32: sec=pt.offs()[k+1]; break
+    if sec is None: sec=len(bj)      # 2025: no section end data after the last member (c5x-opusdiag 2026-11-22)
     hdr=[(-4,int.from_bytes(bj[0:info['W']],'little'))]; p=-4
     # header chain: records [A][id][L][tag]; ends at the terminator (id=-1)
     while True:

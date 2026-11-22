@@ -1,7 +1,7 @@
 """add ONE FillPatternElement to a seed (any year) through rvtgen (member-splitting insertion) - 2020 feasibility test"""
 import sys,struct,os,argparse; sys.path.insert(0,'~/rvt-research/write-lab')
 import rvtgen,genlib
-ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True); ap.add_argument('--name',default='WL pattern'); ap.add_argument('--n',type=int,default=1); ap.add_argument('--triple')
+ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True); ap.add_argument('--name',default='WL pattern'); ap.add_argument('--n',type=int,default=1); ap.add_argument('--triple'); ap.add_argument('--skip',type=int,default=0)
 a=ap.parse_args()
 g=rvtgen.Gen(a.seed); W=g.W; S=a.src; T=g.template(S); idS=struct.pack(g.IDF,S)
 L={n:(o,e) for n,o,e,_ in T['log']}
@@ -11,6 +11,7 @@ tr=struct.unpack_from('<3I',et,6+RW*best+8)
 if a.triple: tr=tuple(int(x) for x in a.triple.split(','))
 print('triple',tr)
 new_ids=[]
+g.nextid+=a.skip
 for k in range(a.n):
     nid=g.nextid; g.nextid+=1; idN=struct.pack(g.IDF,nid); new_ids.append(nid)
     rec=bytearray(T['rec']); rec[4:4+W]=idN; rec[L['Element.m_id'][0]:L['Element.m_id'][1]]=idN
