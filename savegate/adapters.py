@@ -7,6 +7,7 @@ DWG_WRITABLE = ('AC1015', 'AC1018', 'AC1024', 'AC1027', 'AC1032')
 RVT_MEMBER_MAX = 131088            # partition member ceiling measured on real 2024/2026 files; research may widen it per run (c5x-rvtwrite2)
 RVT_MEMBER_MAX_BY_YEAR = {'2017': 235174, '2018': 257366}   # largest partition member seen in real files of that year (local corpus; c5x-rvtwrite2); other years use RVT_MEMBER_MAX
 RVT_WRITABLE = ('2024', '2025', '2026')      # write-lab verified years; extend only with oracle evidence (2025: HVAC move, rotate, Mark opened in Revit 2025, c3x-rvtsave 2026-11-07)
+RVT_CONTENTS_LAYOUT = {'2020': 26, '2021': 26, '2022': 26, '2023': 26, '2024': 27}   # Contents byte 4 per year (2025/2026 = 28 by default); 2020 measured on a real sample (c7x-opusyears), 2021-2023 expected 26, re-measure before enabling a year
 
 
 def _h(b): return hashlib.sha1(b).hexdigest()
@@ -828,7 +829,7 @@ class RvtAdapter:
         if v in RVT_WRITABLE and 'Contents' in s and len(s['Contents'].data) > 4:
             # c1x-rvtread 2026-11-08: Contents byte 4 is 27 in every 2024 file (168 of 168) and 28 in every 2025/2026 file (168 of 168); a year field edited between those layouts (build-stamp gap 2 hides 2024 -> 2025) must not select the wrong writer layout
             l1 = s['Contents'].data[4]
-            if l1 != (27 if v == '2024' else 28):
+            if l1 != RVT_CONTENTS_LAYOUT.get(v, 28):
                 raise UnsupportedVersion('Revit file says %s but its Contents header layout (%d) belongs to another year: the year field looks edited or damaged. The file was not touched; open it in Revit and Save As.' % (v, l1))
         if v in RVT_WRITABLE:
             hs = _first_member_record_sizes(s)
