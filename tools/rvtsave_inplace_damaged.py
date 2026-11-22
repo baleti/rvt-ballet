@@ -17,6 +17,7 @@ async def trial(eid, data, k, ro=None):
     import aiohttp
     d = '%s/t%d' % (_T, k); os.makedirs(d); work = d + '/w.rvt'; open(work, 'wb').write(data); before = sha(work)
     real = None
+    if ro == 'hard': os.link(work, d + '/other.rvt')
     if ro == 'link':
         real = d + '/real.rvt'; os.rename(work, real); os.symlink(real, work)
     if ro == 'file': os.chmod(work, 0o444)
@@ -34,8 +35,9 @@ async def trial(eid, data, k, ro=None):
             else: j = await r.json(); code = str(j.get('code') or '')
     except Exception as e: code = 'EXC ' + type(e).__name__
     if ro == 'fsize': resource.setrlimit(resource.RLIMIT_FSIZE, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
-    left = [f for f in os.listdir(d) if f not in ('w.rvt', 'real.rvt') and not f.startswith('m')]
+    left = [f for f in os.listdir(d) if f not in ('w.rvt', 'real.rvt', 'other.rvt') and not f.startswith('m')]
     same = sha(work) == before
+    if ro == 'hard': print('  hardlink: other==orig %s, work==orig %s, nlink work=%d' % (sha(d + '/other.rvt') == before, same, os.stat(work).st_nlink))
     if ro == 'link': print('  link kept=%s target_size=%d (orig %d)' % (os.path.islink(work), os.path.getsize(real), len(data)))
     kind = 'ESCAPE?' if ss == 200 else ('refused' if same else 'REFUSED-BUT-CHANGED')
     os.chmod(d, 0o755)
@@ -45,7 +47,7 @@ async def trial(eid, data, k, ro=None):
 async def main(src, mode, n, seed):
     b = open(src, 'rb').read(); r = random.Random(seed)
     eid = [e for e, dd in rvt_params.params(src).items() if (dd.get('params', dd) if isinstance(dd, dict) else {}).get('Comments') == ''][0]
-    if mode in ('rofile', 'rodir', 'link', 'fsize'): cases = [b]
+    if mode in ('rofile', 'rodir', 'link', 'fsize', 'hard'): cases = [b]
     elif mode == 'tiny': cases = [b'', b[:1]]
     elif mode == 'trunc': cases = [b[:int(len(b) * f)] for f in (0.001, 0.5, 0.999)] + [b[:-4096]] + [b[:r.randrange(1, len(b))] for _ in range(max(0, n - 4))]
     else:
@@ -54,6 +56,6 @@ async def main(src, mode, n, seed):
             x = bytearray(b); x[r.randrange(len(x))] ^= 1 << r.randrange(8); cases.append(bytes(x))
     tot = collections.Counter()
     for k, data in enumerate(cases):
-        line, kind = await trial(eid, data, k, {'rofile': 'file', 'rodir': 'dir', 'link': 'link', 'fsize': 'fsize'}.get(mode)); tot[kind] += 1; print(mode, k, len(data), line, flush=True)
+        line, kind = await trial(eid, data, k, {'rofile': 'file', 'rodir': 'dir', 'link': 'link', 'fsize': 'fsize', 'hard': 'hard'}.get(mode)); tot[kind] += 1; print(mode, k, len(data), line, flush=True)
     print('SUMMARY', mode, dict(tot))
 asyncio.run(main(sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])))
