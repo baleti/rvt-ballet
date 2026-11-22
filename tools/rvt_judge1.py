@@ -80,7 +80,8 @@ def verdict(c, o, exp, allowed, emit=print):
             if k == nxt and b[k] == gen_h and len(ok) < 2 * len(shifted): ok.append(k); nxt += 1
         if ok: emit('load-time generated block shifted by %d (ids %s), tolerated' % (len(ok), ok)); only_b = only_b - set(ok)
     pre = {k[0] if isinstance(k, tuple) else k for src in (c.get('par') or {}, c.get('loc') or {}) for k in src}      # c5x-opusyears: ids the CONTROL's own readback found existed before the edit (types are not in the EH dump: a Width Factor edit on a text type read as a dropped ADD)
-    added_exp = allowed - set(a) - pre; missing_new = added_exp - set(b); only_b = only_b - allowed      # ADD: an allowed id absent from the control is an expected new element and must be present in the output
+    delete_only = bool(exp) and all(isinstance(x, dict) and x.get('kind') == 'absent' for x in exp)      # c3x-opusjudge 2026-11-22: a pure DELETE case's allowed list holds every id removed from the ElemTable, incl. internal rows Revit never lists (2026 sheet/schedule/view deletes failed as 'ADD ... silently dropped' with a clean file): no ADD inference there
+    added_exp = set() if delete_only else allowed - set(a) - pre; missing_new = added_exp - set(b); only_b = only_b - allowed      # ADD: an allowed id absent from the control is an expected new element and must be present in the output
     if missing_new: return 1, 'ADD: expected new element(s) %s missing in the Revit view of the output (silently dropped)' % sorted(missing_new)[:5]
     if bad or bad_a or only_b: emit('ids: differ-outside %s undeclared-missing %s new %s' % (sorted(bad)[:5], sorted(bad_a)[:5], sorted(only_b)[:5]))
     if bad or bad_a or only_b: return 1, 'untouched elements: %d differ outside allowed, %d undeclared missing, %d new' % (len(bad), len(bad_a), len(only_b))
