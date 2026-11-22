@@ -23,6 +23,10 @@ for _ in range(8): nids.append(g.nextid); g.nextid += 1
 for hd, rec, it, nid, row in genlib2.make_floor(g, FT, nids, x0, y0, W, D):
     r = bytearray(row); struct.pack_into('<3I', r, 8, *tr); g.new.append((hd, rec, it, nid)); g.rows.append(bytes(r))
 fid = nids[2]
+# Revit also registers the new floor in the id lists of overlapping RoomElem headers (item 169): carry over those header changes from the template.
+# Only the exact pattern seen (same length+8, one inserted id == template floor id, one count +1) is accepted; anything else is REFUSED.
+import hdrdiff_helper as _H
+_HC = _H.changed_headers(base, tf, new[2], fid)
 EXF = sorted(e for e, v in G.file_geometry_index(base).items() if str(v) == 'Floor')
 EMPTY = bytes.fromhex('00000000008228010000000000928a0100000000000100000000000000ffffffffffffffff0100000000000000ffffffffffffffff')
 import bisect, array
@@ -58,5 +62,6 @@ def _latest(raw):
     cp, n, st = c[0]; ids = list(struct.unpack_from('<%dQ' % n, raw, st)); at = bisect.bisect(ids, fid)
     o = bytearray(raw); o[st + 8 * at:st + 8 * at] = struct.pack('<Q', fid); o[cp:cp + 4] = struct.pack('<I', n + 1); return bytes(o)
 g.latest_edits = [('Latest', _latest)]; g.edits = []
+for _i, _hd in _HC.items(): g.replace_existing(_i, hdr=_hd); print('room header updated', _i)
 g.itag = FT.T['sp']['item'][16:18]
 import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote', out, 'floor id', fid, 'ids', nids)
