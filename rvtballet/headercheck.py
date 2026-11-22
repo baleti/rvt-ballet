@@ -1,7 +1,8 @@
 """headercheck: the element header (category, owner view, family, class definition) of every EDITED element must be identical in the source and in the writer output.
 c9x-rvtcat 2026-11-17: the byte-level gates accept a category change inside a declared edit; a same-length rewrite of m_categroryId (ECC/CRC valid) passed
 savegate source_damage and the readback (parameters only). ~1 s per file through fastquery.classes (headers of the given ids only)."""
-import os, tempfile, shutil
+import os, tempfile, shutil, threading
+_FQ = threading.RLock()   # c1x-rvtmatrix 2026-11-22: fastquery keeps its open fd/path/stat in the process-global _G, so two saves of different models running in server executor threads corrupted each other's reads (spurious 'changed during read', possibly a read of the wrong file). Every fastquery use on the save path takes this lock.
 
 
 def _headers(buf, eids):
@@ -10,7 +11,7 @@ def _headers(buf, eids):
         d = tempfile.mkdtemp(prefix="rvtballet-hc-")
         try:
             f = os.path.join(d, "x.rvt"); open(f, "wb").write(buf)
-            return fastquery.classes(f, set(), header_ids=lambda recs: list(eids))[1]
+            with _FQ: return fastquery.classes(f, set(), header_ids=lambda recs: list(eids))[1]
         except fastquery.FileChanged:
             if attempt: raise
         finally:
@@ -22,7 +23,7 @@ def _family_body_cats(buf, eids):
     d = tempfile.mkdtemp(prefix="rvtballet-hf-")
     try:
         f = os.path.join(d, "x.rvt"); open(f, "wb").write(buf); want = set(eids)
-        r = fastquery.classes(f, {"Family"})[0]
+        with _FQ: r = fastquery.classes(f, {"Family"})[0]
         return {int(e): categories._sc(v["fields"]["m_categoryId"]) for (e, c), v in r.items() if int(e) in want and v["fields"].get("m_categoryId") is not None}
     finally:
         shutil.rmtree(d, ignore_errors=True)
@@ -48,7 +49,8 @@ def deep_diff(src_path, out_path, allowed=(), limit=20):
     family and class of EVERY element must be identical in source and output, except `allowed` ids (edited, deleted, added). Catches a category rewrite in an element the ops did not name
     and in a body-level category (Family, GStyleElem) the header check cannot see. -> list of messages"""
     from . import fastinfo
-    ra = fastinfo.scan(src_path, want_elements=True); rb = fastinfo.scan(out_path, want_elements=True); A, B = ra["arrays"], rb["arrays"]
+    with _FQ: ra = fastinfo.scan(src_path, want_elements=True); rb = fastinfo.scan(out_path, want_elements=True)
+    A, B = ra["arrays"], rb["arrays"]
     def tab(x):
         nm = x["cls_names"]
         return {int(i): (int(c), int(o), int(f), str(nm[k])) for i, c, o, f, k in zip(x["id"], x["cat"], x["owner_view"], x["family"], x["cls"])}

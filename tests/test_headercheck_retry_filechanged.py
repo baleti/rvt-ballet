@@ -21,3 +21,15 @@ try:
     assert len(calls) == 2
 finally: fastquery.classes = real
 print('headercheck retry OK')
+# part 2: two threads reading different private copies must never overlap inside fastquery (its _G is process-global)
+import threading, time
+state = {'in': 0, 'max': 0}
+def slow(path, want, header_ids=None, **k):
+    state['in'] += 1; state['max'] = max(state['max'], state['in']); time.sleep(0.2); state['in'] -= 1; return ({}, {'ok': 1})
+fastquery.classes = slow
+try:
+    ts = [threading.Thread(target=headercheck._headers, args=(b'abc', [1])) for _ in range(4)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+finally: fastquery.classes = real
+assert state['max'] == 1, 'concurrent fastquery reads overlapped: %d' % state['max']
+print('headercheck serialised OK')
