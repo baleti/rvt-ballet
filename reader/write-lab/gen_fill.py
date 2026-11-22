@@ -23,11 +23,20 @@ for k in range(a.n):
     struct.pack_into('<3I',row,8,*tr)
     g.new.append((bytes(hdr),rec,bytes(item),nid)); g.rows.append(bytes(row))
 def reg(raw):
-    LIM=1<<(31 if W==4 else 40); pos=raw.find(idS); p=pos
-    while struct.unpack_from(g.IDF,raw,p-W)[0]<struct.unpack_from(g.IDF,raw,p)[0] and struct.unpack_from(g.IDF,raw,p-W)[0]<LIM: p-=W
-    last=pos
-    while struct.unpack_from(g.IDF,raw,last+W)[0]>struct.unpack_from(g.IDF,raw,last)[0] and struct.unpack_from(g.IDF,raw,last+W)[0]<LIM: last+=W
-    cnt=struct.unpack_from('<I',raw,p-4)[0]; assert cnt==(last-p)//W+1,(cnt,(last-p)//W+1)
+    LIM=1<<(31 if W==4 else 40); cand=[]; pos=raw.find(idS)
+    while pos>=0:       # every occurrence of the source id; small ids also occur by chance, keep only those that sit in a sorted id run whose count field matches
+        try:
+            p=pos
+            while p-W>=4 and struct.unpack_from(g.IDF,raw,p-W)[0]<struct.unpack_from(g.IDF,raw,p)[0] and struct.unpack_from(g.IDF,raw,p-W)[0]<LIM: p-=W
+            last=pos
+            while last+2*W<=len(raw) and struct.unpack_from(g.IDF,raw,last+W)[0]>struct.unpack_from(g.IDF,raw,last)[0] and struct.unpack_from(g.IDF,raw,last+W)[0]<LIM: last+=W
+            cnt=struct.unpack_from('<I',raw,p-4)[0]
+            if cnt==(last-p)//W+1 and cnt>1: cand.append((p,last,cnt))
+        except struct.error: pass
+        pos=raw.find(idS,pos+1)
+    cand=sorted(set(cand))
+    assert len(cand)==1,('source id sits in %d valid sorted id lists (need exactly 1)'%len(cand),cand[:4])
+    p,last,cnt=cand[0]
     out=bytearray(raw); out[last+W:last+W]=b''.join(struct.pack(g.IDF,i) for i in new_ids); struct.pack_into('<I',out,p-4,cnt+len(new_ids)); return bytes(out)
 g.latest_edits=[('Latest',reg)]
 g.itag=T['item'][W+8:W+10]
