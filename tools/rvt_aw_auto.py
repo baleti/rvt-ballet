@@ -46,7 +46,11 @@ import re
 ed = rvtedit.Edit(src); e = ed.g.e
 def eid(v):
     m = re.match(r"EID\((\d+)\)", str(v)); return int(m.group(1)) if m else None
-w = walls[0]; tr = e.trace(w)
+w = walls[0]
+if os.environ.get('RVT_AW_LIKE'):      # lab (c3x-opusjudge): clone type/level/phase from this existing wall instead of the lowest-id one (single-variable tests of the like-wall)
+    w = int(os.environ['RVT_AW_LIKE'])
+    if w not in walls: sys.exit('REFUSED: RVT_AW_LIKE=%d is not an existing wall (SWall) of this file' % w)
+tr = e.trace(w)
 f = {l[1]: l[4] for l in tr[3] if len(l) > 4}
 typ = eid(f['VWall.m_WallAttributesId']); ph = eid(f['Element.m_createdPhaseId']); lv = eid(f['Element.m_assocLevelId'])
 org = [l[4] for l in e.trace(lv)[3] if len(l) > 4 and l[1] == 'Plane.m_origin'][0]
