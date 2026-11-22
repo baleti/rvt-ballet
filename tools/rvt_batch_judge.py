@@ -28,6 +28,10 @@ def row_verdict(st, txt):
     if st == 'ok' and not bad and 'FAILURE Error' not in txt: return 'PASS', 'opens (audit open + close; no readback)' + (' [warnings dialog]' if 'DocWarnDialog' in txt else '')
     return 'FAIL', 'rejected/dialog: ' + txt[:220]
 
+def open_flake(why):
+    """FAIL text from Revit's generic 'Serious Error' dialog or OperationCanceled (observed non-deterministic on identical 2026 bytes), not a CorruptModel/CArchive/ModificationForbidden rejection"""
+    return ('TaskDialog_Serious_Error_Occurred' in why or 'OperationCanceled' in why) and not re.search(r'CorruptModel|CArchive|ModificationForbidden', why)
+
 def run_chunk(guest, year, chunk, wd, ci):
     """chunk: [(name, path, sha)] -> {name: (verdict, why, open_ms, sec)}. Files are put once, the guest copy is verified with ONE hash call."""
     tag = 'bj%d_%d' % (os.getpid(), ci); gd = 'C:/wl/batch_%s' % tag; t0 = time.time()
@@ -77,6 +81,11 @@ def main(argv):
         for year, lst in sorted(items.items()):
             for ci in range(0, len(lst), chunk_n):
                 ch = lst[ci:ci + chunk_n] + ([('_control', ctl, sha(ctl))] if ctl else []); res = run_chunk(guest, year, ch, wd, ci)
+                fl = [x for x in ch if res[x[0]][0] == 'FAIL' and open_flake(res[x[0]][1])]
+                if fl:      # one re-open in the fresh Revit that run_chunk starts after any FAIL; a second flake stays FAIL
+                    r2 = run_chunk(guest, year, fl, wd, 100000 + ci)
+                    for name, _, _ in fl:
+                        v2, w2, ms2, s2 = r2[name]; res[name] = (v2, w2 + ' [first open flaked (Serious Error/OperationCanceled), this is the re-open]', ms2, s2)
                 for name, path, hs in ch:
                     v, why, ms, sec = res[name]
                     if name == '_control' and v != 'PASS': print('HEALTH control failed after chunk: Revit session suspect, verdicts of this chunk are INFRA-grade', v, why, flush=True)
