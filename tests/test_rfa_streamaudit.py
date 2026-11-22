@@ -52,3 +52,14 @@ class TPath(unittest.TestCase):
             tail = ('out5/families/Doors/x.rfa').encode('utf-16le')
             o.write_stream('BasicFileInfo', b[:40] + tail + b[40 + len(tail):]); o.close()
             self.assertTrue(any('host path' in x for x in A.audit(p)))
+
+
+class TZero(unittest.TestCase):
+    """a zero-byte or truncated .rfa (killed pre-atomic run) must be flagged, never audit clean"""
+    def test_zero_and_truncated(self):
+        import rfa_streamaudit as A
+        with tempfile.TemporaryDirectory() as d:
+            z = os.path.join(d, 'z.rfa'); open(z, 'wb').close()
+            self.assertTrue(A.audit(z))
+            t = os.path.join(d, 't.rfa'); open(t, 'wb').write(bytes.fromhex('d0cf11e0a1b11ae1') + b'\0' * 100)
+            self.assertTrue(A.audit(t))
