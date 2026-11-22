@@ -5,7 +5,11 @@ ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); a
 a=ap.parse_args()
 S=a.src
 def newest_element_partition(path):
-    """highest-numbered Partitions/N whose header count (u32 at offset 14 of the stream) is non-zero"""
+    """highest-numbered Partitions/N that OWNS ElemTable rows (c5x-opusdiag 2026-11-22: was 'header count > 0', which on 2026 Electrical
+    picks /41, a partition with headers but no element rows where Revit 2026 drops new elements (c3x-opusjudge VM, write-lab 2eda258))"""
+    if not os.environ.get('WL_NEWEST_BY_HEADER'):
+        _tr,_wh=rvtgen.row_partitions(path); _own={p for p in _wh.values() if p}
+        if _own: return max(_own,key=lambda p:int(p.split('/')[1]))
     import olefile; o=olefile.OleFileIO(path); best=None
     for e in o.listdir():
         if e[0]=='Partitions' and len(e)==2 and e[1].isdigit():
