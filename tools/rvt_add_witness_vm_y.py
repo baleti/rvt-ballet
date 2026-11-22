@@ -24,6 +24,7 @@ if (Tags.Contains("|beam|")) job("beam", d => { var l = lvl(d); var i = d.Create
 if (Tags.Contains("|sheet|")) job("sheet", d => { var s = ViewSheet.Create(d, ElementId.InvalidElementId); Console.WriteLine("sheet " + s.Id); });
 if (Tags.Contains("|view|")) job("view", d => { var vft = new FilteredElementCollector(d).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(v => v.ViewFamily == ViewFamily.FloorPlan); var l = Level.Create(d, 999.0); var v2 = ViewPlan.Create(d, vft.Id, l.Id); Console.WriteLine("view " + v2.Id); });
 if (Tags.Contains("|text|")) job("text", d => { var v = new FilteredElementCollector(d).OfClass(typeof(ViewPlan)).Cast<ViewPlan>().First(x => !x.IsTemplate); var tt = new FilteredElementCollector(d).OfClass(typeof(TextNoteType)).First(); var n = TextNote.Create(d, v.Id, new XYZ(1, 1, 0), "c6x witness", tt.Id); Console.WriteLine("text " + n.Id); });
+if (Tags.Contains("|grid|")) job("grid", d => { var gr = Grid.Create(d, Line.CreateBound(new XYZ(0, -50, 0), new XYZ(0, 50, 0))); Console.WriteLine("grid " + gr.Id); });
 Console.WriteLine("done");'''
 TAGS = [t for t in os.environ.get('WIT_TAGS', 'A,lvl').split(',') if t]
 cs = cs.replace('@@TAGS@@', '|' + '|'.join(TAGS) + '|')
