@@ -10,4 +10,6 @@ except SystemExit: pass
 cs = m.cs_for('addroom:10:7.5;adddoor:0:7.5', 't', 'C:\\x.rvt')      # c3x-opusjudge: Revit-made room/door bases
 for needle in ('NewRoom(lv, new UV(10, 7.5))', 'OST_Doors', 'new XYZ(0, 7.5, lv.Elevation), sym, host, lv'):
     assert needle in cs, needle
+cs = m.cs_for('addroof:0:0:20:15', 't', 'C:\\x.rvt')
+assert 'NewFootPrintRoof(ca, lv, rt, out mca)' in cs and 'new XYZ(20, 15, lv.Elevation)' in cs and 'q[(i + 1) % 4]' in cs, cs[-600:]
 print('diff_vm new ops OK')
