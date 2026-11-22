@@ -1260,7 +1260,13 @@ def _readback(src_buf, nb, ops):
             kk = nm if nm in y else (nm + '|Double' if nm + '|Double' in y else nm)      # type parameters are keyed 'Caption|Double' by the reader
             if not isinstance(y.get(kk), (int, float)) or abs(float(y[kk]) - o['value']) > 1e-9 * max(1.0, abs(o['value'])): bad.append('type %d: %s reads %r, not the requested %r' % (o['eid'], nm, y.get(kk), o['value']))
             for k in set(x) | set(y):
-                if k != kk and x.get(k) != y.get(k): bad.append('type %d: untouched parameter %s changed (%r -> %r)' % (o['eid'], k, x.get(k), y.get(k)))
+                if k != kk and x.get(k) != y.get(k):
+                    # c6x-opusfams: the reader can expose the SAME stored slot under a second name (a learned positional rule maps built-in 'Width' -1001301 to
+                    # m_pParams*.m_params[0], which on HVAC 2024/2026 type 28232 is the family parameter Height). Such an alias reads exactly the edited bytes:
+                    # old value == the edited key's old value and new value == the requested value. Only one 8-byte value changes in the record (set_type_param),
+                    # so it is not a collateral change; anything else still refuses.
+                    if isinstance(y.get(k), float) and isinstance(x.get(k), float) and x.get(k) == x.get(kk) and abs(y[k] - o['value']) <= 1e-9 * max(1.0, abs(o['value'])) and not k.endswith('|Double'): continue
+                    bad.append('type %d: untouched parameter %s changed (%r -> %r)' % (o['eid'], k, x.get(k), y.get(k)))
     for o in ct:
         if o['eid'] not in b: bad.append('type-changed element %d missing in the output' % o['eid']); continue
         x, y = g(a.get(o['eid'])), g(b.get(o['eid']))
