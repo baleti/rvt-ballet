@@ -38,6 +38,10 @@ def place(bd):
     if os.environ.get('LINKTYPE'): bd[313:321] = int(os.environ['LINKTYPE']).to_bytes(8, 'little')
     return bytes(bd)
 stubs, bodies, tab = remap(stubs), restamp(place(remap(bodies))), remap(tab)
+CH = os.environ.get('CHAIN')   # chained second add on an output of this tool: CHAIN=prev1,prev2,shift   (shift = extra bytes before the insertion points: 0 = before old bodies, N2 = after them)
+P1, P2 = (1542985, 1542986)
+if CH:
+    P1, P2, sh = [int(v) for v in CH.split(',')]; OFF1 += N1 + sh; OFF2 += N1 + N2 + N3 + sh
 ed = wledit.Editor(before); pn = 'Partitions/' + pa; pt = ed.part(pn)
 if not os.environ.get('BISECT_NOPART'): pt.replace(0, 0, stubs); pt.replace(OFF1, 0, bodies); pt.replace(OFF2, 0, tab)
 # partition header words that mirror the other streams (counters): copy the witness values where before and witness headers differ at 14 (elements) etc.
@@ -45,7 +49,7 @@ hb = bytes(pt.hdr); hw = rvtw.Stream(w.openstream('Partitions/' + pw).read()).pa
 print('partition header words before/witness:', struct.unpack_from('<11I', hb, 0)[2:], struct.unpack_from('<11I', hw, 0)[2:])
 g = lambda s: rvtfmt.inflate_stream(olefile.OleFileIO(before).openstream(s).read())[1]
 b_el, b_lt, b_in, b_hi = g('Global/ElemTable'), g('Global/Latest'), g('Global/DocumentIncrementTable'), g('Global/History')
-el, lt, inc, hi = LB.instance_add(b_el, b_lt, b_in, b_hi, 1542985, 1542986, NEW1, NEW2, 1100, (3694359, 3694393), struct.unpack_from('<I', wg('Global/DocumentIncrementTable'), 3170)[0], wg('Global/History')[938:954])
+el, lt, inc, hi = LB.instance_add(b_el, b_lt, b_in, b_hi, P1, P2, NEW1, NEW2, 1100, (3694359, 3694393), struct.unpack_from('<I', wg('Global/DocumentIncrementTable'), 3170)[0], wg('Global/History')[938:954])
 if os.environ.get('BISECT_WGLOBALS'): el, lt, inc, hi = wg('Global/ElemTable'), wg('Global/Latest'), wg('Global/DocumentIncrementTable'), wg('Global/History')   # bisect: witness globals
 import gzip
 def regz(name, fn):
