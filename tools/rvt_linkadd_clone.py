@@ -11,6 +11,11 @@ ap.add_argument('--new1', type=int); ap.add_argument('--new2', type=int); ap.add
 a = ap.parse_args()
 if os.path.realpath(a.before) == os.path.realpath(a.out): sys.exit('REFUSED: output equals input')
 GZ = b'\x1f\x8b\x08\x00'
+# c1x-rvtlink 152: refuse a source whose compressed blocks already fail CRC/ECC (a flip in an untouched stream was otherwise cloned into the output and verify, which rebuilds from the same source, accepted it)
+sys.path.insert(0, os.path.expanduser('~/src/rvt-ballet'))
+from rvtballet import save as _save
+_bad = _save.source_damage(open(a.before, 'rb').read())
+if _bad: sys.exit('REFUSED: the source file is already damaged (%d compressed block(s) in %s fail their checksum); nothing written' % (len(_bad), ', '.join(sorted({k for k, _ in _bad}))))
 def cat(x):
     r = []; i = x.find(GZ)
     while i >= 0:
