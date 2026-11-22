@@ -1,7 +1,7 @@
 """add ONE FillPatternElement to a seed (any year) through rvtgen (member-splitting insertion) - 2020 feasibility test"""
 import sys,struct,os,argparse; sys.path.insert(0,'~/rvt-research/write-lab')
 import rvtgen,genlib
-ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True); ap.add_argument('--name',default='WL pattern'); ap.add_argument('--n',type=int,default=1); ap.add_argument('--triple'); ap.add_argument('--skip',type=int,default=0); ap.add_argument('--part',help='build the new element in this partition (default: the first)'); ap.add_argument('--tmpl-part',help='partition that holds the source element (template only)'); ap.add_argument('--drop-geomtable',action='store_true',help='upgrade an older-epoch record to the current layout: null Element.m_pGeomTable and remove the serialized geometry table after FillPatternElem.m_ownerId (c5x-opusdiag, twin vs src 21)'); ap.add_argument('--reg-src',type=int,help='register the new id in the Latest list that holds THIS id (default --src); needed with --tmpl-seed'); ap.add_argument('--tmpl-seed',help='take the template from ANOTHER file (e.g. a Revit-made twin); the source id is replaced by the new id like any clone')
+ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True); ap.add_argument('--name',default='WL pattern'); ap.add_argument('--name-field',default='FillPattern.m_name',help='log field holding the element name (e.g. LinePattern.m_name for a LinePatternElem clone)'); ap.add_argument('--n',type=int,default=1); ap.add_argument('--triple'); ap.add_argument('--skip',type=int,default=0); ap.add_argument('--part',help='build the new element in this partition (default: the first)'); ap.add_argument('--tmpl-part',help='partition that holds the source element (template only)'); ap.add_argument('--drop-geomtable',action='store_true',help='upgrade an older-epoch record to the current layout: null Element.m_pGeomTable and remove the serialized geometry table after FillPatternElem.m_ownerId (c5x-opusdiag, twin vs src 21)'); ap.add_argument('--reg-src',type=int,help='register the new id in the Latest list that holds THIS id (default --src); needed with --tmpl-seed'); ap.add_argument('--tmpl-seed',help='take the template from ANOTHER file (e.g. a Revit-made twin); the source id is replaced by the new id like any clone')
 a=ap.parse_args()
 S=a.src
 def newest_element_partition(path):
@@ -44,7 +44,7 @@ g.nextid+=a.skip
 for k in range(a.n):
     nid=g.nextid; g.nextid+=1; idN=struct.pack(g.IDF,nid); new_ids.append(nid)
     rec=bytearray(T['rec']); rec[4:4+W]=idN; rec[L['Element.m_id'][0]:L['Element.m_id'][1]]=idN
-    nm=a.name+(str(k) if a.n>1 else ''); o,e=L['FillPattern.m_name']; rec[o:e]=genlib.ustr(nm)
+    nm=a.name+(str(k) if a.n>1 else ''); o,e=L[a.name_field]; rec[o:e]=genlib.ustr(nm)
     if a.drop_geomtable:      # old-epoch -> current layout (2025 Electrical: src 21 record vs the Revit-made twin's new pattern differ only here)
         gp=L.get('Element.m_pGeomTable'); ow=L.get('FillPatternElem.m_ownerId')
         if not gp or not ow: sys.exit('REFUSED: --drop-geomtable needs Element.m_pGeomTable and FillPatternElem.m_ownerId in the template log; nothing written')
