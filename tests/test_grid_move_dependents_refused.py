@@ -16,6 +16,6 @@ try:
     print('FAIL grid %d is referenced by columns but its move was accepted' % DEP); sys.exit(1)
 except (edit.EditError, NotImplementedError) as x:
     assert 'reference it' in str(x), str(x); print('OK referenced grid refused:', str(x)[:200])
-out = edit.apply_full(buf, [edit.validate_op({'op': 'move', 'eid': FREE, 'dx': 1.0})])
+out, _ = edit.apply_full(buf, [edit.validate_op({'op': 'move', 'eid': FREE, 'dx': 1.0})])
 assert out and out != buf, 'control grid move produced no change'
 print('OK unreferenced grid %d still moves' % FREE)
