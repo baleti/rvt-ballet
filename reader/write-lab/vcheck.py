@@ -40,9 +40,21 @@ def stream_checks(S):
             if crc!=zlib.crc32(raw)&0xffffffff or isz!=len(raw)&0xffffffff: E('%s: crc/isize mismatch'%n)
 def graw(S,n):
     P=rvtw.Stream(S[n].data).payload; i=P.find(rvtw.GZ); return P[:i],zlib.decompressobj(-15).decompress(P[i+10:])
-def analyse(f):
-    c,S=load(f); info={'S':S}
-    pn=[n for n in S if n.startswith('Partitions/')][0]; s=rvtw.Stream(S[pn].data); pt=wlpart.Partition(s,hs=16)
+def element_partitions(S):
+    # c5x-opusdiag 2026-11-22: multi-epoch files (2025/2026 samples) keep element headers in several Partitions/N (header u32@14 = element count)
+    ps=sorted((n for n in S if n.startswith('Partitions/') and n.split('/')[1].isdigit()),key=lambda n:int(n.split('/')[1]))
+    out=[n for n in ps if len(rvtw.Stream(S[n].data).payload)>=18 and struct.unpack_from('<I',rvtw.Stream(S[n].data).payload,14)[0]>0]
+    return out or ps[:1]
+_ACACHE={}
+def analyse(f,pn=None,_S=None):
+    if _S is None and (f,pn) in _ACACHE: return _ACACHE[(f,pn)]
+    if _S is None: r=_analyse(f,pn,None); _ACACHE[(f,pn)]=r; return r
+    return _analyse(f,pn,_S)
+def _analyse(f,pn=None,_S=None):
+    if _S is None: c,S=load(f)
+    else: S=_S
+    info={'S':S}
+    pn=pn or [n for n in S if n.startswith('Partitions/')][0]; s=rvtw.Stream(S[pn].data); pt=wlpart.Partition(s,hs=16)
     # id width from ElemTable layout: rows 40 -> 8 bytes, 28 -> 4 bytes (checked through count field)
     et=graw(S,'Global/ElemTable')[1]; n=struct.unpack_from('<I',et,2)[0]
     RW=40 if 0<=len(et)-6-40*n<32 else 28
@@ -78,6 +90,22 @@ def walk(info):
         q=nxt
     if q!=sec-4: E('first-section chain ends at %d, expected %d'%(q,sec-4))
     return dict(hdr=hdr,recs=recs,badad=badad,badL=badL,sec=sec)
+_WCACHE={}
+def walk_all(info):
+    k=id(info)
+    if k not in _WCACHE: _WCACHE[k]=(info,_walk_all(info))
+    return _WCACHE[k][1]
+def _walk_all(info):
+    # every element partition, merged in partition order (single-partition files: identical to walk(info))
+    pns=element_partitions(info['S'])
+    if len(pns)<=1 or os.environ.get('VCHECK_FIRST_PARTITION_ONLY'):
+        w=walk(info); return w,struct.unpack_from('<I',info['pt'].hdr,14)[0]
+    m=dict(hdr=[],recs=[],badad=0,badL=0); hc=0
+    for pn in pns:
+        i=info if pn==info['pn'] else analyse(None,pn,info['S']); w=walk(i)
+        if w is None: E('%s: chain walk failed'%pn); return None,0
+        m['hdr']+=w['hdr']; m['recs']+=w['recs']; m['badad']+=w['badad']; m['badL']+=w['badL']; hc+=struct.unpack_from('<I',i['pt'].hdr,14)[0]
+    return m,hc
 def frames(info):
     pt=info['pt']; bad=0; out=[]
     nsec=next((k+1 for k,g in enumerate(pt.gaps) if len(g)!=32),pt.n)
@@ -99,7 +127,7 @@ def main():
     ap=argparse.ArgumentParser(); ap.add_argument('file'); ap.add_argument('--seed'); ap.add_argument('--manifest'); ap.add_argument('--quiet',action='store_true'); a=ap.parse_args()
     info=analyse(a.file); S=info['S']
     stream_checks(S)
-    w=walk(info)
+    w,hc_sum=walk_all(info)
     try:
         sys.path.insert(0,'~/src/rvt-ballet/tools'); import rvt_pieces
         _n,_bad=rvt_pieces.check(a.file)
@@ -129,21 +157,37 @@ def main():
         if w['badad']: E('%d records with a wrong Adler32 stamp'%w['badad'])
         if w['badL']: E('%d records whose successor A != L'%w['badL'])
         hid=[i for _,i in w['hdr']]; 
-        if len(set(hid))!=len(hid): E('duplicate header ids')
         et=info['et']; n=info['n']; RW=info['RW']; Wd=info['W']
         rows=[int.from_bytes(et[6+RW*k:6+RW*k+Wd],'little') for k in range(n)]
         if rows!=sorted(rows) or len(set(rows))!=len(rows): E('ElemTable ids not strictly ascending')
-        if set(rows)!=set(hid): E('ElemTable ids != header ids (rows-only %d, headers-only %d)'%(len(set(rows)-set(hid)),len(set(hid)-set(rows))))
-        hc=struct.unpack_from('<I',info['pt'].hdr,14)[0]
-        if hc!=n: E('partition header count %d != ElemTable count %d'%(hc,n))
+        hc=hc_sum
+        if len(element_partitions(S))<=1:
+            if len(set(hid))!=len(hid): E('duplicate header ids')
+            if set(rows)!=set(hid): E('ElemTable ids != header ids (rows-only %d, headers-only %d)'%(len(set(rows)-set(hid)),len(set(hid)-set(rows))))
+            if hc!=n: E('partition header count %d != ElemTable count %d'%(hc,n))
+        else:
+            # c5x-opusdiag 2026-11-22: untouched Revit-written multi-epoch files (2025 Electrical) carry header ids in older partitions that are
+            # duplicated or have no ElemTable row, and sum(header counts) > rows. Legal Revit state, so: every row needs a header (hard rule),
+            # the extra/duplicate sets and the count surplus must equal the seed's (relative rule), without a seed they are warnings.
+            if set(rows)-set(hid): E('%d ElemTable ids have no element header in any partition (e.g. %s)'%(len(set(rows)-set(hid)),sorted(set(rows)-set(hid))[:3]))
+            import collections as _c
+            dup={i for i,c in _c.Counter(hid).items() if c>1}; xtra=set(hid)-set(rows); st=(dup,xtra,hc-n)
+            if a.seed:
+                si0=analyse(a.seed); sw0,shc0=walk_all(si0); shid=[i for _,i in sw0['hdr']]
+                srows=[int.from_bytes(si0['et'][6+si0['RW']*k:6+si0['RW']*k+si0['W']],'little') for k in range(si0['n'])]
+                sdup={i for i,c in _c.Counter(shid).items() if c>1}; sx=set(shid)-set(srows)
+                if dup!=sdup: E('multi-partition duplicate header ids differ from the seed (+%s -%s)'%(sorted(dup-sdup)[:3],sorted(sdup-dup)[:3]))
+                if xtra!=sx: E('multi-partition header ids without ElemTable row differ from the seed (+%s -%s)'%(sorted(xtra-sx)[:3],sorted(sx-xtra)[:3]))
+                if hc-n!=shc0-si0['n']: E('sum of partition header counts minus ElemTable rows %d != seed %d'%(hc-n,shc0-si0['n']))
+            elif dup or xtra or hc!=n: W('multi-partition: %d duplicate header ids, %d header ids without row, header-count surplus %d (seen in untouched Revit files; pass --seed to check)'%(len(dup),len(xtra),hc-n))
         ctr=struct.unpack_from('<I',et,len(et)-(8 if Wd==4 else 12))[0]
         if ctr<max(rows): E('next-id counter %d < max id %d'%(ctr,max(rows)))
         recids=[i for _,i,_,_ in w['recs']]
         ids_in_recs=set(recids)
         miss=[r for r in rows if r not in ids_in_recs]
-        if miss: E('%d ElemTable ids have no record in the first section (e.g. %s)'%(len(miss),miss[:3]))
+        if miss: E('%d ElemTable ids have no record in the first section of their partition (e.g. %s)'%(len(miss),miss[:3]))
         if a.seed:
-            si=analyse(a.seed); sw=walk(si)
+            si=analyse(a.seed); sw,_=walk_all(si)
             for nme in ('Global/History','Global/DocumentIncrementTable','BasicFileInfo','Contents','ProjectInformation','TransmissionData','Global/PartitionTable','Global/ContentDocuments','Formats/Latest'):
                 if nme in S and nme in si['S']:
                     x=S[nme].data if nme in rvtw.PLAIN else graw(S,nme)[1]; y=si['S'][nme].data if nme in rvtw.PLAIN else graw(si['S'],nme)[1]

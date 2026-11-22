@@ -1,7 +1,7 @@
 """add ONE FillPatternElement to a seed (any year) through rvtgen (member-splitting insertion) - 2020 feasibility test"""
 import sys,struct,os,argparse; sys.path.insert(0,'~/rvt-research/write-lab')
 import rvtgen,genlib
-ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True); ap.add_argument('--name',default='WL pattern'); ap.add_argument('--name-field',default='FillPattern.m_name',help='log field holding the element name (e.g. LinePattern.m_name for a LinePatternElem clone)'); ap.add_argument('--n',type=int,default=1); ap.add_argument('--triple'); ap.add_argument('--skip',type=int,default=0); ap.add_argument('--part',help='build the new element in this partition (default: the first)'); ap.add_argument('--tmpl-part',help='partition that holds the source element (template only)'); ap.add_argument('--drop-geomtable',action='store_true',help='upgrade an older-epoch record to the current layout: null Element.m_pGeomTable and remove the serialized geometry table after FillPatternElem.m_ownerId (c5x-opusdiag, twin vs src 21)'); ap.add_argument('--reg-src',type=int,help='register the new id in the Latest list that holds THIS id (default --src); needed with --tmpl-seed'); ap.add_argument('--tmpl-seed',help='take the template from ANOTHER file (e.g. a Revit-made twin); the source id is replaced by the new id like any clone')
+ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True); ap.add_argument('--name',default='WL pattern'); ap.add_argument('--layout-ref',type=int,help='a SAME-CLASS element already in the newest element partition: an older-partition template whose layout signature equals it is cloned as-is (VM cases40)'); ap.add_argument('--name-field',default='FillPattern.m_name',help='log field holding the element name (e.g. LinePattern.m_name for a LinePatternElem clone)'); ap.add_argument('--n',type=int,default=1); ap.add_argument('--triple'); ap.add_argument('--skip',type=int,default=0); ap.add_argument('--part',help='build the new element in this partition (default: the first)'); ap.add_argument('--tmpl-part',help='partition that holds the source element (template only)'); ap.add_argument('--drop-geomtable',action='store_true',help='upgrade an older-epoch record to the current layout: null Element.m_pGeomTable and remove the serialized geometry table after FillPatternElem.m_ownerId (c5x-opusdiag, twin vs src 21)'); ap.add_argument('--reg-src',type=int,help='register the new id in the Latest list that holds THIS id (default --src); needed with --tmpl-seed'); ap.add_argument('--tmpl-seed',help='take the template from ANOTHER file (e.g. a Revit-made twin); the source id is replaced by the new id like any clone')
 a=ap.parse_args()
 S=a.src
 def newest_element_partition(path):
@@ -29,6 +29,18 @@ def _no_geom_cache(rec,L):
     gp=L.get('Element.m_pGeomTable'); return bool(gp) and gp[1]-gp[0]==4 and bytes(rec[gp[0]:gp[1]])==b'\x00'*4
 if _tmpl_from and _newest and _tmpl_from!=_newest and g.pn==_newest and _no_geom_cache(T['rec'],L):
     print('old-partition template %d has no geometry-table cache: current layout, cloned as-is (VM cases39)'%S); _tmpl_from=None
+def layout_sig(T):
+    # ordered distinct field names + byte size of every pointer field (m_p*) at its first occurrence; arrays/strings may vary in length
+    seen={}; 
+    for n,o,e,_ in T['log']:
+        if n not in seen: seen[n]=(e-o) if n.split('.')[-1].startswith('m_p') else None
+    return tuple(seen.items())
+if _tmpl_from and _newest and _tmpl_from!=_newest and g.pn==_newest and a.layout_ref:
+    # c5x-opusdiag 2026-11-22 cases40 (VM PASS, Revit 2025 full readback): a /31 LinePatternElem whose layout equals the /33 one clones as-is
+    try: R=g.template(a.layout_ref)
+    except Exception as ex: sys.exit('REFUSED: --layout-ref %d is not in the build partition %s (%s); nothing written'%(a.layout_ref,g.pn,ex))
+    if layout_sig(R)==layout_sig(T): print('old-partition template %d has the same layout as %d in %s: cloned as-is (VM cases40)'%(S,a.layout_ref,g.pn)); _tmpl_from=None
+    else: sys.exit('REFUSED: old-partition template %d differs in layout from %d in %s (field sequence or pointer sizes); nothing written'%(S,a.layout_ref,g.pn))
 if _tmpl_from and _newest and _tmpl_from!=_newest and not os.environ.get('WL_OLD_PART_FORCE'):
     # c5x-opusdiag 2026-11-22 (VM, Revit 2025 Electrical): a record cloned from an OLDER partition of a multi-epoch file is in an older
     # layout: kept in its partition Revit silently drops the element (cases21/22/29/30), moved to the newest one Revit cannot re-save it
