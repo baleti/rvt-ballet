@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """rvt_batch_judge.py MANIFEST.tsv [--chunk N]  (c3x-opusjudge): BATCH screen judge. ONE lane lock, ONE warm Revit per year, ONE guest job per chunk of files.
---control GOOD.rvt appends a known-good file to every chunk (health check; a failing control is reported as HEALTH).
+--control GOOD.rvt appends a known-good file to every chunk (must be the SAME Revit year as the manifest files; use one manifest per year) (health check; a failing control is reported as HEALTH).
 MANIFEST: YEAR<TAB>FILE<TAB>NAME per line (# comments ok). Verdict per file: PASS = opens (audit open + close), FAIL = rejected (exception text), INFRA = no result.
 Same semantics as rvt_judge1.py with RVT_JUDGE1_SCREEN=1 (not a replacement for the full judge: no readback), but no per-file job dispatch/sha round trips.
 One row per file appended to ~/demo-state/rvt-edit/judge1-screen.jsonl (judge='batch') as soon as its chunk returns; chunks are small so a crash loses little.
