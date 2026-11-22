@@ -1545,6 +1545,7 @@ def _pre2024_gate(fn):
 def save_as(ss, mid, src, dest, overwrite=False, new_bytes=None, manifest=None):
     """SAVE AS: never touches the source. new_bytes defaults to the loaded bytes (identity save)."""
     if os.path.exists(dest) and (os.path.normcase(os.path.realpath(dest)) == os.path.normcase(os.path.realpath(src)) or os.path.samefile(dest, src)): raise BadDest('destination is the source file (use SAVE to overwrite)')      # library-level guard: SAVE AS must never reach the in-place path (workshared/group/layout gates live in save_overwrite)
+    _keep_ext(src, dest)
     _cloud_gate(src, dest); ss.progress.pop(mid, None); _stage(ss, mid, 'applying edits'); check_memory_early(src); d = ss.doc(mid, src); d.adapter.report = lambda t: _stage(ss, mid, t); _refuse_damaged(d)
     check_memory(src, d.buf)      # TooBig (507) before any work; the UI then offers the labelled limited verification
     gw = group_warning(ss, mid, d.buf) if new_bytes is None else None
@@ -1566,6 +1567,7 @@ def save_as(ss, mid, src, dest, overwrite=False, new_bytes=None, manifest=None):
 def save_as_light(ss, mid, src, dest, overwrite=False):
     """SAVE AS with LIMITED verification (rvtballet.lightverify) for models too large for the element-level verify. Explicit opt-in, SAVE AS only: never used for overwrite."""
     from .lightverify import light_verify
+    _keep_ext(src, dest)
     _cloud_gate(src, dest); ss.progress.pop(mid, None); _stage(ss, mid, 'applying edits'); d = ss.doc(mid, src, precheck=False); _refuse_damaged(d)
     new_bytes, manifest = _pending(ss, mid, d, None, None, light=True); _refuse_bad_output(new_bytes, ref=d.buf); n = len(ss.edits(mid).ops)
     _stage(ss, mid, 'limited verification (structure only)'); rep = light_verify(d.buf, new_bytes, max(1, n))
@@ -1722,6 +1724,15 @@ class BadDest(Exception): pass
 class StaleEdits(Exception): pass
 
 
+def _keep_ext(src, dest):
+    """c5x-opusyears 2026-11-22: a SAVE AS copy keeps the source's Revit extension (case aside). Revit decides project / template / family by the
+    extension and rejects a mislabeled copy ("not a valid .rvt file"; the CLI already refused any change); the default save path wrote a 2022 template's
+    bytes as .rvt, .rfa and as an extension-less file. tests/test_saveas_extension_kept.py"""
+    se, de = os.path.splitext(src)[1].lower(), os.path.splitext(dest)[1].lower()
+    if se in ('.rvt', '.rte', '.rfa', '.rft') and de != se:
+        raise BadDest('destination extension %s differs from the source %s: Revit decides project / template / family by the extension and would reject the copy; keep %s' % (de or '(none)', se, se))
+
+
 def check_dest(dest, src):
     """SAVE AS destination sanity, before anything is read or verified. Raises BadDest."""
     if not isinstance(dest, str) or not dest.strip(): raise BadDest('destination path required')
@@ -1729,8 +1740,7 @@ def check_dest(dest, src):
     if not os.path.isabs(dest): raise BadDest('destination must be an absolute path')
     if os.path.basename(dest) in ('', '.', '..') or dest.endswith(('/', os.sep)): raise BadDest('destination must name a file')
     if os.path.realpath(dest) != os.path.realpath(src) and os.path.splitext(dest)[1].lower() not in ('.rvt', '.rte', '.rfa', '.rft'): raise BadDest('destination must end in .rvt, .rte, .rfa or .rft')
-    _fam = lambda e: e in ('.rfa', '.rft')      # a project saved under a family extension (or the reverse) is a mislabeled file Revit may flag on open
-    if _fam(os.path.splitext(src)[1].lower()) != _fam(os.path.splitext(dest)[1].lower()): raise BadDest('destination extension must stay in the same kind as the source (project .rvt/.rte, family .rfa/.rft)')
+    _keep_ext(src, dest)      # c5x-opusyears: same extension as the source (was: same kind only, so a template .rte passed as a project .rvt)
     from . import plat
     _bn = plat.fsio.bad_filename(os.path.basename(dest))
     if _bn: raise BadDest(_bn)
