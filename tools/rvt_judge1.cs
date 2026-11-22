@@ -41,6 +41,7 @@ try {
   var oo = new OpenOptions(); oo.Audit = true;
   d = app.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(file), oo);
   log.AppendLine("T_OPEN " + sw.ElapsedMilliseconds);
+  try { foreach (var w in d.GetWarnings()) log.AppendLine("WARN " + w.GetSeverity() + " " + w.GetDescriptionText().Replace("\r", " ").Replace("\n", " ") + " n=" + w.GetFailingElements().Count); log.AppendLine("WARNCOUNT " + d.GetWarnings().Count); } catch (System.Exception we) { log.AppendLine("WARNERR " + we.GetType().Name); }      // c3x-opusjudge: stored warnings (Revit 2018+), independent of FailuresProcessing at open; logged only, not a verdict rule //WARNLINE
   if ("__SCREEN__" == "1") { log.AppendLine("SCREEN open-only"); d.Close(false); d = null; log.AppendLine("T_TOTAL " + sw.ElapsedMilliseconds); log.AppendLine("RESULT ok screen"); }
   else {
   if (twin.Length > 0) {

@@ -115,7 +115,8 @@ def _cs_lit(s):
 def guest_run(guest, year, f, loc, par, tag, wd, tries=3, ed=(), twin='', timeout=0, ext=None):
     """one open of f in the guest; returns j1 text or None (infrastructure). ext: guest-side extension (default: f's own)"""
     base = tag + (ext or os.path.splitext(f)[1])
-    cs = open(CS).read().replace('__FILE__', 'C:/wl/' + base).replace('__TAG__', tag).replace('__SCREEN__', '1' if os.environ.get('RVT_JUDGE1_SCREEN') else '0').replace('__LOCIDS__', ','.join(loc)).replace('__TWIN__', _cs_lit(twin)).replace('__KEEP__', '1' if os.environ.get('RVT_JUDGE1_KEEP_SAVED') else '0').replace('__EDIDS__', ','.join(str(x) for x in ed)).replace('__PARITEMS__', _cs_lit(RS.join(par))).replace('__IDT__', 'long' if year >= 2024 else 'int')
+    cs = ''.join(l for l in open(CS).read().splitlines(True) if os.environ.get('RVT_JUDGE1_WARN') == '1' or '//WARNLINE' not in l)      # c3x-opusjudge: stored-warnings line is opt-in until compiled on every Revit year
+    cs = cs.replace('__FILE__', 'C:/wl/' + base).replace('__TAG__', tag).replace('__SCREEN__', '1' if os.environ.get('RVT_JUDGE1_SCREEN') else '0').replace('__LOCIDS__', ','.join(loc)).replace('__TWIN__', _cs_lit(twin)).replace('__KEEP__', '1' if os.environ.get('RVT_JUDGE1_KEEP_SAVED') else '0').replace('__EDIDS__', ','.join(str(x) for x in ed)).replace('__PARITEMS__', _cs_lit(RS.join(par))).replace('__IDT__', 'long' if year >= 2024 else 'int')
     # Revit 2020-2023 API has no ElementId(long) constructor (CS1503 compile error): the id type is per year
     for k in range(tries):
         port = guest.fresh(year)
