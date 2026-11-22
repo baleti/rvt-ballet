@@ -455,6 +455,31 @@ def _cfb_tail(b):
     return ''
 
 
+def _et_episode(a, n, RW):
+    """ElemTable tail episode (3 bytes at tail+8 in 28 B-row years, u32 at tail+8 in 40 B-row years); None if the tail is not standard"""
+    t = len(a) - 6 - RW * n
+    if t != (19 if RW == 28 else 24): return None
+    o = 6 + RW * n + 8
+    return int.from_bytes(a[o:o + (3 if RW == 28 else 4)], 'little')
+
+
+def _cd_digest(buf):
+    """sha1 of the decompressed Global/ContentDocuments, None if absent or unreadable"""
+    import hashlib, zlib, cfb, rvtw
+    try:
+        st = cfb.CFB(buf).streams()['Global/ContentDocuments']; P = bytes(rvtw.Stream(st.data).payload); i = P.find(rvtw.GZ)
+        return hashlib.sha1(zlib.decompressobj(-15).decompress(P[i + 10:])).hexdigest()
+    except Exception: return None
+
+
+def _et_episode_bad(ta, tb):
+    """c1x-rvtread 264: the ElemTable episode changes only together with a Global/ContentDocuments rewrite (0 exceptions in 63 writer/Revit outputs vs sources: 37 both equal, 26 both changed). Episode changed alone = refused."""
+    ea, eb = getattr(ta, 'episode', None), getattr(tb, 'episode', None); ca, cb = getattr(ta, 'cd', None), getattr(tb, 'cd', None)
+    if ea is None or eb is None or ca is None or cb is None: return []
+    if ea != eb and ca == cb: return ['Global/ElemTable episode changed (%d -> %d) but Global/ContentDocuments did not' % (ea, eb)]
+    return []
+
+
 def _et_counter(a, n, RW, W):
     """c1x-rvtread 258: the id allocation counter in the ElemTable tail (u32 at tail+11 in 28 B-row years, u64 at tail+12 in 40 B-row years; == max id in 52 of 60 corpus samples, greater in 8, smaller in 0); None if the tail is not the standard 19/24 bytes"""
     t = len(a) - 6 - RW * n
@@ -1052,7 +1077,7 @@ class RvtAdapter:
                 RW, W = 28, 4
             if RW is None: return None
             rows = {int.from_bytes(a[6 + RW * q:6 + RW * q + W], 'little'): a[6 + RW * q:6 + RW * (q + 1)] for q in range(n)}
-            R = _Rows(rows); R.counter = _et_counter(a, n, RW, W); return R
+            R = _Rows(rows); R.counter = _et_counter(a, n, RW, W); R.episode = _et_episode(a, n, RW); R.cd = _cd_digest(b); return R
         try:
             ta, tb = tbl(bufs[0]), tbl(bufs[1]); ra, rb = self._idsets
         except Exception:
@@ -1063,7 +1088,7 @@ class RvtAdapter:
         # c1x-rvtread 2026-11-08: a row of an id present in both tables must be identical (locator/partition fields): 0 of 5638 existing rows differ in 14 of 14 writer scenes vs the 2024 seed; swapping the non-id fields of two rows or flipping one locator bit used to pass every check
         ch = [k for k in ta.rows.keys() & tb.rows.keys() if ta.rows[k] != tb.rows[k]]
         if ch: bad.append(('elemtable', '%d existing Global/ElemTable row(s) changed their locator fields (e.g. id %s)' % (len(ch), sorted(ch)[:3])))
-        for m_ in _et_counter_bad(ta, tb): bad.append(('elemtable', m_))
+        for m_ in _et_counter_bad(ta, tb) + _et_episode_bad(ta, tb): bad.append(('elemtable', m_))
         nd = _et_new_dangling(ta.rows, tb.rows)
         if nd: bad.append(('elemtable', '%d Global/ElemTable row(s) reference an id that is not in the table (new vs source; e.g. %s)' % (len(nd), sorted(nd)[:3])))
         new_t, new_r = (tb - rb) - (ta - ra), (rb - tb) - (ra - ta)
