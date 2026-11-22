@@ -39,17 +39,27 @@ def place(bd):
     return bytes(bd)
 stubs, bodies, tab = remap(stubs), restamp(place(remap(bodies))), remap(tab)
 ed = wledit.Editor(before); pn = 'Partitions/' + pa; pt = ed.part(pn)
-pt.replace(0, 0, stubs); pt.replace(OFF1, 0, bodies); pt.replace(OFF2, 0, tab)
+if not os.environ.get('BISECT_NOPART'): pt.replace(0, 0, stubs); pt.replace(OFF1, 0, bodies); pt.replace(OFF2, 0, tab)
 # partition header words that mirror the other streams (counters): copy the witness values where before and witness headers differ at 14 (elements) etc.
 hb = bytes(pt.hdr); hw = rvtw.Stream(w.openstream('Partitions/' + pw).read()).payload[:44]
 print('partition header words before/witness:', struct.unpack_from('<11I', hb, 0)[2:], struct.unpack_from('<11I', hw, 0)[2:])
 g = lambda s: rvtfmt.inflate_stream(olefile.OleFileIO(before).openstream(s).read())[1]
 b_el, b_lt, b_in, b_hi = g('Global/ElemTable'), g('Global/Latest'), g('Global/DocumentIncrementTable'), g('Global/History')
 el, lt, inc, hi = LB.instance_add(b_el, b_lt, b_in, b_hi, 1542985, 1542986, NEW1, NEW2, 1100, (3694359, 3694393), struct.unpack_from('<I', wg('Global/DocumentIncrementTable'), 3170)[0], wg('Global/History')[938:954])
+if os.environ.get('BISECT_WGLOBALS'): el, lt, inc, hi = wg('Global/ElemTable'), wg('Global/Latest'), wg('Global/DocumentIncrementTable'), wg('Global/History')   # bisect: witness globals
 import gzip
 def regz(name, fn):
     ed.global_edit(name, fn)
 ed.global_edit('Global/ElemTable', lambda raw: el); ed.global_edit('Global/Latest', lambda raw: lt)
 ed.global_edit('Global/DocumentIncrementTable', lambda raw: inc); ed.global_edit('Global/History', lambda raw: hi)
-pt.hdr_dn = 2   # element count in the partition header (+2 new elements)
+if not os.environ.get('BISECT_NOPART'): pt.hdr_dn = 2   # element count in the partition header (+2 new elements)
+if os.environ.get('BISECT_WMETA'):   # bisect: carry the save-bookkeeping streams (save counter etc.) from the witness
+    import cfb
+    wc = cfb.CFB(open(witness, 'rb').read())
+    for n in ('BasicFileInfo', 'Contents', 'ProjectInformation'): ed.m.c.streams()[n].data = wc.streams()[n].data
+if not os.environ.get('NO_RENAME'):   # bisect: Revit names the partition stream with a number that grows per save (23 -> 24 in the witness)
+    pw2 = str(int(pa) + 1); import cfb as _cfb; _w = _cfb.write
+    def _wr(c, dst, *a, **k):
+        e = c.streams()['Partitions/' + pa]; e.name = pw2; nb = (pw2 + '\0').encode('utf-16le'); e.raw = nb + bytes(e.raw[len(nb):64]) + struct.pack('<H', len(nb)) + bytes(e.raw[66:]); return _w(c, dst, *a, **k)
+    wledit.cfb.write = _wr
 ed.save(out); print('saved', out, os.path.getsize(out))
