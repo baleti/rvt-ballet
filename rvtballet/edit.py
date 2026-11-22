@@ -1145,8 +1145,20 @@ def _delete(ed, eid):
             for y in ed.dependents(n):
                 if y not in out and cl(y) in ('VarSketch', 'CurveElem', 'SketchPlane'): out.add(y); todo.append(y)
         ids = sorted(out); ed.delete(*ids); return ids
-    if cls == 'DBDrawing':      # c1x-rvtdel item 122: Revit-made Delete of Structural 2024 sheet 251 removes {248 DBViewProject, 249 Viewer, 250 Viewport, 251} and nothing else; the generic path removed only 251 and left the Viewport dangling
-        ids = sorted(i for i in ed.cascade(eid) if ed.g.e.trace(i)[2]['class'] not in ('InitialViewSettings', 'ScheduleInstanceBaseOnSheetsTracker')); ed.delete(*ids); return ids      # item 130: the paired Revit Delete of real sheet S000 (Structural 2024, 24 ids) keeps the document-wide InitialViewSettings and the sheets tracker that our cascade also named
+    if cls == 'DBDrawing':      # c1x-rvtdel items 122/130/131: Revit-made Delete of a sheet removes the cascade WITHOUT InitialViewSettings and the sheets tracker, un-places the views of its viewports (DBView.m_sheetViewportElemId -> -1) and nulls InitialViewSettings.m_initialViewId when it named the sheet
+        import re as _re, struct as _st
+        cl = lambda x: ed.g.e.trace(x)[2]['class']
+        allids = list(ed.cascade(eid)); ids = sorted(i for i in allids if cl(i) not in ('InitialViewSettings', 'ScheduleInstanceBaseOnSheetsTracker'))
+        un = []
+        for i in ids:
+            if cl(i) == 'Viewport':
+                m = [l for l in ed.g.e.trace(i)[3] if l[1] == 'Viewport.m_dbViewId']; v = int(_re.search(r'\d+', str(m[0][4])).group(0))
+                if v not in ids and v < 2**40 and any(l[1] == 'DBView.m_sheetViewportElemId' for l in ed.g.e.trace(v)[3]): un.append(v)
+        ivs = [i for i in allids if cl(i) == 'InitialViewSettings' and any(l[1] == 'InitialViewSettings.m_initialViewId' and int(_re.search(r'\d+', str(l[4])).group(0)) == int(eid) for l in ed.g.e.trace(i)[3])]
+        ed.delete(*ids)
+        for v in un: ed.set_field(v, 'DBView.m_sheetViewportElemId', b'\xff' * 8, '8s')
+        for i in ivs: ed.set_field(i, 'InitialViewSettings.m_initialViewId', b'\xff' * 8, '8s')
+        return ids
     ids = ed.owned_set(eid); ed.delete(*ids); return list(ids)
 
 
