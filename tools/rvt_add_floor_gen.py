@@ -11,6 +11,8 @@ import rvtgen, genlib, genlib2, adiff, rvt_geometry as G
 base, tf, out = sys.argv[1:4]; x0, y0, W, D = map(float, sys.argv[4:8])
 g = rvtgen.Gen(base); G2 = rvtgen.Gen(tf)
 new = sorted(set(G2.e.m.ids) - set(g.e.m.ids))
+_gone = set(g.e.m.ids) - set(G2.e.m.ids)
+if _gone: raise AssertionError('BASE is not the template project: %d base ids missing from template (e.g. %s)' % (len(_gone), sorted(_gone)[:3]))
 if len(new) != 8: raise AssertionError('template has %d extra elements, expected 8' % len(new))
 FT = genlib2.FloorTpl(G2, new)
 cls = [G2.template(i)['cls'] for i in new]

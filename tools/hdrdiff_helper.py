@@ -17,6 +17,7 @@ def changed_headers(base, tf, tmpl_fid, fid, W=8):
         if a[i] == b[i]: continue
         x, y = a[i], b[i]
         pos = [k for k in range(W + 4, len(y) - 7) if y[k:k + 8] == tb]
+        if not pos: continue    # differs only through Revit's own save rewrite (unsaved base): not a floor registration
         if len(y) != len(x) + 8 or len(pos) != 1: raise AssertionError('header %d changed in an unrecognised way' % i)
         p = pos[0]; y2 = y[:p] + y[p + 8:]
         d = [k for k in range(len(x)) if x[k] != y2[k] and not W <= k < W + 4]

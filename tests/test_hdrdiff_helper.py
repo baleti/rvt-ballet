@@ -13,6 +13,8 @@ class T(unittest.TestCase):
         y = struct.pack('<I', 3) + struct.pack('<3Q', 10, 20, 55) + b'tail'
         r = run({1: hdr(1, x)}, {1: hdr(1, y)})
         self.assertEqual(r[1], hdr(1, struct.pack('<I', 3) + struct.pack('<3Q', 10, 20, 77) + b'tail'))
+    def test_ignore_unrelated_header_diff(self):
+        self.assertEqual(run({1: hdr(1, b"abcd")}, {1: hdr(1, b"abce")}), {})
     def test_refuse_other_change(self):
         x = struct.pack('<I', 2) + struct.pack('<2Q', 10, 20)
         y = struct.pack('<I', 3) + struct.pack('<3Q', 10, 21, 55)
