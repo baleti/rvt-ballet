@@ -744,7 +744,7 @@ def _rvtedit_pass(a, b, ops):
                         import re as _re, cfb as _cfb
                         try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
                         except Exception: _fy = 0
-                        if _fy not in (2024, 2025, 2026): raise EditError('element %d: Revit link instance move is only verified on Revit 2024/2025/2026 files (this file is %s): refused' % (o['eid'], _fy or 'unknown'))
+                        if _fy not in (2020, 2021, 2022, 2023, 2024, 2025, 2026): raise EditError('element %d: Revit link instance move is only verified on Revit 2020-2026 files (this file is %s): refused' % (o['eid'], _fy or 'unknown'))      # c6x-opusfams 2026-11-22: 2020-2023 Revit VM judge1 PASS (rst_basic link 1250030 +1 ft, readback exact); 2020-2023 still need RVTBALLET_PRE2024_OPS=1
                     elif _cls == 'SWall' and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # isolated straight walls only; rvtedit.move adds the hosted/cutting-dependents and touching-wall (auto-join) refusals
                         import re as _re, cfb as _cfb
                         try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
