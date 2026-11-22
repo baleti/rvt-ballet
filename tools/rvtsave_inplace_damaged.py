@@ -37,6 +37,8 @@ async def trial(eid, data, k, ro=None):
             if es == 200:
                 if ro == 'fsize': resource.setrlimit(resource.RLIMIT_FSIZE, (len(data) // 2, resource.RLIM_INFINITY))
                 r = await c.post('/api/m/m/save', json={}); ss = r.status; j = await r.json(); code = str(j.get('code') or '')
+                if ss == 200 and os.environ.get('RESTORE'):
+                    rr = await c.post('/api/m/m/restore', json={'n': 0, 'confirm': True}); print('  restore n=0 status %s identical_to_original %s' % (rr.status, sha(work) == before), flush=True)
             else: j = await r.json(); code = str(j.get('code') or '')
     except Exception as e: code = 'EXC ' + type(e).__name__
     if ro == 'fsize': resource.setrlimit(resource.RLIMIT_FSIZE, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
