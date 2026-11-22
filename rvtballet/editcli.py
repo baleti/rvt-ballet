@@ -12,7 +12,7 @@ OPS = [
     ('set-num EID PARAM VALUE', 'supported', '2024 2026', 'number parameter that is already stored as a Double (Revit internal units, feet for lengths)'),
     ('move EID DX DY DZ', 'supported', '2024 2025 2026', 'FamilyInstance (|d| <= 10000 ft, VM-verified limit). Level and Grid moves: experimental (RVTBALLET_ENABLE_LEVELMOVE=1); TextNote moves (with leader) follow the note in Revit, on by default. Wall move: refused by the gate (member span rule), under review'),
     ('rotate EID DEG', 'supported', '2024 2025 2026', 'placed FamilyInstance only (columns, doors, furniture); |deg| <= 360'),
-    ('delete EID', 'experimental', '2024', 'needs RVTBALLET_ENABLE_DELETE=1 (and RVTBALLET_DELETE_ANY=1 outside the verified classes); FamilyInstance verified on HVAC 2024 only'),
+    ('delete EID', 'experimental', '2024, 2025', 'needs RVTBALLET_ENABLE_DELETE=1 (and RVTBALLET_DELETE_ANY=1 outside the verified classes); FamilyInstance verified on HVAC 2024; hosted window/instance also on Facades 2025 (Revit VM); beams are refused'),
     ('change-type EID TYPE_EID', 'experimental', '2024', 'same-family FamilySymbol only; needs RVTBALLET_ENABLE_CHANGETYPE=1; Revit verdict pending'),
     ('add (wall, floor, level, ...)', 'refused', '-', 'not available on arbitrary projects yet (the write lab adds to its seed project; generalisation in progress)'),
 ]
