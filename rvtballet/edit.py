@@ -1147,6 +1147,17 @@ def _delete(ed, eid):
         if fy != 2024 and os.environ.get('RVTBALLET_DELETE_YEAR_ANY') != '1' and not (fy == 2026 and cls in ('SWall', 'FamilyInstance', 'Floor', 'IndependentTag')) and not (fy == 2025 and cls in ('SWall', 'FamilyInstance')): raise EditError('delete of a %s is not VM-verified on Revit %d files (verified: 2024; 2025 only SWall/FamilyInstance, ledger PASS rows Snowdon Structural column/beam/wall and Facades window, Revit 2025 VM open clean + readback; 2026 only SWall/FamilyInstance/Floor/IndependentTag): refused, nothing changed' % (cls, fy))
     if cls not in DELETE_VM_VERIFIED and UNIQUE_CLASS.search(cls): raise EditError('element %d is a %s: a project-wide settings / tracker / table element that Revit expects to exist exactly once (deleting AllProjectRevisions made Revit show "Repair Missing Unique Elements"); not deleted' % (eid, cls))
     if cls == 'RoomElem' and os.environ.get('RVTBALLET_DELETE_ROOM_CASCADE') == '1': return _delete_room(ed, eid)      # c3x-opusmoves: Revit's witnessed cascade (opt-in until the Revit VM verdict)
+    if cls in ('Viewport', 'CategoryElem'):      # c1x-rvtdel item 158 (ESCAPE, raw EID scan tools/rvt_dangling_raw.py, Construction 2024): CategoryElem 142100 delete left DBViewSchedule 5499 and GStyleElem 142101 naming it; Viewport 268 delete left DBDrawing 269 naming it. Refuse while any other record still mentions the id
+        import rvt_xcache as _xc2
+        _nd = 'EID(%d)' % int(eid); _nb = [int(k2[0]) for k2, r2 in _xc2.get_x(ed.src)['recs'].items() if int(k2[0]) != int(eid) and _nd in str(r2.get('fields')) and int(k2[0]) not in getattr(ed, '_deleted_ids', ())]
+        if _nb: raise EditError('element %d is a %s still named by %s (%d record(s)): Revit rewrites or removes those with it and this editor does not reproduce that; nothing was changed' % (eid, cls, _nb[:5], len(_nb)))
+    if cls == 'Viewport':      # c6x-opusyears: Revit takes the viewport's view off the sheet; the view record is not rewritten here, so refuse when it still names this viewport (a reset is witnessed only for sheet deletes)
+        _v = _field64(ed, eid, 'Viewport.m_dbViewId')
+        if _v is not None and not _noid(_v):
+            try: _sv = _field64(ed, _v, 'DBView.m_sheetViewportElemId')
+            except (IndexError, KeyError, StopIteration): _sv = None
+            if _sv == eid: raise EditError('viewport %d: its view %d still names it in DBView.m_sheetViewportElemId; deleting only the viewport would leave that reference dangling (not reproduced for a single viewport delete); nothing was changed' % (eid, _v))
+            VP_UNPLACED.append(_v)
     if cls == 'RoomElem' and os.environ.get('RVTBALLET_DELETE_ROOM_TAGGED') != '1':
         # c1x-rvtdel item 114: after a room delete the room's RoomTag(s) and the LevelRoomPlan still hold its id (dangling, measured Structural 2024 room 583143: RoomTag 583144, LevelRoomPlan 582607); Revit's own cascade for tags is not verified, so tagged rooms are refused
         import rvt_xcache, re as _re
