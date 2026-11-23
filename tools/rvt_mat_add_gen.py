@@ -35,4 +35,6 @@ r=bytearray(row); struct.pack_into('<3I',r,8,*tr)
 g.new.append((hd,rec,it,nid)); g.rows.append(bytes(r))
 grp={mats[0]:[nid]}
 g.latest_edits=[('Latest',lambda raw: genlib2.apply_ops(raw,genlib2.registry_update(raw,grp,known)))]
-g.commit(sys.argv[2]); print('wrote material',nid,NAME)
+g.commit(sys.argv[2])
+import rvt_parents_check as _pc; _pc.gate(sys.argv[1], sys.argv[2])      # c3x-opusjudge 2026-11-23: header parents must exist, no duplicates; removes the output and exits REFUSED otherwise
+print('wrote material',nid,NAME)

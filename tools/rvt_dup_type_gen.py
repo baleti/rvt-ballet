@@ -61,4 +61,6 @@ for Tm, i, is_sym in ((T, nid, True), (S, nsur, False)):
     hdr, rec, item, row = mk(Tm, i, is_sym)
     g.itag = Tm['item'][W + 8:W + 10]
     g.new.append((hdr, rec, item, i)); g.rows.append(row)
-g.commit(out); print('ok', out)
+g.commit(out)
+import rvt_parents_check as _pc; _pc.gate(seed, out)      # c3x-opusjudge 2026-11-23: header parents must exist, no duplicates; removes the output and exits REFUSED otherwise
+print('ok', out)
