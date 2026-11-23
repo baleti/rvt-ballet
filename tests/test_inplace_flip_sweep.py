@@ -11,8 +11,9 @@ OFFS = [595458, 621827, 889260, 1192298, 1344456, 1787297, 1847214, 2027342, 235
         3174714, 3247643, 3336974, 3776073, 3842841, 3953304, 4278345, 4681557, 4970705, 5007982, 5270762]
 if 'SAMPLE' in os.environ:    # other sample: N offsets spread over the file (never the first/last 1%)
     n = int(os.environ.get('OFFS', 8)); sz = os.path.getsize(S); OFFS = [int(sz * (0.02 + 0.96 * (i + .5) / n)) for i in range(n)]
+elif os.environ.get('OFFLIST'): OFFS = [int(x) for x in os.environ['OFFLIST'].split(',')]    # explicit offsets, e.g. OLE header/FAT/directory region
 else: OFFS = OFFS[:int(os.environ.get('OFFS', len(OFFS)))]
-T = tempfile.mkdtemp(); fails = []
+T = tempfile.mkdtemp(); fails = []; ctl = None
 try:
     for off in [None] + OFFS:      # None = pristine control: the same edit on an undamaged copy MUST succeed (else a refusal below proves nothing)
         D = os.path.join(T, str(off)); os.makedirs(D); P = D + '/ip' + os.path.splitext(S)[1]; shutil.copy(S, P)
@@ -24,7 +25,9 @@ try:
         r = subprocess.run([os.path.join(HERE, 'bin', 'rvt-ballet'), 'edit', P, '--in-place', '--set-string', EID, 'Comments', 'x'],
                            capture_output=True, text=True, env=env, timeout=900)
         bk = [f for dp, _, fs in os.walk(D) for f in fs if '.savegate' in dp]
-        ok = (r.returncode == 0 and sha(P) != before) if off is None else (r.returncode != 0 and sha(P) == before and not bk)
+        if off is None: ctl = sha(P) if r.returncode == 0 else None
+        # a flip in zero slack (file tail) is normalised by the save: accepted only if the output equals the pristine control output byte for byte
+        ok = (r.returncode == 0 and sha(P) != before) if off is None else ((r.returncode != 0 and sha(P) == before and not bk) or (r.returncode == 0 and sha(P) == ctl))
         print(off, 'rc', r.returncode, 'unchanged', sha(P) == before, 'backups', len(bk), 'OK' if ok else 'FAIL', flush=True)
         if not ok: fails.append(off)
         shutil.rmtree(D, ignore_errors=True)
