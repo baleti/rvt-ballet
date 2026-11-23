@@ -75,7 +75,7 @@ def build(g,T,M,name,tr,clear10=True):
                 c=struct.unpack_from('<I',hdr,o)[0]
                 if e-o==4+c*W:      # Revit keeps these id lists sorted (twin: the type's m_deletion lists its sub-elements in id order)
                     ids=sorted(int.from_bytes(hdr[o+4+k*W:o+4+(k+1)*W],'little',signed=True) for k in range(c))
-                    hdr[o+4:e]=b''.join(struct.pack(IDF,i) for i in ids)
+                    hdr[o+4:e]=b''.join(i.to_bytes(W,'little',signed=True) for i in ids)
             if fn=='ElementHeader.m_abFlags4Bytes' and clear10 and e-o==4:      # Revit's fresh duplicates have bit 0x10 clear (twin)
                 struct.pack_into('<I',hdr,o,struct.unpack_from('<I',hdr,o)[0]&~0x10)
         hdr=bytes(hdr); row=bytearray(remap_all(t['row'],M,IDF))
@@ -106,14 +106,14 @@ def family_edit(gv,F,M,subs,W,IDF):
     if nxt<=max(i for _,i in ents): die('family %d: next absorbed index %d not above the set'%(F,nxt))
     add=[(M[s],nxt+k) for k,s in enumerate(sorted(src_subs,key=lambda s:M[s]))]
     ents=sorted(ents+add); struct.pack_into('<I',rec,nx[0][0],nxt+len(add))
-    rec[o:e]=struct.pack('<I',len(ents))+b''.join(struct.pack(IDF,x)+struct.pack('<I',i) for x,i in ents)
+    rec[o:e]=struct.pack('<I',len(ents))+b''.join(x.to_bytes(W,'little',signed=True)+struct.pack('<I',i) for x,i in ents)
     dl=[(o2,e2) for n,o2,e2,_ in T['hlog'] if n=='ElementParents.m_deletion']
     if len(dl)!=1: die('family %d: header deletion list not found once'%F)
     d0,d1=dl[0]; c=struct.unpack_from('<I',hdr,d0)[0]
     if d1-d0!=4+c*W: die('family %d: deletion list span mismatch'%F)
     ids=[int.from_bytes(hdr[d0+4+k*W:d0+4+(k+1)*W],'little',signed=True) for k in range(c)]
     if not all(s in ids for s in src_subs): die('family %d: deletion list lacks source sub-elements'%F)
-    ids=sorted(ids+[M[s] for s in src_subs]); hdr[d0:d1]=struct.pack('<I',len(ids))+b''.join(struct.pack(IDF,x) for x in ids)
+    ids=sorted(ids+[M[s] for s in src_subs]); hdr[d0:d1]=struct.pack('<I',len(ids))+b''.join(x.to_bytes(W,'little',signed=True) for x in ids)
     struct.pack_into('<I',hdr,W,len(hdr)-W-4)
     return bytes(hdr),bytes(rec)
 def latest_edit(raw,cats,W,closure_ids=()):
