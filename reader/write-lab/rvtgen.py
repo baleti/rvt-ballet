@@ -78,7 +78,10 @@ class Gen:
     def template(self, tid):
         """returns dict with header/record/item bytes of existing element tid and the field offsets needed to patch them"""
         e=self.e; W=self.W; bj=self.bj; idb=struct.pack(self.IDF,tid); hs_=self.hs
-        pn,i,r,log,q=e.trace(tid); rec=bytes(bj[i:q])
+        _h=list(e.m.find(tid)); _own=[h for h in _h if h[0]==self.pn]      # c3x-opusdiag 2026-11-23: an id can have copies in several partitions (Revit's incremental
+        if not _h: raise IndexError('no record for %d'%tid)                   # save supersedes an edited element by a newer-partition copy); offsets must come from THIS partition's copy
+        if not _own: raise ValueError('element %d has no record in %s (record in %s): open the Gen on that partition'%(tid,self.pn,sorted({h[0] for h in _h})))
+        pn,i,r,log,q=_own[0]; rec=bytes(bj[i:q])
         hk=self._hdr_at(idb)
         Lh=struct.unpack_from('<I',bj,hk+W)[0]; hdr=bytes(bj[hk:hk+W+4+Lh])
         # zone record: a record (A,id,stamp,L,tag) with this id, valid chain (next A == L), not the element record itself nor its header
