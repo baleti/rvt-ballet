@@ -118,7 +118,10 @@ class Gen:
         """remove element tid completely: header, record, zone records, ElemTable row (+count, counter untouched), partition header count"""
         L=self.locate(tid); pt=self.pt; bj=self.bj; ops=[]
         for (st,ln) in L['zone']+[L['rec']]:
-            A=bytes(bj[st:st+4]); ops.append((st,lambda st=st,ln=ln,A=A: pt.replace(st,ln+4,A)))
+            # c5x-opusdiag 2026-11-23: carry the CURRENT A (predecessor length) forward, read when the op runs: a replace_existing of the
+            # predecessor (op keyed past its end, runs first) has already rewritten it; the captured original A left a stale back-link
+            # (2026 level delete opm_lvldel26_2607: record 2609 grew 332 -> 402, successor A stayed 332)
+            A=bytes(bj[st:st+4]); ops.append((st,lambda st=st,ln=ln,A=A: pt.replace(st,ln+4,pt.read_cur(st,4) if hasattr(pt,'read_cur') else A)))
         hk,hl=L['hdr']
         if hk==0: ops.append((0,lambda: pt.replace(0,hl+4,b'')))
         else: ops.append((hk-4,lambda: pt.replace(hk-4,hl+8,bytes(bj[hk-4:hk]))))
