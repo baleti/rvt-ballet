@@ -4,6 +4,7 @@ sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab'), os.path.expandus
 os.environ['RVT_GEOM'] = '1'
 import rvtgen
 src, dst, inst = sys.argv[1], sys.argv[2], int(sys.argv[3]); M = os.environ['MUT']
+if os.path.exists(dst) and os.path.samefile(src, dst): sys.exit('REFUSED: output is the input file (never in place); nothing written')      # c3x-opusjudge 2026-11-23
 g = rvtgen.Gen(src)
 if M in ('row_pad', 'row_inc'):
     RW = g.RW

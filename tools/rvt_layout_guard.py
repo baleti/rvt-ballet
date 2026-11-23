@@ -23,9 +23,9 @@ def atomic_commit(g, out, base=None):
     import os, sys
     sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]; os.environ['RVT_GEOM'] = '1'
     import rvt_geometry as G
-    assert base is None or os.path.realpath(base) != os.path.realpath(out), 'refusing to write over the base file (never in place)'
+    if base is not None and (os.path.realpath(base) == os.path.realpath(out) or (os.path.exists(out) and os.path.samefile(base, out))): raise SystemExit('REFUSED: output is the base file or a link to it (never in place); nothing written')      # was an assert: skipped under python -O (c3x-opusjudge 2026-11-23)
     part = out + '.part'
-    assert not os.path.exists(out) or os.environ.get('RVT_ADD_OVERWRITE') == '1', 'output file already exists, refusing to overwrite it (delete it first or set RVT_ADD_OVERWRITE=1)'
+    if os.path.exists(out) and os.environ.get('RVT_ADD_OVERWRITE') != '1': raise SystemExit('REFUSED: output file already exists, refusing to overwrite it (delete it first or set RVT_ADD_OVERWRITE=1)')
     try:
         g.commit(part); n = len(G.file_geometry_index(part)); assert n > 0, 'written file does not read back'
         if base is not None and os.environ.get('RVT_ADD_PARENTS_FORCE') != '1':      # c3x-opusjudge 2026-11-23: new elements' header parents must exist, no duplicates (Site 2026: Revit silently dropped such a wall); 0 false refusals on 16 VM-PASS ADD outputs + 10 pending level/grid outputs

@@ -28,3 +28,16 @@ def test_bad_parents_refused_nothing_written(tmp_path):
 def test_clean_output_written(tmp_path):
     out, err = _run(tmp_path, [])
     assert err is None and out.read_bytes() == b'rvt'
+
+
+def test_never_in_place_even_under_O(tmp_path):
+    # the base == out guard was an assert (dropped by python -O); a hard link to the base must be refused too
+    import subprocess
+    base = tmp_path / 'b.rvt'; base.write_bytes(b'original'); link = tmp_path / 'l.rvt'; os.link(base, link)
+    code = ("import sys,types; sys.path.insert(0,%r); sys.modules['rvt_geometry']=types.SimpleNamespace(file_geometry_index=lambda p:[1]);"
+            "import rvt_layout_guard as LG\nclass G:\n  def commit(self,p): open(p,'wb').write(b'NEW')\n"
+            "for o in (%r, %r):\n  try: LG.atomic_commit(G(), o, %r); print('WROTE', o)\n  except SystemExit as e: print('REFUSED', o)\n") % (
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'), str(base), str(link), str(base))
+    r = subprocess.run([sys.executable, '-O', '-c', code], capture_output=True, text=True, env=dict(os.environ, RVT_ADD_OVERWRITE='1', RVT_ADD_PARENTS_FORCE='1'))      # isolate the in-place guard from the parents gate
+    assert 'WROTE' not in r.stdout and r.stdout.count('REFUSED') == 2, r.stdout + r.stderr
+    assert base.read_bytes() == b'original'
