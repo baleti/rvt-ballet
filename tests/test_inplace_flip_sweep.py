@@ -23,7 +23,7 @@ try:
         before = sha(P); open(D + '/gate.json', 'w').write('{"rvt": {"%s": "open"}}' % YEAR)
         env = dict(os.environ, SAVEGATE_JOURNAL=D + '/j', SAVEGATE_CACHE=D + '/c', RVTBALLET_ALLOW_OVERWRITE='1', SAVEGATE_GATE=D + '/gate.json')
         r = subprocess.run([os.path.join(HERE, 'bin', 'rvt-ballet'), 'edit', P, '--in-place', '--set-string', EID, 'Comments', 'x'],
-                           capture_output=True, text=True, env=env, timeout=900)
+                           capture_output=True, text=True, env=env, timeout=int(os.environ.get('TMO', 900)))
         bk = [f for dp, _, fs in os.walk(D) for f in fs if '.savegate' in dp]
         if off is None: ctl = sha(P) if r.returncode == 0 else None
         # a flip in zero slack (file tail) is normalised by the save: accepted only if the output equals the pristine control output byte for byte
