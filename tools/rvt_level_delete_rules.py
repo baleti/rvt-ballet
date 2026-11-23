@@ -1,0 +1,62 @@
+"""Level DELETE survivor rules, decoded from the Revit twin opm_lvldel26 (Construction 2026 template, level 5855; c1x-opusmoves 2026-11-23).
+Revit removes the level, its plan view + view-owned set and its SketchGrid, and rewrites three kinds of survivors:
+  A ExtentElem of a section/elevation view: the m_idExtents pair of the level, its DatumPlaneRec and its Leader are removed, the count drops by 1
+  B PlanViewRange2 of a plan view: depth-plane slots naming the level are re-pointed to the view's own level, offset += elev(level) - elev(view level)
+  C SketchPlane on OnDatumPlaneRef(level): becomes DummyPlaneRef with a Plane object built from the sketch plane's own m_oTrf
+Each function returns (record bytes, [(offset, n, new_bytes)]) for rvtedit._rec_edit; byte-exact against Revit's own records apart from the header stamp.
+"""
+import sys, os, struct
+sys.path[:0]=[os.path.expanduser('~/rvt-research/write-lab'),os.path.expanduser('~/rvt-research/edit-lab'),os.path.expanduser('~/rvt-research')]
+import rvtgen
+def rule_a_spans(g, e, lv):
+    """(rel_offset, n, new_bytes) edits that drop level lv from ExtentElem e: count-1, pair k, DatumPlaneRec k, its Leader"""
+    L = g.e.trace(e)[3]; rec = bytes(g.template(e)['rec'])
+    firsts = [l for l in L if l[1] == 'std::pair< ElementId, ExtentDataProxy >.first']
+    hits = [s for s in range(len(rec) - 8) if rec[s:s+8] == struct.pack('<Q', lv)]
+    k = [i for i, l in enumerate(firsts) if l[4] == 'EID(%d)' % lv]
+    if len(k) != 1 or len(hits) != 1: raise ValueError('layout')
+    k = k[0]; sh = firsts[k][2] - hits[0]; R = lambda a: a - sh
+    ie = [l for l in L if l[1] == 'ExtentElem.m_idExtents'][0]
+    sec = [l for l in L if l[1] == 'std::pair< ElementId, ExtentDataProxy >.second']
+    d0 = [l for l in L if l[1] == 'DatumPlaneRec.m_freeEnd']; d1 = [l for l in L if l[1] == 'DatumPlaneRec.m_pFreeEndLeader']; pl = [l for l in L if l[1] == 'DatumPlaneRec.m_pLeader']
+    l0 = [l for l in L if l[1] == 'Leader.m_end']; l1 = [l for l in L if l[1] == 'Leader.m_bStraight']
+    if not (len(d0) == len(d1) == len(pl) == len(firsts) and len(l0) == len(l1)): raise ValueError('counts %d %d %d %d %d' % (len(firsts), len(d0), len(pl), len(l0), len(l1)))
+    has = [p[4] != 'None' for p in pl]; li = sum(has[:k]) if has[k] else None
+    if sum(has) != len(l0): raise ValueError('leaders')
+    c = R(ie[2]); n = struct.unpack_from('<I', rec, c)[0]; assert n == len(firsts)
+    ed = [(c, 4, struct.pack('<I', n - 1)), (R(firsts[k][2]), R(sec[k][3]) - R(firsts[k][2]), b''), (R(d0[k][2]), R(d1[k][3]) - R(d0[k][2]), b'')]
+    if li is not None: ed.append((R(l0[li][2]), R(l1[li][3]) - R(l0[li][2]), b''))
+    return rec, ed
+def apply(rec, ed):
+    out = bytearray(rec)
+    for o, n, b in sorted(ed, reverse=True): out[o:o+n] = b
+    return bytes(out)
+def rule_b_spans(g, e, lv, view_level, elev):
+    """PlanViewRange2 of view e: slots naming lv -> view_level, offset += elev[lv] - elev[view_level] (absolute height kept)"""
+    L = g.e.trace(e)[3]; rec = bytes(g.template(e)['rec'])
+    ids = [l for l in L if l[1] == 'PlanViewRange2.m_viewDepthPlaneLevelIds'][0]; offs = [l for l in L if l[1] == 'PlanViewRange2.m_viewDepthPlaneOffsets'][0]
+    sh = g.e.trace(e)[1]; n = (offs[3] - offs[2]) // 8
+    if n != (ids[3] - ids[2]) // 8: raise ValueError("slots")
+    R = lambda a: a - sh; io, oo = R(ids[2]), R(offs[2]); ed = []
+    for j in range(n):
+        if struct.unpack_from('<Q', rec, io + 8 * j)[0] == lv:
+            ed.append((io + 8 * j, 8, struct.pack('<Q', view_level)))
+            ed.append((oo + 8 * j, 8, struct.pack('<d', struct.unpack_from('<d', rec, oo + 8 * j)[0] + elev[lv] - elev[view_level])))
+    return rec, ed
+
+def rule_c_spans(g, e, lv):
+    """SketchPlane e on OnDatumPlaneRef(lv) -> DummyPlaneRef with a Plane built from the sketch plane's own m_oTrf (Revit twin opm_lvldel26 11872)"""
+    T = g.template(e); rec = bytes(T['rec']); lg = T['log']; S = getattr(g.e.m, 'sch', None) or g.e.sch
+    f = lambda n: [(o, e2) for nm, o, e2, v in lg if nm == n]
+    pr = f('SketchPlane.m_oPlaneRef'); assert len(pr) == 1 and pr[0][1] - pr[0][0] == 6
+    if S.name(struct.unpack_from('<H', rec, pr[0][0] + 4)[0]) != 'OnDatumPlaneRef': raise ValueError('not on a datum plane')
+    v0 = f('OneElementMovablePlaneRef.m_vecInPlane'); mi = f('OneElementMovablePlaneRef.m_mirror'); dp = f('OneElementMovablePlaneRef.m_datumPlaneId')
+    assert len(v0) == len(mi) == len(dp) == 1 and struct.unpack_from('<Q', rec, dp[0][0])[0] == lv
+    m3 = f('Trf.m_3x3'); mo = f('Trf.m_or'); assert len(m3) == len(mo) == 1
+    R = struct.unpack_from('<9d', rec, m3[0][0]); O = struct.unpack_from('<3d', rec, mo[0][0])
+    refs = [int(x) for x in __import__('re').findall(r"'(?:ref|handle)': (\d+)", str(g.e.trace(e)[2]) + str([v for *_, v in lg])) if int(x) < 2**31]
+    h = 3      # next shared-object handle: doc=1, elem=2 in every SketchPlane seen; refuse otherwise
+    if any(r >= 3 for r in refs): raise ValueError('handles %s' % sorted(set(refs)))
+    tag = lambda n: struct.pack('<H', S.by[n] + 12)
+    plane = struct.pack('<4d', 1.0, 1.0, 0.0, 0.0) + b'\x01' + struct.pack('<3d', *O) + struct.pack('<3d', *R[0:3]) + struct.pack('<3d', *R[3:6])
+    return rec, [(pr[0][0] + 4, 2, tag('DummyPlaneRef')), (v0[0][0], mi[0][1] - v0[0][0], struct.pack('<I', h) + tag('Plane')), (len(rec), 0, plane)]
