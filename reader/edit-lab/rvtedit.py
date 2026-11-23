@@ -398,8 +398,12 @@ class Edit:
             oid=int.from_bytes(bj[hk:hk+W],'little')
             if oid==eid: continue
             g.e.m.dec.log=[]; g.e.m.dec.trace=True; g.e.m.dec.record(bj,hk-4,True)
-            for l in g.e.m.dec.log:
-                if l[1]=='ElementParents.m_deletion' and ('EID(%d)'%eid) in str(l[4]): out.append(oid)
+            for l in g.e.m.dec.log:      # c1x-opusmoves 2026-11-23: test the list BYTES (u32 count + W-byte ids); the logged value is cut at 60 chars (rvt_decode.py), so 'EID(n)' in str() missed ids past the 5th/6th entry (2026 template view 4664: level 5855 is 10th)
+                if l[1]=='ElementParents.m_deletion':
+                    o,e=l[2],l[3]; c=struct.unpack_from('<I',bj,o)[0] if e-o>=4 else -1
+                    if e-o==4+c*W: hit=idb in {bytes(bj[o+4+j*W:o+4+(j+1)*W]) for j in range(c)}
+                    else: hit=('EID(%d)'%eid) in str(l[4])      # not a plain id list: old test
+                    if hit: out.append(oid)
         return sorted(set(out))
     def cascade(self,eid,seen=None):
         """eid plus everything that dies with it (transitively)"""
@@ -451,7 +455,7 @@ class Edit:
         g=self.g; e=g.e; T=g.template(fid); cl=lambda x: e.trace(x)[2]['class']; SK=('VarSketch','CurveElem','SketchPlane'); out={fid}
         for n,o,en,v in T['hlog']:
             if n=='ElementParents.m_deletion':
-                out|={int(x) for x in re.findall(r'EID\((\d+)\)',str(v)) if int(x)<2**40 and int(x)!=fid and cl(int(x)) in SK}
+                out|={int(x) for x in self._idl(T['hdr'],o,en,v) if int(x)<2**40 and int(x)!=fid and cl(int(x)) in SK}
         out|=set(self.dependents(fid)); todo=[x for x in out if cl(x) in SK or cl(x)=='SpanDirectionSymbol']
         while todo:
             n=todo.pop()
@@ -895,6 +899,13 @@ class Edit:
         g=self.g; self.reg=getattr(self,'reg',{}); self.reg.setdefault(like,[]).append(nid); known=set(g.e.m.ids)
         def comp(raw): return genlib2.apply_ops(raw,[o for o in genlib2.registry_update(raw,{k:v for k,v in self.reg.items()},known) if (o[1]-4)//8>=2])      # n==1 'lists' are per-element structures that merely contain the id (HVAC: corrupt model)
         if not os.environ.get('NOREG'): g.latest_edits=[('Latest',comp)]
+    def _idl(self,buf,o,e,v):
+        """ids of an id list field buf[o:e] (u32 count + W-byte ids), read from the bytes: the decoder's logged value v is cut at 60 chars (rvt_decode.py), so
+        a regex over it loses ids past the 5th/6th entry (c3x-opusmoves 2026-11-23). Falls back to the text for spans that are not that layout."""
+        import struct,re; W=self.g.W
+        c=struct.unpack_from('<I',buf,o)[0] if e-o>=4 else -1
+        if e-o==4+c*W: return [int.from_bytes(buf[o+4+j*W:o+4+(j+1)*W],'little') for j in range(c)]
+        return [int(x) for x in re.findall(r'EID\((\d+)\)',str(v))]
     def _pkid(self,x):
         import struct
         return struct.pack('<I' if self.g.W==4 else '<Q',x)
@@ -1027,7 +1038,8 @@ class Edit:
                 _ids=set(self.g.e.m.ids); _lw=self.g.template(like_wall)
                 _lwh={n:v for n,o,z,v in _lw['hlog']}; _lwr={n:v for n,s,z,v in _lw['log']}
                 _e=lambda v: [int(x) for x in _re2.findall(r'EID\((\d+)\)',str(v))]
-                _gs=set(_e(_lwh.get('ElementParents.m_appearanceParents','')))-set(_e(_lwr.get('Element.m_assocLevelId','')))-set(_e(_lwr.get('VWall.m_WallAttributesId','')))
+                _ap=[(o,z,v) for n,o,z,v in _lw['hlog'] if n=='ElementParents.m_appearanceParents']
+                _gs=set(self._idl(_lw['hdr'],*_ap[0]) if _ap else [])-set(_e(_lwr.get('Element.m_assocLevelId','')))-set(_e(_lwr.get('VWall.m_WallAttributesId','')))
                 if len(_gs)!=1: raise RuntimeError('add_wall: cannot derive the wall GStyle from like-wall %d appearance parents (%r); refused'%(like_wall,sorted(_gs)))
                 _gs=_gs.pop(); _dl=sorted({level_id,phase_id,type_id,_c})
                 _miss=[x for x in _dl+[_gs] if x not in _ids]
@@ -1094,7 +1106,7 @@ class Edit:
             for fld,new in sorted(todo,key=lambda kv:-L[kv[0]][0]):
                 o,e=L[fld]; rec[o:e]=_u16(new)
             if t['cls']=='DBDrawing':
-                o,e=L['DBDrawing.m_viewports']; _mine=[int(x) for x in re.findall(r'EID\((\d+)\)',str({n:v for n,o,e,v in t['log']}['DBDrawing.m_viewports']))]; _sv=[v for v in selfvp if v in _mine] if len([1 for t_ in Ts if t_['cls']=='DBDrawing'])>1 else selfvp
+                o,e=L['DBDrawing.m_viewports']; _mine=self._idl(t['rec'],o,e,{n:v for n,o_,e_,v in t['log']}['DBDrawing.m_viewports']); _sv=[v for v in selfvp if v in _mine] if len([1 for t_ in Ts if t_['cls']=='DBDrawing'])>1 else selfvp
                 rec[o:e]=struct.pack('<I',len(_sv))+b''.join(self._pkid(m[v]) for v in _sv)
             for pb in dropb: assert rec.find(pb)<0,'dropped id still in %s record'%t['cls']
             rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),self.g.W)
@@ -1138,7 +1150,7 @@ class Edit:
         import struct,re,genlib,genlib2
         g=self.g; W=g.W; T=self._tgen(tvp).template(tvp); L={n:(o,e,v) for n,o,e,v in T['log']}; ids=lambda n: int(re.search(r'(\d+)',str(L[n][2])).group(1))
         tplan,tsheet,tdraw=ids('Viewport.m_dbViewId'),ids('Element.m_ownerDBViewId'),ids('Viewport.m_dbDrawingId')
-        tviewer=[x_ for x_ in (int(i) for i in re.findall(r'EID\((\d+)\)',str({n:v for n,o,e,v in T['hlog']}['ElementParents.m_regenOnly']))) if self.g.e.trace(x_)[2]['class']=='Viewer' and any(l[1]=='Viewer.m_dbViewId' and ('EID(%d)'%tplan) in str(l[4]) for l in self.g.e.trace(x_)[3])]
+        tviewer=[x_ for x_ in self._idl(T['hdr'],*[(o,e,v) for n,o,e,v in T['hlog'] if n=='ElementParents.m_regenOnly'][0]) if self.g.e.trace(x_)[2]['class']=='Viewer' and any(l[1]=='Viewer.m_dbViewId' and ('EID(%d)'%tplan) in str(l[4]) for l in self.g.e.trace(x_)[3])]
         if not tviewer:      # neither the viewport header nor the plan view's cascade names the viewer in some real files: look for the Viewer element that points at the plan view (ids are allocated close together)
             for cand in list(range(tplan-8,tplan+120)):
                 try:
@@ -1175,7 +1187,7 @@ class Edit:
         import re
         dd=[t for t in Ts if t['cls']=='DBDrawing']
         if not dd: return []
-        lst=[int(x) for x in re.findall(r'EID\((\d+)\)',str({n:v for n,o,e,v in dd[0]['log']}['DBDrawing.m_viewports']))]
+        _vp=[(o,e,v) for n,o,e,v in dd[0]['log'] if n=='DBDrawing.m_viewports'][0]; lst=self._idl(dd[0]['rec'],*_vp)
         selfvp=[t['tid'] for t in Ts if t['cls']=='Viewport']; return [x for x in lst if x not in selfvp]
     SHEET_SEQ=('Viewer','Viewport','DBDrawing','SketchPlane','FamilyInstance')
     def _sheet_group(self,sheet_id,grp=6):

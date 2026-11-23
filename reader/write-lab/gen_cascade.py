@@ -27,8 +27,13 @@ def dependents(g,eid):
         oid=int.from_bytes(bj[hk:hk+W],'little',signed=True)
         if oid==eid: continue
         d=g.e.m.dec; d.log=[]; d.trace=True; d.record(bj,hk-4,True)
-        if any(l[1]=='ElementParents.m_deletion' and ('EID(%d)'%eid) in str(l[4]) for l in d.log): out.append(oid)
+        if any(l[1]=='ElementParents.m_deletion' and _names(bj,l,W,idb,eid) for l in d.log): out.append(oid)
     return sorted(set(out))
+def _names(bj,l,W,idb,eid):
+    """c3x-opusmoves 2026-11-23: test the list bytes (u32 count + W-byte ids); the logged value is cut at 60 chars (rvt_decode.py), so 'EID(n)' in str() missed ids past the 5th/6th entry"""
+    o,e=l[2],l[3]; c=struct.unpack_from('<I',bj,o)[0] if e-o>=4 else -1
+    if e-o==4+c*W: return idb in {bytes(bj[o+4+j*W:o+4+(j+1)*W]) for j in range(c)}
+    return ('EID(%d)'%eid) in str(l[4])
 def closure(g,root):
     """root + the private sub-elements that die with it (CategoryElem/GStyleElem/FontElem, transitively); other dependents
     (instances of the type) are users, reported and not cloned"""
