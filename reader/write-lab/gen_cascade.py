@@ -57,7 +57,7 @@ def remap_all(b,M,IDF):
     for s,d in M.items(): genlib.rep(b,struct.pack(IDF,s),struct.pack(IDF,d))
     return bytes(b)
 def residual(b,M,IDF,skip=0): return [s for s in M if struct.pack(IDF,s) in bytes(b[skip:])]
-def build(g,T,M,name,tr,clear10=True):
+def build(g,T,M,name,tr,clear10=True,episode=None):
     """returns [(hdr,rec,item,row,nid)] in new-id order"""
     W=g.W; IDF=g.IDF; out=[]
     for s in sorted(M,key=lambda s:M[s]):
@@ -76,6 +76,8 @@ def build(g,T,M,name,tr,clear10=True):
                 if e-o==4+c*W:      # Revit keeps these id lists sorted (twin: the type's m_deletion lists its sub-elements in id order)
                     ids=sorted(int.from_bytes(hdr[o+4+k*W:o+4+(k+1)*W],'little',signed=True) for k in range(c))
                     hdr[o+4:e]=b''.join(i.to_bytes(W,'little',signed=True) for i in ids)
+            if fn=='EpisodeId.m_id' and episode is not None and s==ROOT and e-o==4:      # experiment: Revit stamps the new type with its save episode
+                struct.pack_into('<I',hdr,o,episode)
             if fn=='ElementHeader.m_abFlags4Bytes' and clear10 and e-o==4:      # Revit's fresh duplicates have bit 0x10 clear (twin)
                 struct.pack_into('<I',hdr,o,struct.unpack_from('<I',hdr,o)[0]&~0x10)
         hdr=bytes(hdr); row=bytearray(remap_all(t['row'],M,IDF))
@@ -155,7 +157,7 @@ def latest_edit(raw,cats,W,closure_ids=()):
 if __name__=='__main__':
     ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True)
     ap.add_argument('--tmpl-part',required=True); ap.add_argument('--part',required=True,help='build partition (must be the newest element partition)')
-    ap.add_argument('--name'); ap.add_argument('--keep-flag10',action='store_true',help='keep the source header flag bit 0x10 (Revit clears it on a fresh duplicate)'); ap.add_argument('--first-id',type=int); ap.add_argument('--twin'); ap.add_argument('--twin-part')
+    ap.add_argument('--name'); ap.add_argument('--episode',type=int,help='experiment: regen-history EpisodeId of the new type header (Revit twin: its new save episode)'); ap.add_argument('--keep-flag10',action='store_true',help='keep the source header flag bit 0x10 (Revit clears it on a fresh duplicate)'); ap.add_argument('--first-id',type=int); ap.add_argument('--twin'); ap.add_argument('--twin-part')
     a=ap.parse_args(); ROOT=a.src
     import gen_fill_rules as R
     yr=R.rvt_year(a.seed)
@@ -189,7 +191,7 @@ if __name__=='__main__':
     M={s:first+k for k,s in enumerate(order)}; g.nextid=first+len(order)
     print('id map',M)
     tr=g.best_triple(own_partition=True); print('triple',tr)
-    built=build(g,T,M,a.name,tr,clear10=not a.keep_flag10)
+    built=build(g,T,M,a.name,tr,clear10=not a.keep_flag10,episode=a.episode)
     cats=[]
     for s,t in T.items():
         if cls[s]!='CategoryElem': continue
