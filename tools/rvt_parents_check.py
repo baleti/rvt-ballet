@@ -8,6 +8,10 @@ Revit 2026 opened the file and silently dropped the wall (a child whose deletion
 The same output with Revit's header kept the wall (VM PASS). Revit's own list = {level, created phase, type,
 ElementId parameter values, self}, sorted.
 
+c3x-opusjudge 2026-11-23: srs_dphase (deletion list = Revit's, regenOnly [30] and appearance [30, 441466, 30] ours)
+was also dropped, so all three lists are checked: every id must exist, and each list must be strictly ascending
+(Revit writes them sorted, without duplicates; RVT_PARENTS_ORDER=0 disables the order rule).
+
 exit 0 = all new elements pass, 1 = a dangling deletion parent, 2 = could not check. Reads with the research reader
 (~/rvt-research/write-lab); Autodesk samples / synthetic only in tracked tests."""
 import os, re, sys
@@ -15,8 +19,13 @@ import os, re, sys
 sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab'))
 
 
+LISTS = ('m_deletion', 'm_regenOnly', 'm_appearanceParents')
+WHAT = {'m_deletion': 'deletion', 'm_regenOnly': 'regenOnly', 'm_appearanceParents': 'appearance'}
+
+
 def eids(v):
-    return [int(x) for x in re.findall(r'EID\((-?\d+)\)', str(v))]
+    # ids are signed 64-bit: built-in ids (-1, -2, -7109, ...) may print as 2**64 - n; Revit sorts the lists signed
+    return [(i - (1 << 64) if i >= (1 << 63) else i) for i in (int(x) for x in re.findall(r'EID\((-?\d+)\)', str(v)))]
 
 
 def check(seed, out):
@@ -31,12 +40,16 @@ def check(seed, out):
             T = g.template(t)
         except Exception as ex:          # no decodable header: cannot vouch for it
             bad.append((t, 'header not decodable: %s' % str(ex)[:80])); continue
-        dl = [v for n, o, e, v in T['hlog'] if n == 'ElementParents.m_deletion']
-        if not dl:
-            continue
-        for p in eids(dl[0]):
-            if p != t and p not in ids:
-                bad.append((t, 'deletion parent %d does not exist' % p))
+        for fld in LISTS:
+            dl = [v for n, o, e, v in T['hlog'] if n == 'ElementParents.' + fld]
+            if not dl:
+                continue
+            x = eids(dl[0])
+            for p in x:
+                if p >= 0 and p != t and p not in ids:      # negative = built-in id, never an element of the file
+                    bad.append((t, '%s parent %d does not exist' % (WHAT[fld], p)))
+            if os.environ.get('RVT_PARENTS_ORDER') != '0' and any(b <= a for a, b in zip(x, x[1:])):
+                bad.append((t, '%s list %s is not strictly ascending (duplicate or unsorted)' % (WHAT[fld], x[:8])))
     return new, bad
 
 

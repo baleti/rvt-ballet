@@ -1,0 +1,55 @@
+"""rvt_parents_check covers all three ElementParents lists (synthetic, no model files).
+Site 2026 (c3x-opusjudge 2026-11-23): a new wall whose deletion list was Revit's but whose regenOnly/appearance lists were
+copied from a template ([30] / [30, 441466, 30]) was still dropped by Revit 2026. The check must flag a missing parent in
+any of the three lists and a list that is not strictly ascending; Revit-shaped headers pass."""
+import os, sys, types
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
+
+SEED_IDS = [30, 18015, 118390, 441466, 944964]
+NEW = 1384721
+
+
+def _fake(hlog):
+    class M:
+        def __init__(self, ids): self.ids = ids
+    wl = types.ModuleType('wledit')
+    wl.Editor = lambda path: types.SimpleNamespace(m=M(list(SEED_IDS)))
+    gen = types.ModuleType('rvtgen')
+
+    class Gen:
+        def __init__(self, path): self.e = types.SimpleNamespace(m=M(SEED_IDS + [NEW]))
+        def template(self, t): return {'hlog': [('ElementParents.' + k, 0, 0, ' '.join('EID(%d)' % i for i in v)) for k, v in hlog.items()]}
+    gen.Gen = Gen
+    sys.modules['wledit'] = wl; sys.modules['rvtgen'] = gen
+    import rvt_parents_check
+    return rvt_parents_check.check('seed', 'out')[1]
+
+
+REVIT = {'m_deletion': [30, 118390, 441466, 944964, NEW], 'm_regenOnly': [18015], 'm_appearanceParents': [30, 18015, 441466]}
+
+
+def test_revit_shaped_header_passes():
+    assert _fake(REVIT) == []
+
+
+def test_template_appearance_list_flagged():
+    h = dict(REVIT, m_regenOnly=[30], m_appearanceParents=[30, 441466, 30])
+    bad = _fake(h)
+    assert any('appearance list' in w and 'strictly ascending' in w for _, w in bad), bad
+
+
+def test_missing_regen_parent_flagged():
+    bad = _fake(dict(REVIT, m_regenOnly=[77777]))
+    assert any('regenOnly parent 77777 does not exist' in w for _, w in bad), bad
+
+
+def test_dangling_deletion_parent_still_flagged():
+    bad = _fake(dict(REVIT, m_deletion=[0, 441466, 944964, 30, NEW]))
+    assert any('deletion parent 0 does not exist' in w for _, w in bad), bad
+
+
+def test_builtin_negative_ids_are_revit_shaped():
+    # Revit's own Site 2026 headers: regenOnly [-7109, 146468] (stored unsigned), deletion with built-in parents
+    neg = (1 << 64) - 7109
+    assert _fake(dict(REVIT, m_regenOnly=[neg, 18015], m_deletion=[(1 << 64) - 2, 30, 118390, 441466, 944964, NEW])) == []
