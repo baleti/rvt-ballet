@@ -22,6 +22,7 @@ async def run():
         if r.status != 200:
             assert sha(src) == h0, 'refused but original changed'; res['error'] = str(j.get('error', ''))[:300]; assert 'delete changed the parameters of' not in res['error'], res; print(res, 'SAVE-REFUSED original intact'); return
         assert sha(src) != h0
+        if os.environ.get('T_KEEP'): shutil.copy(src, os.environ['T_KEEP'])
         bl = await (await c.get('/api/m/m/backups')).json(); assert bl and sha(bl[0]['path']) == h0, 'backup != original'
         r = await c.post('/api/m/m/restore', json={'n': 0, 'confirm': True}); assert sha(src) == h0, 'restore not identical'
     print(res, 'ACCEPTED, backup==original, restore identical')
