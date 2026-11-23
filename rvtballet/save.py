@@ -897,7 +897,8 @@ def _light_readback(src_buf, nb, ops):
             os.environ.pop('PART', None); probe = rvtedit.Edit(a); lp = probe.latest_partition(o['eid']); del probe
             if lp: os.environ['PART'] = str(lp)
             def entries(f):
-                ed = rvtedit.Edit(f); log = ed.g.e.trace(o['eid'])[3]; r = [(l[1], str(l[4])) for l in log if l[1].startswith('ParamValue') and l[1].endswith(('.m_value', '.m_paramId'))]; del ed; return r
+                ed = rvtedit.Edit(f); t = ed.g.e.trace(o['eid']); J = ed.g.e.m.parts[t[0]]['joined']      # compare the field BYTES: the logged value is cut at 60 chars (c3x-opusmoves 2026-11-23: a change past char 60 of another value was invisible)
+                r = [(l[1], bytes(J[l[2]:l[3]])) for l in t[3] if l[1].startswith('ParamValue') and l[1].endswith(('.m_value', '.m_paramId'))]; del ed; return r
             try: x, y = entries(a), entries(b)
             except Exception as e: bad.append('element %d: could not be read back at record level (%s)' % (o['eid'], type(e).__name__)); continue
             diff = [i for i in range(min(len(x), len(y))) if x[i] != y[i]]
