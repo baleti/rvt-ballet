@@ -3,6 +3,8 @@ Revit removes the level, its plan view + view-owned set and its SketchGrid, and 
   A ExtentElem of a section/elevation view: the m_idExtents pair of the level, its DatumPlaneRec and its Leader are removed, the count drops by 1
   B PlanViewRange2 of a plan view: depth-plane slots naming the level are re-pointed to the view's own level, offset += elev(level) - elev(view level)
   C SketchPlane on OnDatumPlaneRef(level): becomes DummyPlaneRef with a Plane object built from the sketch plane's own m_oTrf
+  E DBViewPlan underlay on the level: m_underlayBottom/m_underlayTop -> +/-999999999.9999999 (Revit's exact bytes), m_idUnderlayLevel and
+    m_idUnderlayTopLevel -> -1 (twin opm_lvldel26_355, view 2608; top level 2607 survives and is cleared too); top-only underlay on the level is refused
   D SunAndShadowSettings.m_idLevel == level: set to -1 (InvalidElementId), same length (twin opm_lvldel26_5943, 15 sun settings, level 5943);
     a view-owned one (m_ownerDBViewId set) also gets Element.m_designOptionId -1 -> -4 (twin opm_lvldel26_355, 13 records)
 Each function returns (record bytes, [(offset, n, new_bytes)]) for rvtedit._rec_edit; byte-exact against Revit's own records apart from the header stamp.
@@ -80,3 +82,17 @@ def rule_d_spans(g, e, lv, w=8):
         if len(do) != 1 or do[0][1] - do[0][0] != w or struct.unpack_from('<q' if w == 8 else '<i', rec, do[0][0])[0] != -1: raise ValueError('owned sun settings: m_designOptionId not -1')
         ed.append((do[0][0], w, struct.pack('<q' if w == 8 else '<i', -4)))
     return rec, ed
+
+UL_BOTTOM, UL_TOP = bytes.fromhex('ffffffff64cdcd41'), bytes.fromhex('ffffffff64cdcdc1')      # Revit 2026 twin opm_lvldel26_355 view 2608
+def rule_e_spans(g, e, lv, w=8):
+    """DBViewPlan e whose underlay names lv -> underlay cleared as Revit does; [] when the underlay does not name lv"""
+    T = g.template(e); rec = bytes(T['rec'])
+    f = lambda n: [(o, e2) for nm, o, e2, v in T['log'] if nm == n]
+    b, t, il, it = f('DBViewPlan.m_underlayBottom'), f('DBViewPlan.m_underlayTop'), f('DBViewPlan.m_idUnderlayLevel'), f('DBViewPlan.m_idUnderlayTopLevel')
+    if not (len(b) == len(t) == len(il) == len(it) == 1) or il[0][1] - il[0][0] != w or it[0][1] - it[0][0] != w or b[0][1] - b[0][0] != 8: raise ValueError('underlay layout')
+    Q = '<Q' if w == 8 else '<I'; u, ut = struct.unpack_from(Q, rec, il[0][0])[0], struct.unpack_from(Q, rec, it[0][0])[0]
+    if u != lv:
+        if ut == lv: raise ValueError('underlay top level only (not witnessed)')
+        return rec, []
+    m1 = struct.pack('<q' if w == 8 else '<i', -1)
+    return rec, [(b[0][0], 8, UL_BOTTOM), (t[0][0], 8, UL_TOP), (il[0][0], w, m1), (it[0][0], w, m1)]
