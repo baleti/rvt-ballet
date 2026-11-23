@@ -87,3 +87,13 @@ def test_gate_keeps_good_output(tmp_path):
     _fake(REVIT)
     import rvt_parents_check
     assert rvt_parents_check.gate('seed', str(out)) == [] and out.exists()
+
+
+def test_gate_never_deletes_the_seed(tmp_path):
+    f = tmp_path / 'model.rvt'; f.write_bytes(b'original')
+    _fake(dict(REVIT, m_appearanceParents=[30, 441466, 30]))
+    import rvt_parents_check
+    os.environ.pop('RVT_ADD_PARENTS_FORCE', None)
+    try: rvt_parents_check.gate(str(f), str(f)); raise AssertionError('gate accepted a bad header')
+    except SystemExit as e: assert 'REFUSED' in str(e)
+    assert f.exists(), 'gate deleted the input file'

@@ -89,7 +89,8 @@ def gate(seed, out):
     except Exception as ex:
         bad = [(0, 'parents check could not run: %s' % str(ex)[:120])]
     if bad and os.environ.get('RVT_ADD_PARENTS_FORCE') != '1':
-        if os.path.exists(out): os.remove(out)
+        same = os.path.exists(out) and os.path.exists(seed) and os.path.samefile(seed, out)
+        if os.path.exists(out) and not same: os.remove(out)      # never delete the input: a tool run with OUT == SEED must not lose the original on a refusal
         sys.exit('REFUSED: new element header parents invalid (%s); Revit would drop or reject the element; output removed'
                  % '; '.join('%d: %s' % b for b in bad[:3]))
     return bad
