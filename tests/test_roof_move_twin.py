@@ -26,22 +26,26 @@ if chO != SIX: bad.append(('changed', sorted(chO ^ SIX)[:10]))
 nums = lambda v: [float(x) for x in re.findall(r'-?\d+\.\d+(?:e-?\d+)?', str(v))]
 def same(a, b): return len(a) == len(b) and all(math.isclose(x, y, rel_tol=0, abs_tol=1e-9) for x, y in zip(a, b))
 gA, gO = rvtgen.Gen(D + 'after.rvt'), rvtgen.Gen(o)
+import struct
+DBL = ('GLine.m_origin', 'Plane.m_origin', 'Outline.m_minmax', 'Envelope.m_corners', 'Surface.m_Envelope', 'Plane.m_xVec', 'Plane.m_yVec', 'GLine.m_dirVec', 'GCurve.m_endParams')
 for e in sorted(SIX):
     for part in ('log', 'hlog'):
-        la = [(n, v) for n, a_, b_, v in gA.template(e)[part] if not n.startswith(('EdgePnt', 'EdgeGeometry'))]
-        lo = [(n, v) for n, a_, b_, v in gO.template(e)[part] if not n.startswith(('EdgePnt', 'EdgeGeometry'))]
+        TA, TO = gA.template(e), gO.template(e); BA, BO = bytes(TA['rec' if part == 'log' else 'hdr']), bytes(TO['rec' if part == 'log' else 'hdr'])
+        val = lambda Bx, a_, b_, v, n_: (list(struct.unpack_from('<%dd' % ((b_ - a_) // 8), Bx, a_)) if n_ in DBL and (b_ - a_) % 8 == 0 and b_ > a_ else str(v))      # doubles from the bytes: logged values are cut at 60 chars
+        la = [(n, val(BA, a_, b_, v, n)) for n, a_, b_, v in TA[part] if not n.startswith(('EdgePnt', 'EdgeGeometry'))]
+        lo = [(n, val(BO, a_, b_, v, n)) for n, a_, b_, v in TO[part] if not n.startswith(('EdgePnt', 'EdgeGeometry'))]
         if [n for n, _ in la] != [n for n, _ in lo]: bad.append((e, part, 'layout')); continue
         for (n, va), (_, vo) in zip(la, lo):
-            if str(va) != str(vo) and not same(nums(va), nums(vo)) and 'Stamp' not in n and 'm_regenHistory' not in n and 'm_historyMap' not in n: bad.append((e, part, n, str(va)[:60], str(vo)[:60])); break
+            if va != vo and not (isinstance(va, list) and isinstance(vo, list) and same(va, vo)) and 'Stamp' not in n and 'm_regenHistory' not in n and 'm_historyMap' not in n: bad.append((e, part, n, str(va)[:60], str(vo)[:60])); break
 def zone(g, e):
     st, ln = g.locate(e)['zone'][0]; d = g.e.m.dec; d.log = []; d.trace = True; d.record(g.bj, st, False)
-    return [(l[1], str(l[4])) for l in d.log if l[1] in ('GRep.m_bBox', 'GRep.m_tightbBox', 'Plane.m_origin', 'GLine.m_origin')]
+    return [(l[1], list(struct.unpack_from('<%dd' % ((l[3] - l[2]) // 8), g.bj, l[2]))) for l in d.log if l[1] in ('GRep.m_bBox', 'GRep.m_tightbBox', 'Plane.m_origin', 'GLine.m_origin')]      # from the bytes (logged values are cut at 60 chars)
 dev = 0
 for e in sorted(SIX):      # geometry cache: bboxes and line origins equal to Revit's; plane origins equal except where Revit anchors a slope plane elsewhere and shifts its UV envelope instead (3 planes of the roof: geometrically the same face)
     za, zo = zone(gA, e), zone(gO, e)
     if [n for n, _ in za] != [n for n, _ in zo]: bad.append((e, 'zone layout')); continue
     for (n, va), (_, vo) in zip(za, zo):
-        if same(nums(va), nums(vo)): continue
+        if same(va, vo): continue
         if n == 'Plane.m_origin' and e == 1248098: dev += 1; continue
         bad.append((e, 'zone', n, va[:50], vo[:50])); break
 if dev > 3: bad.append(('more plane-anchor deviations than the 3 witnessed', dev))

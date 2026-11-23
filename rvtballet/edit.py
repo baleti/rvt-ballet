@@ -812,9 +812,10 @@ def _move_roof(ed, o):
     if _hosted_on(ed, eid): raise EditError('roof %d hosts elements (skylights, openings): their co-move is not witnessed; refused, nothing changed' % eid)
     ids = lambda e: {int(x) for l in g.e.trace(e)[3] if l[1] == 'ElementId.m_id' for x in _re.findall(r'(\d+)', str(l[4]))[-1:] if int(x) < 2 ** 40}      # leaf ids one per field: a logged list value is cut at 60 chars (rvt_decode), never parse lists
     cls = lambda e: g.e.trace(e)[2].get('class')
-    sk = [l for l in g.e.trace(eid)[3] if l[1] == 'ProfileRoof.m_sketchId']
+    kind = cls(eid); skf = {'ProfileRoof': 'ProfileRoof.m_sketchId', 'Floor': 'ExtrusionHelper.m_sketchId'}.get(kind)      # Floor: twin opm_flmv935200 (Structural 2024), same rule family
+    sk = [l for l in g.e.trace(eid)[3] if l[1] == skf] if skf else []
     if len(sk) != 1: raise EditError('roof %d: no single footprint sketch; refused, nothing changed' % eid)
-    s = _field64(ed, eid, 'ProfileRoof.m_sketchId')
+    s = _field64(ed, eid, skf)
     if s is None or cls(s) != 'VarSketch': raise EditError('roof %d: sketch %s is not a VarSketch; refused, nothing changed' % (eid, s))
     _cm = [l for l in g.e.trace(s)[3] if l[1] == 'VarSketch.m_curveObjIdxMap']
     if len(_cm) != 1: raise EditError('roof %d: sketch %d has no single curve map; refused, nothing changed' % (eid, s))
@@ -832,7 +833,10 @@ def _move_roof(ed, o):
         B = _body(ed, e); f = [l for l in g.e.trace(e)[3] if l[1] in names and l[3] - l[2] == 24]
         if want is not None and len(f) != want: raise EditError('roof %d: element %d has %d %s fields (expected %d); refused, nothing changed' % (eid, e, len(f), '/'.join(names), want))
         return [(l[2], 24, _st.pack('<3d', *[a + b for a, b in zip(_st.unpack_from('<3d', B, l[2]), d)])) for l in f]
-    plan = [(eid, shift(eid, ('GLine.m_origin',), len(lines)))]
+    deps = set(ed.dependents(eid)) - {s} - set(lines)
+    if deps: raise EditError('roof %d: other elements depend on it (%s: joins, openings, tags, ...); their update is not witnessed; refused, nothing changed' % (eid, sorted(deps)[:4]))
+    plan = [(eid, shift(eid, ('GLine.m_origin',), len(lines)) if kind == 'ProfileRoof' else shift(eid, ('GLine.m_origin', 'Plane.m_origin')))]      # floor record: every GLine and Plane origin (4 + 2 in the twin)
+    if not plan[0][1]: raise EditError('roof %d: no footprint geometry in the record; refused, nothing changed' % eid)
     se = shift(s, ('GLine.m_origin',), len(lines)) + shift(s, ('Plane.m_origin',))
     env = [l for l in g.e.trace(s)[3] if l[1] == 'Envelope.m_corners' and l[3] - l[2] == 32]
     if not env or len(se) < len(lines) + 1: raise EditError('roof %d: sketch %d layout (%d envelopes) is not the witnessed one; refused, nothing changed' % (eid, s, len(env)))
@@ -890,7 +894,8 @@ def _rvtedit_pass(a, b, ops):
                     _cls = ed.g.e.trace(o['eid'])[2].get('class')
                     if _cls == 'FamilyInstance' and os.environ.get('RVTBALLET_MOVE_CURTAIN') != '1' and _fi_category(ed, o['eid']) in CURTAIN_PART_CATS: raise EditError('element %d is a %s: its position comes from its host system (curtain grid lines or railing path; Revit rebuilds it from the host), so moving the record alone is refused; nothing was changed' % (o['eid'], CURTAIN_PART_CATS[_fi_category(ed, o['eid'])]))      # c5x-opusyears: same class as the refused curtain delete (Arch_Link_Model 2021 mullion 235199)
                     if _cls == 'Viewport' and os.environ.get('RVTBALLET_ENABLE_VIEWPORTMOVE') == '1': _move_viewport(ed, o); continue
-                    if _cls == 'ProfileRoof' and os.environ.get('RVTBALLET_ENABLE_ROOFMOVE') == '1': _move_roof(ed, o); continue      # c7x-opusmoves: footprint roof by rule (twin opm_romv1248098), opt-in until VM proof
+                    if _cls == 'ProfileRoof' and os.environ.get('RVTBALLET_ENABLE_ROOFMOVE') == '1': _move_roof(ed, o); continue
+                    if _cls == 'Floor' and os.environ.get('RVTBALLET_ENABLE_FLOORMOVE') == '1': _move_roof(ed, o); continue      # c7x-opusmoves: free-sketch floor by the same rule (twin opm_flmv935200), opt-in until VM proof      # c7x-opusmoves: footprint roof by rule (twin opm_romv1248098), opt-in until VM proof
                     if _cls == 'RvtLinkInstance' and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # Revit VM readback: 2024 HVAC, 2025 Structural and 2026 Structural (origin 1,0,0, other links unchanged); other years not verified
                         import re as _re, cfb as _cfb
                         try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
