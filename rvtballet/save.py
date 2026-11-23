@@ -1596,11 +1596,11 @@ def save_as_light(ss, mid, src, dest, overwrite=False):
 def save_overwrite(ss, mid, src, force=False, new_bytes=None, manifest=None):
     """SAVE! : overwrite the source (needs allow_overwrite + open gate; Conflict if the file changed since load unless force)"""
     _cloud_gate(src); _network_gate(src); ss.progress.pop(mid, None); _stage(ss, mid, 'applying edits'); check_memory_early(src); d = ss.doc(mid, src); d.adapter.report = lambda t: _stage(ss, mid, t); _refuse_damaged(d)
-    check_memory(src, d.buf)
-    if os.path.islink(d.path): d.path = os.path.realpath(d.path)      # SAVE! of a symlinked source must replace the real file and keep the link (savegate replaces the link itself otherwise)
-    ws = worksharing_state(d.buf)
+    ws = worksharing_state(d.buf)      # c5x-opusyears: before check_memory: a workshared model must get the 'workshared' answer (it can never be overwritten), not a TooBig that suggests closing programs and retrying
     if not (ws or '').startswith('Not enabled') and os.environ.get('RVTBALLET_ALLOW_WORKSHARED') != '1':
         raise Workshared('overwrite refused: the model is %s (Worksharing: %s); worksets and the central link are not maintained by the writer. Use SAVE AS and check the copy in Revit; the file was not touched.' % ('workshared' if ws else 'of unknown worksharing state', ws or 'unreadable'))
+    check_memory(src, d.buf)
+    if os.path.islink(d.path): d.path = os.path.realpath(d.path)      # SAVE! of a symlinked source must replace the real file and keep the link (savegate replaces the link itself otherwise)
     from .edit import compose
     ops = compose(list(ss.edits(mid).ops)) if new_bytes is None else []
     if ops and os.environ.get('RVTBALLET_ALLOW_GROUP_EDIT') != '1':
