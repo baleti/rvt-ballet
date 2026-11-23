@@ -130,6 +130,9 @@ def _cached_adapter():
             import subprocess, tempfile, pickle
             from ._vendor.rvtplat import mem
             lim = os.environ.get('RVTBALLET_SNAPSHOT_MEM_GB'); lim = float(lim) * 2 ** 30 if lim else max(mem.limit_gb(0.7) * 2 ** 30 - mem.rss_bytes(), 2 * 2 ** 30)
+            try:      # return the parent's freed heap (edit Gen, record indexes) to the OS before measuring what the worker can take
+                import gc, ctypes; gc.collect(); ctypes.CDLL('libc.so.6').malloc_trim(0)
+            except Exception: pass
             _h = _headroom_bytes()      # c5x-opusyears: the cap must fit in what the WHOLE process tree can still take (cgroup max - current, and system MemAvailable), with a margin: capped at (limit - parent RSS) the worker plus the 6-8 GB parent filled a 14G cgroup and the kernel OOM-killed the PARENT (the viewer), the largest task (real 36 MB 2021-2023 projects; tests/test_save_oom_parent_safe.py)
             if _h is not None and not os.environ.get('RVTBALLET_SNAPSHOT_MEM_GB'):
                 lim = min(lim, _cap_from_headroom(_h))
@@ -193,7 +196,11 @@ def _headroom_bytes():
     h = []
     try:
         cg = open('/proc/self/cgroup').read().strip().split('::')[-1]; b = '/sys/fs/cgroup%s/' % cg; mx = open(b + 'memory.max').read().strip()
-        if mx != 'max': h.append(int(mx) - int(open(b + 'memory.current').read().strip()))
+        if mx != 'max':
+            cur = int(open(b + 'memory.current').read().strip())
+            try: cur -= int(next(l.split()[1] for l in open(b + 'memory.stat') if l.startswith('inactive_file ')))      # c1x-opusmoves 2026-11-23: inactive page cache (the source/output copies just written) is reclaimed before the cgroup OOM-kills anything (kubelet working-set rule); counting it refused a 6G-scope SAVE AS of a 2024 sample at 1.2 GB 'free'
+            except Exception: pass
+            h.append(int(mx) - cur)
     except Exception: pass
     try:
         for l in open('/proc/meminfo'):
