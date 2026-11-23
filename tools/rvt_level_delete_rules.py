@@ -35,7 +35,10 @@ def apply(rec, ed):
 def rule_b_spans(g, e, lv, view_level, elev, w=8):
     """PlanViewRange2 of view e: slots naming lv -> view_level, offset += elev[lv] - elev[view_level] (absolute height kept)"""
     L = g.e.trace(e)[3]; rec = bytes(g.template(e)['rec'])
-    ids = [l for l in L if l[1] == 'PlanViewRange2.m_viewDepthPlaneLevelIds'][0]; offs = [l for l in L if l[1] == 'PlanViewRange2.m_viewDepthPlaneOffsets'][0]
+    ids = [l for l in L if l[1] in ('PlanViewRange2.m_viewDepthPlaneLevelIds', 'PlanViewRange2.m_levelIds')]      # 2021/2022 schema names: m_levelIds / m_offsets (same layout)
+    offs = [l for l in L if l[1] in ('PlanViewRange2.m_viewDepthPlaneOffsets', 'PlanViewRange2.m_offsets')]
+    if len(ids) != 1 or len(offs) != 1: raise ValueError('PlanViewRange2 fields %d %d' % (len(ids), len(offs)))
+    ids, offs = ids[0], offs[0]
     sh = g.e.trace(e)[1]; n = (offs[3] - offs[2]) // 8
     if n != (ids[3] - ids[2]) // w or (ids[3] - ids[2]) % w: raise ValueError("slots")
     Q = '<Q' if w == 8 else '<I'
