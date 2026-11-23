@@ -808,45 +808,45 @@ def _move_roof(ed, o):
     opm_romv1247352 changed nothing), when the roof hosts anything, for dz, or for any other layout."""
     import re as _re, struct as _st
     eid = o['eid']; g = ed.g
-    if o['dz']: raise EditError('roof %d: only a plan move (dz 0) is witnessed; refused, nothing changed' % eid)
-    if _hosted_on(ed, eid): raise EditError('roof %d hosts elements (skylights, openings): their co-move is not witnessed; refused, nothing changed' % eid)
+    if o['dz']: raise EditError('roof/floor %d: only a plan move (dz 0) is witnessed; refused, nothing changed' % eid)
+    if _hosted_on(ed, eid): raise EditError('roof/floor %d hosts elements (skylights, openings): their co-move is not witnessed; refused, nothing changed' % eid)
     ids = lambda e: {int(x) for l in g.e.trace(e)[3] if l[1] == 'ElementId.m_id' for x in _re.findall(r'(\d+)', str(l[4]))[-1:] if int(x) < 2 ** 40}      # leaf ids one per field: a logged list value is cut at 60 chars (rvt_decode), never parse lists
     cls = lambda e: g.e.trace(e)[2].get('class')
     kind = cls(eid); skf = {'ProfileRoof': 'ProfileRoof.m_sketchId', 'Floor': 'ExtrusionHelper.m_sketchId'}.get(kind)      # Floor: twin opm_flmv935200 (Structural 2024), same rule family
     sk = [l for l in g.e.trace(eid)[3] if l[1] == skf] if skf else []
-    if len(sk) != 1: raise EditError('roof %d: no single footprint sketch; refused, nothing changed' % eid)
+    if len(sk) != 1: raise EditError('roof/floor %d: no single footprint sketch; refused, nothing changed' % eid)
     s = _field64(ed, eid, skf)
-    if s is None or cls(s) != 'VarSketch': raise EditError('roof %d: sketch %s is not a VarSketch; refused, nothing changed' % (eid, s))
+    if s is None or cls(s) != 'VarSketch': raise EditError('roof/floor %d: sketch %s is not a VarSketch; refused, nothing changed' % (eid, s))
     _cm = [l for l in g.e.trace(s)[3] if l[1] == 'VarSketch.m_curveObjIdxMap']
-    if len(_cm) != 1: raise EditError('roof %d: sketch %d has no single curve map; refused, nothing changed' % (eid, s))
+    if len(_cm) != 1: raise EditError('roof/floor %d: sketch %d has no single curve map; refused, nothing changed' % (eid, s))
     lines = sorted({int(_re.findall(r'(\d+)', str(l[4]))[-1]) for l in g.e.trace(s)[3] if l[1] == 'std::pair< ElementId, int >.first' and _cm[0][2] <= l[2] < _cm[0][3]})
-    if not lines or any(cls(l) != 'CurveElem' for l in lines): raise EditError('roof %d: sketch %d boundary is not plain model lines; refused, nothing changed' % (eid, s))
+    if not lines or any(cls(l) != 'CurveElem' for l in lines): raise EditError('roof/floor %d: sketch %d boundary is not plain model lines; refused, nothing changed' % (eid, s))
     sp = _field64(ed, s, 'Sketch.m_sketchPlaneId'); inside = set(lines) | {s, sp}
     for l in lines:
         ext = ids(l) - inside - {l}
-        if ext: raise EditError('roof %d: boundary line %d references %s outside the sketch (picked from / locked to other elements): Revit ignores a move of such a roof (twin opm_romv1247352); refused, nothing changed' % (eid, l, sorted(ext)[:3]))
+        if ext: raise EditError('roof/floor %d: boundary line %d references %s outside the sketch (picked from / locked to other elements): Revit ignores a move of such a roof (twin opm_romv1247352); refused, nothing changed' % (eid, l, sorted(ext)[:3]))
     for e in [eid, s] + lines:
-        if g.e.trace(e)[0] != g.pn: raise EditError('roof %d: element %d lives in another partition; refused, nothing changed' % (eid, e))
-        if e in getattr(ed, 'ex_hdr', {}): raise EditError('roof %d: element %d header already rewritten in this save; refused, nothing changed' % (eid, e))
+        if g.e.trace(e)[0] != g.pn: raise EditError('roof/floor %d: element %d lives in another partition; refused, nothing changed' % (eid, e))
+        if e in getattr(ed, 'ex_hdr', {}): raise EditError('roof/floor %d: element %d header already rewritten in this save; refused, nothing changed' % (eid, e))
     d = (o['dx'], o['dy'], 0.0)
     def shift(e, names, want=None):
         B = _body(ed, e); f = [l for l in g.e.trace(e)[3] if l[1] in names and l[3] - l[2] == 24]
-        if want is not None and len(f) != want: raise EditError('roof %d: element %d has %d %s fields (expected %d); refused, nothing changed' % (eid, e, len(f), '/'.join(names), want))
+        if want is not None and len(f) != want: raise EditError('roof/floor %d: element %d has %d %s fields (expected %d); refused, nothing changed' % (eid, e, len(f), '/'.join(names), want))
         return [(l[2], 24, _st.pack('<3d', *[a + b for a, b in zip(_st.unpack_from('<3d', B, l[2]), d)])) for l in f]
     deps = set(ed.dependents(eid)) - {s} - set(lines)
-    if deps: raise EditError('roof %d: other elements depend on it (%s: joins, openings, tags, ...); their update is not witnessed; refused, nothing changed' % (eid, sorted(deps)[:4]))
+    if deps: raise EditError('roof/floor %d: other elements depend on it (%s: joins, openings, tags, ...); their update is not witnessed; refused, nothing changed' % (eid, sorted(deps)[:4]))
     plan = [(eid, shift(eid, ('GLine.m_origin',), len(lines)) if kind == 'ProfileRoof' else shift(eid, ('GLine.m_origin', 'Plane.m_origin')))]      # floor record: every GLine and Plane origin (4 + 2 in the twin)
-    if not plan[0][1]: raise EditError('roof %d: no footprint geometry in the record; refused, nothing changed' % eid)
+    if not plan[0][1]: raise EditError('roof/floor %d: no footprint geometry in the record; refused, nothing changed' % eid)
     se = shift(s, ('GLine.m_origin',), len(lines)) + shift(s, ('Plane.m_origin',))
     env = [l for l in g.e.trace(s)[3] if l[1] == 'Envelope.m_corners' and l[3] - l[2] == 32]
-    if not env or len(se) < len(lines) + 1: raise EditError('roof %d: sketch %d layout (%d envelopes) is not the witnessed one; refused, nothing changed' % (eid, s, len(env)))
+    if not env or len(se) < len(lines) + 1: raise EditError('roof/floor %d: sketch %d layout (%d envelopes) is not the witnessed one; refused, nothing changed' % (eid, s, len(env)))
     se += [(l[2], 32, _st.pack('<4d', 1.0, 1.0, 0.0, 0.0)) for l in env]      # every sketch surface envelope ends in Revit's reset form [[1,1],[0,0]] (twin: 1 of 3 changed, the other 2 already reset)
     plan.append((s, se))
     for l in lines: plan.append((l, shift(l, ('GLine.m_origin',), 1)))
     hdrs = []
     for e in [eid, s] + lines:
         T = g.template(e); h = bytearray(T['hdr']); f = [(a, b) for n, a, b, v in T['hlog'] if n == 'Outline.m_minmax' and b - a == 48]
-        if len(f) != 1: raise EditError('roof %d: element %d header outline not found; refused, nothing changed' % (eid, e))
+        if len(f) != 1: raise EditError('roof/floor %d: element %d header outline not found; refused, nothing changed' % (eid, e))
         v = _st.unpack_from('<6d', h, f[0][0]); _st.pack_into('<6d', h, f[0][0], *[x + d[i % 3] for i, x in enumerate(v)]); hdrs.append((e, bytes(h)))
     zones = []      # geometry caches (zone records): Revit's twin shifts GRep bBox/tightbBox, Plane and GLine origins there too; without them Revit 2024 reads the OLD bbox (VM j23 FAIL)
     import zlib as _zl
@@ -854,10 +854,10 @@ def _move_roof(ed, o):
     for e in [eid, s] + lines:
         for st, ln in g.locate(e)['zone']:
             z = bytearray(g.bj[st:st + ln])
-            if _st.unpack_from('<I', z, 4 + W + 4)[0] != ln - hs or _st.unpack_from('<I', z, 4 + W)[0] != _zl.adler32(bytes(z[4 + W + 8:])) & 0xffffffff: raise EditError('roof %d: zone record of %d is not the witnessed layout (length/stamp); refused, nothing changed' % (eid, e))
+            if _st.unpack_from('<I', z, 4 + W + 4)[0] != ln - hs or _st.unpack_from('<I', z, 4 + W)[0] != _zl.adler32(bytes(z[4 + W + 8:])) & 0xffffffff: raise EditError('roof/floor %d: zone record of %d is not the witnessed layout (length/stamp); refused, nothing changed' % (eid, e))
             dec = g.e.m.dec; dec.log = []; dec.trace = True
             try: dec.record(g.bj, st, False)
-            except Exception as x: raise EditError('roof %d: zone record of %d does not decode (%s); refused, nothing changed' % (eid, e, str(x)[:80]))
+            except Exception as x: raise EditError('roof/floor %d: zone record of %d does not decode (%s); refused, nothing changed' % (eid, e, str(x)[:80]))
             n = 0
             for l in dec.log:
                 o = l[2] - st
@@ -865,7 +865,7 @@ def _move_roof(ed, o):
                     v = _st.unpack_from('<6d', z, o); _st.pack_into('<6d', z, o, *[x + d[i % 3] for i, x in enumerate(v)]); n += 1
                 elif l[1] in ('Plane.m_origin', 'GLine.m_origin') and l[3] - l[2] == 24:
                     v = _st.unpack_from('<3d', z, o); _st.pack_into('<3d', z, o, *[x + d[i] for i, x in enumerate(v)]); n += 1
-            if not n: raise EditError('roof %d: zone record of %d has no bbox/origin fields; refused, nothing changed' % (eid, e))
+            if not n: raise EditError('roof/floor %d: zone record of %d has no bbox/origin fields; refused, nothing changed' % (eid, e))
             _st.pack_into('<I', z, 4 + W, _zl.adler32(bytes(z[4 + W + 8:])) & 0xffffffff); zones.append((st, ln, bytes(z)))
     for e, ed_ in plan: ed._rec_edit(e, ed_)
     for e, h in hdrs: g.replace_existing(e, hdr=h)
