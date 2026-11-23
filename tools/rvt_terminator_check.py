@@ -11,6 +11,7 @@ frame field was rule-consistent (rvt_frames_regen 286/286).
 Exit 0 when every terminator ends its member, 1 when any does not, 2 when a file cannot be read.
 Prints one line per file (and per violation)."""
 import sys, os, struct, bisect, zlib
+SPLIT = os.environ.get('RVT_TERM_SPLIT') == '1'      # also check rule (d) in check()/CLI
 sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab'))
 
 
@@ -42,12 +43,35 @@ def violations_of_partition(raws, gaplens, W):
     return out, nterm
 
 
+def split_violations_of_partition(raws, gaplens, W):
+    """rule (d), c7x-opusyears 2026-11-23: a record that spans member boundaries (split mid-record, larger than the space left) ENDS its member:
+    42/42 split records on 4 samples 2020-2026. Returns [(member index of the last piece, record start, bytes after the record in that member)]"""
+    import framegen
+    offs = [0]
+    for r in raws: offs.append(offs[-1] + len(r))
+    out = []
+    for a, b in framegen.sections(gaplens, len(raws)):
+        recs, bj = framegen.walk_section2(raws, offs, a, b, W); st = [q + 4 for q, h in recs]
+        for j in range(len(st) - 1):
+            s0, s1 = st[j], st[j + 1]
+            k0 = bisect.bisect_right(offs, s0) - 1; k1 = bisect.bisect_left(offs, s1) - 1
+            if k1 > k0 and s1 not in offs: out.append((k1, s0, offs[k1 + 1] - s1))
+    return out
+
+
 def stream_violations(data, W):
     """violations of one Partitions/N stream given its raw CFB stream bytes"""
     import rvtw, wlpart
     pt = wlpart.Partition(rvtw.Stream(data), 12 + W)
     if pt.n < 2: return []
     return violations_of_partition([m['raw'] for m in pt.mem], [len(g) for g in pt.gaps], W)[0]
+
+
+def stream_split_violations(data, W):
+    import rvtw, wlpart
+    pt = wlpart.Partition(rvtw.Stream(data), 12 + W)
+    if pt.n < 2: return []
+    return split_violations_of_partition([m['raw'] for m in pt.mem], [len(g) for g in pt.gaps], W)
 
 
 def check(f):
@@ -59,6 +83,7 @@ def check(f):
         if pt.n < 2: continue
         v, nt = violations_of_partition([m['raw'] for m in pt.mem], [len(g) for g in pt.gaps], W)
         tot += nt; res += [(n,) + x for x in v]
+        if SPLIT: res += [(n,) + x for x in split_violations_of_partition([m['raw'] for m in pt.mem], [len(g) for g in pt.gaps], W)]
     return res, tot
 
 

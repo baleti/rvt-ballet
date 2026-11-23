@@ -33,6 +33,16 @@ split = [sec_a[:-8], sec_a[-8:] + sec_b]                     # cut through the t
 assert len(TC.violations_of_partition(split, [32], 4)[0]) == 1
 print('A ok: checker')
 
+# A2. rule (d): a record larger than the space, split across members, ends its member
+big = rrec(300, 400)                                          # 416 B record
+sec = TERM[:0] + b''.join(hrec(i, 20) for i in range(1, 3)) + TERM
+okp = [sec + big[:100], big[100:], rrec(301, 20)]                # last piece of the split record ends member 1
+assert TC.split_violations_of_partition(okp, [32, 32], 4) == [], TC.split_violations_of_partition(okp, [32, 32], 4)
+badp = [sec + big[:100], big[100:] + rrec(301, 20)]              # the next record shares the member with the last piece
+v = TC.split_violations_of_partition(badp, [32], 4)
+assert len(v) == 1 and v[0][0] == 1 and v[0][2] == 36, v
+print('A2 ok: split-record rule')
+
 
 # B. cascade: header region (member 0, ends at its terminator), then record-region members; member 2 ends at a RECORD-REGION terminator (id all ones,
 # empty body, as in Revit 2021 Construction Partitions/53 member 45), member 3 is the next section in the same region (same hs, frame code 4): the case that broke

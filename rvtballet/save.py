@@ -871,10 +871,12 @@ def _frame_check(src_buf, nb):
                 if not n.startswith('Partitions/') or (n in A and bytes(A[n].data) == bytes(e.data)): continue
                 vo = _tc.stream_violations(bytes(e.data), W)
                 if vo and len(vo) > len(_tc.stream_violations(bytes(A[n].data), W) if n in A else []): tbad += [(n,) + v for v in vo[:3]]
+                so = _tc.stream_split_violations(bytes(e.data), W) if os.environ.get('RVTBALLET_SPLIT_CHECK', '0') == '1' else []      # rule (d), default OFF until the false-BAD sweep over VM-judged outputs is done: a record split across members ends its member (42/42 split records, 4 samples 2020-2026)
+                if so and len(so) > len(_tc.stream_split_violations(bytes(A[n].data), W) if n in A else []): tbad += [(n,) + v for v in so[:3]]
     except Exception as ex:
         raise OutputUnreadable('frame-layer check could not run (%s: %s): the output is not confirmed to have consistent partition frames; nothing was written' % (type(ex).__name__, str(ex)[:120]))
     if bad: raise OutputUnreadable('frame-layer check: the output has partition member frames that disagree with their contents (%s): Revit rejects such files or silently drops elements; nothing was written' % '; '.join('%s gap %d frame %s model %s' % b for b in bad[:3]))
-    if tbad: raise OutputUnreadable('member-layout check: the output has a record-chain terminator in the middle of a partition member (%s); Revit ends a member at every terminator and refused such a file as corrupt; nothing was written' % '; '.join('%s member %d terminator at %d, %d bytes follow' % b for b in tbad[:3]))
+    if tbad: raise OutputUnreadable('member-layout check: the output has a record-chain terminator or the end of a split record in the middle of a partition member (%s); Revit ends a member there (it refused such a file as corrupt); nothing was written' % '; '.join('%s member %d record at %d, %d bytes follow' % b for b in tbad[:3]))
 
 
 def _light_readback(src_buf, nb, ops):
