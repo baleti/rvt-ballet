@@ -9,11 +9,11 @@ Each function returns (record bytes, [(offset, n, new_bytes)]) for rvtedit._rec_
 import sys, os, struct
 sys.path[:0]=[os.path.expanduser('~/rvt-research/write-lab'),os.path.expanduser('~/rvt-research/edit-lab'),os.path.expanduser('~/rvt-research')]
 import rvtgen
-def rule_a_spans(g, e, lv):
+def rule_a_spans(g, e, lv, w=8):
     """(rel_offset, n, new_bytes) edits that drop level lv from ExtentElem e: count-1, pair k, DatumPlaneRec k, its Leader"""
     L = g.e.trace(e)[3]; rec = bytes(g.template(e)['rec'])
     firsts = [l for l in L if l[1] == 'std::pair< ElementId, ExtentDataProxy >.first']
-    hits = [s for s in range(len(rec) - 8) if rec[s:s+8] == struct.pack('<Q', lv)]
+    P = struct.pack('<Q' if w == 8 else '<I', lv); hits = [s for s in range(len(rec) - w) if rec[s:s+w] == P]
     k = [i for i, l in enumerate(firsts) if l[4] == 'EID(%d)' % lv]
     if len(k) != 1 or len(hits) != 1: raise ValueError('layout')
     k = k[0]; sh = firsts[k][2] - hits[0]; R = lambda a: a - sh
@@ -32,27 +32,28 @@ def apply(rec, ed):
     out = bytearray(rec)
     for o, n, b in sorted(ed, reverse=True): out[o:o+n] = b
     return bytes(out)
-def rule_b_spans(g, e, lv, view_level, elev):
+def rule_b_spans(g, e, lv, view_level, elev, w=8):
     """PlanViewRange2 of view e: slots naming lv -> view_level, offset += elev[lv] - elev[view_level] (absolute height kept)"""
     L = g.e.trace(e)[3]; rec = bytes(g.template(e)['rec'])
     ids = [l for l in L if l[1] == 'PlanViewRange2.m_viewDepthPlaneLevelIds'][0]; offs = [l for l in L if l[1] == 'PlanViewRange2.m_viewDepthPlaneOffsets'][0]
     sh = g.e.trace(e)[1]; n = (offs[3] - offs[2]) // 8
-    if n != (ids[3] - ids[2]) // 8: raise ValueError("slots")
+    if n != (ids[3] - ids[2]) // w or (ids[3] - ids[2]) % w: raise ValueError("slots")
+    Q = '<Q' if w == 8 else '<I'
     R = lambda a: a - sh; io, oo = R(ids[2]), R(offs[2]); ed = []
     for j in range(n):
-        if struct.unpack_from('<Q', rec, io + 8 * j)[0] == lv:
-            ed.append((io + 8 * j, 8, struct.pack('<Q', view_level)))
+        if struct.unpack_from(Q, rec, io + w * j)[0] == lv:
+            ed.append((io + w * j, w, struct.pack(Q, view_level)))
             ed.append((oo + 8 * j, 8, struct.pack('<d', struct.unpack_from('<d', rec, oo + 8 * j)[0] + elev[lv] - elev[view_level])))
     return rec, ed
 
-def rule_c_spans(g, e, lv):
+def rule_c_spans(g, e, lv, w=8):
     """SketchPlane e on OnDatumPlaneRef(lv) -> DummyPlaneRef with a Plane built from the sketch plane's own m_oTrf (Revit twin opm_lvldel26 11872)"""
     T = g.template(e); rec = bytes(T['rec']); lg = T['log']; S = getattr(g.e.m, 'sch', None) or g.e.sch
     f = lambda n: [(o, e2) for nm, o, e2, v in lg if nm == n]
     pr = f('SketchPlane.m_oPlaneRef'); assert len(pr) == 1 and pr[0][1] - pr[0][0] == 6
     if S.name(struct.unpack_from('<H', rec, pr[0][0] + 4)[0]) != 'OnDatumPlaneRef': raise ValueError('not on a datum plane')
     v0 = f('OneElementMovablePlaneRef.m_vecInPlane'); mi = f('OneElementMovablePlaneRef.m_mirror'); dp = f('OneElementMovablePlaneRef.m_datumPlaneId')
-    assert len(v0) == len(mi) == len(dp) == 1 and struct.unpack_from('<Q', rec, dp[0][0])[0] == lv
+    assert len(v0) == len(mi) == len(dp) == 1 and dp[0][1] - dp[0][0] == w and struct.unpack_from('<Q' if w == 8 else '<I', rec, dp[0][0])[0] == lv
     m3 = f('Trf.m_3x3'); mo = f('Trf.m_or'); assert len(m3) == len(mo) == 1
     R = struct.unpack_from('<9d', rec, m3[0][0]); O = struct.unpack_from('<3d', rec, mo[0][0])
     refs = [int(x) for x in __import__('re').findall(r"'(?:ref|handle)': (\d+)", str(g.e.trace(e)[2]) + str([v for *_, v in lg])) if int(x) < 2**31]
@@ -62,9 +63,9 @@ def rule_c_spans(g, e, lv):
     plane = struct.pack('<4d', 1.0, 1.0, 0.0, 0.0) + b'\x01' + struct.pack('<3d', *O) + struct.pack('<3d', *R[0:3]) + struct.pack('<3d', *R[3:6])
     return rec, [(pr[0][0] + 4, 2, tag('DummyPlaneRef')), (v0[0][0], mi[0][1] - v0[0][0], struct.pack('<I', h) + tag('Plane')), (len(rec), 0, plane)]
 
-def rule_d_spans(g, e, lv):
+def rule_d_spans(g, e, lv, w=8):
     """SunAndShadowSettings e whose m_idLevel is lv -> -1 (Revit twin opm_lvldel26_5943: 15 records, nothing else in them changes)"""
     T = g.template(e); rec = bytes(T['rec'])
     f = [(o, e2) for nm, o, e2, v in T['log'] if nm == 'SunAndShadowSettings.m_idLevel']
-    if len(f) != 1 or f[0][1] - f[0][0] != 8 or struct.unpack_from('<Q', rec, f[0][0])[0] != lv: raise ValueError('m_idLevel layout')
-    return rec, [(f[0][0], 8, struct.pack('<q', -1))]
+    if len(f) != 1 or f[0][1] - f[0][0] != w or struct.unpack_from('<Q' if w == 8 else '<I', rec, f[0][0])[0] != lv: raise ValueError('m_idLevel layout')
+    return rec, [(f[0][0], w, struct.pack('<q' if w == 8 else '<i', -1))]
