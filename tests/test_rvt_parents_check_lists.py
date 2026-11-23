@@ -19,7 +19,12 @@ def _fake(hlog, w=8):
 
     class Gen:
         def __init__(self, path): self.e = types.SimpleNamespace(m=M(SEED_IDS + [NEW])); self.W = w
-        def template(self, t): return {'hlog': [('ElementParents.' + k, 0, 0, ' '.join('EID(%d)' % i for i in v)) for k, v in hlog.items()]}
+        def template(self, t):      # real list bytes (u32 count + w-byte ids, the checker reads these) and the logged value text
+            hdr = b''; log = []
+            for k, v in hlog.items():
+                b = len(v).to_bytes(4, 'little') + b''.join((i % (1 << (8 * w))).to_bytes(w, 'little') for i in v)
+                log.append(('ElementParents.' + k, len(hdr), len(hdr) + len(b), ' '.join('EID(%d)' % i for i in v))); hdr += b
+            return {'hdr': hdr, 'hlog': log}
     gen.Gen = Gen
     sys.modules['wledit'] = wl; sys.modules['rvtgen'] = gen
     import rvt_parents_check

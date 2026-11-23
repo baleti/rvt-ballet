@@ -30,6 +30,31 @@ def eids(v, w=8):
     return [(i - (1 << b) if (1 << (b - 1)) <= i < (1 << b) else i) for i in (int(x) for x in re.findall(r'EID\((-?\d+)\)', str(v)))]
 
 
+def list_bytes(hdr, o, e, w=8):
+    """signed ids of a header id list hdr[o:e] (u32 count + w-byte ids), None if the span is not that layout"""
+    if e - o < 4: return None
+    c = int.from_bytes(hdr[o:o + 4], 'little')
+    if e - o != 4 + c * w: return None
+    return [int.from_bytes(hdr[o + 4 + j * w:o + 4 + (j + 1) * w], 'little', signed=True) for j in range(c)]
+
+
+def list_problems(T, t, ids, w=8):
+    """(t, reason) for every header parent list entry of template T (element t) that names a missing id, or a list that is not strictly ascending"""
+    bad = []
+    for fld in LISTS:
+        dl = [(o, e, v) for n, o, e, v in T['hlog'] if n == 'ElementParents.' + fld]
+        if not dl:
+            continue
+        x = list_bytes(T['hdr'], dl[0][0], dl[0][1], w)      # c3x-opusmoves 2026-11-23: from the bytes; the logged value is cut at 60 chars (ids past the 5th/6th were never checked)
+        if x is None: x = eids(dl[0][2], w)
+        for p in x:
+            if p >= 0 and p != t and p not in ids:      # negative = built-in id, never an element of the file
+                bad.append((t, '%s parent %d does not exist' % (WHAT[fld], p)))
+        if os.environ.get('RVT_PARENTS_ORDER') != '0' and any(b <= a for a, b in zip(x, x[1:])):
+            bad.append((t, '%s list %s is not strictly ascending (duplicate or unsorted)' % (WHAT[fld], x[:8])))
+    return bad
+
+
 def check(seed, out):
     import rvtgen, wledit
     base = set(wledit.Editor(seed).m.ids)
@@ -48,16 +73,7 @@ def check(seed, out):
                 T = gens[m.group(1)].template(t)
             except Exception as ex2:      # no decodable header: cannot vouch for it
                 bad.append((t, 'header not decodable: %s' % str(ex2)[:80])); continue
-        for fld in LISTS:
-            dl = [v for n, o, e, v in T['hlog'] if n == 'ElementParents.' + fld]
-            if not dl:
-                continue
-            x = eids(dl[0], getattr(g, 'W', 8))
-            for p in x:
-                if p >= 0 and p != t and p not in ids:      # negative = built-in id, never an element of the file
-                    bad.append((t, '%s parent %d does not exist' % (WHAT[fld], p)))
-            if os.environ.get('RVT_PARENTS_ORDER') != '0' and any(b <= a for a, b in zip(x, x[1:])):
-                bad.append((t, '%s list %s is not strictly ascending (duplicate or unsorted)' % (WHAT[fld], x[:8])))
+        bad += list_problems(T, t, ids, getattr(g, 'W', 8))
     return new, bad
 
 
