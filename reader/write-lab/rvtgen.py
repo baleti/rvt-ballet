@@ -179,22 +179,27 @@ class Gen:
             for off,fn in sorted(list(getattr(self,'edits',[])),key=lambda x:-x[0]): fn()
             if getattr(self,'deleted',None): self._finish_delete()
             e.save(dst); return
-        p=-4
-        while True:
-            p+=self.hsh+struct.unpack_from('<I',bj,p+self.hsh-4)[0]
-            if bj[p+self.hsh:p+self.hsh+2]!=self.EHT: break
-        if struct.unpack_from('<I',bj,p+self.hsh-4)[0]==0 and bj[p+4:p+4+W]==b'\xff'*W: p+=self.hsh      # terminator record (id -1, L 0)
-        q_rec=p          # A of the first element record: the ElementHeader chain ends here
+        _EMPTY=(b'\xff'*8+b'\0'*8)+(b'\xff'*8+b'\x01\0\0\0'+b'\0'*8)*2
+        if bytes(bj)==_EMPTY and W==8:      # c3x-opusdiag 2026-11-23 experiment: EMPTY partition stub (Revit 2025 Electrical /34 = header-chain,
+            q_rec=12; q_item=32             # record-chain and item-zone terminators only): records go before the record terminator, items before the item terminator
+        else:
+            p=-4
+            while True:
+                p+=self.hsh+struct.unpack_from('<I',bj,p+self.hsh-4)[0]
+                if bj[p+self.hsh:p+self.hsh+2]!=self.EHT: break
+            if struct.unpack_from('<I',bj,p+self.hsh-4)[0]==0 and bj[p+4:p+4+W]==b'\xff'*W: p+=self.hsh      # terminator record (id -1, L 0)
+            q_rec=p          # A of the first element record: the ElementHeader chain ends here
         _o=pt.offs()
         for _k,_m in enumerate(pt.mem): _m['hs']=self.hsh if _o[_k+1]<=q_rec+4 else self.hs
-        _pat=bytes.fromhex('02000000')+struct.pack('<H',e.m.sch.by['SerializedDummy']+12); _ids=set(e.m.ids); _j=-1; sit0=None
-        while True:      # first serialized dummy item (same rule as a full scan, via bytes.find)
-            _j=bj.find(_pat,_j+1)
-            if _j<0: break
-            k=_j-(W+4)
-            if 8<=k<len(bj)-22 and struct.unpack_from(self.IDF,bj,k)[0] in _ids: sit0=k; break
-        if sit0 is None: raise ValueError('no serialized dummy item')
-        q_item=sit0-4
+        if bytes(bj)!=_EMPTY or W!=8:
+            _pat=bytes.fromhex('02000000')+struct.pack('<H',e.m.sch.by['SerializedDummy']+12); _ids=set(e.m.ids); _j=-1; sit0=None
+            while True:      # first serialized dummy item (same rule as a full scan, via bytes.find)
+                _j=bj.find(_pat,_j+1)
+                if _j<0: break
+                k=_j-(W+4)
+                if 8<=k<len(bj)-22 and struct.unpack_from(self.IDF,bj,k)[0] in _ids: sit0=k; break
+            if sit0 is None: raise ValueError('no serialized dummy item')
+            q_item=sit0-4
         # chains
         items=b''.join(it+struct.pack('<I',struct.unpack_from('<I',it,W+4)[0]) for (_,_,it,_) in self.new)
         recs=b''; prevL=None
