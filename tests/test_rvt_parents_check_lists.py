@@ -59,3 +59,21 @@ def test_builtin_ids_in_4_byte_years():
     # 2020 rst colpair (VM PASS): deletion [-12 stored as 4294967284, ...]; 4-byte ids in 2020-2023
     h = dict(REVIT, m_deletion=[(1 << 32) - 12, 30, 118390, 441466, 944964, NEW])
     assert _fake(h, w=4) == []
+
+
+def test_gate_removes_output_and_refuses(tmp_path):
+    out = tmp_path / 'o.rvt'; out.write_bytes(b'x')
+    _fake(dict(REVIT, m_appearanceParents=[30, 441466, 30]))
+    import rvt_parents_check
+    os.environ.pop('RVT_ADD_PARENTS_FORCE', None)
+    try:
+        rvt_parents_check.gate('seed', str(out)); raise AssertionError('gate accepted a bad header')
+    except SystemExit as e:
+        assert 'REFUSED' in str(e) and not out.exists()
+
+
+def test_gate_keeps_good_output(tmp_path):
+    out = tmp_path / 'o.rvt'; out.write_bytes(b'x')
+    _fake(REVIT)
+    import rvt_parents_check
+    assert rvt_parents_check.gate('seed', str(out)) == [] and out.exists()

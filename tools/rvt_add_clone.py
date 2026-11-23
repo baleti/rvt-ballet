@@ -169,6 +169,8 @@ if not os.environ.get('RVT_ADD_LAYOUT_FORCE'):
                 print('layout: first member of %s split (%d B -> %s), frames consistent with the model: kept' % (_pn, _o1, _n4))
     except SystemExit: raise
     except Exception as _e: os.remove(a.out); sys.exit('REFUSED: layout check failed (%s); output removed' % _e)
+import rvt_parents_check as _pc      # c3x-opusjudge 2026-11-23: new element header parents must exist and be sorted (Site 2026: dangling/unsorted parents = Revit silently drops the element); 0 false refusals on 16 VM-PASS outputs 2020-2026
+_pc.gate(a.seed, a.out)
 try:      # the OUTPUT must itself be free of damaged gzip members / ECC-bad pages (a writer bug would otherwise ship a self-damaged file as ok)
     import rvt_scan as _S2, rvt2text as _T2, rvt_entities as _E2
     _o2 = _S2.load(a.out)[0]; _b2 = {}

@@ -61,6 +61,20 @@ def check(seed, out):
     return new, bad
 
 
+
+def gate(seed, out):
+    """writer gate: remove OUT and exit with REFUSED when a new element's header parents fail (or cannot be checked).
+    RVT_ADD_PARENTS_FORCE=1 keeps the output for experiments."""
+    try:
+        new, bad = check(seed, out)
+    except Exception as ex:
+        bad = [(0, 'parents check could not run: %s' % str(ex)[:120])]
+    if bad and os.environ.get('RVT_ADD_PARENTS_FORCE') != '1':
+        if os.path.exists(out): os.remove(out)
+        sys.exit('REFUSED: new element header parents invalid (%s); Revit would drop or reject the element; output removed'
+                 % '; '.join('%d: %s' % b for b in bad[:3]))
+    return bad
+
 if __name__ == '__main__':
     try:
         new, bad = check(sys.argv[1], sys.argv[2])
