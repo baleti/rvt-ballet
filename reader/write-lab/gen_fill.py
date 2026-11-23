@@ -126,4 +126,6 @@ def reg(raw):
     out=bytearray(raw); out[last+W:last+W]=b''.join(struct.pack(g.IDF,i) for i in new_ids); struct.pack_into('<I',out,p-4,cnt+len(new_ids)); return bytes(out)
 g.latest_edits=[('Latest',reg)]
 g.itag=T['item'][W+8:W+10]
-g.commit(a.out); print('ok',a.out)
+g.commit(a.out)
+sys.path.insert(0,os.path.expanduser('~/src/rvt-ballet/tools')); import rvt_parents_check as _pc; _pc.gate(a.seed,a.out)      # c3x-opusjudge 2026-11-23: new header parents must exist, no duplicates (removes the output, REFUSED otherwise)
+print('ok',a.out)
