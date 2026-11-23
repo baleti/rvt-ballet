@@ -1000,7 +1000,23 @@ class Edit:
         if year==2026 and not os.environ.get('NOHDRPAR'):      # ElementParents lists carried the template project's ids (level 355 does not exist here). Revit-made 2026 wall: deletion [0, type, cover, level, self]; regenOnly [1, GStyle 30]; appearance [30, type, level]
             _hl={n:(o,z) for n,o,z,_ in tw['hlog']}; hd=bytearray(hd); _q=lambda *v: struct.pack('<I',len(v))+b''.join(struct.pack('<Q',x) for x in v)
             _c=_cov if False else self._cover_type_id()
-            for _nm,_val in (('ElementParents.m_deletion',_q(0,type_id,_c,level_id,nid)),('ElementParents.m_regenOnly',_q(30)),('ElementParents.m_appearanceParents',_q(30,type_id,level_id))):
+            # c3x-opusjudge 2026-11-23: DERIVE the parent lists for THIS project (the hard-coded 0 / GStyle 30 came from the rosetta
+            # project: on Site 2026 the deletion parent 0 does not exist and Revit 2026 silently dropped the wall; 30 is the Level there).
+            # Revit's own Site 2026 wall: deletion = sorted{level, created phase, type, cover type} + self; regenOnly = [wall GStyle];
+            # appearance = sorted{level, GStyle, type}; GStyle = the like-wall's appearance parents minus its own level and type.
+            if not os.environ.get('RVT_HDRPAR_ROSETTA'):
+                import re as _re2
+                _ids=set(self.g.e.m.ids); _lw=self.g.template(like_wall)
+                _lwh={n:v for n,o,z,v in _lw['hlog']}; _lwr={n:v for n,s,z,v in _lw['log']}
+                _e=lambda v: [int(x) for x in _re2.findall(r'EID\((\d+)\)',str(v))]
+                _gs=set(_e(_lwh.get('ElementParents.m_appearanceParents','')))-set(_e(_lwr.get('Element.m_assocLevelId','')))-set(_e(_lwr.get('VWall.m_WallAttributesId','')))
+                if len(_gs)!=1: raise RuntimeError('add_wall: cannot derive the wall GStyle from like-wall %d appearance parents (%r); refused'%(like_wall,sorted(_gs)))
+                _gs=_gs.pop(); _dl=sorted({level_id,phase_id,type_id,_c})
+                _miss=[x for x in _dl+[_gs] if x not in _ids]
+                if _miss: raise RuntimeError('add_wall: header parent id(s) %r are not elements of this file (Revit deletes a child with a missing deletion parent); refused'%_miss)
+                _par=(('ElementParents.m_deletion',_q(*(_dl+[nid]))),('ElementParents.m_regenOnly',_q(_gs)),('ElementParents.m_appearanceParents',_q(*sorted({level_id,_gs,type_id}))))
+            else: _par=(('ElementParents.m_deletion',_q(0,type_id,_c,level_id,nid)),('ElementParents.m_regenOnly',_q(30)),('ElementParents.m_appearanceParents',_q(30,type_id,level_id)))
+            for _nm,_val in _par:
                 _o,_z=_hl[_nm]; assert _z-_o==len(_val), (_nm,_z-_o,len(_val)); hd[_o:_z]=_val
             hd=bytes(hd)
         if year==2026 and not os.environ.get('NOHDRENT'):      # Revit-made 2026 wall has 12 regen-history entries: the template's 11 plus id 0xfff0b95e (between 0xfff0b5f0 and 0xfff0b961, same layout); length u32 at 8 +22, count u8 at 14 +1
