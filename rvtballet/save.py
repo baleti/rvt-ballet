@@ -681,7 +681,10 @@ def _guard(fn, *a, **k):
         raise sg.UnsupportedVersion('Revit %s file: only these edits can be saved for this year: %s (this save has another op, raw bytes, a no-op save or a limited verification). The file was not touched.'
                                     % (d.version, ', '.join(sorted(PRE2024_OPS[str(d.version)])) or 'none'))
     try: return fn(*a, **k)
-    except (sg.SaveError, OSError, TooBig): raise
+    except (sg.SaveError, TooBig): raise
+    except OSError as e:      # c5x-opusyears: same for a full disk inside savegate's write (it removes its own temp)
+        if e.errno in _DISK_ERRNOS: raise DiskError('disk error while writing (%s); the source was not touched and no output was left. Free disk space and save again.' % e) from e
+        raise
     except Exception as e:
         raise OutputUnreadable('the edited file could not be read back (%s: %s); nothing was written' % (type(e).__name__, e)) from e
 
@@ -749,7 +752,18 @@ def _refuse_bad_output(nb, ref=None):
         if dm: raise OutputUnreadable('the edited file fails the damage check (%s); nothing was written' % dm[0][:120])
 
 
+_DISK_ERRNOS = (28, 27, 122, 30, 5)      # ENOSPC, EFBIG, EDQUOT, EROFS, EIO
+
+
 def _pending(ss, mid, d, new_bytes, manifest, light=False):
+    """c5x-opusyears: a full disk / write limit while the edit writes its temp copies escaped SAVE AS as a bare OSError (HTTP 500 'error'): report DiskError (507)"""
+    try: return _pending_core(ss, mid, d, new_bytes, manifest, light)
+    except OSError as e:
+        if e.errno in _DISK_ERRNOS: raise DiskError('disk error while applying the edits (%s); the file was not touched and nothing was written. Free disk space and save again.' % e) from e
+        raise
+
+
+def _pending_core(ss, mid, d, new_bytes, manifest, light=False):
     """bytes + manifest of the recorded edits replayed on the loaded bytes (explicit new_bytes win). light=True (limited verification of models too big for the element dump): the full reader read-back and the derived-echo scan
     (two whole-model reader dumps, 10+ GB on a 64 MB project) are replaced by a record-level read-back of the edited elements only"""
     if new_bytes is not None: return new_bytes, manifest or {}
