@@ -154,5 +154,6 @@ try:      # the OUTPUT must itself be free of damaged gzip members / ECC-bad pag
     if _b2 or _e2: os.remove(a.out); sys.exit('REFUSED: the built output is damaged (gzip members %s, ECC-bad pages %d); output removed' % (_b2, len(_e2)))
 except SystemExit: raise
 except Exception as _x: os.remove(a.out); sys.exit('REFUSED: output integrity check failed (%s); output removed' % _x)
+import rvt_parents_check as _pc; _pc.gate(a.seed, a.out)      # c3x-opusjudge 2026-11-23: header parents must exist, no duplicates (removes the build, REFUSED otherwise)
 os.replace(a.out, _final)
 print('ok',_final,'new id',nid)

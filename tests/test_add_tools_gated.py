@@ -6,7 +6,7 @@ import os, re
 T = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools')
 WRITERS = ['rvt_add_clone.py', 'rvt_aw_auto.py', 'rvt_add_level_gen.py', 'rvt_add_level_gen4.py', 'rvt_add_grid_gen.py',
            'rvt_add_grid_gen4.py', 'rvt_add_text_gen.py', 'rvt_add_sheet_gen.py', 'rvt_add_view_replay.py', 'rvt_add_floor_gen.py',
-           'rvt_add_column_gen3.py', 'rvt_dup_type_gen.py', 'rvt_mat_add_gen.py']
+           'rvt_add_column_gen3.py', 'rvt_dup_type_gen.py', 'rvt_mat_add_gen.py', 'rvt_add_link.py']
 
 
 def test_every_add_writer_is_gated():
