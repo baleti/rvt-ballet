@@ -297,6 +297,13 @@ def main():
                 if nme in S and nme in si['S']:
                     x=S[nme].data if nme in rvtw.PLAIN else graw(S,nme)[1]; y=si['S'][nme].data if nme in rvtw.PLAIN else graw(si['S'],nme)[1]
                     if x!=y: W('stream %s differs from the seed (%d vs %d bytes)'%(nme,len(x),len(y)))
+            # c1x-opusadds 2026-11-23, WRITER-GOAL layer 1 PROVEN RULE: never re-store a Global stream whose decompressed content is unchanged
+            # (Revit 2020 CorruptModel, 2022 ArchiveException 105 on lab ADDs built before wledit fix 6069c45; 2021 tolerated it, still an error here).
+            for nme in sorted(n for n in S if n.startswith('Global/') and n in si['S'] and n not in rvtw.PLAIN):
+                if bytes(S[nme].data)!=bytes(si['S'][nme].data):
+                    try: same=graw(S,nme)[1]==graw(si['S'],nme)[1]
+                    except Exception: same=False
+                    if same: E('stream %s re-stored with unchanged content (stored bytes differ from the seed, decompressed bytes equal): keep the seed stored bytes'%nme)
             sh={i for _,i in sw['hdr']}; new=set(hid)-sh; gone=sh-set(hid)
             if new and not os.environ.get('VCHECK_NO_OWNED'):
                 for _m in owned_share(a.file,sorted(new),set(rows),Wd): E(_m)
