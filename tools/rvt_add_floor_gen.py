@@ -4,7 +4,8 @@ usage: rvt_add_floor_gen.py BASE TEMPLATE OUT X0 Y0 W D   (feet). Latest edit: l
 import sys, os, struct
 def _refuse_hook(t, v, tb):
     if issubclass(t, (KeyboardInterrupt, SystemExit)): return sys.__excepthook__(t, v, tb)
-    sys.stderr.write('REFUSED: input could not be read or edited safely (%s: %s); nothing written\n' % (t.__name__, str(v)[:160])); sys.exit(2)
+    hint = ' (the file looks truncated or damaged)' if t.__name__ == 'error' and 'unpack' in str(v) else ''
+    sys.stderr.write('REFUSED: input could not be read or edited safely (%s: %s)%s; nothing written\n' % (t.__name__, str(v)[:160], hint)); sys.exit(2)
 sys.excepthook = _refuse_hook
 WL = os.path.expanduser('~/rvt-research/write-lab'); sys.path[:0] = [WL, os.path.expanduser('~/rvt-research'), os.path.dirname(os.path.abspath(__file__))]; os.environ['RVT_GEOM'] = '1'
 import rvtgen, genlib, genlib2, adiff, rvt_geometry as G
