@@ -757,10 +757,35 @@ _DISK_ERRNOS = (28, 27, 122, 30, 5)      # ENOSPC, EFBIG, EDQUOT, EROFS, EIO
 
 def _pending(ss, mid, d, new_bytes, manifest, light=False):
     """c5x-opusyears: a full disk / write limit while the edit writes its temp copies escaped SAVE AS as a bare OSError (HTTP 500 'error'): report DiskError (507)"""
-    try: return _pending_core(ss, mid, d, new_bytes, manifest, light)
+    try: r = _pending_core(ss, mid, d, new_bytes, manifest, light)
     except OSError as e:
         if e.errno in _DISK_ERRNOS: raise DiskError('disk error while applying the edits (%s); the file was not touched and nothing was written. Free disk space and save again.' % e) from e
         raise
+    if str(getattr(d, 'version', '')) in PRE2024_OPS and os.environ.get('RVTBALLET_PRE2024_RECUT') != '1':
+        rc = member_recuts(d.buf, r[0])
+        if rc is None or rc:
+            raise LayoutChanged('Revit %s: this edit makes a record grow past the partition member size limit, so the writer would re-cut %s; Revit %s acceptance of re-cut members is not proven yet (Revit VM), the file was not touched and nothing was written. Use a shorter value.'
+                                % (d.version, ('%d member boundaries in %s' % (len(rc[0][1]), rc[0][0])) if rc else 'members (the layout check could not run)', d.version))
+    return r
+
+
+def member_recuts(src_bytes, out_bytes):
+    """c5x-opusyears: partition members whose START moved (the previous member changed size and its overflow was carried in = a re-cut): [(stream, [member indexes])], None when the
+    check could not run. Found: a 4000-char Comments on Construction 2021/2022/2023 re-cuts 26/2/16 members (131072 B member limit); 2022/2023 passed the gate, Revit 2020-2023 proof pending."""
+    try:
+        from .edit import WL
+        if WL not in sys.path: sys.path.insert(0, WL)
+        import cfb, rvtw, wlpart
+        a = cfb.CFB(src_bytes).streams(); b = cfb.CFB(out_bytes).streams(); out = []
+        for k in a:
+            if not k.startswith('Partitions/') or k not in b or a[k].data == b[k].data: continue
+            ma = wlpart.Partition(rvtw.Stream(a[k].data)).mem; mb = wlpart.Partition(rvtw.Stream(b[k].data)).mem
+            if len(ma) != len(mb): out.append((k, list(range(min(len(ma), len(mb)), max(len(ma), len(mb)))))); continue
+            moved = [i for i in range(1, len(ma)) if len(ma[i - 1]['raw']) != len(mb[i - 1]['raw']) and bytes(ma[i]['raw'][:64]) != bytes(mb[i]['raw'][:64])]
+            if moved: out.append((k, moved))
+        return out
+    except Exception:
+        return None
 
 
 def _pending_core(ss, mid, d, new_bytes, manifest, light=False):
