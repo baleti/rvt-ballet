@@ -41,7 +41,12 @@ def test_revit_shaped_header_passes():
 def test_template_appearance_list_flagged():
     h = dict(REVIT, m_regenOnly=[30], m_appearanceParents=[30, 441466, 30])
     bad = _fake(h)
-    assert any('appearance list' in w and 'strictly ascending' in w for _, w in bad), bad
+    assert any('appearance list has a duplicate id' in w for _, w in bad), bad
+
+
+def test_unsorted_clone_list_passes():
+    # 2022 rst beamlone clone (Revit 2022 VM PASS): template self id swapped for the larger new id leaves the list unsorted
+    assert _fake(dict(REVIT, m_deletion=[30, 118390, NEW, 441466, 944964])) == []
 
 
 def test_missing_regen_parent_flagged():

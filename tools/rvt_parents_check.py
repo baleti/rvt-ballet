@@ -9,8 +9,9 @@ The same output with Revit's header kept the wall (VM PASS). Revit's own list = 
 ElementId parameter values, self}, sorted.
 
 c3x-opusjudge 2026-11-23: srs_dphase (deletion list = Revit's, regenOnly [30] and appearance [30, 441466, 30] ours)
-was also dropped, so all three lists are checked: every id must exist, and each list must be strictly ascending
-(Revit writes them sorted, without duplicates; RVT_PARENTS_ORDER=0 disables the order rule).
+was also dropped, so all three lists are checked: every id must exist, and no list may hold an id twice. Order is NOT
+checked by default (2026-11-23 re-measure with byte-parsed lists: clones whose self id swap leaves a list unsorted open
+clean in Revit 2020-2023; RVT_PARENTS_ORDER=1 adds the strict order rule for experiments).
 
 exit 0 = all new elements pass, 1 = a dangling deletion parent, 2 = could not check. Reads with the research reader
 (~/rvt-research/write-lab); Autodesk samples / synthetic only in tracked tests."""
@@ -39,7 +40,7 @@ def list_bytes(hdr, o, e, w=8):
 
 
 def list_problems(T, t, ids, w=8):
-    """(t, reason) for every header parent list entry of template T (element t) that names a missing id, or a list that is not strictly ascending"""
+    """(t, reason) for every header parent list entry of template T (element t) that names a missing id, or a list with a duplicate id"""
     bad = []
     for fld in LISTS:
         dl = [(o, e, v) for n, o, e, v in T['hlog'] if n == 'ElementParents.' + fld]
@@ -50,8 +51,10 @@ def list_problems(T, t, ids, w=8):
         for p in x:
             if p >= 0 and p != t and p not in ids:      # negative = built-in id, never an element of the file
                 bad.append((t, '%s parent %d does not exist' % (WHAT[fld], p)))
-        if os.environ.get('RVT_PARENTS_ORDER') != '0' and any(b <= a for a, b in zip(x, x[1:])):
-            bad.append((t, '%s list %s is not strictly ascending (duplicate or unsorted)' % (WHAT[fld], x[:8])))
+        if len(set(x)) != len(x):      # duplicates only: an UNSORTED list opens fine (clone id swaps: 2020-2023 beam/column clones, VM PASS); a duplicate was in the dropped Site 2026 wall ([30, 441466, 30])
+            bad.append((t, '%s list has a duplicate id (%s)' % (WHAT[fld], sorted({i for i in x if x.count(i) > 1})[:4])))
+        elif os.environ.get('RVT_PARENTS_ORDER') == '1' and any(b <= a for a, b in zip(x, x[1:])):      # strict order: opt-in, not an open-level rule
+            bad.append((t, '%s list %s is not ascending' % (WHAT[fld], x[:8])))
     return bad
 
 
