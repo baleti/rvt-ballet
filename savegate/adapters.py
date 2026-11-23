@@ -1156,6 +1156,27 @@ class RvtAdapter:
         new = ub - ua
         return [('latest_ids', '%d id(s) in Global/Latest id-lists have no element record (e.g. %s)' % (len(new), sorted(i for _, i in new)[:3]))] if new else []
 
+    def _restored_unchanged(self, bufs):
+        """c1x-opusadds 2026-11-23, WRITER-GOAL layer 1 PROVEN RULE: a Global/* stream whose stored bytes differ from the source while its
+        decompressed content is identical (re-deflated / new post-trailer bytes only) is refused. Revit 2020 CorruptModel and 2022
+        ArchiveException 105 on such outputs; restoring the source stored bytes made them open (VM, Autodesk rst_basic).
+        Measured on 559 VM-judged pairs on disk (11-23): flags 9 VM FAILs, 0 escapes; deliberately STRICTER than Revit on 6 VM PASSes
+        (unchanged Latest re-stored by pre-6069c45 lab writers, 2020 wall, 2021 x3, 2023 wall; one bit-flip experiment in
+        ContentDocuments, 2026). No product output re-stores an unchanged Global stream, so the stricter refusals cost nothing."""
+        import zlib as _z, cfb, rvtw
+        try: sa, sb = (cfb.CFB(x).streams() for x in bufs)
+        except Exception: return []      # container damage is judged elsewhere
+        def dec(st):
+            P = bytes(rvtw.Stream(st.data).payload); i = P.find(rvtw.GZ)
+            return _z.decompressobj(-15).decompress(P[i + 10:]) if i >= 0 else None
+        bad = []
+        for n in sorted(k for k in sb if k.startswith('Global/') and k in sa and k not in rvtw.PLAIN):
+            if bytes(sa[n].data) == bytes(sb[n].data): continue
+            try: a, b = dec(sa[n]), dec(sb[n])
+            except Exception: continue      # unreadable framing is judged by source_damage / verify
+            if a is not None and a == b: bad.append(('restored_unchanged', '%s re-stored with unchanged content (stored bytes differ, decompressed bytes equal); a writer must keep the source stored bytes' % n))
+        return bad
+
     def _frozen_streams(self, bufs, allow):
         """c1x-rvtread 2026-11-08: the DECOMPRESSED Global/PartitionTable, Global/History, Global/DocumentIncrementTable, Formats/Latest (schema; 5 of 6 restamped flips accepted before) and Global/ContentDocuments must be identical in source and output (38/38, 33/33, 33/33 and, for Formats/Latest and ContentDocuments, 38/38 all 2024 scenes incl. Revit-resaved writer scenes vs the 2024 seed; a single-bit flip with a restamped gzip CRC was accepted 7/7 and 11/11 before). A writer op that needs to change one declares it in manifest['allow_changed_streams']."""
         import zlib as _z, cfb, rvtw
@@ -1258,6 +1279,7 @@ class RvtAdapter:
         bufs = getattr(self, '_verify_bufs', None) or getattr(self, '_snapbufs', ())
         pre = (self._elemtable_mismatch(bufs) + self._latest_unknown_ids(bufs)) if len(bufs) == 2 and len(getattr(self, '_idsets', ())) == 2 else []
         if len(bufs) == 2: pre = pre + self._frozen_streams(bufs, manifest.get('allow_changed_streams', ()))
+        if len(bufs) == 2: pre = pre + self._restored_unchanged(bufs)
         if len(bufs) == 2 and manifest.get('modified') and not manifest.get('added') and not manifest.get('deleted') and 'Global/Latest' not in manifest.get('allow_changed_streams', ()):      # c7x-fam2020 11-14: modify-only edit never changes Global/Latest (byte-identical in 10 of 10 same-source real modify pairs); closes the +16 zero append that ECC and the gzip check cannot see (Revit 2021/2024 refuse it)
             try:
                 import cfb as _c

@@ -40,5 +40,14 @@ def test_table_only_id_refused():
 def test_untouched_passes():
     from savegate.rvt_elements import elements
     b = open(fs[0], 'rb').read()
-    ad = RvtAdapter(elements_fn=elements); ad.snapshot(b); ad.snapshot(_out(b, False))
+    ad = RvtAdapter(elements_fn=elements); ad.snapshot(b); ad.snapshot(b)
     assert ad.extra_checks({}) == []
+
+
+def test_restored_same_rows_not_elemtable():
+    """same rows re-deflated: no ElemTable id finding (c1x-opusadds 11-23: the layer-1 rule still refuses it as restored_unchanged)"""
+    from savegate.rvt_elements import elements
+    b = open(fs[0], 'rb').read()
+    ad = RvtAdapter(elements_fn=elements); ad.snapshot(b); ad.snapshot(_out(b, False))
+    kinds = [k for k, _ in ad.extra_checks({})]
+    assert 'elemtable' not in kinds and 'restored_unchanged' in kinds, kinds
