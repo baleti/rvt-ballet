@@ -42,7 +42,13 @@ def dit_next(x, now, drows=0, newname=None, old_key=0):
     nwords = lambda r: _name_words(U.unpack_from(x, r+12)[0])
     epb = lambda r: U.unpack_from(x, r + 12 + 4 * nwords(r) + 4)[0]
     best = max(epb(r) for r in recs)           # newest epB
-    tops = [r for r in recs if epb(r) == best]
+    tops = [r for r in recs if epb(r) == best]; still = set()
+    if len(tops) > 2:      # c3x-opusdiag 2026-11-23: 2025 Electrical sample holds TWO saves (34, 35) with the newest epB in each mirrored half; Revit supersedes only the newest save's pair (incremental twin)
+        sv = lambda r: U.unpack_from(x, r + 12 + 4 * nwords(r) + 16)[0]; top = max(sv(r) for r in tops)
+        prev = [r for r in tops if sv(r) < top]; tops = [r for r in tops if sv(r) == top]
+        if prev:      # a counter that did not move between the two newest saves does not move now either (twin: counter 408 kept)
+            pc = struct.unpack_from('<10I', x, prev[0] + 12 + 4 * nwords(prev[0]) + 24); cc = struct.unpack_from('<10I', x, tops[0] + 12 + 4 * nwords(tops[0]) + 24)
+            still = {6 + k for k in range(10) if pc[k] == cc[k]}
     assert len(tops) == 2, 'expected the mirrored pair, got %d' % len(tops)
     y = bytearray(x); U.pack_into(y, 2, U.unpack_from(x, 2)[0] + 1)      # u32 save counter, not one byte (a low byte 0xff must carry)
     for r in sorted(tops, reverse=True):
@@ -51,7 +57,7 @@ def dit_next(x, now, drows=0, newname=None, old_key=0):
         rest = list(struct.unpack_from('<18I', x, r+12+4*nw)); tail = bytes(x[r+L-1:r+L])
         # new record
         nr = rest[:]; nr[0] = rest[1]; nr[1] = rest[1] + 1; nr[3] = now; nr[4] = rest[4] + 1; nr[5] += drows
-        for k in range(6, 16): nr[k] += 1
+        for k in range(6, 16): nr[k] += 0 if k in still else 1
         nr[17] += 1
         nb = struct.pack('<3I', 1, 0xffffffff, hdr[2] + drows) + (_name_block(newname) if newname else nameb) + struct.pack('<18I', *nr) + tail
         # superseded record: count+1, (save,0) inserted after the id, its trailing id word zeroed
