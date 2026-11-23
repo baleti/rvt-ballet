@@ -8,6 +8,7 @@ for p in ('~/rvt-research', '~/rvt-research/write-lab', '~/src/rvt-extract/tools
 import olefile, rvtfmt, rvtw, wledit, rvt_linkadd_build as LB
 def _hook(t, v, tb):
     if issubclass(t, SystemExit): raise v
+    if issubclass(t, OSError): print('REFUSED: cannot read or write a file (%s); nothing written' % v); sys.exit(1)
     print('REFUSED: unsupported or unexpected file layout (%s: %s); nothing written' % (t.__name__, v)); sys.exit(1)
 sys.excepthook = _hook
 ap = argparse.ArgumentParser(); ap.add_argument('before'); ap.add_argument('out'); ap.add_argument('--inst', type=int, required=True)
