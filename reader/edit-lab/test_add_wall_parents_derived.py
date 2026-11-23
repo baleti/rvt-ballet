@@ -29,5 +29,5 @@ def test_parents_derived_vs_rosetta():
         _build(fixed, {})
         r = _check(fixed); assert r.returncode == 0, r.stdout
         os.remove(fixed)
-        _build(old, {'RVT_HDRPAR_ROSETTA': '1'})
+        _build(old, {'RVT_HDRPAR_ROSETTA': '1', 'RVT_ADD_PARENTS_FORCE': '1'})      # keep the bad output: rvt_aw_auto now refuses it (rvt-ballet parents gate)
         r = _check(old); assert r.returncode == 1 and 'deletion parent 0 does not exist' in r.stdout, r.stdout
