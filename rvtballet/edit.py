@@ -807,6 +807,7 @@ def _rvtedit_pass(a, b, ops):
                         try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
                         except Exception: _fy = 0
                         if _fy not in WALL_MOVE_YEARS: raise EditError('element %d is a wall: wall move is only Revit-verified on %s files (this file is %s): refused, nothing changed' % (o['eid'], '/'.join(map(str, WALL_MOVE_YEARS)), _fy or 'unknown'))
+                        if o['dz'] and os.environ.get('RVTBALLET_WALL_MOVE_DZ') != '1': raise EditError('element %d is a wall: a vertical move is refused (only horizontal wall moves are Revit-verified; a vertical move would shift the location line and faces while the Base Offset parameter keeps its old value); nothing changed' % o['eid'])      # c1x-opusmoves 2026-11-23: dz was accepted with no VM evidence (Facades 2024 802696: GLine/planes z +1, base offset untouched); twin opm_wdz802696 queued
                         _wb = _wall_not_isolated(ed, o['eid'])
                         if _wb and all(r.startswith('hosts ') for r in _wb) and os.environ.get('RVTBALLET_ENABLE_WALL_COMOVE') == '1':
                             _move_wall_with_hosted(ed, o); continue
