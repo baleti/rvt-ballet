@@ -68,6 +68,16 @@ def members(payload, start):
     return out
 
 import os
+def _fixed_tail(k):
+    """k empty fixed-Huffman blocks (10 bits each: BFINAL, BTYPE=01, EOB 0000000), the last one final, byte-padded: 2..5 bytes for k=1..4"""
+    bits=[]
+    for i in range(k): bits+=[1 if i==k-1 else 0,1,0]+[0]*7
+    out=bytearray((len(bits)+7)//8)
+    for i,b in enumerate(bits):
+        if b: out[i>>3]|=1<<(i&7)
+    return bytes(out)
+_FIXED_TAILS=tuple(_fixed_tail(k) for k in (1,2,3,4))
+
 def deflate_to_size(raw, target, pick=None):
     """raw-deflate stream of exactly `target` bytes that inflates to raw (padding with empty stored blocks)"""
     best=None; cands=[]
@@ -77,7 +87,7 @@ def deflate_to_size(raw, target, pick=None):
             for strat in (zlib.Z_DEFAULT_STRATEGY, zlib.Z_FILTERED):
                 co=zlib.compressobj(lvl,zlib.DEFLATED,-15,mem,strat)
                 z=co.compress(raw)+co.flush(zlib.Z_FULL_FLUSH)
-                for fin in (b'\x03\x00', b'\x01\x00\x00\xff\xff'):
+                for fin in _FIXED_TAILS:      # c4x-opusadds 2026-11-23: always end with an empty FIXED final block, as Revit does (a STORED final block = 8/8 VM FAIL on re-stored Latest)
                     s=len(z)+len(fin)
                     pad=target-s
                     if pad>=0 and pad%5==0:
