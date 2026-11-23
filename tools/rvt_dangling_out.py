@@ -10,7 +10,7 @@ P = re.compile(r'EID\((\d+)\)')
 
 def dangling(path):
     R = {int(k[0]): (str(k[1]), str(r.get('fields'))) for k, r in rvt_xcache.get_x(path)['recs'].items()}
-    return {(i, c, int(x)) for i, (c, s) in R.items() for x in P.findall(s) if int(x) < 2 ** 40 and int(x) not in R}
+    return {(i, c, int(x)) for i, (c, s) in R.items() for x in P.findall(s) if int(x) < 2 ** 40 and not 0xFFFFFF00 <= int(x) <= 0xFFFFFFFF and int(x) not in R}      # 4-byte ids (2020-2023) are read unsigned: -1..-256 (InvalidElementId, designOption -4) are not element ids (c7x-opusmoves: 14 false hits on a 2023 level delete)
 
 
 def new_dangling(base, out):
