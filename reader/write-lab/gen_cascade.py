@@ -157,7 +157,7 @@ def latest_edit(raw,cats,W,closure_ids=()):
 if __name__=='__main__':
     ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True)
     ap.add_argument('--tmpl-part',required=True); ap.add_argument('--part',required=True,help='build partition (must be the newest element partition)')
-    ap.add_argument('--name'); ap.add_argument('--bump-family-row',action='store_true',help='set the edited Family ElemTable row triple f1,f2 to the newest episode (Revit incremental-save twin: 111028 (534,1240,1007) -> (534,1253,1253))'); ap.add_argument('--triple-src',action='store_true',help='experiment: keep each source ElemTable row triple (like rvt_dup_type_gen) instead of the newest'); ap.add_argument('--episode',type=int,help='experiment: regen-history EpisodeId of the new type header (Revit twin: its new save episode)'); ap.add_argument('--keep-flag10',action='store_true',help='keep the source header flag bit 0x10 (Revit clears it on a fresh duplicate)'); ap.add_argument('--first-id',type=int); ap.add_argument('--twin'); ap.add_argument('--twin-part')
+    ap.add_argument('--name'); ap.add_argument('--bump-family-row',action='store_true',help='set the edited Family ElemTable row triple f1,f2 to the newest episode (Revit incremental-save twin: 111028 (534,1240,1007) -> (534,1253,1253))'); ap.add_argument('--triple-src',action='store_true',help='experiment: keep each source ElemTable row triple (like rvt_dup_type_gen) instead of the newest'); ap.add_argument('--episode',type=int,help='experiment: regen-history EpisodeId of the new type header (Revit twin: its new save episode)'); ap.add_argument('--keep-flag10',action='store_true',help='keep the source header flag bit 0x10 (Revit clears it on a fresh duplicate)'); ap.add_argument('--first-id',type=int); ap.add_argument('--supersede',choices=('family','family+src'),help='experiment (c3x-opusdiag 2026-11-23, Revit incremental twin): write the edited Family (and with family+src also unchanged copies of the source type + subs) as SUPERSEDING COPIES in the build partition, before the new elements, instead of patching the old-partition record; no ElemTable row change'); ap.add_argument('--twin'); ap.add_argument('--twin-part')
     a=ap.parse_args(); ROOT=a.src
     import gen_fill_rules as R
     yr=R.rvt_year(a.seed)
@@ -219,8 +219,14 @@ if __name__=='__main__':
                             if any(o<=i<e for i in di): print('   field',fn,o,e,'ours',x[o:e].hex(),'twin',y[o:e].hex(),'src',T[[k for k in M if M[k]==nid][0]]['hdr'][o:e].hex())
             if row[:8]!=t['row'][:8] or row[20:]!=t['row'][20:]: bad+=1; print('DIFF',nid,'row',row.hex(),t['row'].hex())
         print('TWIN', 'EQUAL' if not bad else 'DIFFER %d'%bad); sys.exit(0 if not bad else 1)
+    if a.supersede:
+        if a.part==a.tmpl_part: die('--supersede needs a build partition other than the template partition')
+        tf=gv.template(FAM); g.new.append((fh,g.stamp(fr),tf['item'],FAM))      # Revit twin /35 order: Family copy, source copies, then the new elements
+        if a.supersede=='family+src':
+            for s_ in [ROOT]+sorted(t for t in T if t!=ROOT): g.new.append((T[s_]['hdr'],g.stamp(T[s_]['rec']),T[s_]['item'],s_))
+        print('superseding copies',[x[3] for x in g.new])
     for hdr,rec,item,row,nid in built: g.new.append((hdr,rec,item,nid)); g.rows.append(row)
-    if not os.environ.get('WL_CASCADE_NO_FAMILY'):      # experiment switch only
+    if not os.environ.get('WL_CASCADE_NO_FAMILY') and not a.supersede:      # experiment switch only
         gv.replace_existing(FAM,hdr=fh,rec=fr); g.edits=getattr(g,'edits',[])+gv.edits
     if a.bump_family_row:
         ep=(tr or g.best_triple(own_partition=True))[1]; RW=g.RW; _ge=g.e.global_edit
