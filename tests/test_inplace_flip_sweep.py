@@ -9,9 +9,9 @@ HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 OFFS = [595458, 621827, 889260, 1192298, 1344456, 1787297, 1847214, 2027342, 2351409, 2535860, 2544961, 2757098, 3074850,
         3174714, 3247643, 3336974, 3776073, 3842841, 3953304, 4278345, 4681557, 4970705, 5007982, 5270762]
-if 'SAMPLE' in os.environ:    # other sample: N offsets spread over the file (never the first/last 1%)
+if os.environ.get('OFFLIST'): OFFS = [int(x) for x in os.environ['OFFLIST'].split(',')]    # explicit offsets, e.g. OLE header/FAT/directory region
+elif 'SAMPLE' in os.environ:    # other sample: N offsets spread over the file (never the first/last 1%)
     n = int(os.environ.get('OFFS', 8)); sz = os.path.getsize(S); OFFS = [int(sz * (0.02 + 0.96 * (i + .5) / n)) for i in range(n)]
-elif os.environ.get('OFFLIST'): OFFS = [int(x) for x in os.environ['OFFLIST'].split(',')]    # explicit offsets, e.g. OLE header/FAT/directory region
 else: OFFS = OFFS[:int(os.environ.get('OFFS', len(OFFS)))]
 T = tempfile.mkdtemp(); fails = []; ctl = None
 try:
