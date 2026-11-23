@@ -18,7 +18,7 @@ def _shrinkpad(payload,st,partition=False):
     return payload+b'\0'*(cap-len(payload)) if len(payload)<cap else payload
 class Editor:
     def __init__(self, path):
-        self.m=wlrec.Model(path); self.parts={}; self.globals={}
+        self.m=wlrec.Model(path); self.parts={}; self.globals={}; self._src=path
     def part(self,pn):
         if pn not in self.parts: self.parts[pn]=wlpart.Partition(self.m.parts[pn]['stream'],hs=12+self.m.IDW)
         return self.parts[pn]
@@ -83,6 +83,8 @@ class Editor:
         except ValueError: mem=rvtw.gz_member(new,P[st0:st0+10],None)
         self.globals[name]=(s,P[:st0]+mem+(P[end:] if os.environ.get('KEEPREST') else b''))
     def save(self,dst):
+        _s=getattr(self,'_src',None)      # c3x-opusjudge 2026-11-23: never write over the input (39 lab writers had no guard; gen_fill committed in place)
+        if _s and os.path.exists(dst) and os.path.exists(_s) and os.path.samefile(_s,dst) and os.environ.get('WLEDIT_INPLACE')!='1': raise RuntimeError('refusing to save over the input file %s (never in place; WLEDIT_INPLACE=1 overrides)'%dst)
         c=self.m.c
         for pn,pt in self.parts.items():
             payload=pt.rebuild()
