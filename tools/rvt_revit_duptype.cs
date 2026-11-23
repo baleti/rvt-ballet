@@ -5,6 +5,8 @@ string file = @"__FILE__".Replace("/", "\\"); string outp = @"__OUT__".Replace("
 var log = new StringBuilder();
 try {
   var op = new OpenOptions(); op.Audit = false;
+  bool inplace = "__INPLACE__" == "1";      // incremental Save of a copy: Revit writes only what the edit needs (no SaveAs restructuring)
+  if (inplace) { System.IO.File.Copy(file, outp, true); file = outp; }
   var d = app.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(file), op);
   using (var t = new Transaction(d, "dup types")) {
     t.Start();
@@ -18,8 +20,8 @@ try {
     }
     t.Commit();
   }
-  var so = new SaveAsOptions(); so.OverwriteExistingFile = true; so.Compact = false;
-  d.SaveAs(outp, so);
+  if (inplace) { d.Save(); }
+  else { var so = new SaveAsOptions(); so.OverwriteExistingFile = true; so.Compact = false; d.SaveAs(outp, so); }
   d.Close(false);
   log.AppendLine("RESULT ok saved " + outp);
 } catch (Exception ex) { log.AppendLine("RESULT fail " + ex.GetType().Name + " " + ex.Message); }
