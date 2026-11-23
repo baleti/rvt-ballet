@@ -310,6 +310,12 @@ def main():
                     try: same=graw(S,nme)[1]==graw(si['S'],nme)[1]
                     except Exception: same=False
                     if same: E('stream %s re-stored with unchanged content (stored bytes differ from the seed, decompressed bytes equal): keep the seed stored bytes'%nme)
+                    # c4x-opusadds 2026-11-23: Revit ends every Global deflate with an empty FIXED final block; 8/8 re-stores ending in an empty
+                    # STORED final block were VM FAIL, 3/3 ending fixed PASS (single-variable VM twins pending -> warning until confirmed)
+                    try:
+                        import deflate_blocks; _r=rvtw.Stream(S[nme].data).payload; _g=_r.find(rvtw.GZ); _raw,_end=rvtw.read_member(_r,_g)
+                        if deflate_blocks.final_type(_r[_g+10:_end-8])==0: W('stream %s deflate ends with an empty STORED final block (Revit ends fixed; VM FAIL pattern)'%nme)
+                    except Exception as _ex: W('stream %s final-block check could not run (%s)'%(nme,str(_ex)[:60]))
             sh={i for _,i in sw['hdr']}; new=set(hid)-sh; gone=sh-set(hid)
             if new and not os.environ.get('VCHECK_NO_OWNED'):
                 for _m in owned_share(a.file,sorted(new),set(rows),Wd): E(_m)
