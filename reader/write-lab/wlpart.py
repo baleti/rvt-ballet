@@ -130,12 +130,18 @@ class Partition:
                 # c5x-rvttype 2026-11-13: the record-chain walk stops early (members cut mid-record at 131072, or hs mismatch): cutting at the last walked A would push ~all bytes into the next member and give a >131088 member = CorruptModelException in Revit (vendor Structural 2024)
                 raise AssertionError('cannot re-split member %d safely: record walk covers %d of %d bytes (limit %d); refused, nothing written'%(j,pos[-1] if pos else 0,len(buf),self.LIMIT))
             if resize and len(buf)>self.LIMIT and pos:
-                if not (j+1<self.n and len(self.gaps[j])==32 and self.mem[j+1]['hs']==hs and self.mem[j+1].get('f1',4)==4):      # c1x-rvtlink 2026-11-22: never push overflow into a member that is a piece (frame code 5/6/7) of a record cut mid-record: give the overflow its own new member
+                ones=(1<<(8*(self.hs-12)))-1      # c7x-opusyears 2026-11-23: chain terminators (id all ones, empty body) END their member in every Revit-written file (2017-2026 samples); the overflow of a member that ends at one was carried INTO the next section's member = Revit 2021 CorruptModelException (j51 long4000 RAW)
+                tends=[p+hs+4 for p in [-4]+pos if p+4+(self.hs-12)<=len(buf) and p+hs<=len(buf) and int.from_bytes(buf[p+4:p+4+(self.hs-12)],'little')==ones and struct.unpack_from('<I',buf,p+hs-4)[0]==0]
+                tin=[t for t in tends if 0<t<=self.LIMIT and t<len(buf)]
+                lim_cut=pos[bisect.bisect_right(pos,self.LIMIT-4)-1]+4 if bisect.bisect_right(pos,self.LIMIT-4) else None
+                term_in_carry=any(t>(max(tin) if tin else (lim_cut or 0)) for t in tends)
+                if not (j+1<self.n and len(self.gaps[j])==32 and self.mem[j+1]['hs']==hs and self.mem[j+1].get('f1',4)==4) or term_in_carry:      # c1x-rvtlink 2026-11-22: never push overflow into a member that is a piece (frame code 5/6/7) of a record cut mid-record: give the overflow its own new member
                     assert len(self.gaps[j])==32,'cannot add a member after a section end (member %d)'%j
                     self.add_member_after(j)
                 if bisect.bisect_right(pos,self.LIMIT-4)==0:      # c6x-corruptdiag 2026-11-20: no record boundary at or below LIMIT (one record longer than a member: Revit cuts it mid-record). Index -1 used to pick the LAST boundary, i.e. no cut and an oversize member (add_fp 261029 B, r23c 204953 B = CorruptModelException). Refuse instead.
                     raise AssertionError('cannot re-split member %d safely: no record boundary below the member limit %d (a record longer than a member is cut mid-record by Revit); refused, nothing written'%(j,self.LIMIT))
                 cut=pos[bisect.bisect_right(pos,self.LIMIT-4)-1]+4
+                if tin and max(tin)<len(buf): cut=max(tin)      # never leave a terminator inside this member: cut right after the last one that fits
                 self.mem[j+1]['carry']=buf[cut:]+self.mem[j+1].get('carry',b''); self.mem[j+1]['dirty']=True
                 buf=buf[:cut]
             cut_here=resize and len(buf)>self.LIMIT and bool(pos)
