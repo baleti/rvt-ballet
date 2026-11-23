@@ -785,12 +785,18 @@ def _pending(ss, mid, d, new_bytes, manifest, light=False):
     except OSError as e:
         if e.errno in _DISK_ERRNOS: raise DiskError('disk error while applying the edits (%s); the file was not touched and nothing was written. Free disk space and save again.' % e) from e
         raise
-    if str(getattr(d, 'version', '')) in PRE2024_OPS and os.environ.get('RVTBALLET_PRE2024_RECUT') != '1':
+    if str(getattr(d, 'version', '')) in PRE2024_OPS and str(getattr(d, 'version', '')) not in PRE2024_RECUT_YEARS and os.environ.get('RVTBALLET_PRE2024_RECUT') != '1':
         rc = member_recuts(d.buf, r[0])
         if rc is None or rc:
             raise LayoutChanged('Revit %s: this edit makes a record grow past the partition member size limit, so the writer would re-cut %s; Revit %s acceptance of re-cut members is not proven yet (Revit VM), the file was not touched and nothing was written. Use a shorter value.'
                                 % (d.version, ('%d member boundaries in %s' % (len(rc[0][1]), rc[0][0])) if rc else 'members (the layout check could not run)', d.version))
     return r
+
+
+# Revit years whose member RE-CUTS are allowed by default (c4x-opusyears 2026-11-23). EMPTY until a year has >= 3 Autodesk files VM-green with re-cut
+# product-path outputs (rules (b)(c)(d) enforced by _frame_check). Evidence so far (j68A, guard bypassed): 2020 rst_basic + Commercial 4/4 PASS,
+# 2021 rst_basic 2/2 PASS (+ j65 Construction research cascade); third file per year (Residential 2020, Technical_school 2021-2023) pending.
+PRE2024_RECUT_YEARS = set()
 
 
 def member_recuts(src_bytes, out_bytes):
