@@ -34,6 +34,13 @@ if (Tags.Contains("|cemv|")) job("cemv", d => { var all = new FilteredElementCol
 Console.WriteLine("done");'''
 TAGS = [t for t in os.environ.get('WIT_TAGS', 'A,lvl').split(',') if t]
 cs = cs.replace('@@TAGS@@', '|' + '|'.join(TAGS) + '|')
+# c4x-opusadds 2026-11-23: compile only the requested tags' jobs; an unrequested job naming an API missing in that year
+# (Floor.Create is 2022+) failed the WHOLE witness compile on Revit 2021 ('Floor' does not contain a definition for 'Create').
+import re as _re
+def _keep(line):
+    m = _re.match(r'if \(Tags\.Contains\("\|([^|]+)\|"\)\)', line)
+    return m is None or m.group(1) in TAGS
+cs = '\n'.join(l for l in cs.split('\n') if _keep(l))
 os.makedirs(out, exist_ok=True)
 with guest.vmlock():
     guest.put(base, 'C:/wl/wit_base.rvt'); p = guest.fresh(YEAR)
