@@ -537,6 +537,16 @@ def _move_wall_with_hosted(ed, o):
     for p in parents: ed.move(p, o['dx'], o['dy'], o['dz'])      # nested assembly logic moves the parent's sub-components (Trf only); the off-wall check still refuses perpendicular moves
 
 
+def _grp_refuse(ed, o):
+    """a group member (GroupMembership.m_groupId names a real group) is not moved or rotated alone: Revit allows it only in group edit mode, where every
+    instance of the group type changes; a record move would make this instance diverge (Facades 2024 member 837843 of group 840774 was accepted here;
+    the product save already refused it via save.membership, c1x-opusmoves 2026-11-23: defense in depth for apply_full callers)"""
+    if os.environ.get('RVTBALLET_MOVE_ANY') == '1': return
+    try: g = _field64(ed, o['eid'], 'GroupMembership.m_groupId')
+    except (IndexError, KeyError, StopIteration): return
+    if g is not None and not _noid(g): raise EditError('element %d is a member of group %d: moving or rotating one member alone is refused (Revit only allows it in group edit mode, changing every instance); nothing changed' % (o['eid'], g))
+
+
 def _refs_to(ed, ids, exclude):
     """(id, class) of records outside `exclude` whose fields name any of `ids` (raw EID scan of the source record index)"""
     import rvt_xcache, re as _re
@@ -796,6 +806,7 @@ def _rvtedit_pass(a, b, ops):
                 if o['eid'] in deleted: continue      # already removed by an earlier delete's cascade: no second removal
                 deleted += [i for i in _delete(ed, o['eid']) if i not in deleted]
             elif o['op'] == 'move':
+                _grp_refuse(ed, o)
                 if _is_pinned(ed, o['eid']): raise EditError('element %d is pinned (Element.m_locked): moving a pinned element is refused, as Revit does; unpin it first' % o['eid'])
                 _o0 = _trf_or(ed, o['eid'])
                 try:
@@ -833,6 +844,7 @@ def _rvtedit_pass(a, b, ops):
                         if 'Leader.m_type' in ld and struct.unpack_from('<i', _body(ed, o['eid']), ld['Leader.m_type'][2])[0] != 0: raise NotImplementedError('text note with an active leader: moving it is switched off (RVTBALLET_ENABLE_LEADERNOTEMOVE=0)')
                     ed.move_annotation(o['eid'], o['dx'], o['dy'])
             elif o['op'] == 'rotate':
+                _grp_refuse(ed, o)
                 if _is_pinned(ed, o['eid']): raise EditError('element %d is pinned (Element.m_locked): rotating a pinned element is refused, as Revit does; unpin it first' % o['eid'])
                 if any(str(x[1]).startswith('StructFootingUserData.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: rotate refused, it is a structural footing (StructFootingUserData / StructAttachInfo): its box does not follow the placement frame (a 1 ft move measured box shift 0 on rst_basic 2023 512451)' % o['eid'])
                 if any(str(x[1]).startswith('FamInstCurveDriver.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: rotate refused, it is a curve-located family instance (beam / brace: FamInstCurveDriver with its own curve, end joins and cached extents); rotating only its placement frame makes the record inconsistent. Columns and point-located instances are supported' % o['eid'])
