@@ -241,6 +241,12 @@ def main():
             tr_o,wh_o=rvtgen.row_partitions(a.file); tr_s,wh_s=rvtgen.row_partitions(a.seed)
             f0s={}
             for i,pn in wh_s.items(): f0s.setdefault(pn,set()).add(tr_s[i][0])
+            # c3x-opusdiag 2026-11-23: an EXISTING element's ElemTable row may change only to a NEW episode (above every seed episode).
+            # VM cases53 (2025 Electrical): Family 111028 row f1,f2 -> 1252 (= seed max, no new episode) made Revit silently drop the Family,
+            # its FamilySymbol and 2 subs; cases54 (2024, same bump WITH a new episode) kept it. Product edits never change existing rows.
+            _smax=max((max(t[1],t[2]) for t in tr_s.values() if max(t[1],t[2])<0xffffffff),default=0)
+            _rb=[(i,tr_s[i],tr_o[i]) for i in set(tr_o)&set(tr_s) if tuple(tr_o[i])!=tuple(tr_s[i]) and not min(tr_o[i][1],tr_o[i][2])>_smax]
+            if _rb: E('%d existing elements have a changed ElemTable row triple without a new episode (seed max %d), e.g. %s: Revit 2025 drops such elements (VM cases53)'%(len(_rb),_smax,sorted(_rb)[:2]))
             for i in sorted(set(tr_o)-set(tr_s)):
                 pn=wh_o.get(i)
                 if pn is None: W('new element %d: no header found in any partition'%i)
