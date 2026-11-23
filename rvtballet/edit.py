@@ -870,6 +870,7 @@ def _move_roof(ed, o):
     for e, ed_ in plan: ed._rec_edit(e, ed_)
     for e, h in hdrs: g.replace_existing(e, hdr=h)
     pt = g.pt
+    MOVE_EXTRA.extend([s] + lines)
     for st, ln, z in zones: g.edits = getattr(g, 'edits', []) + [(st + ln + 0.25, lambda st=st, ln=ln, z=z: pt.replace(st, ln, z))]      # same length: the next record's A link is unchanged
 
 
@@ -1467,6 +1468,7 @@ def _delete(ed, eid):
     ids = ed.owned_set(eid); ed.delete(*ids); return list(ids)
 
 
+MOVE_EXTRA = []      # c7x-opusmoves: sketch + boundary lines that a roof/floor move rewrites with its element (declared modified by the save path)
 ROOM_HOLDERS = []      # c3x-opusjudge 2026-11-22: plan holders (AreaSchemePlanTopologies 2024 / AllPlanTopologies 2026) whose PlanTopology entry _delete_room removed in this apply; the save path declares them modified (Revit 2026 twin opus_delroom26 changes exactly that entry of 441)
 
 

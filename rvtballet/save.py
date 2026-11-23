@@ -503,6 +503,27 @@ def survivor_parents(src_buf, nb):
         import shutil; shutil.rmtree(d, ignore_errors=True)
 
 
+def outline_shift(src_buf, nb, eid):
+    """{'base': {'outline': [...], 'zone': [...]}, 'out': ...} of element eid (tools/rvt_outline_shift.py in a capped child): the roof/floor move witness"""
+    import subprocess, tempfile, json as _j
+    tl = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools', 'rvt_outline_shift.py')
+    d = tempfile.mkdtemp(prefix='rvtballet-ol-')
+    try:
+        pa, pb = os.path.join(d, 'a.rvt'), os.path.join(d, 'b.rvt')
+        with open(pa, 'wb') as f: f.write(src_buf)
+        with open(pb, 'wb') as f: f.write(nb)
+        _h = _headroom_bytes(); _pre = None
+        if _h is not None and sys.platform != 'win32':
+            _lim = int(max(_cap_from_headroom(_h), 2 ** 28))
+            def _pre():
+                import resource; _hard = resource.getrlimit(resource.RLIMIT_AS)[1]; _l = _lim if _hard == resource.RLIM_INFINITY else min(_lim, _hard); resource.setrlimit(resource.RLIMIT_AS, (_l, _l))
+        r = subprocess.run([sys.executable, tl, pa, pb, str(int(eid))], capture_output=True, text=True, timeout=1800, preexec_fn=_pre, env=dict(os.environ, MALLOC_ARENA_MAX=os.environ.get('MALLOC_ARENA_MAX', '2')))
+        if r.returncode: raise RuntimeError(((r.stderr or r.stdout).strip().splitlines() or ['?'])[-1][:150])
+        return _j.loads(r.stdout.strip().splitlines()[-1])
+    finally:
+        import shutil; shutil.rmtree(d, ignore_errors=True)
+
+
 class Workshared(Exception):
     """in-place save of a workshared (central/local) model: the file carries worksets and a central link the writer does not maintain"""
 
@@ -826,6 +847,7 @@ def _pending_core(ss, mid, d, new_bytes, manifest, light=False):
     from .edit import compose
     e = ss.edits(mid); ops = list(e.ops); ss.applied[mid] = len(ops)
     from . import edit as _ed
+    _ed.MOVE_EXTRA[:] = []
     _ed.ROOM_HOLDERS[:] = []      # c3x-opusjudge: filled by the room-delete cascade during apply_full
     nb, deleted = apply_full(d.buf, ops)
     if _ed.ASM_MOVED:      # c4x-rvtdiff 144: the writer moved a whole nested assembly (parent + sub-components) for one move op: declare every other member as its own move so the gate checks each one
@@ -835,6 +857,7 @@ def _pending_core(ss, mid, d, new_bytes, manifest, light=False):
     else: _readback(d.buf, nb, cops)
     _frame_check(d.buf, nb)
     mf = m.manifest(deleted); echoes = [] if light else derived_echoes(d.buf, nb, cops)
+    if _ed.MOVE_EXTRA: mf['modified'] = sorted(set(mf['modified']) | {'el:%d' % h for h in _ed.MOVE_EXTRA})      # c7x-opusmoves: roof/floor move rewrites its sketch and boundary lines (Revit twin: exactly these)
     if _ed.ROOM_HOLDERS: mf['modified'] = sorted(set(mf['modified']) | {'el:%d' % h for h in _ed.ROOM_HOLDERS})      # room-delete cascade rewrote the plan holder's PlanTopology list (one validated 73-byte entry; member digests still pin the bytes)
     from .edit import last_dirty_members, BACKEND
     dm = last_dirty_members() if BACKEND() == 'rvtedit' and os.environ.get('RVTBALLET_DIRTY_MEMBERS', '1') == '1' else None
@@ -849,6 +872,8 @@ def _pending_core(ss, mid, d, new_bytes, manifest, light=False):
         if dm and len(cops) == 1 and cops[0].get('op') == 'delete' and len(deleted) == 1 and os.environ.get('RVTBALLET_CUT_RULE', '1') == '1': mf['member_pure_cut'] = True      # c2x-rvtsave: each changed dirty member must be the source with ONE span removed (a flip inside the declared member was accepted)
     if mf.get('member_span_max') and len(cops) == 1 and cops[0].get('op') in ('move', 'rotate') and os.environ.get('RVTBALLET_DIFF_BUDGET', '1') == '1': mf['member_diff_bytes_max'] = 256 if cops[0].get('op') == 'move' else 768; mf['member_diff_runs_max'] = 16 if cops[0].get('op') == 'move' else 40
     if WALLROT[0] and mf.get('member_span_max') and len(cops) == 1 and cops[0].get('op') == 'rotate' and 'member_diff_bytes_max' in mf: mf['member_diff_bytes_max'] = 1024; mf['member_diff_runs_max'] = 200
+    if _ed.MOVE_EXTRA and mf.get('member_span_max') and len(cops) == 1 and cops[0].get('op') == 'move':      # c7x-opusmoves: a roof/floor move rewrites origins in 6-7 records and their zone caches (Revit twins: up to ~10 KB apart in a member, 300+ changed bytes); the exact writer byte runs (member_diff_ranges + member_raw_sha256 below) stay the bound
+        mf['member_span_max'] = 65536; mf['member_diff_bytes_max'] = 4096; mf['member_diff_runs_max'] = 1024
     if dm and len(cops) == 1 and cops[0].get('op') == 'set_string' and os.environ.get('RVTBALLET_SPAN_RULE', '1') == '1': mf['member_span_max'] = 8192 + 2 * len(str(cops[0].get('value', '')))      # string edit re-lays the record out: measured prefix/suffix windows: HVAC 1087-2422, Structural 2024 4794-6248 (25 elements in 3 files), 400 same length; widest 6248, a false refusal is the safe direction
     if mf.get('member_span_max') and len(cops) == 1 and cops[0].get('op') in ('move', 'rotate', 'set_num', 'set_string') and os.environ.get('RVTBALLET_RANGE_RULE', '1') == '1':      # set_string added (c2x-rvtsave item 101: equal-length Mark edit accepted in-member window flips)
          # c2x-rvtsave: exact writer byte runs per equal-length dirty member (a flip next to the edit inside the span window was accepted)
@@ -1426,7 +1451,14 @@ def _readback(src_buf, nb, ops):
         if any(r.get('op') == 'rotate' and r['eid'] == o['eid'] for r in mv): continue
         try: cl = _bbox_class(src_buf, o['eid'])
         except Exception: cl = ''
-        if cl and cl not in ('FamilyInstance', 'ImportInstance', 'SWall', 'LinearDimString', 'RvtLinkInstance', 'TextNote', 'Level', 'Grid', 'Viewport'): bad.append('moved element %d: class %s has no readable displacement witness, so the move cannot be verified (refused)' % (o['eid'], cl))
+        if cl in ('ProfileRoof', 'Floor') and os.environ.get('RVTBALLET_ENABLE_ROOFMOVE' if cl == 'ProfileRoof' else 'RVTBALLET_ENABLE_FLOORMOVE') == '1':      # c7x-opusmoves: witnessed by the bounding-box shift check above (header outline + zone cache); no box = no witness
+            try: _ow = outline_shift(src_buf, nb, o['eid'])
+            except Exception as _x: _ow = None; bad.append('moved element %d: %s outline/zone boxes could not be read (%s), so the move cannot be verified (refused)' % (o['eid'], cl, str(_x)[:100]))
+            if _ow is not None:
+                _d = (o['dx'], o['dy'], o['dz']); _pairs = list(zip(_ow['base']['outline'], _ow['out']['outline'])) + list(zip(_ow['base']['zone'], _ow['out']['zone']))
+                if not _ow['base']['outline'] or not _ow['base']['zone'] or len(_ow['base']['zone']) != len(_ow['out']['zone']): bad.append('moved element %d: %s has no header outline / zone box pair to witness the move (refused)' % (o['eid'], cl))
+                elif any(abs((v1[i] - v0[i]) - _d[i % 3]) > 1e-6 * max(1.0, abs(_d[i % 3])) + 1e-6 for v0, v1 in _pairs for i in range(6)): bad.append('moved element %d: %s outline/zone boxes did not shift by the requested (%.4g, %.4g, %.4g)' % (o['eid'], cl, *_d))
+        elif cl and cl not in ('FamilyInstance', 'ImportInstance', 'SWall', 'LinearDimString', 'RvtLinkInstance', 'TextNote', 'Level', 'Grid', 'Viewport'): bad.append('moved element %d: class %s has no readable displacement witness, so the move cannot be verified (refused)' % (o['eid'], cl))
         elif cl in ('FamilyInstance', 'ImportInstance', ''):      # '' = the class index does not list the element (older files): box or record origin must witness
             try: has_box = _bbox_of(src_buf, o['eid']) is not None
             except Exception: has_box = False
