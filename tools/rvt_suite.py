@@ -43,6 +43,7 @@ CASES = {
     (C_SAFE, 'disk-full during save safe'): {'test': 'test_save_enospc_inplace.py', 'years': [2024]},
     (C_SAFE, 'backup + rollback verified'): {'test': 'test_save_overwrite_roundtrip.py', 'years': [2024]},
     (C_SAFE, 'concurrent save and external change refused'): {'test': 'test_save_edit_race.py', 'years': [2024]},
+    (C_SAFE, 'large MEP instance move refused when dependents change'): {'test': ['test_move_guard_mep_connected.py', 'test_save_connected_move_refused.py'], 'pytest': True, 'years': [2024]},
     (C_SAFE, 'hostile string values (non-BMP unicode)'): {'test': 'test_edit_unicode_values.py', 'years': [2024]},
     (C_TYPE, 'change instance type'): {'special': 'change_type'},
     (C_ADD, 'wall'): {'special': 'add_wall'},
@@ -352,9 +353,10 @@ def main():
                 elif 'test' in spec:
                     if y not in spec['years']: st, note = 'FAIL', 'offline safety test covers %s only' % spec['years']
                     else:
-                        r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tests', spec['test'])], capture_output=True, text=True, timeout=1800)
+                        _tl = spec['test'] if isinstance(spec['test'], list) else [spec['test']]; _tp = [os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tests', t) for t in _tl]
+                        r = subprocess.run([sys.executable] + (['-m', 'pytest', '-q'] if spec.get('pytest') else []) + _tp, capture_output=True, text=True, timeout=1800, cwd=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
                         tail = ((r.stdout or '') + (r.stderr or '')).strip().splitlines()[-1:] or ['']
-                        st = 'PASS' if r.returncode == 0 else 'FAIL'; note = 'offline test %s rc=%d (original intact / refusal checked; no Revit open, no output file): %s' % (spec['test'], r.returncode, tail[0][:120])
+                        st = 'PASS' if r.returncode == 0 else 'FAIL'; note = 'offline test %s rc=%d (original intact / refusal checked; no Revit open, no output file): %s' % (','.join(_tl), r.returncode, tail[0][:120])
                 elif 'static' in spec: st, note = spec['static'] if y in spec.get('static_years', [y]) else ('FAIL', 'not verified for %d (static case covers %s only)' % (y, spec['static_years']))
                 elif spec.get('special') == 'change_type': st, note = decide_change_type(y, workdir, not a.no_vm)
                 elif spec.get('special') == 'add_wall': st, note = decide_add_wall(y, workdir, not a.no_vm)
