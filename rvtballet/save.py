@@ -1529,6 +1529,9 @@ def _release_frozen(fn):
             else: os.environ['RVT_CORE_NOCACHE'] = prev
             import gc
             if gc.get_freeze_count(): gc.unfreeze(); gc.collect()
+            if sys.platform.startswith('linux'):      # c5x-opusyears: give the save's freed heap back to the OS: on a 4 MB 2022 template the viewer kept 0.55 GB after SAVE AS, 0.21 GB after malloc_trim (repeated partition decompressions fragment glibc's heap; nothing is referenced)
+                try: import ctypes; ctypes.CDLL('libc.so.6').malloc_trim(0)
+                except Exception: pass
     return w
 def _pre2024_gate(fn):
     import functools
