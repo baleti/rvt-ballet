@@ -13,6 +13,8 @@ Prints one line per file (and per violation)."""
 import sys, os, struct, bisect, zlib
 SPLIT = os.environ.get('RVT_TERM_SPLIT') == '1'      # also check rule (d) in check()/CLI
 CUT = os.environ.get('RVT_TERM_CUT') == '1'      # also check rule (c) in check()/CLI
+EARLY = os.environ.get('RVT_TERM_EARLY') == '1'      # also check rule (a) in check()/CLI
+LIMIT = 131072
 # rule (c), c4x-opusyears 2026-11-23: a member that ends MID-RECORD is full: its raw length is one of these (68 Autodesk samples 2017-2026,
 # 2384 mid-record member ends: 4-byte ids 131072 x538, 131080 x113, 131084 x805; 8-byte ids 131072 x495, 131088 x433; no other size)
 FULL = {4: (131072, 131080, 131084), 8: (131072, 131088)}
@@ -87,6 +89,38 @@ def stream_cut_violations(data, W):
     return cut_violations_of_partition([m['raw'] for m in pt.mem], [len(g) for g in pt.gaps], W)
 
 
+def early_violations_of_partition(raws, gaplens, W):
+    """rule (a), c4x-opusyears 2026-11-24 (logic of the c7x-opusyears cut-rule derivation): a member that ends exactly at a record boundary ends there because
+    (1) the record before is a chain terminator, (2) the record before started in an earlier member (end of a split record), (3) it is the last member of its
+    section, or (4) the following record would not fit (its end would pass LIMIT bytes from the member start). Anything else is an EARLY end:
+    [(member index, member raw length, bytes up to the end of the next record)]. Revit files: 0 early ends (5 samples 2020-2026, 3150 ends)."""
+    import framegen
+    offs = [0]
+    for r in raws: offs.append(offs[-1] + len(r))
+    ones = (1 << (8 * W)) - 1; out = []
+    for a, b in framegen.sections(gaplens, len(raws)):
+        recs, bj = framegen.walk_section2(raws, offs, a, b, W); base = offs[a]
+        starts = sorted(q + 4 for q, h in recs)
+        tends = set(q + 4 + h for q, h in recs if q + 4 + W - base <= len(bj) and int.from_bytes(bj[q + 4 - base:q + 4 + W - base], 'little') == ones)
+        for k in range(a, b - 1):
+            end = offs[k + 1]
+            if end in tends: continue
+            ii = bisect.bisect_left(starts, end)
+            if not (ii < len(starts) and starts[ii] == end): continue      # mid-record end: rule (c)
+            if ii > 0 and bisect.bisect_right(offs, starts[ii - 1]) - 1 < k: continue
+            i = bisect.bisect_right(starts, end); nxt = starts[i] if i < len(starts) else None
+            if nxt is not None and nxt - offs[k] > LIMIT: continue
+            out.append((k, end - offs[k], (nxt - offs[k]) if nxt is not None else -1))
+    return out
+
+
+def stream_early_violations(data, W):
+    import rvtw, wlpart
+    pt = wlpart.Partition(rvtw.Stream(data), 12 + W)
+    if pt.n < 2: return []
+    return early_violations_of_partition([m['raw'] for m in pt.mem], [len(g) for g in pt.gaps], W)
+
+
 def stream_violations(data, W):
     """violations of one Partitions/N stream given its raw CFB stream bytes"""
     import rvtw, wlpart
@@ -113,6 +147,7 @@ def check(f):
         tot += nt; res += [(n,) + x for x in v]
         if SPLIT: res += [(n,) + x for x in split_violations_of_partition([m['raw'] for m in pt.mem], [len(g) for g in pt.gaps], W)]
         if CUT: res += [(n,) + x for x in cut_violations_of_partition([m['raw'] for m in pt.mem], [len(g) for g in pt.gaps], W)]
+        if EARLY: res += [(n,) + x for x in early_violations_of_partition([m['raw'] for m in pt.mem], [len(g) for g in pt.gaps], W)]
     return res, tot
 
 
