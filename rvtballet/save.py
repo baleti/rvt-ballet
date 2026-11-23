@@ -479,6 +479,30 @@ def membership(buf, eids):
         import shutil; shutil.rmtree(d, ignore_errors=True)
 
 
+def survivor_parents(src_buf, nb):
+    """[(survivor, list, deleted id)] for every element that survives a delete and still names a removed element in its header ElementParents
+    lists (m_deletion / m_regenOnly / m_appearanceParents). Revit deletes such a survivor when it loads the file (c3x-opusjudge VM proof, rme_basic 2021
+    dimensions 585317/585318), so the file opens clean but more vanishes than was deleted. Revit's own deletes drop the ids from the lists (17 twins).
+    Runs tools/rvt_survivor_parents.py in a capped child; raises RuntimeError when it cannot check (callers refuse)."""
+    import subprocess, tempfile, re as _re
+    tl = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools', 'rvt_survivor_parents.py')
+    d = tempfile.mkdtemp(prefix='rvtballet-surv-')
+    try:
+        pa, pb = os.path.join(d, 'a.rvt'), os.path.join(d, 'b.rvt')
+        with open(pa, 'wb') as f: f.write(src_buf)
+        with open(pb, 'wb') as f: f.write(nb)
+        _h = _headroom_bytes(); _pre = None
+        if _h is not None and sys.platform != 'win32':
+            _lim = int(max(_cap_from_headroom(_h), 2 ** 28))
+            def _pre():
+                import resource; _hard = resource.getrlimit(resource.RLIMIT_AS)[1]; _l = _lim if _hard == resource.RLIM_INFINITY else min(_lim, _hard); resource.setrlimit(resource.RLIMIT_AS, (_l, _l))
+        r = subprocess.run([sys.executable, tl, pa, pb], capture_output=True, text=True, timeout=1800, preexec_fn=_pre, env=dict(os.environ, MALLOC_ARENA_MAX=os.environ.get('MALLOC_ARENA_MAX', '2')))
+        if r.returncode not in (0, 1) or 'RESULT' not in r.stdout: raise RuntimeError('survivor header check failed: ' + ((r.stdout + r.stderr).strip().splitlines() or ['?'])[-1][:150])
+        return [(int(m.group(1)), m.group(3), int(m.group(2))) for m in _re.finditer(r'FAIL survivor (\d+) names deleted (\d+) in (\w+)', r.stdout)]
+    finally:
+        import shutil; shutil.rmtree(d, ignore_errors=True)
+
+
 class Workshared(Exception):
     """in-place save of a workshared (central/local) model: the file carries worksets and a central link the writer does not maintain"""
 
@@ -1460,6 +1484,10 @@ def _readback(src_buf, nb, ops):
         _nest = {e: ps for e, ps in _nest.items() if ps}
         if _nest:      # Facades 2024: child 593274 listed in parent 593273's m_subInstTable; deleting it alone leaves the parent's raw sub list dangling (no parameter shows it)
             e0 = sorted(_nest)[0]; bad.append('delete would remove element %d, a nested sub-component of surviving element(s) %s: the parent keeps a stale sub-component entry; delete the parent instead' % (e0, ','.join(str(i) for i in _nest[e0])))
+        if os.environ.get('RVTBALLET_SURVIVOR_PARENTS', '1') == '1':      # c7x-opusmoves 2026-11-23: a survivor naming a removed id in its header parent lists is deleted by Revit on load (silent extra delete)
+            try: _sp = survivor_parents(src_buf, nb)
+            except Exception as e: raise OutputUnreadable('the survivors of the delete could not be checked for header parents (%s: %s); nothing was written' % (type(e).__name__, str(e)[:150])) from e
+            if _sp: bad.append('delete leaves %d surviving element(s) that name a removed element in their header parent list (e.g. %d names %d in %s): Revit would delete them too when it opens the file' % (len({x[0] for x in _sp}), _sp[0][0], _sp[0][2], _sp[0][1]))
         _gone = set(a) - set(b)      # dangling references: no survivor may mention a removed id as a numeric value unless it already did before (2025 Snowdon: a LegendComponent referenced the deleted CompoundCeilingType, which the in-use count guard missed)
         if _gone:
             import re as _re
