@@ -524,6 +524,8 @@ def _move_wall_with_hosted(ed, o):
     for p in parents:
         kids.update(ed._nested_children(ed.g.template(p), p))
     if kids - hosted - set(parents): raise EditError('element %d is a wall whose hosted assemblies have sub-components %s not hosted on it: refused, nothing changed' % (eid, sorted(kids - hosted)[:4]))
+    ext = _refs_to(ed, hosted | {eid}, hosted | {eid})
+    if ext: raise EditError('element %d is a wall whose hosted doors/windows are named by other records %s (tags, dimensions, constraints): they would keep the old position; refused, nothing changed' % (eid, ext[:4]))
     other = [(i, ed.g.e.trace(i)[2].get('class')) for i in ed.dependents(eid) if i not in hosted]
     other = [x for x in other if x[1] in ('FamilyInstance', 'LinearDimString')]
     if other: raise EditError('element %d is a wall with dependents other than its hosted doors/windows (%s): refused, nothing changed' % (eid, other[:3]))
@@ -533,6 +535,13 @@ def _move_wall_with_hosted(ed, o):
         if old is None: os.environ.pop('RVTEDIT_MOVE_WALL_DEPS', None)
         else: os.environ['RVTEDIT_MOVE_WALL_DEPS'] = old
     for p in parents: ed.move(p, o['dx'], o['dy'], o['dz'])      # nested assembly logic moves the parent's sub-components (Trf only); the off-wall check still refuses perpendicular moves
+
+
+def _refs_to(ed, ids, exclude):
+    """(id, class) of records outside `exclude` whose fields name any of `ids` (raw EID scan of the source record index)"""
+    import rvt_xcache, re as _re
+    pat = _re.compile(r'EID\((\d+)\)'); ids = set(ids)
+    return [(int(k[0]), str(k[1])) for k, r in rvt_xcache.get_x_ro(ed.src)['recs'].items() if int(k[0]) not in exclude and ids & {int(x) for x in pat.findall(str(r.get('fields')))}]
 
 
 _HOSTMAP = {}
