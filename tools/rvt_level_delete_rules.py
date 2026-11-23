@@ -3,6 +3,7 @@ Revit removes the level, its plan view + view-owned set and its SketchGrid, and 
   A ExtentElem of a section/elevation view: the m_idExtents pair of the level, its DatumPlaneRec and its Leader are removed, the count drops by 1
   B PlanViewRange2 of a plan view: depth-plane slots naming the level are re-pointed to the view's own level, offset += elev(level) - elev(view level)
   C SketchPlane on OnDatumPlaneRef(level): becomes DummyPlaneRef with a Plane object built from the sketch plane's own m_oTrf
+  D SunAndShadowSettings.m_idLevel == level: set to -1 (InvalidElementId), same length (twin opm_lvldel26_5943, 15 sun settings, level 5943)
 Each function returns (record bytes, [(offset, n, new_bytes)]) for rvtedit._rec_edit; byte-exact against Revit's own records apart from the header stamp.
 """
 import sys, os, struct
@@ -60,3 +61,10 @@ def rule_c_spans(g, e, lv):
     tag = lambda n: struct.pack('<H', S.by[n] + 12)
     plane = struct.pack('<4d', 1.0, 1.0, 0.0, 0.0) + b'\x01' + struct.pack('<3d', *O) + struct.pack('<3d', *R[0:3]) + struct.pack('<3d', *R[3:6])
     return rec, [(pr[0][0] + 4, 2, tag('DummyPlaneRef')), (v0[0][0], mi[0][1] - v0[0][0], struct.pack('<I', h) + tag('Plane')), (len(rec), 0, plane)]
+
+def rule_d_spans(g, e, lv):
+    """SunAndShadowSettings e whose m_idLevel is lv -> -1 (Revit twin opm_lvldel26_5943: 15 records, nothing else in them changes)"""
+    T = g.template(e); rec = bytes(T['rec'])
+    f = [(o, e2) for nm, o, e2, v in T['log'] if nm == 'SunAndShadowSettings.m_idLevel']
+    if len(f) != 1 or f[0][1] - f[0][0] != 8 or struct.unpack_from('<Q', rec, f[0][0])[0] != lv: raise ValueError('m_idLevel layout')
+    return rec, [(f[0][0], 8, struct.pack('<q', -1))]
