@@ -93,7 +93,8 @@ def early_violations_of_partition(raws, gaplens, W):
     """rule (a), c4x-opusyears 2026-11-24 (logic of the c7x-opusyears cut-rule derivation): a member that ends exactly at a record boundary ends there because
     (1) the record before is a chain terminator, (2) the record before started in an earlier member (end of a split record), (3) it is the last member of its
     section, or (4) the following record would not fit (its end would pass LIMIT bytes from the member start). Anything else is an EARLY end:
-    [(member index, member raw length, bytes up to the end of the next record)]. Revit files: 0 early ends (5 samples 2020-2026, 3150 ends)."""
+    [(member index, member raw length, bytes up to the end of the next record)]. Revit files: 0 early ends (68 samples 2017-2026).
+    DIAGNOSTIC ONLY, never a gate rule: Revit ACCEPTS early ends (VM-PASS delete outputs carry 2-4 each, shrunk members; c4x-opusyears 2026-11-24)."""
     import framegen
     offs = [0]
     for r in raws: offs.append(offs[-1] + len(r))
