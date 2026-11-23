@@ -8,7 +8,7 @@ R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.ins
 D = os.path.expanduser(os.environ.get('LVLDEL355_TWIN', '~/c2x-diff/opm_lvldel26_355/'))
 if not os.path.exists(D + 'after.rte'): print('skip'); sys.exit(0)
 for k in ('RVTBALLET_DELETE_ANY',): os.environ.pop(k, None)
-os.environ.update(RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_DELETE_LEVEL_CASCADE='1', RVTBALLET_ENABLE_DELETE='1', RVTBALLET_DELETE_ORPHANS='1')
+os.environ.update(RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_DELETE_LEVEL_CASCADE='1', RVTBALLET_ENABLE_DELETE='1', RVTBALLET_DELETE_ORPHANS='1', RVTBALLET_LEVEL_DELETE_GROUNDPLANE='1')      # rule F is research-only: VM j22 one untouched element differs
 from rvtballet import edit
 try: out, gone = edit.apply_full(open(D + 'base.rte', 'rb').read(), [edit.validate_op({'op': 'delete', 'eid': 355})])
 except (edit.EditError, NotImplementedError) as x: print('FAIL level 355 delete refused:', str(x)[:300]); sys.exit(1)

@@ -800,6 +800,54 @@ def _move_viewport(ed, o):
     ed._rec_edit(o['eid'], edits)
 
 
+def _move_roof(ed, o):
+    """Footprint roof move by rule (opt-in RVTBALLET_ENABLE_ROOFMOVE=1), learnt from Revit twin opm_romv1248098 (Facades 2024, MoveElement +1 ft x):
+    exactly 6 elements change, numerically: the roof (footprint GLine.m_origin +d), its VarSketch (every Plane.m_origin and GLine.m_origin +d, its one
+    Envelope reset to [[1,1],[0,0]]), each boundary CurveElem (GLine.m_origin +d), and the header Outline.m_minmax of all of them (+d).
+    Refused when a boundary line references an element outside the sketch (lines picked from / locked to walls: Revit ignores the move, twin
+    opm_romv1247352 changed nothing), when the roof hosts anything, for dz, or for any other layout."""
+    import re as _re, struct as _st
+    eid = o['eid']; g = ed.g
+    if o['dz']: raise EditError('roof %d: only a plan move (dz 0) is witnessed; refused, nothing changed' % eid)
+    if _hosted_on(ed, eid): raise EditError('roof %d hosts elements (skylights, openings): their co-move is not witnessed; refused, nothing changed' % eid)
+    ids = lambda e: {int(x) for l in g.e.trace(e)[3] if l[1] == 'ElementId.m_id' for x in _re.findall(r'(\d+)', str(l[4]))[-1:] if int(x) < 2 ** 40}      # leaf ids one per field: a logged list value is cut at 60 chars (rvt_decode), never parse lists
+    cls = lambda e: g.e.trace(e)[2].get('class')
+    sk = [l for l in g.e.trace(eid)[3] if l[1] == 'ProfileRoof.m_sketchId']
+    if len(sk) != 1: raise EditError('roof %d: no single footprint sketch; refused, nothing changed' % eid)
+    s = _field64(ed, eid, 'ProfileRoof.m_sketchId')
+    if s is None or cls(s) != 'VarSketch': raise EditError('roof %d: sketch %s is not a VarSketch; refused, nothing changed' % (eid, s))
+    _cm = [l for l in g.e.trace(s)[3] if l[1] == 'VarSketch.m_curveObjIdxMap']
+    if len(_cm) != 1: raise EditError('roof %d: sketch %d has no single curve map; refused, nothing changed' % (eid, s))
+    lines = sorted({int(_re.findall(r'(\d+)', str(l[4]))[-1]) for l in g.e.trace(s)[3] if l[1] == 'std::pair< ElementId, int >.first' and _cm[0][2] <= l[2] < _cm[0][3]})
+    if not lines or any(cls(l) != 'CurveElem' for l in lines): raise EditError('roof %d: sketch %d boundary is not plain model lines; refused, nothing changed' % (eid, s))
+    sp = _field64(ed, s, 'Sketch.m_sketchPlaneId'); inside = set(lines) | {s, sp}
+    for l in lines:
+        ext = ids(l) - inside - {l}
+        if ext: raise EditError('roof %d: boundary line %d references %s outside the sketch (picked from / locked to other elements): Revit ignores a move of such a roof (twin opm_romv1247352); refused, nothing changed' % (eid, l, sorted(ext)[:3]))
+    for e in [eid, s] + lines:
+        if g.e.trace(e)[0] != g.pn: raise EditError('roof %d: element %d lives in another partition; refused, nothing changed' % (eid, e))
+        if e in getattr(ed, 'ex_hdr', {}): raise EditError('roof %d: element %d header already rewritten in this save; refused, nothing changed' % (eid, e))
+    d = (o['dx'], o['dy'], 0.0)
+    def shift(e, names, want=None):
+        B = _body(ed, e); f = [l for l in g.e.trace(e)[3] if l[1] in names and l[3] - l[2] == 24]
+        if want is not None and len(f) != want: raise EditError('roof %d: element %d has %d %s fields (expected %d); refused, nothing changed' % (eid, e, len(f), '/'.join(names), want))
+        return [(l[2], 24, _st.pack('<3d', *[a + b for a, b in zip(_st.unpack_from('<3d', B, l[2]), d)])) for l in f]
+    plan = [(eid, shift(eid, ('GLine.m_origin',), len(lines)))]
+    se = shift(s, ('GLine.m_origin',), len(lines)) + shift(s, ('Plane.m_origin',))
+    env = [l for l in g.e.trace(s)[3] if l[1] == 'Envelope.m_corners' and l[3] - l[2] == 32]
+    if not env or len(se) < len(lines) + 1: raise EditError('roof %d: sketch %d layout (%d envelopes) is not the witnessed one; refused, nothing changed' % (eid, s, len(env)))
+    se += [(l[2], 32, _st.pack('<4d', 1.0, 1.0, 0.0, 0.0)) for l in env]      # every sketch surface envelope ends in Revit's reset form [[1,1],[0,0]] (twin: 1 of 3 changed, the other 2 already reset)
+    plan.append((s, se))
+    for l in lines: plan.append((l, shift(l, ('GLine.m_origin',), 1)))
+    hdrs = []
+    for e in [eid, s] + lines:
+        T = g.template(e); h = bytearray(T['hdr']); f = [(a, b) for n, a, b, v in T['hlog'] if n == 'Outline.m_minmax' and b - a == 48]
+        if len(f) != 1: raise EditError('roof %d: element %d header outline not found; refused, nothing changed' % (eid, e))
+        v = _st.unpack_from('<6d', h, f[0][0]); _st.pack_into('<6d', h, f[0][0], *[x + d[i % 3] for i, x in enumerate(v)]); hdrs.append((e, bytes(h)))
+    for e, ed_ in plan: ed._rec_edit(e, ed_)
+    for e, h in hdrs: g.replace_existing(e, hdr=h)
+
+
 def _rvtedit_pass(a, b, ops):
     import rvtedit
     ed = rvtedit.Edit(a); deleted = []; ed._deleted_ids = deleted
@@ -821,6 +869,7 @@ def _rvtedit_pass(a, b, ops):
                     _cls = ed.g.e.trace(o['eid'])[2].get('class')
                     if _cls == 'FamilyInstance' and os.environ.get('RVTBALLET_MOVE_CURTAIN') != '1' and _fi_category(ed, o['eid']) in CURTAIN_PART_CATS: raise EditError('element %d is a %s: its position comes from its host system (curtain grid lines or railing path; Revit rebuilds it from the host), so moving the record alone is refused; nothing was changed' % (o['eid'], CURTAIN_PART_CATS[_fi_category(ed, o['eid'])]))      # c5x-opusyears: same class as the refused curtain delete (Arch_Link_Model 2021 mullion 235199)
                     if _cls == 'Viewport' and os.environ.get('RVTBALLET_ENABLE_VIEWPORTMOVE') == '1': _move_viewport(ed, o); continue
+                    if _cls == 'ProfileRoof' and os.environ.get('RVTBALLET_ENABLE_ROOFMOVE') == '1': _move_roof(ed, o); continue      # c7x-opusmoves: footprint roof by rule (twin opm_romv1248098), opt-in until VM proof
                     if _cls == 'RvtLinkInstance' and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # Revit VM readback: 2024 HVAC, 2025 Structural and 2026 Structural (origin 1,0,0, other links unchanged); other years not verified
                         import re as _re, cfb as _cfb
                         try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
@@ -1443,6 +1492,7 @@ def _delete_level(ed, lv):
             elif c == 'SketchPlane': rec, sp = LR.rule_c_spans(ed.g, s, lv, w); detached.add(s)
             elif c == 'SunAndShadowSettings': rec, sp = LR.rule_d_spans(ed.g, s, lv, w)
             elif c == 'EnergyDataSettings':      # F: ground plane -> lowest remaining Level id (twins opm_lvldel26_355, opm_gp26_5877/5913/2607)
+                if os.environ.get('RVTBALLET_LEVEL_DELETE_GROUNDPLANE') != '1': raise ValueError('the level is the energy-analysis ground plane: rule F (lowest remaining level, twins opm_lvldel26_355/opm_gp26_*) matches Revit record for record, but the Revit VM (j22, 2023-2026, 2 runs each) reads one untouched element differently (viewer 2611 of the Level 2 plan) than after Revit\'s own delete; research only (RVTBALLET_LEVEL_DELETE_GROUNDPLANE=1)')
                 rest = sorted(i for i, (cc, _) in recs.items() if cc == 'Level' and i not in gone)
                 if not rest: raise ValueError('no level left for the energy ground plane')
                 rec, sp = LR.rule_f_spans(ed.g, s, lv, rest[0], w); swaps[s] = (lv, rest[0])

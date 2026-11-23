@@ -6,7 +6,7 @@ R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.ins
 F = os.path.expanduser('~/rvt-research/corpus/2023/68_Construction-DefaultMetric.rte')
 if not os.path.exists(F): print('skip'); sys.exit(0)
 os.environ.pop('RVTBALLET_DELETE_ANY', None)
-os.environ.update(RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_DELETE_LEVEL_CASCADE='1', RVTBALLET_ENABLE_DELETE='1', RVTBALLET_PRE2024_OPS='1', RVTBALLET_DELETE_ORPHANS='1')
+os.environ.update(RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_DELETE_LEVEL_CASCADE='1', RVTBALLET_ENABLE_DELETE='1', RVTBALLET_PRE2024_OPS='1', RVTBALLET_DELETE_ORPHANS='1', RVTBALLET_LEVEL_DELETE_GROUNDPLANE='1')
 from rvtballet import edit
 import rvt_dangling_out as DO
 out, gone = edit.apply_full(open(F, 'rb').read(), [edit.validate_op({'op': 'delete', 'eid': 355})])
