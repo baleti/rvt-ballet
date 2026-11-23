@@ -135,6 +135,51 @@ def owned_share(path,new_ids,rowset,W,cap=200):
                 if True: out.append('new element %d references %d (%s = %d): a sub-element owned by another element; a record-only clone of an owner type is silently dropped by Revit (VM cases41)'%(n,v,nm,ow))
         del g; _gc.collect()
     return out
+def family_absorbed(path,new_ids,W):
+    """c5x-opusdiag 2026-11-23 (Revit Duplicate twin + VM cases46): a NEW CategoryElem/GStyleElem/FontElem owned by a NEW type must be
+    listed in the absorbed (id, index) set (ElementIdIndexPairSet) of that type's Family; Revit 2025 silently dropped a cascade
+    clone (type + its sub-elements, records byte-equal to Revit's) whose Family was not edited. Returns error strings."""
+    import gc as _gc, collections as _co
+    try: import rvtgen
+    except ImportError: return []
+    tr,wh=rvtgen.row_partitions(path); newset=set(new_ids); out=[]; info={}
+    by=_co.defaultdict(list)
+    for n in new_ids: by[wh.get(n)].append(n)
+    for p,ns in by.items():
+        if not p: continue
+        g=rvtgen.Gen(path,part=p)
+        for n in ns:
+            try: T=g.template(n)
+            except Exception: continue
+            L={}
+            for nm,o,e,_ in T['log']:
+                if e-o==W and nm not in L: L[nm]=int.from_bytes(T['rec'][o:e],'little',signed=True)
+            info[n]=(T['cls'],L)
+        del g; _gc.collect()
+    need=_co.defaultdict(list)      # family -> new sub ids
+    for n,(c,L) in info.items():
+        if c not in ('CategoryElem','GStyleElem','FontElem'): continue
+        own=L.get('CategoryElem.m_ownerId',L.get('FontElem.m_ownerId'))
+        if c=='GStyleElem':
+            cat=L.get('GStyleElem.m_categoryId'); own=info.get(cat,(None,{}))[1].get('CategoryElem.m_ownerId') if cat in newset else None
+        if own is None or own not in newset or own not in info: continue
+        fam=info[own][1].get('Element.m_famId')
+        if fam is not None and fam>=0: need[fam].append(n)
+    for fam,subs in need.items():
+        p=wh.get(fam)
+        if not p: out.append('family %d of new owner type not found'%fam); continue
+        g=rvtgen.Gen(path,part=p)
+        try: T=g.template(fam)
+        except Exception as ex: out.append('family %d not decodable (%s)'%(fam,ex)); continue
+        got=set(); E_=W+4
+        for nm,o,e,_ in T['log']:
+            if nm=='ElementIdIndexPairSet.m_data' and e-o>=4:
+                c=int.from_bytes(T['rec'][o:o+4],'little')
+                if e-o==4+c*E_: got|={int.from_bytes(T['rec'][o+4+k*E_:o+4+k*E_+W],'little',signed=True) for k in range(c)}
+        miss=[x for x in subs if x not in got]
+        if miss: out.append('new sub-elements %s of a new type are not in the absorbed set of family %d: Revit drops such a cascade (VM cases46)'%(sorted(miss),fam))
+        del g; _gc.collect()
+    return out
 _WCACHE={}
 def walk_all(info):
     k=id(info)
@@ -255,6 +300,7 @@ def main():
             sh={i for _,i in sw['hdr']}; new=set(hid)-sh; gone=sh-set(hid)
             if new and not os.environ.get('VCHECK_NO_OWNED'):
                 for _m in owned_share(a.file,sorted(new),set(rows),Wd): E(_m)
+                for _m in family_absorbed(a.file,sorted(new),Wd): E(_m)
             dele=set()
             if a.manifest:
                 mm=json.load(open(a.manifest)); dele=set(mm.get('deleted',[])) if isinstance(mm,dict) else set()
