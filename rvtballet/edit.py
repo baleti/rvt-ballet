@@ -8,6 +8,7 @@ EL = os.path.expanduser(os.environ.get('RVTBALLET_EDITLAB', '~/rvt-research/edit
 BACKEND = lambda: os.environ.get('RVTBALLET_EDIT_BACKEND', 'wledit')
 DEFAULT_FIELD = 'ParamValueAString.m_value'
 FIELDS = ('ParamValueAString.m_value', 'DatumPlane.m_text', 'DBView.m_viewName', 'SymbolInfo.m_name')   # string fields validated in write-lab (e3/e4)
+LINKNAME_FIELD = 'RvtLinkInstance.m_name'      # opt-in only (RVTBALLET_ENABLE_LINKNAME=1), see validate_op
 
 
 class EditError(Exception): pass
@@ -187,7 +188,9 @@ def validate_op(op):
         return {'op': 'set_string', 'eid': op['eid'], 'field': 'ParamValueAString.m_value', 'value': op['value'], 'match': None, 'pid': pid, 'pids': cands, 'param': op.get('param'), 'kind': 'AString', 'expect': op.get('match')}
     _check_text(op['value'])
     f = op.get('field') or DEFAULT_FIELD
-    if f not in FIELDS: raise EditError('field %r is not writable (writable: %s)' % (f, ', '.join(FIELDS)))
+    if f == LINKNAME_FIELD and os.environ.get('RVTBALLET_ENABLE_LINKNAME') == '1':      # c7x-opusyears 2026-11-23: Revit link instance Name, opt-in research (VM PASS 1 file: Revit 2022 rst_basic, j54); not in FIELDS so no year gets it by default
+        if BACKEND() != 'rvtedit': raise EditError('renaming a link instance needs the rvtedit backend (RVTBALLET_EDIT_BACKEND=rvtedit)')
+    elif f not in FIELDS: raise EditError('field %r is not writable (writable: %s)' % (f, ', '.join(FIELDS)))
     m = op.get('match')
     if m is not None and not isinstance(m, str): raise EditError('match must be a string')
     return {'op': 'set_string', 'eid': op['eid'], 'field': f, 'value': op['value'], 'match': m}
@@ -865,7 +868,7 @@ def _rvtedit_pass(a, b, ops):
             elif o['op'] == 'set_string' and o.get('kind') == 'AString': _set_string_by_pid(ed, o)
             elif o['field'] == 'ParamValueAString.m_value': ed.set_string(o['eid'], o['match'], o['value'])
             else:
-                if o['field'] in ('DatumPlane.m_text', 'DBView.m_viewName', 'SymbolInfo.m_name'): _check_element_name(o['value'])
+                if o['field'] in ('DatumPlane.m_text', 'DBView.m_viewName', 'SymbolInfo.m_name', LINKNAME_FIELD): _check_element_name(o['value'])
                 if o['field'] in ('DatumPlane.m_text', 'DBView.m_viewName'): _check_datum_name_unique(a, o)
                 if o['field'] == 'SymbolInfo.m_name': _check_symbol_name_unique(a, o)
                 ed._str_edit(o['eid'], o['field'], o['value'], o['match'])
