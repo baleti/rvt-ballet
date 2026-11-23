@@ -368,6 +368,20 @@ class Edit:
                 nb=struct.pack('<d' if kind=='Double' else '<i',value); assert len(nb)==vl[3]-vl[2]
                 self._rec_edit(eid,[(vl[2],vl[3]-vl[2],nb)]); return
         raise KeyError('param %d (%s) not stored on %d'%(pid,kind,eid))
+    def joined_walls(self,eid):
+        """walls named inside the join fields (Join*/EndInfo*) of wall eid's record; [] for non-walls"""
+        e=self.g.e; pn,i,r,log,q=e.trace(eid)
+        if r.get('class')!='SWall': return []
+        W=self.g.W; j=e.m.parts[pn]['joined']; out=set(); _ids=set(e.m.ids)
+        for l in log:
+            if 'Join' not in l[1] and 'EndInfo' not in l[1]: continue
+            for k in range(l[2],l[3]-W+1):
+                v=int.from_bytes(bytes(j[k:k+W]),'little')
+                if v!=eid and v not in out and v in _ids:
+                    try:
+                        if e.trace(v)[2].get('class')=='SWall': out.add(v)
+                    except Exception: pass
+        return sorted(out)
     def dependents(self,eid):
         """elements whose header deletion list names eid (they die with it): raw search of the id in the header region, then a decode of the owning headers"""
         import struct,re,bisect
@@ -1404,6 +1418,8 @@ if __name__=='__main__':
         elif k=='cpg': print('group copy',ed.add_group_copy(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))
         elif k=='cp' and not os.environ.get('RVTEDIT_COPY_FORCE') and [d for d in ed.dependents(int(a[0])) if ed.g.e.trace(d)[2]['class'] not in ('RbsHvacSystem','IndependentTag')]:
             sys.stderr.write('REFUSED: element %s owns dependent element(s) %s (its header deletion list names them); copying it corrupts the model (RVTEDIT_COPY_FORCE=1 overrides)\n'%(a[0],[(d,ed.g.e.trace(d)[2]['class']) for d in ed.dependents(int(a[0]))][:6])); sys.exit(4)
+        elif k=='cp' and not os.environ.get('RVTEDIT_COPY_JOINED') and ed.joined_walls(int(a[0])):      # c3x-opusjudge 2026-11-23: a cloned wall keeps the source's join partners (one-sided joins at the new place); 2021 rme 625406 clone = CorruptModel, 3 single-variable fixes (bbox, join swap, header parent drop) = no Revit result
+            sys.stderr.write('REFUSED: wall %s is joined to wall(s) %s; a copy would carry stale one-sided joins (RVTEDIT_COPY_JOINED=1 overrides)\n'%(a[0],ed.joined_walls(int(a[0]))[:6])); sys.exit(4)
         elif k=='cp': _nc=ed.add_copy(int(a[0]),float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0); ed.new_copies=getattr(ed,'new_copies',[])+[(int(a[0]),_nc,(float(a[1]),float(a[2]),float(a[3]) if len(a)>3 else 0.0))]; print('copy',_nc)
         elif k=='av': ed.last_view=ed.add_view(int(a[0]),a[1]); print('new view',ed.last_view)
         elif k=='as': ed.last_sheet=ed.add_sheet(int(a[0]),a[1],a[2]); print('new sheet',ed.last_sheet)
