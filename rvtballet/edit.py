@@ -732,11 +732,7 @@ def _change_type(ed, o):
     mid = _field64(ed, o['type_eid'], 'FamilySymbol.m_masterId')      # surrogate/derived symbol: Revit API ChangeTypeId refused it (2024 HVAC: 1530089, m_masterId=1379030, empty name)
     if mid is not None and not _noid(mid) and os.environ.get('RVTBALLET_TEST_ALLOW_DERIVED_TYPE') != '1': raise EditError('type %d is a derived symbol of type %d (FamilySymbol.m_masterId set), not a user type: change_type refused (Revit rejects it)' % (o['type_eid'], mid))
     ed.set_field(o['eid'], 'FamilyInstance.m_masterSymbolId', o['type_eid'], fmt='<I' if _field_w(ed, o['eid'], 'FamilyInstance.m_masterSymbolId')[1] == 4 else '<Q')      # 4-byte id slot on 2020-2023
-    if os.environ.get('RVTBALLET_CHANGETYPE_HDR', '1') == '1':      # c3x-opusjudge 2026-11-23: the header parent lists still named the OLD type (2020 Residential door 147540: m_deletion/m_appearanceParents kept 59780 after the record moved to 59772), so deleting or purging the now-unused old type would take the instance with it; swap the id in the header too
-        g = ed.g
-        if g.e.trace(o['eid'])[0] != g.pn: raise EditError('element %d lives in another partition than this save edits: its header parents cannot be updated with the type; change_type refused' % o['eid'])
-        T = g.template(o['eid']); nh = _hdr_swap_id(T['hdr'], T['hlog'], cur, o['type_eid'], g.W)
-        if nh is not None: g.replace_existing(o['eid'], hdr=nh)
+    _hdr_follow(ed, o['eid'], cur, o['type_eid'], 'change_type')      # c3x-opusjudge 2026-11-23: header m_deletion/m_appearanceParents still named the OLD type (2020 Residential door 147540: 59780 kept after -> 59772); deleting/purging the old type would take the instance with it
 
 
 def _set_room_bounding(ed, o):
@@ -968,6 +964,7 @@ def _set_type_material(ed, src, o):
     w = n[0][3] - n[0][2]
     if w not in (4, 8) or (w == 4 and not 0 < o['target'] < 2 ** 31): raise EditError('unexpected material field width (or target id does not fit it); nothing was changed')
     ed._rec_edit(o['eid'], [(n[0][2], w, struct.pack('<Q' if w == 8 else '<I', o['target']))])
+    _hdr_follow(ed, o['eid'], old, o['target'], 'set_type_material')      # c3x-opusjudge 2026-11-23: the old material stayed a header parent
 
 
 def l_off(l): return l[2]
@@ -1008,6 +1005,7 @@ def _set_type_eid(ed, src, o):
             if v == old: offs[l[2]] = nb
     if ev[0][2] not in offs: raise EditError('internal: the parameter value field was not located; nothing was changed')
     ed._rec_edit(o['eid'], [(off, 8, b) for off, b in sorted(offs.items())])
+    _hdr_follow(ed, o['eid'], old, o['target'], 'set_type_eid')      # c3x-opusjudge 2026-11-23: Revit pair c1xeid swaps 579117 -> 579118 in m_deletion too; ours kept 579117
 
 
 def _set_type_yesno(ed, src, o):
@@ -1465,6 +1463,18 @@ def _hdr_swap_id(hdr, hlog, old, new, W):
         vals = sorted({int.from_bytes(x, 'little', signed=True) for x in ids if x != ob} | {int(new)})
         h[o:e] = _st.pack('<I', len(vals)) + b''.join(v_.to_bytes(W, 'little', signed=True) for v_ in vals); hit = True
     return bytes(h) if hit else None
+
+
+def _hdr_follow(ed, eid, old, new, what):
+    """the header parent lists of EID follow a reference change OLD -> NEW made in its record (Revit pair c1xeid: an ElementId type parameter
+    579117 -> 579118 also turns 579117 into 579118 in the symbol's m_deletion; a change_type does the same for the type). One header change
+    per element per save (a second would rewrite the original header and lose the first). RVTBALLET_HDR_FOLLOW=0 disables (old behaviour)."""
+    if os.environ.get('RVTBALLET_HDR_FOLLOW', '1') != '1' or os.environ.get('RVTBALLET_CHANGETYPE_HDR', '1') != '1': return
+    g = ed.g; done = ed.__dict__.setdefault('_hdr_followed', set())
+    if eid in done: raise EditError('element %d: a second %s in the same save would also rewrite its header parents; save the first change, then make the next; nothing was changed' % (eid, what))
+    if g.e.trace(eid)[0] != g.pn: raise EditError('element %d lives in another partition than this save edits: its header parents cannot follow the %s; refused, nothing was changed' % (eid, what))
+    T = g.template(eid); nh = _hdr_swap_id(T['hdr'], T['hlog'], old, new, g.W)
+    if nh is not None: g.replace_existing(eid, hdr=nh); done.add(eid)
 
 
 def _hdr_drop_ids(hdr, hlog, ids, W):

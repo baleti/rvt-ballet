@@ -58,3 +58,22 @@ def test_real_door_header_follows_type():
     lines = [l for l in r.stdout.splitlines() if l.startswith('ElementParents.')]
     assert len(lines) == 2, r.stdout[-500:] + r.stderr[-500:]
     assert all('59772' in l and '59780' not in l for l in lines), lines
+
+
+D = os.path.expanduser('~/c2x-diff/c1xeid')
+
+
+@pytest.mark.skipif(not os.path.exists(D + '/base.rvt'), reason='local Revit-made pair c1xeid (HVAC 2024) not present')
+def test_set_type_eid_header_equals_revit():
+    # Revit pair c1xeid: symbol 579392 'Arrow Type' 579117 -> 579118; Revit also swaps the id in the symbol's header m_deletion
+    code = ("import sys,os; sys.path[:0]=[%r, os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research'), os.path.expanduser('~/rvt-research/edit-lab')]\n"
+            "from rvtballet import edit; import rvtgen\n"
+            "B=%r; buf=open(B,'rb').read(); g=rvtgen.Gen(B); log=g.e.trace(579392)[3]\n"
+            "k=[j for j,l in enumerate(log) if l[1]=='NamedParam.m_elemId' and edit._eid_val(l[4])==579117][0]\n"
+            "pid=next(edit._eid_val(log[j][4]) for j in range(k,min(k+12,len(log))) if log[j][1]=='NamedParam.m_paramId')\n"
+            "o=%r; open(o,'wb').write(edit.apply_full(buf,[edit.validate_op({'op':'set_type_eid','eid':579392,'pid':pid,'target':579118})])[0])\n"
+            "print('EQ', bytes(rvtgen.Gen(o).template(579392)['hdr']) == bytes(rvtgen.Gen(%r).template(579392)['hdr']))\n")
+    env = dict(os.environ, RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ENABLE_TYPEEID='1', RVT_GEOM='1')
+    with tempfile.TemporaryDirectory() as d:
+        r = subprocess.run([sys.executable, '-c', code % (R, D + '/base.rvt', os.path.join(d, 'o.rvt'), D + '/after.rvt')], capture_output=True, text=True, env=env, timeout=2400)
+    assert 'EQ True' in r.stdout, r.stdout[-400:] + r.stderr[-600:]
