@@ -20,12 +20,13 @@ async def run():
     for i, v in enumerate(vals):
         d = os.path.join(_T, 'w%d' % i); os.makedirs(d); src = os.path.join(d, 'p.rvt'); shutil.copy(SRC, src); h0 = sha(src); md = os.path.join(_T, 'm%d' % i); os.makedirs(md)
         models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}
-        async with TestClient(TestServer(server.make_app(models))) as c:
+        async with TestClient(TestServer(server.make_app(models)), timeout=__import__("aiohttp").ClientTimeout(total=3000)) as c:
             await c.get('/api/m/m/saveinfo')
             r = await c.post('/api/m/m/edit', json={'op': 'set_string', 'eid': 1365188, 'param': 'Mark', 'value': v, 'match': old}); t = await r.text()
             if r.status != 200: print(repr(v[:6]), 'edit refused', r.status, t[:80]); print(t); raise SystemExit('unexpected refusal')
             r = await c.post('/api/m/m/save', json={}); j = await r.json()
             print(repr(v[:6]), len(v), '->', r.status, j.get('code') or j.get('verify', {}).get('n_unexpected'), str(j.get('error'))[:400])
+            if r.status == 200 and os.environ.get('T_KEEP'): shutil.copy(src, os.environ['T_KEEP'])
             if r.status == 200: assert j['verify']['n_unexpected'] == 0 and sha(src) != h0 and sha(j['backup']) == h0; done += 1
             else: assert sha(src) == h0, 'refused save changed the source'
     assert done == len(vals), done; print('OK', done)
