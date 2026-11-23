@@ -8,7 +8,9 @@ def _spans(pt,base,old,new):
     members is edited inside each member without moving bytes across the boundary"""
     import difflib
     for tag,a0,a1,b0,b1 in reversed(difflib.SequenceMatcher(None,old,new,autojunk=False).get_opcodes()):
-        if tag!='equal': pt.replace(base+a0,a1-a0,new[b0:b1])
+        if tag=='insert' and a0==len(old) and a0>0:      # c5x-opusdiag 2026-11-23: an append at the record END is a zero-length insert at the
+            pt.replace(base+a0-1,1,old[a0-1:a0]+new[b0:b1])      # NEXT record's offset; a delete of that record in the same commit then corrupted the chain: keep it inside
+        elif tag!='equal': pt.replace(base+a0,a1-a0,new[b0:b1])
 def row_partitions(path):
     """(triples {id: (f0,f1,f2)}, where {id: 'Partitions/N'}) for every ElemTable row of a file whose element header is found;
     one vectorised header scan per partition (wlrec.Model), about 3 min and < 3 GB on a 40 MB 2025 sample"""

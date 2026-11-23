@@ -42,7 +42,9 @@ def _spans(pt,base,old,new):
         for i,j in reversed(runs): pt.replace(base+i,j-i,new[i:j])
         return
     for tag,a0,a1,b0,b1 in reversed(difflib.SequenceMatcher(None,old[p:len(old)-q],new[p:len(new)-q],autojunk=False).get_opcodes()):
-        if tag!='equal': pt.replace(base+p+a0,a1-a0,new[p+b0:p+b1])
+        if tag=='insert' and p+a0==len(old) and p+a0>0:      # c5x-opusdiag 2026-11-23: append at the record END (see write-lab rvtgen._spans): keep it inside the record
+            pt.replace(base+p+a0-1,1,old[p+a0-1:p+a0]+new[p+b0:p+b1])
+        elif tag!='equal': pt.replace(base+p+a0,a1-a0,new[p+b0:p+b1])
 class Gen:
     def __init__(self, seed):
         self.e=wledit.Editor(seed); e=self.e; self.W=e.m.IDW; W=self.W
