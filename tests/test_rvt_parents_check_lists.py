@@ -10,7 +10,7 @@ SEED_IDS = [30, 18015, 118390, 441466, 944964]
 NEW = 1384721
 
 
-def _fake(hlog):
+def _fake(hlog, w=8):
     class M:
         def __init__(self, ids): self.ids = ids
     wl = types.ModuleType('wledit')
@@ -18,7 +18,7 @@ def _fake(hlog):
     gen = types.ModuleType('rvtgen')
 
     class Gen:
-        def __init__(self, path): self.e = types.SimpleNamespace(m=M(SEED_IDS + [NEW]))
+        def __init__(self, path): self.e = types.SimpleNamespace(m=M(SEED_IDS + [NEW])); self.W = w
         def template(self, t): return {'hlog': [('ElementParents.' + k, 0, 0, ' '.join('EID(%d)' % i for i in v)) for k, v in hlog.items()]}
     gen.Gen = Gen
     sys.modules['wledit'] = wl; sys.modules['rvtgen'] = gen
@@ -53,3 +53,9 @@ def test_builtin_negative_ids_are_revit_shaped():
     # Revit's own Site 2026 headers: regenOnly [-7109, 146468] (stored unsigned), deletion with built-in parents
     neg = (1 << 64) - 7109
     assert _fake(dict(REVIT, m_regenOnly=[neg, 18015], m_deletion=[(1 << 64) - 2, 30, 118390, 441466, 944964, NEW])) == []
+
+
+def test_builtin_ids_in_4_byte_years():
+    # 2020 rst colpair (VM PASS): deletion [-12 stored as 4294967284, ...]; 4-byte ids in 2020-2023
+    h = dict(REVIT, m_deletion=[(1 << 32) - 12, 30, 118390, 441466, 944964, NEW])
+    assert _fake(h, w=4) == []

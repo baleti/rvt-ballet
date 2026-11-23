@@ -23,9 +23,11 @@ LISTS = ('m_deletion', 'm_regenOnly', 'm_appearanceParents')
 WHAT = {'m_deletion': 'deletion', 'm_regenOnly': 'regenOnly', 'm_appearanceParents': 'appearance'}
 
 
-def eids(v):
-    # ids are signed 64-bit: built-in ids (-1, -2, -7109, ...) may print as 2**64 - n; Revit sorts the lists signed
-    return [(i - (1 << 64) if i >= (1 << 63) else i) for i in (int(x) for x in re.findall(r'EID\((-?\d+)\)', str(v)))]
+def eids(v, w=8):
+    # ids are signed (w bytes: 4 in 2020-2023, 8 in 2024+): built-in ids (-1, -12, -7109, ...) may print as 2**(8w) - n;
+    # Revit sorts the lists signed
+    b = 8 * w
+    return [(i - (1 << b) if (1 << (b - 1)) <= i < (1 << b) else i) for i in (int(x) for x in re.findall(r'EID\((-?\d+)\)', str(v)))]
 
 
 def check(seed, out):
@@ -33,18 +35,24 @@ def check(seed, out):
     base = set(wledit.Editor(seed).m.ids)
     g = rvtgen.Gen(out)
     ids = set(g.e.m.ids)
-    bad = []
+    bad = []; gens = {}
     new = sorted(ids - base)
     for t in new:
         try:
             T = g.template(t)
-        except Exception as ex:          # no decodable header: cannot vouch for it
-            bad.append((t, 'header not decodable: %s' % str(ex)[:80])); continue
+        except Exception as ex:
+            m = re.search(r"record in \['([^']+)'\]", str(ex))      # multi-partition file: the record lives in another partition (2025 Structural col add)
+            try:
+                if not m: raise ex
+                if m.group(1) not in gens: gens[m.group(1)] = rvtgen.Gen(out, part=m.group(1))
+                T = gens[m.group(1)].template(t)
+            except Exception as ex2:      # no decodable header: cannot vouch for it
+                bad.append((t, 'header not decodable: %s' % str(ex2)[:80])); continue
         for fld in LISTS:
             dl = [v for n, o, e, v in T['hlog'] if n == 'ElementParents.' + fld]
             if not dl:
                 continue
-            x = eids(dl[0])
+            x = eids(dl[0], getattr(g, 'W', 8))
             for p in x:
                 if p >= 0 and p != t and p not in ids:      # negative = built-in id, never an element of the file
                     bad.append((t, '%s parent %d does not exist' % (WHAT[fld], p)))
