@@ -12,4 +12,6 @@ for needle in ('NewRoom(lv, new UV(10, 7.5))', 'OST_Doors', 'new XYZ(0, 7.5, lv.
     assert needle in cs, needle
 cs = m.cs_for('addroof:0:0:20:15', 't', 'C:\\x.rvt')
 assert 'NewFootPrintRoof(ca, lv, rt, out mca)' in cs and 'new XYZ(20, 15, lv.Elevation)' in cs and 'q[(i + 1) % 4]' in cs, cs[-600:]
+cs = m.cs_for('dupfill:46499:WL fp twin', 't', 'C:\\x.rvt')      # c3x-opusjudge 2026-11-23: Revit-made fill pattern clone
+assert 'GetElement(new ElementId(46499L))' in cs and 'fp.Name = "WL fp twin"' in cs and 'FillPatternElement.Create(d, fp)' in cs, cs[-600:]
 print('diff_vm new ops OK')
