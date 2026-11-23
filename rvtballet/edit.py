@@ -732,6 +732,11 @@ def _change_type(ed, o):
     mid = _field64(ed, o['type_eid'], 'FamilySymbol.m_masterId')      # surrogate/derived symbol: Revit API ChangeTypeId refused it (2024 HVAC: 1530089, m_masterId=1379030, empty name)
     if mid is not None and not _noid(mid) and os.environ.get('RVTBALLET_TEST_ALLOW_DERIVED_TYPE') != '1': raise EditError('type %d is a derived symbol of type %d (FamilySymbol.m_masterId set), not a user type: change_type refused (Revit rejects it)' % (o['type_eid'], mid))
     ed.set_field(o['eid'], 'FamilyInstance.m_masterSymbolId', o['type_eid'], fmt='<I' if _field_w(ed, o['eid'], 'FamilyInstance.m_masterSymbolId')[1] == 4 else '<Q')      # 4-byte id slot on 2020-2023
+    if os.environ.get('RVTBALLET_CHANGETYPE_HDR', '1') == '1':      # c3x-opusjudge 2026-11-23: the header parent lists still named the OLD type (2020 Residential door 147540: m_deletion/m_appearanceParents kept 59780 after the record moved to 59772), so deleting or purging the now-unused old type would take the instance with it; swap the id in the header too
+        g = ed.g
+        if g.e.trace(o['eid'])[0] != g.pn: raise EditError('element %d lives in another partition than this save edits: its header parents cannot be updated with the type; change_type refused' % o['eid'])
+        T = g.template(o['eid']); nh = _hdr_swap_id(T['hdr'], T['hlog'], cur, o['type_eid'], g.W)
+        if nh is not None: g.replace_existing(o['eid'], hdr=nh)
 
 
 def _set_room_bounding(ed, o):
@@ -1444,6 +1449,22 @@ def _delete_level(ed, lv):
     ed.delete(*sorted(gone))
     for s, h in hdrs: ed.g.replace_existing(s, hdr=h)
     return sorted(gone)
+
+
+def _hdr_swap_id(hdr, hlog, old, new, W):
+    """header bytes with id OLD replaced by NEW in every ElementParents id list (u32 count + W-byte ids; deduplicated, sorted as signed ids
+    like Revit writes them), or None if no list names OLD"""
+    import struct as _st
+    h = bytearray(hdr); ob = int(old).to_bytes(W, 'little', signed=int(old) < 0); hit = False
+    for n, o, e, v in sorted(hlog, key=lambda t: -t[1]):      # back to front so offsets stay valid
+        if not n.startswith('ElementParents.') or e - o < 4: continue
+        c = _st.unpack_from('<I', h, o)[0]
+        if e - o != 4 + c * W: continue
+        ids = [bytes(h[o + 4 + j * W:o + 4 + (j + 1) * W]) for j in range(c)]
+        if ob not in ids: continue
+        vals = sorted({int.from_bytes(x, 'little', signed=True) for x in ids if x != ob} | {int(new)})
+        h[o:e] = _st.pack('<I', len(vals)) + b''.join(v_.to_bytes(W, 'little', signed=True) for v_ in vals); hit = True
+    return bytes(h) if hit else None
 
 
 def _hdr_drop_ids(hdr, hlog, ids, W):
