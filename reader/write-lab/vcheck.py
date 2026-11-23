@@ -177,7 +177,7 @@ def family_absorbed(path,new_ids,W):
                 c=int.from_bytes(T['rec'][o:o+4],'little')
                 if e-o==4+c*E_: got|={int.from_bytes(T['rec'][o+4+k*E_:o+4+k*E_+W],'little',signed=True) for k in range(c)}
         miss=[x for x in subs if x not in got]
-        if miss: out.append('new sub-elements %s of a new type are not in the absorbed set of family %d: Revit's own Duplicate always adds them (twin); a cascade without them was dropped (VM cases46; necessary, not sufficient: cases47)'%(sorted(miss),fam))
+        if miss: out.append('new sub-elements %s of a new type are not in the absorbed set of family %d: Revit own Duplicate always adds them (twin); a cascade without them was dropped (VM cases46; necessary, not sufficient: cases47)'%(sorted(miss),fam))
         del g; _gc.collect()
     return out
 _WCACHE={}
