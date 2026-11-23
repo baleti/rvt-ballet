@@ -68,7 +68,9 @@ def _lp(raw):
         try: return P.patch_v2(raw, lv, nid, names=names)[0]
         except AssertionError:
             try: return P.patch(raw, lv, nid, names=names)[0]
-            except AssertionError as e: sys.exit('REFUSED: the Latest level registries of this file do not match the known 4-byte grammar (%s); nothing written' % (e,))
+            except AssertionError:
+                try: return P.patch_v3(raw, lv, nid, names=names)[0]      # c4x-opusadds 2026-11-23: general E0/D/E2/E3 chain (rme_basic 2023 witness byte-equal)
+                except AssertionError as e: sys.exit('REFUSED: the Latest level registries of this file do not match the known 4-byte grammar (%s); nothing written' % (e,))
     finally: P.set_width(8)
 g.latest_edits = [('Latest', _lp)]; g.edits = []
 LG.atomic_commit(g, out, base); print('wrote', out, 'new level id', nid, 'template', tid, 'levels before', len(lv), 'triple', tr)

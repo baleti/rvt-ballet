@@ -32,7 +32,9 @@ def bump_counter(raw, mm, names):
     """-> (pos, delete_len, insert_bytes)"""
     f = counter_fallback(raw, names)
     if f:
-        s0, L_, t = f; pre = t.rstrip('0123456789'); nt = pre + str(int(t[len(pre):]) + 1)
+        s0, L_, t = f; pre = t.rstrip('0123456789'); k = int(t[len(pre):]) + 1
+        while names and pre + str(k) in names: k += 1      # c4x-opusadds 2026-11-23: Revit 2023 rme_basic witness 'Level 2' -> 'Level 4' (Level 3 exists)
+        nt = pre + str(k)
         return (s0, 4 + 2 * L_, struct.pack('<I', len(nt)) + nt.encode('utf-16-le'))
     if len(mm) == 1:
         s0 = mm[0].start(); L_ = u32(raw, s0); digs = raw[s0 + 6:s0 + 4 + 2 * L_:2].decode(); nd = str(int(digs) + 1)
@@ -103,6 +105,60 @@ def patch(raw, levels, new_id, bump_digit=None, dpick=None, names=None):
     for pos, dl, ins in sorted(ops, key=lambda o: (-o[0], o[1] == 0)):
         out[pos:pos + dl] = ins
     return bytes(out), ops
+def patch_v3(raw, levels, new_id, names=None):
+    """c4x-opusadds 2026-11-23, learnt from Revit 2023's own Level.Create on Autodesk rme_basic 2023 (byte-equal): A, B, C as in patch();
+    then a chain of four registries E0, D, E2, E3 (u32 count + entries: id, u32 nn, nn+1 doubles; counts may be 0 and differ from the level
+    count; existing entries carry measured doubles, not 9.0/9.0). D = the second registry, holding exactly the sorted level ids. Each of the
+    four gets one standard entry (id, 1, 9.0, 9.0), count + 1. Exactly one chain must parse after C; otherwise AssertionError (refuse)."""
+    n = len(levels); lo = _pid(levels[0]); hits = find_all(raw, lo); L = set(levels)
+    A = [h for h in hits if u32(raw, h - 4) == n and raw[h:h + IDW * n] == b''.join(_pid(i) for i in levels)]
+    assert len(A) == 1, ('registry A not unique', A); a = A[0]
+    def reg(q):
+        k = u32(raw, q); assert 0 <= k <= 4 * n + 8, 'count'; p = q + 4; ids = []
+        for j in range(k):
+            i = int.from_bytes(raw[p:p + IDW], 'little'); nn = u32(raw, p + IDW); assert i in L and 1 <= nn <= 64, 'entry'; ids.append(i); p += IDW + 4 + 8 * (nn + 1)
+        return k, p, ids
+    chains = []
+    for h in hits:      # D starts at h (first entry id = lowest level); E0 ends exactly at the D count
+        if h <= a or u32(raw, h - 4) != n: continue
+        try: kd, dend, dids = reg(h - 4)
+        except (AssertionError, struct.error): continue
+        if dids != levels: continue
+        for k0 in range(1, 4 * n + 9):      # E0: walk back k0 entries is not possible (variable entries): try every E0 start q with q + parse == h - 4
+            pass
+        starts = [q for q in range(max(0, h - 4 - 4 - (IDW + 4 + 8 * 65) * (4 * n + 8)), h - 4) if u32(raw, q) <= 4 * n + 8]
+        e0 = []
+        for q in starts:
+            try:
+                k0, e0end, _ = reg(q)
+                if e0end == h - 4 and k0 > 0: e0.append((q, k0))
+            except (AssertionError, struct.error): pass
+        if len(e0) != 1: continue
+        try: k2, e2end, _ = reg(dend); k3, e3end, _ = reg(e2end)
+        except (AssertionError, struct.error): continue
+        chains.append((e0[0], (h - 4, kd, dend), (dend, k2, e2end), (e2end, k3, e3end)))
+    assert len(chains) == 1, ('E0/D/E2/E3 chain not unique', len(chains))
+    (p0, k0), (dq, kd, dend), (_, k2, e2end), (_, k3, e3end) = chains[0]
+    mid = [h for h in hits if a < h < p0]
+    assert len(mid) == 2, ('B/C anchors', mid); b_, c = mid
+    nb = u32(raw, b_ - 4); assert 0 < nb <= n and raw[c - 8:c - 4] == b'\1\0\0\0', 'B/C grammar'
+    m = u32(raw, c - 4); assert 0 < m < 100000 and raw[c:c + IDW * m].count(lo) == 1
+    ops = [(a - 4, 4, struct.pack('<I', n + 1)), (a + IDW * n, 0, _pid(new_id)),
+           (b_ - 4, 4, struct.pack('<I', nb + 1)), (c - 8, 0, _pid(new_id) + struct.pack('<I', 0)),
+           (c - 4, 4, struct.pack('<I', m + 1)), (c + IDW * m, 0, _pid(new_id)),
+           (p0, 4, struct.pack('<I', k0 + 1)), (dq, 0, b''),
+           (dq, 4, struct.pack('<I', kd + 1)), (dend, 0, entry(new_id)),
+           (dend, 4, struct.pack('<I', k2 + 1)), (e2end, 0, entry(new_id)),
+           (e2end, 4, struct.pack('<I', k3 + 1)), (e3end, 0, entry(new_id))]
+    ops = [o for o in ops if not (o[1] == 0 and o[2] == b'')]
+    ops.append((dq, 0, entry(new_id)))      # E0's new entry sits at E0's end = D's count position
+    mm = [m_ for L_ in range(2, 6) for m_ in re.finditer(struct.pack('<I', L_) + b'M\x00' + rb'(?:[0-9]\x00){%d}' % (L_ - 1) + (rb'[\x00-\xff]\x7a\xe1\xff\xff' if IDW == 8 else rb'[\x00-\xff]\x7a\xe1\xff'), raw)]
+    ops.append(bump_counter(raw, mm, names))
+    out = bytearray(raw)
+    for pos, dl, ins in sorted(ops, key=lambda o: (-o[0], o[1] == 0)):
+        out[pos:pos + dl] = ins
+    return bytes(out), ops
+
 def patch_v2(raw, levels, new_id, names=None):
     """Plumbing 2024 grammar (learnt from a Revit-made pair): A, B, C as in patch(); then four registries R1,R2 (variable entries, count n) and R3,R4 (28-byte entries, count n-1) that each get one new 28-byte entry. Raises AssertionError on any mismatch."""
     n = len(levels); lo = _pid(levels[0]); hits = find_all(raw, lo)
