@@ -101,6 +101,13 @@ class FloorTpl:
     """templates of the 8 elements of one Revit floor from a floors12 file (group 0 = rect (0,0,40,26))"""
     def __init__(self,gen,ids8):
         self.T={r:gen.template(i) for r,i in zip(FLOOR_ROLES,ids8)}; self.ids=ids8
+def _snap(v):
+    """c1x-rvtadd: fit coefficients are rounded to 10 digits; with RVT_SNAP=1 snap a value within 1e-8 of a small rational (denominator<=12) to it"""
+    if os.environ.get('RVT_SNAP')!='1': return v
+    from fractions import Fraction
+    f=Fraction(v).limit_denominator(12)
+    return float(f) if abs(float(f)-v)<1e-8 and float(f)!=v else v
+
 def make_floor(g,FT,nids,x0,y0,W,D,z=0.0,level_id=355):
     """nids: 8 new ids in role order. returns list of (hdr,rec,item,nid,row_template_role)"""
     pass  # any W,D (portrait checked 2026-10-17)
@@ -113,7 +120,7 @@ def make_floor(g,FT,nids,x0,y0,W,D,z=0.0,level_id=355):
             b=bytearray(rep_many(b,idmap))
             fd=fit.get(r+'.'+key,{}).get('found',{})
             for off,(fn,co) in fd.items():
-                struct.pack_into('<d',b,int(off),sum(c*ft[f] for f,c in zip(fn,co)))
+                struct.pack_into('<d',b,int(off),_snap(sum(c*ft[f] for f,c in zip(fn,co))))
             for off,sl in slope.get(r+'.'+key,{}).items():
                 if z: struct.pack_into('<d',b,int(off),struct.unpack_from('<d',b,int(off))[0]+sl*z)
             parts[key]=b
