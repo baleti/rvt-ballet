@@ -871,7 +871,7 @@ def _frame_check(src_buf, nb):
                 if not n.startswith('Partitions/') or (n in A and bytes(A[n].data) == bytes(e.data)): continue
                 vo = _tc.stream_violations(bytes(e.data), W)
                 if vo and len(vo) > len(_tc.stream_violations(bytes(A[n].data), W) if n in A else []): tbad += [(n,) + v for v in vo[:3]]
-                so = _tc.stream_split_violations(bytes(e.data), W) if os.environ.get('RVTBALLET_SPLIT_CHECK', '0') == '1' else []      # rule (d), default OFF until the false-BAD sweep over VM-judged outputs is done: a record split across members ends its member (42/42 split records, 4 samples 2020-2026)
+                so = _tc.stream_split_violations(bytes(e.data), W) if os.environ.get('RVTBALLET_SPLIT_CHECK', '1') == '1' else []      # rule (d), default ON since 2026-11-23: a record split across members ends its member (42/42 split records, 4 samples 2020-2026; sweep 0 violations on 77 corpus samples and 324 VM-judged outputs)
                 if so and len(so) > len(_tc.stream_split_violations(bytes(A[n].data), W) if n in A else []): tbad += [(n,) + v for v in so[:3]]
     except Exception as ex:
         raise OutputUnreadable('frame-layer check could not run (%s: %s): the output is not confirmed to have consistent partition frames; nothing was written' % (type(ex).__name__, str(ex)[:120]))
