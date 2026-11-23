@@ -851,6 +851,7 @@ def _frame_check(src_buf, nb):
     stale X1 is the signature of the silent drop of chained ADDs (rst_basic 2023 r1/r2); validator 0 false PASS / 0 false BAD on 18 VM-judged files. Only
     changed streams are checked (cost ~5 s per 7 MB file for all streams). Opt-out for experiments: RVTBALLET_FRAME_CHECK=0. Fails closed if the model cannot run."""
     if os.environ.get('RVTBALLET_FRAME_CHECK', '1') != '1' or bytes(src_buf) == bytes(nb): return
+    tbad = []
     try:
         import cfb, sys as _s
         _t = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools')
@@ -864,9 +865,16 @@ def _frame_check(src_buf, nb):
             if not mo: continue
             ms = _fr.stream_mismatches(n, bytes(A[n].data), W) if n in A else []
             if len(mo) > len(ms): bad += mo[:3]
+        if os.environ.get('RVTBALLET_TERM_CHECK', '1') == '1':      # c7x-opusyears 2026-11-23: a chain terminator must END its member (Revit flushes the member after it); a re-cut that left one mid-member = Revit 2021 CorruptModelException with rule-clean frames (j51)
+            import rvt_terminator_check as _tc
+            for n, e in B.items():
+                if not n.startswith('Partitions/') or (n in A and bytes(A[n].data) == bytes(e.data)): continue
+                vo = _tc.stream_violations(bytes(e.data), W)
+                if vo and len(vo) > len(_tc.stream_violations(bytes(A[n].data), W) if n in A else []): tbad += [(n,) + v for v in vo[:3]]
     except Exception as ex:
         raise OutputUnreadable('frame-layer check could not run (%s: %s): the output is not confirmed to have consistent partition frames; nothing was written' % (type(ex).__name__, str(ex)[:120]))
     if bad: raise OutputUnreadable('frame-layer check: the output has partition member frames that disagree with their contents (%s): Revit rejects such files or silently drops elements; nothing was written' % '; '.join('%s gap %d frame %s model %s' % b for b in bad[:3]))
+    if tbad: raise OutputUnreadable('member-layout check: the output has a record-chain terminator in the middle of a partition member (%s); Revit ends a member at every terminator and refused such a file as corrupt; nothing was written' % '; '.join('%s member %d terminator at %d, %d bytes follow' % b for b in tbad[:3]))
 
 
 def _light_readback(src_buf, nb, ops):
