@@ -81,7 +81,7 @@ def build(g,T,M,name,tr,clear10=True,episode=None):
             if fn=='ElementHeader.m_abFlags4Bytes' and clear10 and e-o==4:      # Revit's fresh duplicates have bit 0x10 clear (twin)
                 struct.pack_into('<I',hdr,o,struct.unpack_from('<I',hdr,o)[0]&~0x10)
         hdr=bytes(hdr); row=bytearray(remap_all(t['row'],M,IDF))
-        struct.pack_into('<3I',row,8,*tr)
+        if tr is not None: struct.pack_into('<3I',row,8,*tr)      # None = keep the source row's triple (rvt_dup_type_gen does this; its FamilySymbol dups pass)
         out.append((hdr,rec,item,bytes(row),M[s]))
     return out
 def family_edit(gv,F,M,subs,W,IDF):
@@ -157,7 +157,7 @@ def latest_edit(raw,cats,W,closure_ids=()):
 if __name__=='__main__':
     ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True)
     ap.add_argument('--tmpl-part',required=True); ap.add_argument('--part',required=True,help='build partition (must be the newest element partition)')
-    ap.add_argument('--name'); ap.add_argument('--episode',type=int,help='experiment: regen-history EpisodeId of the new type header (Revit twin: its new save episode)'); ap.add_argument('--keep-flag10',action='store_true',help='keep the source header flag bit 0x10 (Revit clears it on a fresh duplicate)'); ap.add_argument('--first-id',type=int); ap.add_argument('--twin'); ap.add_argument('--twin-part')
+    ap.add_argument('--name'); ap.add_argument('--triple-src',action='store_true',help='experiment: keep each source ElemTable row triple (like rvt_dup_type_gen) instead of the newest'); ap.add_argument('--episode',type=int,help='experiment: regen-history EpisodeId of the new type header (Revit twin: its new save episode)'); ap.add_argument('--keep-flag10',action='store_true',help='keep the source header flag bit 0x10 (Revit clears it on a fresh duplicate)'); ap.add_argument('--first-id',type=int); ap.add_argument('--twin'); ap.add_argument('--twin-part')
     a=ap.parse_args(); ROOT=a.src
     import gen_fill_rules as R
     yr=R.rvt_year(a.seed)
@@ -190,7 +190,7 @@ if __name__=='__main__':
     order=[ROOT]+sorted(t for t in T if t!=ROOT)
     M={s:first+k for k,s in enumerate(order)}; g.nextid=first+len(order)
     print('id map',M)
-    tr=g.best_triple(own_partition=True); print('triple',tr)
+    tr=None if a.triple_src else g.best_triple(own_partition=True); print('triple',tr)
     built=build(g,T,M,a.name,tr,clear10=not a.keep_flag10,episode=a.episode)
     cats=[]
     for s,t in T.items():
