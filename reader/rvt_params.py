@@ -328,6 +328,9 @@ def params(path, geom=None):
         if isinstance(wr, list) and wr and 'Dim' in c: d['Count|Integer'] = len(wr)      # dimension strings: Revit's Count = number of references (witness lines)
         # universal lookups (class independent): category and design option come from the element header
         hf = x['eh'].get(eid) or {}
+        if hf and not os.environ.get('RVT_KEEP_FALSE_EH'):      # c7x-opusyears 2026-11-23: a misaligned (false) ElementHeader read must not feed Category / Design Option (2023 rst_basic ParamElemExternal 1372251: 0 / 37027840 on the original, other garbage after an unrelated delete = a false read-back difference that refused a correct save)
+            from rvt_entities import false_eh as _feh
+            if _feh(hf): hf = {'m_designOptionId': -1}      # Main Model, as Revit 2022 reads the same element; no fallback to the record's own field (it read -4 here)
         UNIV = not os.environ.get('RVT_NOUNIV')
         def _sg(v):
             v = int(v); return v - (1 << 64) if v >= 1 << 63 else (v - (1 << 32) if 1 << 31 <= v < 1 << 32 else v)
