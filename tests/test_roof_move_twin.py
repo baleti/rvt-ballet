@@ -33,6 +33,18 @@ for e in sorted(SIX):
         if [n for n, _ in la] != [n for n, _ in lo]: bad.append((e, part, 'layout')); continue
         for (n, va), (_, vo) in zip(la, lo):
             if str(va) != str(vo) and not same(nums(va), nums(vo)) and 'Stamp' not in n and 'm_regenHistory' not in n and 'm_historyMap' not in n: bad.append((e, part, n, str(va)[:60], str(vo)[:60])); break
+def zone(g, e):
+    st, ln = g.locate(e)['zone'][0]; d = g.e.m.dec; d.log = []; d.trace = True; d.record(g.bj, st, False)
+    return [(l[1], str(l[4])) for l in d.log if l[1] in ('GRep.m_bBox', 'GRep.m_tightbBox', 'Plane.m_origin', 'GLine.m_origin')]
+dev = 0
+for e in sorted(SIX):      # geometry cache: bboxes and line origins equal to Revit's; plane origins equal except where Revit anchors a slope plane elsewhere and shifts its UV envelope instead (3 planes of the roof: geometrically the same face)
+    za, zo = zone(gA, e), zone(gO, e)
+    if [n for n, _ in za] != [n for n, _ in zo]: bad.append((e, 'zone layout')); continue
+    for (n, va), (_, vo) in zip(za, zo):
+        if same(nums(va), nums(vo)): continue
+        if n == 'Plane.m_origin' and e == 1248098: dev += 1; continue
+        bad.append((e, 'zone', n, va[:50], vo[:50])); break
+if dev > 3: bad.append(('more plane-anchor deviations than the 3 witnessed', dev))
 os.remove(o)
 if bad: print('FAIL', bad[:10]); sys.exit(1)
 print('OK roof 1248098 move == Revit twin (6 elements, records + header outlines), locked-sketch roof 1247352 refused')

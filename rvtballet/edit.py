@@ -844,8 +844,29 @@ def _move_roof(ed, o):
         T = g.template(e); h = bytearray(T['hdr']); f = [(a, b) for n, a, b, v in T['hlog'] if n == 'Outline.m_minmax' and b - a == 48]
         if len(f) != 1: raise EditError('roof %d: element %d header outline not found; refused, nothing changed' % (eid, e))
         v = _st.unpack_from('<6d', h, f[0][0]); _st.pack_into('<6d', h, f[0][0], *[x + d[i % 3] for i, x in enumerate(v)]); hdrs.append((e, bytes(h)))
+    zones = []      # geometry caches (zone records): Revit's twin shifts GRep bBox/tightbBox, Plane and GLine origins there too; without them Revit 2024 reads the OLD bbox (VM j23 FAIL)
+    import zlib as _zl
+    W = g.W; hs = 12 + W
+    for e in [eid, s] + lines:
+        for st, ln in g.locate(e)['zone']:
+            z = bytearray(g.bj[st:st + ln])
+            if _st.unpack_from('<I', z, 4 + W + 4)[0] != ln - hs or _st.unpack_from('<I', z, 4 + W)[0] != _zl.adler32(bytes(z[4 + W + 8:])) & 0xffffffff: raise EditError('roof %d: zone record of %d is not the witnessed layout (length/stamp); refused, nothing changed' % (eid, e))
+            dec = g.e.m.dec; dec.log = []; dec.trace = True
+            try: dec.record(g.bj, st, False)
+            except Exception as x: raise EditError('roof %d: zone record of %d does not decode (%s); refused, nothing changed' % (eid, e, str(x)[:80]))
+            n = 0
+            for l in dec.log:
+                o = l[2] - st
+                if l[1] in ('GRep.m_bBox', 'GRep.m_tightbBox') and l[3] - l[2] == 48:
+                    v = _st.unpack_from('<6d', z, o); _st.pack_into('<6d', z, o, *[x + d[i % 3] for i, x in enumerate(v)]); n += 1
+                elif l[1] in ('Plane.m_origin', 'GLine.m_origin') and l[3] - l[2] == 24:
+                    v = _st.unpack_from('<3d', z, o); _st.pack_into('<3d', z, o, *[x + d[i] for i, x in enumerate(v)]); n += 1
+            if not n: raise EditError('roof %d: zone record of %d has no bbox/origin fields; refused, nothing changed' % (eid, e))
+            _st.pack_into('<I', z, 4 + W, _zl.adler32(bytes(z[4 + W + 8:])) & 0xffffffff); zones.append((st, ln, bytes(z)))
     for e, ed_ in plan: ed._rec_edit(e, ed_)
     for e, h in hdrs: g.replace_existing(e, hdr=h)
+    pt = g.pt
+    for st, ln, z in zones: g.edits = getattr(g, 'edits', []) + [(st + ln + 0.25, lambda st=st, ln=ln, z=z: pt.replace(st, ln, z))]      # same length: the next record's A link is unchanged
 
 
 def _rvtedit_pass(a, b, ops):
