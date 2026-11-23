@@ -157,7 +157,7 @@ def latest_edit(raw,cats,W,closure_ids=()):
 if __name__=='__main__':
     ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True)
     ap.add_argument('--tmpl-part',required=True); ap.add_argument('--part',required=True,help='build partition (must be the newest element partition)')
-    ap.add_argument('--name'); ap.add_argument('--triple-src',action='store_true',help='experiment: keep each source ElemTable row triple (like rvt_dup_type_gen) instead of the newest'); ap.add_argument('--episode',type=int,help='experiment: regen-history EpisodeId of the new type header (Revit twin: its new save episode)'); ap.add_argument('--keep-flag10',action='store_true',help='keep the source header flag bit 0x10 (Revit clears it on a fresh duplicate)'); ap.add_argument('--first-id',type=int); ap.add_argument('--twin'); ap.add_argument('--twin-part')
+    ap.add_argument('--name'); ap.add_argument('--bump-family-row',action='store_true',help='set the edited Family ElemTable row triple f1,f2 to the newest episode (Revit incremental-save twin: 111028 (534,1240,1007) -> (534,1253,1253))'); ap.add_argument('--triple-src',action='store_true',help='experiment: keep each source ElemTable row triple (like rvt_dup_type_gen) instead of the newest'); ap.add_argument('--episode',type=int,help='experiment: regen-history EpisodeId of the new type header (Revit twin: its new save episode)'); ap.add_argument('--keep-flag10',action='store_true',help='keep the source header flag bit 0x10 (Revit clears it on a fresh duplicate)'); ap.add_argument('--first-id',type=int); ap.add_argument('--twin'); ap.add_argument('--twin-part')
     a=ap.parse_args(); ROOT=a.src
     import gen_fill_rules as R
     yr=R.rvt_year(a.seed)
@@ -222,5 +222,17 @@ if __name__=='__main__':
     for hdr,rec,item,row,nid in built: g.new.append((hdr,rec,item,nid)); g.rows.append(row)
     if not os.environ.get('WL_CASCADE_NO_FAMILY'):      # experiment switch only
         gv.replace_existing(FAM,hdr=fh,rec=fr); g.edits=getattr(g,'edits',[])+gv.edits
+    if a.bump_family_row:
+        ep=(tr or g.best_triple(own_partition=True))[1]; RW=g.RW; _ge=g.e.global_edit
+        def _bump(raw):
+            n=struct.unpack_from('<I',raw,2)[0]; out=bytearray(raw); hit=0
+            for k in range(n):
+                o=6+RW*k
+                if int.from_bytes(out[o:o+W],'little',signed=True)==FAM: struct.pack_into('<2I',out,o+12,ep,ep); hit+=1
+            if hit!=1: die('family %d has %d ElemTable rows (need 1)'%(FAM,hit))
+            return bytes(out)
+        def _ge(name,fn,_orig=_ge):
+            return _orig(name,(lambda raw: _bump(fn(raw))) if name=='Global/ElemTable' else fn)
+        g.e.global_edit=_ge; print('family row f1,f2 ->',ep)
     g.latest_edits=[('Latest',lambda raw: latest_edit(raw,cats,W,list(T)))]
     g.commit(a.out); print('ok',a.out,'new ids',sorted(M.values()))
