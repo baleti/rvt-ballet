@@ -3,7 +3,8 @@ Revit removes the level, its plan view + view-owned set and its SketchGrid, and 
   A ExtentElem of a section/elevation view: the m_idExtents pair of the level, its DatumPlaneRec and its Leader are removed, the count drops by 1
   B PlanViewRange2 of a plan view: depth-plane slots naming the level are re-pointed to the view's own level, offset += elev(level) - elev(view level)
   C SketchPlane on OnDatumPlaneRef(level): becomes DummyPlaneRef with a Plane object built from the sketch plane's own m_oTrf
-  D SunAndShadowSettings.m_idLevel == level: set to -1 (InvalidElementId), same length (twin opm_lvldel26_5943, 15 sun settings, level 5943)
+  D SunAndShadowSettings.m_idLevel == level: set to -1 (InvalidElementId), same length (twin opm_lvldel26_5943, 15 sun settings, level 5943);
+    a view-owned one (m_ownerDBViewId set) also gets Element.m_designOptionId -1 -> -4 (twin opm_lvldel26_355, 13 records)
 Each function returns (record bytes, [(offset, n, new_bytes)]) for rvtedit._rec_edit; byte-exact against Revit's own records apart from the header stamp.
 """
 import sys, os, struct
@@ -71,4 +72,11 @@ def rule_d_spans(g, e, lv, w=8):
     T = g.template(e); rec = bytes(T['rec'])
     f = [(o, e2) for nm, o, e2, v in T['log'] if nm == 'SunAndShadowSettings.m_idLevel']
     if len(f) != 1 or f[0][1] - f[0][0] != w or struct.unpack_from('<Q' if w == 8 else '<I', rec, f[0][0])[0] != lv: raise ValueError('m_idLevel layout')
-    return rec, [(f[0][0], w, struct.pack('<q' if w == 8 else '<i', -1))]
+    ed = [(f[0][0], w, struct.pack('<q' if w == 8 else '<i', -1))]
+    ow = [(o, e2) for nm, o, e2, v in T['log'] if nm == 'Element.m_ownerDBViewId']
+    if len(ow) != 1 or ow[0][1] - ow[0][0] != w: raise ValueError('m_ownerDBViewId layout')
+    if struct.unpack_from('<q' if w == 8 else '<i', rec, ow[0][0])[0] != -1:      # view-owned (<In-session, Lighting>): Revit also sets Element.m_designOptionId -1 -> -4 (twin opm_lvldel26_355: 13/13 owned, 0/2 free)
+        do = [(o, e2) for nm, o, e2, v in T['log'] if nm == 'Element.m_designOptionId']
+        if len(do) != 1 or do[0][1] - do[0][0] != w or struct.unpack_from('<q' if w == 8 else '<i', rec, do[0][0])[0] != -1: raise ValueError('owned sun settings: m_designOptionId not -1')
+        ed.append((do[0][0], w, struct.pack('<q' if w == 8 else '<i', -4)))
+    return rec, ed
