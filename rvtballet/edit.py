@@ -1283,7 +1283,8 @@ def _delete(ed, eid):
         import re as _re
         for l in ed.g.e.trace(eid)[3]:
             if l[1] in ('InsertableInst.m_hostId', 'InsertableInst.m_extraHostIds'):
-                for hid in (int(x) for x in _re.findall(r'\d+', str(l[4]))):
+                _t = ed.g.e.trace(eid); _ids = ed._idl(ed.g.e.m.parts[_t[0]]['joined'], l[2], l[3], l[4]) if l[1] == 'InsertableInst.m_extraHostIds' else [int(x) for x in _re.findall(r'\d+', str(l[4]))]      # list from its bytes (logged value cut at 60 chars)
+                for hid in _ids:
                     if 0 < hid and not _noid(hid):
                         try: hc = ed.g.e.trace(hid)[2]['class']
                         except Exception: hc = '?'
@@ -1346,9 +1347,10 @@ def _delete(ed, eid):
     if cls == 'ProfileRoof':      # c1x-rvtdel item 127: the generic path kept the roof's VarSketch as an orphan; the floor cascade (sketch + curves + plane named in the deletion list) removes it
         import re as _re
         g = ed.g; cl = lambda x: g.e.trace(x)[2]['class']; out = {int(eid)}
-        for n, o, en, v in g.template(eid)['hlog']:
-            if n == 'ElementParents.m_appearanceParents':
-                out |= {int(x) for x in _re.findall(r'EID\((\d+)\)', str(v)) if int(eid) - 3 <= int(x) < int(eid) and cl(int(x)) == 'VarSketch'}
+        _T = g.template(eid)
+        for n, o, en, v in _T['hlog']:
+            if n == 'ElementParents.m_appearanceParents':      # ids from the list bytes (the logged value v is cut at 60 chars)
+                out |= {int(x) for x in ed._idl(_T['hdr'], o, en, v) if int(eid) - 3 <= int(x) < int(eid) and cl(int(x)) == 'VarSketch'}
         todo = [x for x in out if x != int(eid)]
         while todo:
             n = todo.pop()
