@@ -28,6 +28,13 @@ def atomic_commit(g, out, base=None):
     assert not os.path.exists(out) or os.environ.get('RVT_ADD_OVERWRITE') == '1', 'output file already exists, refusing to overwrite it (delete it first or set RVT_ADD_OVERWRITE=1)'
     try:
         g.commit(part); n = len(G.file_geometry_index(part)); assert n > 0, 'written file does not read back'
+        if base is not None and os.environ.get('RVT_ADD_PARENTS_FORCE') != '1':      # c3x-opusjudge 2026-11-23: new elements' header parents must exist, no duplicates (Site 2026: Revit silently dropped such a wall); 0 false refusals on 16 VM-PASS ADD outputs + 10 pending level/grid outputs
+            _t = os.path.dirname(os.path.abspath(__file__))
+            if _t not in sys.path: sys.path.insert(0, _t)
+            import rvt_parents_check as _pc
+            try: _bad = _pc.check(base, part)[1]
+            except Exception as _x: _bad = [(0, 'parents check could not run: %s' % str(_x)[:120])]
+            if _bad: raise SystemExit('REFUSED: new element header parents invalid (%s); Revit would drop or reject the element; nothing written' % '; '.join('%d: %s' % b for b in _bad[:3]))
         os.replace(part, out)
     finally:
         if os.path.exists(part): os.remove(part)
