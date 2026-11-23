@@ -535,11 +535,21 @@ def _move_wall_with_hosted(ed, o):
     for p in parents: ed.move(p, o['dx'], o['dy'], o['dz'])      # nested assembly logic moves the parent's sub-components (Trf only); the off-wall check still refuses perpendicular moves
 
 
+_HOSTMAP = {}
+
+
 def _hosted_on(ed, eid):
-    """ids of elements whose record names eid as host or embedding wall (m_hostId / m_embeddedTo), from the record index of the source file"""
+    """ids of elements whose record names eid as host or embedding wall (m_hostId / m_embeddedTo), from the record index of the source file.
+    The host -> hosted map is built once per source file (one record-index load; it used to reload the whole index per call, and the co-move calls it per hosted parent)"""
     import rvt_xcache, re as _re
-    pat = _re.compile(r"'m_(?:hostId|embeddedTo)': EID\(%d\)" % int(eid))
-    return sorted(int(k[0]) for k, r in rvt_xcache.get_x(ed.src)['recs'].items() if int(k[0]) != int(eid) and pat.search(str(r.get('fields'))))
+    st = os.stat(ed.src); key = (os.path.abspath(ed.src), st.st_size, st.st_mtime_ns)
+    if key not in _HOSTMAP:
+        pat = _re.compile(r"'m_(?:hostId|embeddedTo)': EID\((\d+)\)"); m = {}
+        for k, r in rvt_xcache.get_x_ro(ed.src)['recs'].items():
+            for h in set(pat.findall(str(r.get('fields')))):
+                if int(h) != int(k[0]): m.setdefault(int(h), []).append(int(k[0]))
+        _HOSTMAP.clear(); _HOSTMAP[key] = m
+    return sorted(_HOSTMAP[key].get(int(eid), ()))
 
 
 def _is_pinned(ed, eid):
