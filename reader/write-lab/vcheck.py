@@ -304,11 +304,12 @@ def main():
             dele=set()
             if a.manifest:
                 mm=json.load(open(a.manifest)); dele=set(mm.get('deleted',[])) if isinstance(mm,dict) else set()
-            if gone!=dele: E('%d seed elements disappeared, expected %d'%(len(gone),len(dele)))
+            may=set(mm.get('may_delete',[])) if (a.manifest and isinstance(mm,dict)) else set()      # c5x-opusdiag: declared cascade dependents (may disappear, nothing else)
+            if not (dele<=gone and gone<=dele|may): E('%d seed elements disappeared, expected %d (+ up to %d declared dependents); undeclared: %s'%(len(gone),len(dele),len(may),sorted(gone-dele-may)[:8]))
             srecs=[(i,r[4:]) for _,i,_,r in sw['recs']]; nrecs=[(i,r[4:]) for _,i,_,r in w['recs']]
             ren=set()
             if a.manifest:
-                mm=json.load(open(a.manifest)); ren=({x[0] for x in mm.get('renames',[])}|set(mm.get('edited',[]))) if isinstance(mm,dict) else set()
+                mm=json.load(open(a.manifest)); ren=({x[0] for x in mm.get('renames',[])}|set(mm.get('edited',[]))|set(mm.get('may_delete',[]))) if isinstance(mm,dict) else set()
             nset={id_ for id_ in new}
             # records not belonging to new elements must be identical to the seed's, in order (zone records of new elements share their id)
             seedlist=[x for x in srecs if x[0] not in ren and x[0] not in dele]; got=[x for x in nrecs if x[0] not in nset and x[0] not in ren]
@@ -318,7 +319,7 @@ def main():
                 mids=set()
                 if isinstance(m,dict):
                     for k in m:
-                        if k not in ('renames','deleted','edited','names','rephased'): mids|={x[0] for x in m[k]}
+                        if k not in ('renames','deleted','edited','names','rephased','may_delete'): mids|={x[0] for x in m[k]}
                     ren={x[0] for x in m.get('renames',[])}
                 else: mids={x[0] for x in m}
                 if mids!=new: E('new ids %d != manifest ids %d'%(len(new),len(mids)))
