@@ -43,6 +43,40 @@ if len(planes) != 1: raise SystemExit('REFUSED: the grid planes in the record di
 X = struct.unpack_from('<3d', rec, xv[0]); Y = struct.unpack_from('<3d', rec, yv[0])
 N = (X[1] * Y[2] - X[2] * Y[1], X[2] * Y[0] - X[0] * Y[2], X[0] * Y[1] - X[1] * Y[0]); nl = math.sqrt(sum(c * c for c in N))
 if abs(nl - 1) > 1e-6: raise SystemExit('REFUSED: grid plane axes not orthonormal; nothing written')
+# c4x-opusadds 2026-11-23: Revit's own grid add recomputes the GCSTracker list m_gridIntersections (witness rst_basic 2023: 103632
+# 205 -> 203 entries, 8 naming the new grid); Revit 2023 opening + saving OUR grid add keeps 103632 byte-for-byte stale (b14 Revit-saved
+# copies, rvt_diff --ids 103632: no change). The cache is not derivable by rule yet, so a grid that would add crossings to a non-empty
+# tracker is refused (same policy as the product's grid-tracked column move refusal). RVTBALLET_GRID_STALE_TRACKER=1 = research only.
+def _gridint_entries(base):
+    n = 0
+    for x in FQ.collect(base, cls='GCSTracker'):
+        F = g.e.trace(int(x['id']))[2].get('fields'); st = [F]
+        while st:
+            o = st.pop()
+            if isinstance(o, dict):
+                for k, v in o.items():
+                    if k == 'm_gridIntersections' and isinstance(v, list): n += len(v)
+                    else: st.append(v)
+            elif isinstance(o, list): st.extend(o)
+    return n
+def _normal(gid):
+    t = g.template(gid); r = bytes(t['rec']); fx = [o for n_f, o, e, _ in t['log'] if n_f == 'Plane.m_xVec']; fy = [o for n_f, o, e, _ in t['log'] if n_f == 'Plane.m_yVec']
+    if not fx or not fy: return None
+    a = struct.unpack_from('<3d', r, fx[0]); b = struct.unpack_from('<3d', r, fy[0])
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+def crossing_grids(normal, others):
+    """ids of grids whose plane normal is not parallel to normal (unbounded grid lines in plan then cross; conservative); None = unknown layout"""
+    out = []
+    for gid, n2 in others:
+        if n2 is None: out.append(gid); continue
+        cr = (normal[1] * n2[2] - normal[2] * n2[1], normal[2] * n2[0] - normal[0] * n2[2], normal[0] * n2[1] - normal[1] * n2[0])
+        if math.sqrt(sum(c * c for c in cr)) > 1e-6: out.append(gid)
+    return out
+if os.environ.get('RVTBALLET_GRID_STALE_TRACKER') != '1':
+    _ni = _gridint_entries(base)
+    if _ni:
+        _cx = crossing_grids(N, [(x, _normal(x)) for x in gr])
+        if _cx: raise SystemExit('REFUSED: the new grid crosses %d existing grid(s) (e.g. %s) and the GCSTracker holds %d grid intersections; Revit recomputes that cache on its own grid add but keeps it stale when it opens ours (2023 VM); nothing written' % (len(_cx), _cx[:4], _ni))
 nid = g.nextid; g.nextid += 1
 if nid <= g.maxid: raise SystemExit('REFUSED: ElemTable counter would collide with an existing id; nothing written')
 idN = pk(nid); genlib.rep(rec, idS, idN)
