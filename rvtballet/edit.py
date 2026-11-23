@@ -1420,7 +1420,7 @@ def _delete_level(ed, lv):
     surv = sorted(surv)
     if bad: raise EditError('level %d: %d record(s) still name the level or its removed views (%s); Revit rewrites those and this editor does not; nothing changed' % (lv, len(bad), bad[:4]))
     elev = lambda i: struct.unpack_from('<3d', _body(ed, i), [l for l in ed.g.e.trace(i)[3] if l[1] == 'Plane.m_origin'][0][2])[2]
-    plan = []
+    plan = []; detached = set()
     for s in surv:
         c = cls(s)
         try:
@@ -1430,16 +1430,63 @@ def _delete_level(ed, lv):
                 if vl is None or _noid(vl) or vl in gone or cls(vl) != 'Level': raise ValueError('view level %s' % vl)
                 rec, sp = LR.rule_b_spans(ed.g, s, lv, vl, {lv: elev(lv), vl: elev(vl)}, w)
                 sp = sp + LR.rule_e_spans(ed.g, s, lv, w)[1]      # E underlay (twin opm_lvldel26_355)
-            elif c == 'SketchPlane': rec, sp = LR.rule_c_spans(ed.g, s, lv, w)
+            elif c == 'SketchPlane': rec, sp = LR.rule_c_spans(ed.g, s, lv, w); detached.add(s)
             elif c == 'SunAndShadowSettings': rec, sp = LR.rule_d_spans(ed.g, s, lv, w)
             elif c == 'EnergyDataSettings': raise ValueError('the level is the energy-analysis ground plane (EnergyDataSettings.m_groundPlane); Revit re-points it to another level (twin opm_lvldel26_355: 355 -> 2607, the next level up) and the choice rule is not established')
             else: raise ValueError('no rule for %s' % c)
         except (ValueError, AssertionError, IndexError, KeyError) as x: raise EditError('level %d: survivor %d (%s) has a layout the level-delete rules do not cover (%s); refused, nothing changed' % (lv, s, c, x))
         if not sp: raise EditError('level %d: survivor %d (%s) names the level but no rule edit applies; refused, nothing changed' % (lv, s, c))
         plan.append((s, ed.g.e.trace(s)[1], sp))
+    hdrs = _level_survivor_headers(ed, gone, lv, detached)
     for s, base, sp in plan: ed._rec_edit(s, [(base + o, n, b) for o, n, b in sp])
     ed.delete(*sorted(gone))
+    for s, h in hdrs: ed.g.replace_existing(s, hdr=h)
     return sorted(gone)
+
+
+def _hdr_drop_ids(hdr, hlog, ids, W):
+    """header bytes with the ids removed from every ElementParents id list (u32 count + W-byte ids), or None if nothing names them.
+    Revit's own deletes do exactly this to survivors: twins opm_lvldel26 / _5943 / _355, 47 of 48 lists = base list minus the deleted ids"""
+    import struct as _st
+    h = bytearray(hdr); drop = {int(i).to_bytes(W, 'little', signed=int(i) < 0) for i in ids}; hit = False
+    for n, o, e, v in sorted(hlog, key=lambda t: -t[1]):      # back to front so offsets stay valid
+        if not n.startswith('ElementParents.') or e - o < 4: continue
+        c = _st.unpack_from('<I', h, o)[0]
+        if e - o != 4 + c * W: continue
+        keep = [bytes(h[o + 4 + j * W:o + 4 + (j + 1) * W]) for j in range(c)]; kept = [x for x in keep if x not in drop]
+        if len(kept) != c: h[o:e] = _st.pack('<I', len(kept)) + b''.join(kept); hit = True
+    return bytes(h) if hit else None
+
+
+def _level_survivor_headers(ed, gone, lv, detached=()):
+    """(survivor, new header) for every surviving element whose header parent lists name a removed id. Without this the survivors keep the deleted
+    level/views in m_deletion and Revit deletes them on load (27 of 27 earlier level-delete outputs, tools/rvt_survivor_parents.py). One exception in the
+    twins: level 355's delete re-points survivor 85321 to another level instead (355 stays refused for its energy ground plane). detached = SketchPlanes
+    re-pointed by rule C: Revit also sets header flag bit 0x2000 (ElementHeader.m_abFlags4Bytes 0x081a -> 0x281a, twin opm_lvldel26 SketchPlane 11872;
+    in that class no other element has the bit)."""
+    tl = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools')
+    if tl not in sys.path: sys.path.insert(0, tl)
+    import rvt_survivor_parents as SP
+    g = ed.g; alive = set(int(i) for i in g.e.m.ids) - set(gone)
+    hits = SP.header_hits(g, sorted(gone), alive)
+    if any(g.e.trace(s)[0] != g.pn for s, _, _ in hits): raise EditError('level %d: a survivor that names the level in its header lives in another partition; refused, nothing changed' % lv)
+    out = []
+    for s in sorted({h[0] for h in hits}):
+        if s in getattr(ed, 'ex_hdr', {}): raise EditError('level %d: survivor %d header is already being rewritten by another op of this save; refused, nothing changed' % (lv, s))
+        T = g.template(s); nh = _hdr_drop_ids(T['hdr'], T['hlog'], gone, g.W)
+        if nh is None: raise EditError('level %d: survivor %d names a removed id in its header but not in a plain id list; refused, nothing changed' % (lv, s))
+        if s in detached: nh = _hdr_or_flag(nh, g, lv, s, 0x2000)
+        out.append((s, nh))
+    for s in sorted(set(detached) - {h[0] for h in hits}): raise EditError('level %d: SketchPlane %d is re-pointed but its header does not name the level; not the witnessed layout, refused, nothing changed' % (lv, s))
+    return out
+
+
+def _hdr_or_flag(hdr, g, lv, s, bit):
+    import struct as _st
+    e = g.e; e.m.dec.log = []; e.m.dec.trace = True; e.m.dec.record(b'\0\0\0\0' + bytes(hdr), 0, True)
+    fo = [l[2] - 4 for l in e.m.dec.log if l[1] == 'ElementHeader.m_abFlags4Bytes' and l[3] - l[2] == 4]
+    if len(fo) != 1: raise EditError('level %d: survivor %d header flags not found; refused, nothing changed' % (lv, s))
+    h = bytearray(hdr); _st.pack_into('<I', h, fo[0], _st.unpack_from('<I', h, fo[0])[0] | bit); return bytes(h)
 
 
 def _delete_room(ed, eid):

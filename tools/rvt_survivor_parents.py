@@ -35,9 +35,18 @@ def header_hits(g, deleted, alive):
         g.e.m.dec.log = []; g.e.m.dec.trace = True; g.e.m.dec.record(bj, hk - 4, True)
         for l in g.e.m.dec.log:
             if l[1] in LISTS:
+                ids = list_ids(bj, l[2], l[3], W)
                 for d in ds:
-                    if 'EID(%d)' % d in str(l[4]): out.append((oid, l[1].split('.')[-1], d))
+                    if d in ids: out.append((oid, l[1].split('.')[-1], d))
     return out
+
+
+def list_ids(bj, o, e, W):
+    """ids of a header id list field at bj[o:e] (u32 count + W-byte ids). Parsed from the bytes: the decoder's logged value is cut at 60 characters
+    (rvt_decode.py), so 'EID(n)' in str(value) misses ids past the 5th or 6th entry (false PASS on long lists, e.g. view 4664 of the 2026 template)."""
+    c = struct.unpack_from('<I', bj, o)[0] if e - o >= 4 else -1
+    if e - o != 4 + c * W: raise ValueError('id list at %d: %d bytes, count %d, id width %d' % (o, e - o, c, W))
+    return {int.from_bytes(bj[o + 4 + j * W:o + 4 + (j + 1) * W], 'little') for j in range(c)}
 
 
 def check(base, out):
