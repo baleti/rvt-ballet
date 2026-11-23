@@ -105,7 +105,7 @@ def owned_share(path,new_ids,rowset,W,cap=200):
     try: import rvtgen
     except ImportError: return []
     tr,wh=rvtgen.row_partitions(path); fmt='<Q' if W==8 else '<I'; out=[]; refs=_co.defaultdict(set); recs={}
-    by=_co.defaultdict(list)
+    by=_co.defaultdict(list); newset=set(new_ids)
     for n in new_ids: by[wh.get(n)].append(n)
     for p,ns in by.items():
         if not p: continue
@@ -130,7 +130,9 @@ def owned_share(path,new_ids,rowset,W,cap=200):
                     T=g.template(v); seen[v]=[(nm,int.from_bytes(T['rec'][o:e],'little')) for nm,o,e,_ in T['log'] if nm.endswith('.m_ownerId') and not nm.startswith('Element.') and e-o==W]
                 except Exception: seen[v]=[]
             for nm,ow in seen[v]:
-                if ow not in (n,(1<<(8*W))-1): out.append('new element %d references %d (%s = %d): a sub-element owned by another element; a record-only clone of an owner type is silently dropped by Revit (VM cases41)'%(n,v,nm,ow))
+                if ow in (n,(1<<(8*W))-1): continue
+                if v in newset and ow in newset: continue      # c5x-opusdiag 2026-11-23: cascade clone (type + its own new sub-elements, like Revit's Duplicate twin)
+                if True: out.append('new element %d references %d (%s = %d): a sub-element owned by another element; a record-only clone of an owner type is silently dropped by Revit (VM cases41)'%(n,v,nm,ow))
         del g; _gc.collect()
     return out
 _WCACHE={}
