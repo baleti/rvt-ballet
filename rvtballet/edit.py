@@ -1408,6 +1408,11 @@ def _delete_level(ed, lv):
     w = _field_w(ed, lv, 'Element.m_id')[1]
     if w not in (4, 8): raise EditError('level %d: element id width unknown; refused, nothing changed' % lv)
     if w == 4 and os.environ.get('RVTBALLET_PRE2024_OPS') != '1': raise EditError('level %d: level delete on 4-byte-id files (Revit 2020-2023) needs RVTBALLET_PRE2024_OPS=1 until Revit-VM proof; refused, nothing changed' % lv)
+    if w == 4 and os.environ.get('RVTBALLET_LEVEL_DELETE_ANY_4B') != '1':      # c7x-opusmoves 2026-11-23: Revit VM (j20/j20r) on Construction templates: 2023 5/5 PASS; 2021 level 5943 CorruptModelException and 5877 open hangs (5 timeouts on the same bytes), 2022 5877/5913 no result, although every offline check passed. Cause unknown: only 2023 accepted
+        import re as _re2, cfb as _cfb2
+        try: fy = int(_re2.search(r'(20[12]\d)', bytes(_cfb2.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
+        except Exception: fy = None
+        if fy != 2023: raise EditError('level %d: level delete on Revit %s files failed in the Revit VM on some levels (corrupt or hang on open) although every offline check passed; only 2023 and 2024-2026 are accepted; refused, nothing changed' % (lv, fy or 'unknown'))
     cls = lambda i: ed.g.e.trace(i)[2].get('class')
     deps = set(ed.dependents(lv))
     recs = {int(k[0]): (str(k[1]), str(r.get('fields'))) for k, r in rvt_xcache.get_x_ro(ed.src)['recs'].items()}
@@ -1425,7 +1430,7 @@ def _delete_level(ed, lv):
     surv = sorted(surv)
     if bad: raise EditError('level %d: %d record(s) still name the level or its removed views (%s); Revit rewrites those and this editor does not; nothing changed' % (lv, len(bad), bad[:4]))
     elev = lambda i: struct.unpack_from('<3d', _body(ed, i), [l for l in ed.g.e.trace(i)[3] if l[1] == 'Plane.m_origin'][0][2])[2]
-    plan = []; detached = set()
+    plan = []; detached = set(); swaps = {}
     for s in surv:
         c = cls(s)
         try:
@@ -1437,12 +1442,15 @@ def _delete_level(ed, lv):
                 sp = sp + LR.rule_e_spans(ed.g, s, lv, w)[1]      # E underlay (twin opm_lvldel26_355)
             elif c == 'SketchPlane': rec, sp = LR.rule_c_spans(ed.g, s, lv, w); detached.add(s)
             elif c == 'SunAndShadowSettings': rec, sp = LR.rule_d_spans(ed.g, s, lv, w)
-            elif c == 'EnergyDataSettings': raise ValueError('the level is the energy-analysis ground plane (EnergyDataSettings.m_groundPlane); Revit re-points it to another level (twin opm_lvldel26_355: 355 -> 2607, the next level up) and the choice rule is not established')
+            elif c == 'EnergyDataSettings':      # F: ground plane -> lowest remaining Level id (twins opm_lvldel26_355, opm_gp26_5877/5913/2607)
+                rest = sorted(i for i, (cc, _) in recs.items() if cc == 'Level' and i not in gone)
+                if not rest: raise ValueError('no level left for the energy ground plane')
+                rec, sp = LR.rule_f_spans(ed.g, s, lv, rest[0], w); swaps[s] = (lv, rest[0])
             else: raise ValueError('no rule for %s' % c)
         except (ValueError, AssertionError, IndexError, KeyError) as x: raise EditError('level %d: survivor %d (%s) has a layout the level-delete rules do not cover (%s); refused, nothing changed' % (lv, s, c, x))
         if not sp: raise EditError('level %d: survivor %d (%s) names the level but no rule edit applies; refused, nothing changed' % (lv, s, c))
         plan.append((s, ed.g.e.trace(s)[1], sp))
-    hdrs = _level_survivor_headers(ed, gone, lv, detached)
+    hdrs = _level_survivor_headers(ed, gone, lv, detached, swaps)
     for s, base, sp in plan: ed._rec_edit(s, [(base + o, n, b) for o, n, b in sp])
     ed.delete(*sorted(gone))
     for s, h in hdrs: ed.g.replace_existing(s, hdr=h)
@@ -1491,7 +1499,7 @@ def _hdr_drop_ids(hdr, hlog, ids, W):
     return bytes(h) if hit else None
 
 
-def _level_survivor_headers(ed, gone, lv, detached=()):
+def _level_survivor_headers(ed, gone, lv, detached=(), swaps=None):
     """(survivor, new header) for every surviving element whose header parent lists name a removed id. Without this the survivors keep the deleted
     level/views in m_deletion and Revit deletes them on load (27 of 27 earlier level-delete outputs, tools/rvt_survivor_parents.py). One exception in the
     twins: level 355's delete re-points survivor 85321 to another level instead (355 stays refused for its energy ground plane). detached = SketchPlanes
@@ -1506,7 +1514,11 @@ def _level_survivor_headers(ed, gone, lv, detached=()):
     out = []
     for s in sorted({h[0] for h in hits}):
         if s in getattr(ed, 'ex_hdr', {}): raise EditError('level %d: survivor %d header is already being rewritten by another op of this save; refused, nothing changed' % (lv, s))
-        T = g.template(s); nh = _hdr_drop_ids(T['hdr'], T['hlog'], gone, g.W)
+        T = g.template(s)
+        if s in (swaps or {}):      # rule F survivor (EnergyDataSettings): Revit swaps the level for the new ground plane in its header lists instead of dropping it (twin 85321)
+            nh = _hdr_swap_id(T['hdr'], T['hlog'], swaps[s][0], swaps[s][1], g.W)
+            if nh is not None: nh = _hdr_drop_ids(nh, T['hlog'], set(gone) - {swaps[s][0]}, g.W) or nh
+        else: nh = _hdr_drop_ids(T['hdr'], T['hlog'], gone, g.W)
         if nh is None: raise EditError('level %d: survivor %d names a removed id in its header but not in a plain id list; refused, nothing changed' % (lv, s))
         if s in detached: nh = _hdr_or_flag(nh, g, lv, s, 0x2000)
         out.append((s, nh))

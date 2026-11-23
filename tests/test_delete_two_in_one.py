@@ -13,7 +13,12 @@ ops = [edit.validate_op({'op': 'delete', 'eid': i}) for i in (W, F)]
 import time; t0 = time.time(); print('start', flush=True)
 nb, deleted = edit.apply_full(d.buf, ops); print('apply_full %.0fs' % (time.time() - t0), flush=True)
 assert W in deleted and F in deleted and len(deleted) == len(set(deleted)) and len(deleted) > 2, deleted
+os.environ['RVTBALLET_SURVIVOR_PARENTS'] = '0'      # c7x-opusmoves 2026-11-23: mechanics only; this opt-in joined-wall cascade leaves 32 survivors naming wall 585072 in their header parents, which the default gate now refuses (asserted below)
 save._readback(d.buf, nb, ops)
+os.environ.pop('RVTBALLET_SURVIVOR_PARENTS')
+try: save._readback(d.buf, nb, ops); raise AssertionError('default gate accepted survivors that name the deleted wall in their header parents')
+except save._import().VerifyFailed as e: assert 'header parent list' in str(e), str(e)[:200]; print('default gate refuses it:', str(e)[:120])
+os.environ['RVTBALLET_SURVIVOR_PARENTS'] = '0'
 print('two deletes in one save OK', len(deleted))
 # duplicate / overlapping: deleting a hosted instance already cascaded by the wall must fail cleanly or be a no-op, never corrupt
 hosted = [i for i in deleted if i not in (W, F)][0]

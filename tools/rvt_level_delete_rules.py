@@ -83,6 +83,15 @@ def rule_d_spans(g, e, lv, w=8):
         ed.append((do[0][0], w, struct.pack('<q' if w == 8 else '<i', -4)))
     return rec, ed
 
+def rule_f_spans(g, e, lv, new, w=8):
+    """EnergyDataSettings e whose m_groundPlane is lv -> new = the LOWEST remaining Level id (Revit 2026 twins: opm_lvldel26_355 355 -> 2607;
+    opm_gp26_5877 ground plane set to 5877 then 5877 deleted -> 355, which rules out 'next level up' 5855 and 'next below' 5913). The record's
+    header m_deletion swaps lv for new the same way (twin 85321)."""
+    T = g.template(e); rec = bytes(T['rec'])
+    f = [(o, e2) for nm, o, e2, v in T['log'] if nm == 'EnergyDataSettings.m_groundPlane']
+    if len(f) != 1 or f[0][1] - f[0][0] != w or struct.unpack_from('<Q' if w == 8 else '<I', rec, f[0][0])[0] != lv: raise ValueError('m_groundPlane layout')
+    return rec, [(f[0][0], w, struct.pack('<q' if w == 8 else '<i', new))]
+
 UL_BOTTOM, UL_TOP = bytes.fromhex('ffffffff64cdcd41'), bytes.fromhex('ffffffff64cdcdc1')      # Revit 2026 twin opm_lvldel26_355 view 2608
 def rule_e_spans(g, e, lv, w=8):
     """DBViewPlan e whose underlay names lv -> underlay cleared as Revit does; [] when the underlay does not name lv"""
