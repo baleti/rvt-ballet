@@ -47,10 +47,9 @@ for pat in ('2021/*Construction-DefaultMetric.rte', '2023/*Construction-DefaultM
         assert TC.stream_cut_violations(sb, W), 'moving the cut did not leave a non-full mid-record member'
         os.environ['RVTBALLET_FRAME_CHECK'] = '1'
         save._frame_check(a, a)
-        os.environ['RVTBALLET_CUT_CHECK'] = '1'
-        try: save._frame_check(a, b); refused = False
+        try: save._frame_check(a, b); refused = False      # DEFAULT gate (rule (c) default ON)
         except save.OutputUnreadable as ex: refused = 'member-layout check' in str(ex)
-        assert refused, (src, 'a non-full member ending mid-record was accepted with rule (c) on')
+        assert refused, (src, 'a non-full member ending mid-record was accepted by the default gate')
         os.environ['RVTBALLET_CUT_CHECK'] = '0'; save._frame_check(a, b); os.environ.pop('RVTBALLET_CUT_CHECK')
         n += 1; print('ok:', os.path.basename(src), pn, 'member', k, 'cut moved 100 B earlier')
         break

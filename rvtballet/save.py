@@ -897,7 +897,7 @@ def _frame_check(src_buf, nb):
                 if vo and len(vo) > len(_tc.stream_violations(bytes(A[n].data), W) if n in A else []): tbad += [(n,) + v for v in vo[:3]]
                 so = _tc.stream_split_violations(bytes(e.data), W) if os.environ.get('RVTBALLET_SPLIT_CHECK', '1') == '1' else []      # rule (d), default ON since 2026-11-23: a record split across members ends its member (42/42 split records, 4 samples 2020-2026; sweep 0 violations on 77 corpus samples and 324 VM-judged outputs)
                 if so and len(so) > len(_tc.stream_split_violations(bytes(A[n].data), W) if n in A else []): tbad += [(n,) + v for v in so[:3]]
-                co = _tc.stream_cut_violations(bytes(e.data), W) if os.environ.get('RVTBALLET_CUT_CHECK', '0') == '1' else []      # rule (c), c4x-opusyears 2026-11-23: a member that ends mid-record is FULL (131072/131080/131084 for 4-byte ids, 131072/131088 for 8-byte ids; 2384/2384 on 68 samples)
+                co = _tc.stream_cut_violations(bytes(e.data), W) if os.environ.get('RVTBALLET_CUT_CHECK', '1') == '1' else []      # rule (c), default ON since 2026-11-23 (c4x-opusyears): a member that ends mid-record is FULL (131072/131080/131084 for 4-byte ids, 131072/131088 for 8-byte ids; 2384/2384 on 68 samples); sweep over 309 VM-judged outputs: 0 PASS flagged, 1 FAIL flagged (2024 cp_ip, 262160 B member) that rules (b)/(d) missed
                 if co and len(co) > len(_tc.stream_cut_violations(bytes(A[n].data), W) if n in A else []): tbad += [(n,) + v for v in co[:3]]
     except Exception as ex:
         raise OutputUnreadable('frame-layer check could not run (%s: %s): the output is not confirmed to have consistent partition frames; nothing was written' % (type(ex).__name__, str(ex)[:120]))
