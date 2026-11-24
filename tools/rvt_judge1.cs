@@ -47,10 +47,14 @@ try {
   if (twin.Length > 0) {
     phase = "twin"; phaseNow = "twin";
     using (var tr = new Transaction(d, "twin")) { var fo = tr.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new TwinFailPre()); fo.SetClearAfterRollback(true); tr.SetFailureHandlingOptions(fo); tr.Start();
+      var mvGroups = new Dictionary<string, List<ElementId>>(); var mvDone = new HashSet<string>();      // c4x-opusyears j94: moves with the same vector are ONE Revit move of the set (a wall + its hosted window moved separately double-moves the window: 'not cutting anything')
+      foreach (var it0 in twin.Split(new[] { (char)30 }, System.StringSplitOptions.RemoveEmptyEntries)) { var q0 = it0.Split('|'); if (q0[0] != "move") continue; var k0 = q0[2] + "|" + q0[3] + "|" + q0[4]; if (!mvGroups.ContainsKey(k0)) mvGroups[k0] = new List<ElementId>(); mvGroups[k0].Add(new ElementId((__IDT__)long.Parse(q0[1]))); }
       foreach (var it in twin.Split(new[] { (char)30 }, System.StringSplitOptions.RemoveEmptyEntries)) {
         var q = it.Split('|'); var e = d.GetElement(new ElementId((__IDT__)long.Parse(q[1])));
         if (e == null) throw new Exception("twin element missing " + q[1]);
-        if (q[0] == "move") ElementTransformUtils.MoveElement(d, e.Id, new XYZ(double.Parse(q[2], System.Globalization.CultureInfo.InvariantCulture), double.Parse(q[3], System.Globalization.CultureInfo.InvariantCulture), double.Parse(q[4], System.Globalization.CultureInfo.InvariantCulture)));
+        if (q[0] == "move") { var k1 = q[2] + "|" + q[3] + "|" + q[4]; if (mvDone.Contains(k1)) continue; mvDone.Add(k1);
+          var v1 = new XYZ(double.Parse(q[2], System.Globalization.CultureInfo.InvariantCulture), double.Parse(q[3], System.Globalization.CultureInfo.InvariantCulture), double.Parse(q[4], System.Globalization.CultureInfo.InvariantCulture));
+          if (mvGroups[k1].Count == 1) ElementTransformUtils.MoveElement(d, e.Id, v1); else ElementTransformUtils.MoveElements(d, mvGroups[k1], v1); }
         else if (q[0] == "rotate") { var lp0 = e.Location as LocationPoint; if (lp0 == null) throw new Exception("twin rotate needs LocationPoint"); ElementTransformUtils.RotateElement(d, e.Id, Line.CreateBound(lp0.Point, lp0.Point + XYZ.BasisZ), double.Parse(q[2], System.Globalization.CultureInfo.InvariantCulture) * Math.PI / 180.0); }
         else if (q[0] == "delete") { d.Delete(e.Id); }
         else if (q[0] == "param" && q[2] == "Type Name" && e is ElementType) { e.Name = q[3]; }      // c7x-opusyears: the Type Name parameter is read-only in the API; Revit renames a type through Element.Name
