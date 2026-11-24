@@ -117,6 +117,9 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
             log('view %s failed: %r' % (v['id'], ex))
             for p in item.get('title') or []: s.prim(p)
             continue
+        if v['kind'] == 'graphical_column_schedule' and vp.get('rows') and os.environ.get('RVT_GCS_SEGMENT', '1') == '1':
+            from .gcsched import segment
+            d = dict(d, prims=segment(d['prims'], vp['rows']))
         f = vp['scale'] or 1.0 / (v.get('scale') or 100)
         ox, oy = vp['offset'][0], vp['offset'][1]
         tx = lambda u, w: s.P((ox + u * f, oy + w * f))

@@ -102,6 +102,7 @@ def rebuild(dr_, f, v, prims, vd=None):
         out.append(t)
     npages = (len(cols) + per - 1) // per
     for k in range(npages):
+        k0 = len(out)
         part = cols[k * per:(k + 1) * per]; n = len(part); py = -k * pitch
         width = side + n * mesh + side
         xr = side + n * mesh                                         # right strip starts here
@@ -130,4 +131,14 @@ def rebuild(dr_, f, v, prims, vd=None):
                     q = _translate(p, cx / FT - mx, py / FT)
                     if isinstance(q.get('style'), dict): q['style'] = dict(q['style'], w=min(q['style'].get('w', 0.18), 0.18))        # Revit's S-COLS lines are the thin default weight
                     out.append(q)
+        for q in out[k0:]: q['gcs_page'] = k            # segment index: a viewport shows only its own rows (Viewport m_rowsFrom..m_rowsThru)
     return out
+
+
+def segment(prims, rows):
+    """prims of one placement of a graphical column schedule: Revit places the same GCS view on several sheets, each viewport showing segments
+    m_rowsFrom..m_rowsThru (1-based); its m_offset already puts that segment in the viewport box (2020 rst_advanced S-2.0..S-2.6: rows 1..7,
+    offsets step one segment pitch). Prims without a page (not rebuilt) are kept."""
+    if not rows or rows[0] is None: return prims
+    a, b = int(rows[0]) - 1, int(rows[1] if rows[1] is not None else rows[0]) - 1
+    return [p for p in prims if p.get('gcs_page') is None or a <= p['gcs_page'] <= b]

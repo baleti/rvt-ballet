@@ -354,7 +354,8 @@ class Decoder:
                 sheets[own]['viewports'].append({'id': r['id'], 'view': E(fl.get('m_dbViewId')), 'offset': fl.get('m_offset'), 'scale': fl.get('m_scale'),
                                                  'label_origin': fl.get('m_labelOrigin'), 'label_length': fl.get('m_labelLength'), 'type': E(fl.get('m_attrId')),
                                                  'orientation': fl.get('m_viewportOrientation'), 'clipping': fl.get('m_clipping'), 'detail_number': fl.get('m_detailNumber'),
-                                                 'stretch': fl.get('m_stretchFactor')})
+                                                 'stretch': fl.get('m_stretchFactor'),
+                                                 'rows': (fl.get('m_rowsFrom'), fl.get('m_rowsThru')) if fl.get('m_rowsFrom') is not None else None})      # graphical column schedule segment shown by this placement (1-based)
         for r in self.f.recs('ScheduleInstance'):
             fl = r['fields']; own = E(fl.get('m_ownerDBViewId'))
             if own in sheets:
