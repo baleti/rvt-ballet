@@ -39,6 +39,11 @@ def _type_name(f, eid):
     except Exception: return ''
 
 
+def _is_zero(s):
+    try: return float(str(s).replace(',', '').strip()) == 0.0
+    except ValueError: return False
+
+
 def split_wide(ps, width):
     """(kept, dropped) column prims: a prim wider than any column (more than max(5 ft, 3 x the column's own width)) is a solid projected in the
     wrong frame (2020 rst_advanced 151662: 'segs' 218 ft wide and flat); it is neither drawn nor used for centring the member in its cell,
@@ -108,10 +113,20 @@ def rebuild(dr_, f, v, prims, vd=None):
         elif p['t'] == 'text': d['texts'].append(p)
     levels = sorted([d for d in lev.values() if 'y' in d and d['texts']], key=lambda d: -d['y'])
     if not levels: return prims
+    # a level unticked in 'Hidden Levels' (m_hiddenLevelIds) keeps its place in the extent (the segment still ends heightAbove over it) but gets
+    # no line and no texts (2022 rst_advanced S-2.x: Roof hidden; Revit's top row runs from 03 Floor up 3800 mm + 15 mm with no Roof line)
+    hid = {E(x) for x in (fl.get('m_hiddenLevelIds') or [])} if os.environ.get('RVT_GCS_HIDDENLEV', '1') == '1' else set()
+    for e_, d in lev.items(): d['hidden'] = e_ in hid
+    shown = [d for d in levels if not d['hidden']] or levels
     tmpl = dict(levels[0]['texts'][0]); tmpl['size'] = (fl.get('m_textSize') or 0.0078740157) * sc          # 2.4 mm paper text
     lvl_font = attr_font(f, fl, 1) if os.environ.get('RVT_GCS_LEVELFONT', '1') == '1' else None
+    k_ = sc / 100.0
+    # title row (m_titleHeight, model units) over each segment: Revit 2022 PDF of rst_advanced S-2.0..S-2.6 steps segments 577.1 pt = frame +
+    # 4.60 mm title row (m_titleHeight 1.5085 ft at 1:100), title 'Structural Column Schedule' centred in it in the title attribute font
+    # (Courier New BoldItalic 12 pt, baseline 2.7 pt over the row's lower line; T() origins hang the text below them)
+    title_h = (fl.get('m_titleHeight') or 0.0) * FT if os.environ.get('RVT_GCS_TITLE', '1') == '1' else 0.0
     top = levels[0]['y'] + above; bot = levels[-1]['y'] - below; loc = bot + between      # bot = bottom edge of the 'Column Locations' row
-    page_h = top - bot; pitch = page_h + between
+    page_h = top + title_h - bot; pitch = page_h + between
     # cell label and columns
     names = {}
     def gname(g):
@@ -134,24 +149,42 @@ def rebuild(dr_, f, v, prims, vd=None):
         if font: t['font'] = font
         t.pop('layer', None); t['layer'] = 'text'
         out.append(t)
+    # text baselines (model mm): fitted on Revit 2022 PDF of rst_advanced S-2.2 (level name 10.0 pt over its line, elevation 17.6 pt under,
+    # 'Column Locations' 15.9 pt and the cell labels 24.6 pt under the row's top line, 1:100); RVT_GCS_TEXTFIT=0 keeps the 2020 PNG fit
+    if os.environ.get('RVT_GCS_TEXTFIT', '1') == '1': dn, de, dl, dc = 656.3 * k_, 317.4 * k_, 257.4 * k_, 564.7 * k_
+    else: dn, de, dl, dc = 472.9, 215.1, 215.1, 621.1
+    # strip texts start 7.3 pt (left) / 4.1 pt further (right) in from the strip edge (same PDFs: ours were 2.7 / 4.1 pt short)
+    xl, xrr = (245.0 * k_, 370.0 * k_) if os.environ.get('RVT_GCS_TEXTFIT', '1') == '1' else (150.0, 225.0)
+    # Revit 2022 and 2023 PDFs carry every level name and elevation text twice at the same spot, except an elevation reading 0 (once)
+    dbl = os.environ.get('RVT_GCS_DOUBLE', '1') == '1'
     npages = (len(cols) + per - 1) // per
     for k in range(npages):
         k0 = len(out)
         part = cols[k * per:(k + 1) * per]; n = len(part); py = -k * pitch
         width = side + n * mesh + side
         xr = side + n * mesh                                         # right strip starts here
-        for y in [lv['y'] for lv in levels] + [top, bot, loc]: L(0, y, width, y, py)
+        for y in [lv['y'] for lv in shown] + [top, bot, loc] + ([top + title_h] if title_h else []): L(0, y, width, y, py)
         for x in [0, side - 75, side] + [side + i * mesh for i in range(1, n + 1)] + [xr + 75]: L(x, bot, x, top, py)
-        L(width, bot, width, top, py)
-        for x0 in (150, xr + 225):
-            for lv in levels:
+        L(0, top, 0, top + title_h, py); L(width, bot, width, top + title_h, py)
+        if title_h and fl.get('m_title'):
+            t = dict(tmpl); t.update({'text': fl['m_title'], 'origin': [width / 2 / FT, (top + 480.0 * k_ + py) / FT], 'halign': 1, 'valign': 0, 'anchor': True,
+                                      'elem': v['id'], 'cat': None, 'part': 'title', 'size': tmpl['size'] * float(os.environ.get('RVT_GCS_LABELK', '1.25'))})
+            at0 = (fl.get('m_aoAttrs') or [{}])[0]; at0 = at0.get('obj', at0) if isinstance(at0, dict) else {}
+            fn0 = attr_font(f, fl, 0)
+            if fn0: t['font'] = fn0
+            t['bold'] = bool(at0.get('m_bBold')); t['italic'] = bool(at0.get('m_bItalic'))
+            t.pop('layer', None); t['layer'] = 'text'; out.append(t)
+        for x0 in (xl, xr + xrr):
+            for lv in shown:
                 names_ = lv['texts']
                 if len(names_) >= 2:
-                    T(names_[0]['text'], x0, lv['y'] + 472.9, py, 0, lvl_font); T(names_[1]['text'], x0, lv['y'] - 215.1, py, 0, lvl_font)
-            T('Column Locations', 150 if x0 == 150 else xr + 225, loc - 215.1, py, 0)
+                    for rep_ in range(2 if dbl else 1):
+                        T(names_[0]['text'], x0, lv['y'] + dn, py, 0, lvl_font)
+                        if rep_ == 0 or not _is_zero(names_[1]['text']): T(names_[1]['text'], x0, lv['y'] - de, py, 0, lvl_font)
+            T('Column Locations', x0, loc - dl, py, 0)
         for j, (lab, ids) in enumerate(part):
             cx = side + j * mesh + mesh / 2
-            T(lab, cx, loc - 621.1, py, 1)
+            T(lab, cx, loc - dc, py, 1)
             for cid in ids:
                 ps = sym.get(cid, [])
                 bb_ = _column_box(f, cid) if vd is not None and os.environ.get('RVT_GCS_FILL', '1') == '1' else None
@@ -161,12 +194,13 @@ def rebuild(dr_, f, v, prims, vd=None):
                 if not allx and os.environ.get('RVT_GCS_BOXONLY', '1') == '1': wide = wide or [None]      # no stored linework (upper storeys' columns): outline from the solid's box, like Revit draws every storey
                 mx = (min(allx) + max(allx)) / 2 if allx else cx / FT
                 if bb_ and os.environ.get('RVT_GCS_TYPELABEL', '1') == '1':
-                    # Revit labels every member (each storey's column) with its type name, reading upward, ENDING at the member's mid-height,
+                    # Revit labels every member (each storey's column) with its type name, reading upward, CENTRED on the member's mid-height
+                    # (2022 / 2023 PDFs of S-2.2: ending there left them 13.8 .. 15.3 pt low; RVT_GCS_LABELMID=0 restores the ending fit),
                     # centred on the member across; size 1.25 x the schedule text size (Revit 2022 PDF of rst_advanced S-2.1: ArialMT 12.0 pt for
                     # m_textSize 2.4 mm; 30 labels; measured on this one file)
                     tn_ = _type_name(f, cid)
                     if tn_:
-                        t = dict(tmpl); t.update({'text': tn_, 'origin': [cx / FT, (bb_[1] + bb_[2]) / 2 + py / FT], 'x': [0.0, 1.0], 'halign': 2, 'valign': 1, 'anchor': True, 'elem': cid, 'cat': None, 'part': 'typelabel',
+                        t = dict(tmpl); t.update({'text': tn_, 'origin': [cx / FT, (bb_[1] + bb_[2]) / 2 + py / FT], 'x': [0.0, 1.0], 'halign': 1 if os.environ.get('RVT_GCS_LABELMID', '1') == '1' else 2, 'valign': 1, 'anchor': True, 'elem': cid, 'cat': None, 'part': 'typelabel',
                                                   'size': tmpl['size'] * float(os.environ.get('RVT_GCS_LABELK', '1.25'))})
                         t.pop('layer', None); t['layer'] = 'text'; out.append(t)
                 if wide and bb_:
@@ -184,10 +218,29 @@ def rebuild(dr_, f, v, prims, vd=None):
     return out
 
 
-def segment(prims, rows):
+def file_year(fn):
+    """Revit release year a .rvt was saved by (first 20xx in its BasicFileInfo stream), or None"""
+    try:
+        import olefile, re
+        with olefile.OleFileIO(fn) as o: t = o.openstream('BasicFileInfo').read().decode('utf-16-le', 'ignore')
+        m = re.search(r'(20\d\d)', t); return int(m.group(1)) if m else None
+    except Exception: return None
+
+
+# Revit releases whose PDF export draws the other segments of a placed graphical column schedule (2022 PDFs: yes; 2023 PDFs and 2020 / 2021
+# PNG exports: only the placement's own rows)
+ALLFRAMES_YEARS = (2022,)
+
+
+def segment(prims, rows, year=None):
     """prims of one placement of a graphical column schedule: Revit places the same GCS view on several sheets, each viewport showing segments
     m_rowsFrom..m_rowsThru (1-based); its m_offset already puts that segment in the viewport box (2020 rst_advanced S-2.0..S-2.6: rows 1..7,
     offsets step one segment pitch). Prims without a page (not rebuilt) are kept."""
     if not rows or rows[0] is None: return prims
     a, b = int(rows[0]) - 1, int(rows[1] if rows[1] is not None else rows[0]) - 1
-    return [p for p in prims if p.get('gcs_page') is None or a <= p['gcs_page'] <= b]
+    # Revit 2022's PDF export of such a placement still draws every OTHER segment's frame, title, level texts and location labels (beyond the
+    # viewport, clipped only by the page), but no columns, fills or member type labels there (2022 rst_advanced S-2.2: segments above and
+    # below the own rows carry frames and texts, no members)
+    sw = os.environ.get('RVT_GCS_ALLFRAMES', 'auto')
+    rest = ('frame', 'text', 'title') if sw == '1' or (sw == 'auto' and year in ALLFRAMES_YEARS) else ()
+    return [p for p in prims if p.get('gcs_page') is None or a <= p['gcs_page'] <= b or (p.get('part') in rest and p.get('cat') is None)]
