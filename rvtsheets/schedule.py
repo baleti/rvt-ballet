@@ -66,6 +66,22 @@ def split_segment(segments, inst_id, head_h, row_h):
 ROOM_AREA = -1006902
 
 
+def column_totals(rows, tot):
+    """'Calculate totals' fields (m_displayType 1): the sum of the column's numbers, printed with the unit text of its cells
+    (Revit 2024 PDF Snowdon E010 Electrical Analytical Load Schedule: '332664 VA' under Apparent Load in each group footer). '' elsewhere."""
+    out = []
+    for k, on in enumerate(tot):
+        if not on: out.append(''); continue
+        vals = []; unit = None; dec = 0
+        for r in rows:
+            c0 = r[k] if k < len(r) else ''; c = str(c0).strip()
+            m = re.fullmatch(r'(-?[0-9][0-9,]*(?:\.([0-9]+))?)\s*(.*)', c)
+            if not m: continue
+            vals.append(float(getattr(c0, 'raw', None) if getattr(c0, 'raw', None) is not None else m.group(1).replace(',', ''))); dec = max(dec, len(m.group(2) or '')); unit = m.group(3) if unit is None else unit
+        out.append(('%.*f' % (dec, sum(vals)) + (' ' + unit if unit else '')) if vals else '')
+    return out
+
+
 class Row(list):
     """a generated schedule row (group footer / blank line / grand total): text runs across the columns, never wraps"""
     kind = 'footer'
@@ -78,14 +94,22 @@ def group_rows(out, d, nf):
     if os.environ.get('RVT_SCHED_GROUPS', '1') != '1': return [r[2] for r in out]
     gf = (d.get('gflags') or [0])[0] if d.get('gflags') else 0
     rows = []
+    tot = [bool(f_.get('total')) for f_ in (d.get('fields') or [])][:nf] if os.environ.get('RVT_SCHED_TOTALS', '1') == '1' else []
+    grp = []                                     # the current group's cells, for 'Calculate totals' columns
     def footer(title, n):
         txt = (title if gf & 16 else '') + ((': ' if gf & 16 else '') + str(n) if gf & 64 else '')
-        if gf & 4 and txt: rows.append(Row([txt] + [''] * (nf - 1)))
+        sums = column_totals(grp, tot)
+        if gf & 4 and (txt or any(sums)):
+            r_ = Row([txt] + [''] * (nf - 1))
+            for k, v in enumerate(sums):
+                if v and k > 0: r_[k] = v
+                elif v and k == 0 and not txt: r_[0] = v
+            rows.append(r_)
         if gf & 32: b = Row([''] * nf); b.kind = 'blank'; rows.append(b)
     cur = None; n = 0; title = ''
     for eid, sk, cells in out:
         key = sk[0][0] if sk else None
-        if gf and cur is not None and key != cur: footer(title, n); n = 0
+        if gf and cur is not None and key != cur: footer(title, n); n = 0; grp.clear()
         if gf and (cur is None or key != cur):
             cur = key
             # blank values group under an empty title (Revit 2024 PDF Snowdon E010: ': 3', not '0: 3'); numbers print as numbers
@@ -94,7 +118,7 @@ def group_rows(out, d, nf):
             else: title = ''
             if gf & 2 and os.environ.get('RVT_SCHED_GHEADER', '1') == '1':
                 h = Row([title] + [''] * (nf - 1)); h.kind = 'header'; rows.append(h)      # group header row, empty for the blank group (E010: 'Commercial Tenant' above its rows)
-        rows.append(cells); n += 1
+        rows.append(cells); n += 1; grp.append(cells)
     if gf and cur is not None: footer(title, n)
     g = d.get('grand') or (0, 0, 0, '')
     if g[0] and out:
@@ -149,7 +173,7 @@ class Schedules:
             pid = self.f.eid(o.get('m_paramElemId'))
             x = {'heading': o.get('m_columnHeading') or '', 'width': o.get('m_columnWidth') or 0.08, 'param': pid, 'index': i,
                  'groups': list(o.get('m_headerIds') or []),
-                 'pname': self.dec.param_names.get(str(pid)), 'source': o.get('m_sourceType')}
+                 'pname': self.dec.param_names.get(str(pid)), 'source': o.get('m_sourceType'), 'total': o.get('m_displayType') == 1}
             all_fields.append(x)
             if not o.get('m_hidden'): fields.append(x)
         data = ob(fl.get('m_pData')) or {}
@@ -380,6 +404,7 @@ class Schedules:
         """schedule cell text: element ids -> element / type / family names, lengths in project units"""
         from . import units
         if v is None: return ''
+        if isinstance(v, str) and hasattr(v, 'raw'): return v          # preformatted calculated value carrying its raw number (elecload.Num)
         pname = pname or ''
         if isinstance(v, bool): return 'Yes' if v else 'No'
         if isinstance(v, int) and not isinstance(v, bool) and (abs(v) > 1000 or v == -1) and pname not in ('Count',):

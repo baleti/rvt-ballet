@@ -19,6 +19,13 @@ CALC_PARAMS = (POWER_DENSITY, AREA, APPARENT_LOAD, VOLTAGE, PHASES, CURRENT, SUP
 K_SI = 10.763910416709722            # internal electrical units (per square metre) -> per square foot / internal voltage -> volts
 
 
+class Num(str):
+    """cell text that keeps its unrounded value: column totals add the raw values (Revit: 649811 VA, the sum of the rounded cells is 649810)"""
+    def __new__(cls, text, raw):
+        o = str.__new__(cls, text); o.raw = raw
+        return o
+
+
 def _cell(f, eid):
     r = f.rec(eid)
     m = (r or {}).get('fields', {}).get('m_cellList') if r else None
@@ -77,7 +84,7 @@ def load_values(f, eid):
         if isinstance(pd, (int, float)):
             d = pd / K_SI; out[POWER_DENSITY] = '%.2f W/ft²' % d
             if area:
-                va = d * area; out[APPARENT_LOAD] = '%d VA' % round(va)
+                va = d * area; out[APPARENT_LOAD] = Num('%d VA' % round(va), va)
                 if volts: out[CURRENT] = '%d A' % round(va / (volts * (math.sqrt(3) if ph == 3 else 1.0)))
         if area: out[AREA] = area
         if volts: out[VOLTAGE] = '%d V' % round(volts)
