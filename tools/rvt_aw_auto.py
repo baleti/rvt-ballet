@@ -50,6 +50,16 @@ w = walls[0]
 if os.environ.get('RVT_AW_LIKE'):      # lab (c3x-opusjudge): clone type/level/phase from this existing wall instead of the lowest-id one (single-variable tests of the like-wall)
     w = int(os.environ['RVT_AW_LIKE'])
     if w not in walls: sys.exit('REFUSED: RVT_AW_LIKE=%d is not an existing wall (SWall) of this file' % w)
+if _fy == 2024 and os.environ.get('RVTGEN_INPLACE') and not os.environ.get('RVT_AW_LIKE'):      # c4x-rvtdiff 367: the derived header parents need a like-wall whose appearance parents are exactly {GStyle, level, type} (Facades 2024: the lowest-id wall has a 4th parent and the derivation refuses)
+    import rvt_parents_check as _pc
+    def _plain(_w):
+        try:
+            _T = ed.g.template(_w); _r = {n: v for n, s_, z, v in _T['log']}
+            _ap = [(o, z) for n, o, z, v in _T['hlog'] if n == 'ElementParents.m_appearanceParents']
+            _x = set(_pc.list_bytes(_T['hdr'], _ap[0][0], _ap[0][1], ed.g.W) or [])
+            return len(_x - set([eid(_r.get('Element.m_assocLevelId')), eid(_r.get('VWall.m_WallAttributesId'))])) == 1
+        except Exception: return False
+    if not _plain(w): w = next((c for c in walls[:80] if _plain(c)), w)
 tr = e.trace(w)
 f = {l[1]: l[4] for l in tr[3] if len(l) > 4}
 typ = eid(f['VWall.m_WallAttributesId']); ph = eid(f['Element.m_createdPhaseId']); lv = eid(f['Element.m_assocLevelId'])
