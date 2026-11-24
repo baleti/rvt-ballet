@@ -94,3 +94,14 @@ def test_split_segment_rows():
     (a, b), h = split_segment(segs, 7, 0.0396, 0.0208)
     assert (a, b) == (0, 17) and h == 0.396
     assert split_segment(segs, 8, 0.0396, 0.0208)[0] == (17, None)
+
+
+def test_grand_total_carries_column_totals(monkeypatch):
+    """Revit 2024 PDF Snowdon E010 load schedule: 'Utility: 2' then 'Grand total: 49 ... 1033304 VA' (no blank line between)"""
+    for k in ('RVT_SCHED_GROUPS', 'RVT_SCHED_TOTALS', 'RVT_SCHED_GRANDSUM'): monkeypatch.delenv(k, raising=False)
+    out_ = [(i, [((1, 0.0, lv), 0)], [lv, va]) for i, (lv, va) in enumerate([('A', '10 VA'), ('A', '5 VA'), ('B', '7 VA')])]
+    d = {'gflags': [116], 'grand': (1, 1, 1, 'Grand total'), 'fields': [{}, {'total': True}]}
+    out = group_rows(out_, d, 2)
+    assert list(out[-2]) == ['B: 1', '7 VA'] and list(out[-1]) == ['Grand total: 3', '22 VA'] and out[-1].kind == 'grand'
+    monkeypatch.setenv('RVT_SCHED_GRANDSUM', '0')
+    out = group_rows(out_, d, 2); assert list(out[-1]) == ['Grand total: 3', ''] and out[-2].kind == 'blank'

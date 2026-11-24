@@ -145,7 +145,15 @@ def group_rows(out, d, nf):
     g = d.get('grand') or (0, 0, 0, '')
     if g[0] and out:
         txt = (g[3] if g[1] else '') + ((': ' if g[1] else '') + str(len(out)) if g[2] else '')
-        if txt: rows.append(Row([txt] + [''] * (nf - 1)))
+        # the grand total carries the 'Calculate totals' columns and follows the last group footer directly (Revit 2024 PDF Snowdon E010:
+        # 'Utility: 2' / 'Grand total: 49 ... 1033304 VA', no blank line between)
+        sums = column_totals([r[2] for r in out], tot) if os.environ.get('RVT_SCHED_GRANDSUM', '1') == '1' else []
+        if txt or any(sums):
+            if sums and rows and isinstance(rows[-1], Row) and getattr(rows[-1], 'kind', None) == 'blank': rows.pop()
+            r_ = Row([txt] + [''] * (nf - 1)); r_.kind = 'grand'
+            for k, v in enumerate(sums):
+                if v and k > 0: r_[k] = v
+            rows.append(r_)
     return rows
 
 
@@ -571,19 +579,22 @@ class Schedules:
             rh = hb
             if i < len(rows):
                 x = x0
-                if isinstance(rows[i], Row): cells = list(rows[i])      # group footer / grand total: one line running across the columns
+                if isinstance(rows[i], Row):                                # group footer / grand total: the title runs across the columns; a total wraps in its column
+                    cells = list(rows[i])
+                    if getattr(rows[i], 'kind', None) == 'grand' and os.environ.get('RVT_SCHED_GRANDSUM', '1') == '1':
+                        cells = [c if k == 0 or not c else wrap_text(c, f['width'] - 0.008, bem, bname, bool(bbold)) for k, (f, c) in enumerate(zip(d['fields'], cells))]
                 else: cells = [v if (isinstance(v, str) and re.fullmatch(r"[0-9 '\"/.-]+", v)) else wrap_text(v, f['width'] - 0.008, bem, bname, bool(bbold)) for f, v in zip(d['fields'], rows[i])]      # lengths and numbers never wrap: Revit lets them run into the next column
                 nl = max((c.count('\n') + 1 for c in cells), default=1)
                 if nl > 1: rh = hb + (nl - 1) * bem * LINE_K                      # a long value wraps inside its column and the row grows (Revit 'How Do I': two-line rows)
                 for f, v, c in zip(d['fields'], rows[i], cells):
-                    if nl > 1 and c:
+                    if nl > 1 and c and not (getattr(rows[i], 'kind', None) == 'grand' and '\n' not in c):
                         out.append({'t': 'text', 'text': c, 'origin': [x + LEFT_PAD_B, y - (hb - bem) / 2 - 0.0005, 0], 'x': [1, 0, 0], 'size': bsize * 0.72 * self.em_k(d), 'font': bname,
                                     'bold': bbold, 'halign': 0, 'valign': 0, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
                     else:
                         # the field's own alignment (m_oStyle.m_horizontalAlignment 0 left, 1 centre, 2 right: Snowdon E010 bus schedule Voltage right,
                         # phases centred); a footer / header row's title in the first column runs from the left
                         al_ = (f.get('align') or 0) if os.environ.get('RVT_SCHED_ALIGN', '1') == '1' and not (isinstance(rows[i], Row) and f is d['fields'][0]) else 0
-                        text(c, x, y, f['width'], hb, d['fonts']['m_bodyTextTypeId'], halign=al_)
+                        text(c, x, y, f['width'], rh if getattr(rows[i], 'kind', None) == 'grand' else hb, d['fonts']['m_bodyTextTypeId'], halign=al_)      # a two-line grand total row centres its title (E010)
                     x += f['width']
             spans_.append((y, y - rh, bare(i)))
             y -= rh
