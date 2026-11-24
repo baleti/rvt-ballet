@@ -20,6 +20,22 @@ LEFT_PAD = float(os.environ.get('RVT_SCHED_LEFTPAD', '0.004'))      # left text 
 ANNOTATION_SYMBOLS = -2000150                                            # Generic Annotations
 
 
+def char_break(word, width, em, font, bold=False):
+    """a one-word heading wider than its column (less 0.004 ft of cell padding) breaks after the last character that fits: [head, rest]; None when
+    it fits or has a space (spaces wrap elsewhere). Revit 2022 PDF rme_basic M701: 'Manufacturer' (0.0852 ft at 10.4 pt) in a 0.0833 ft column prints
+    'Manufactur' / 'er' and the heading row grows by a line (body 14 pt lower)"""
+    if ' ' in word or len(word) < 2 or os.environ.get('RVT_SCHED_CHARWRAP', '1') != '1': return None
+    from .viewdraw import _font
+    F = _font(font or 'Arial', bold)
+    if F is None: return None
+    wd = lambda t: F.getlength(t) / 200.0 * em
+    avail = width - 0.004
+    if wd(word) <= avail: return None
+    k = len(word) - 1
+    while k > 1 and wd(word[:k]) > avail: k -= 1
+    return [word[:k], word[k:]]
+
+
 def split_segment(segments, inst_id, head_h, row_h):
     """a schedule split across placements (view m_segmentRecords: height + instance ids per segment): ((first row, end row or None), height)
     of the placement inst_id; every segment repeats title and headings (head_h) and holds the rows that fit its height, the last one the rest
@@ -419,7 +435,8 @@ class Schedules:
             def lines_of(f):
                 hd = f['heading']
                 if wrap and ' ' in hd and len(hd) * 0.56 * hf[0] * self.em_k(d) > f['width'] - 0.004: return hd.split(' ', 1) if hd.count(' ') == 1 else [hd[:hd.rfind(' ')], hd[hd.rfind(' ') + 1:]]
-                return [hd]
+                cb = char_break(hd, f['width'], hf[0] * self.em_k(d), hf[1] if len(hf) > 1 else 'Arial', bool(hf[2]) if len(hf) > 2 else False) if wrap else None
+                return cb or [hd]
             nl = max(len(lines_of(f)) for f in d['fields']); extra = (nl - 1) * lp; h = hh + extra
             for f in d['fields']:
                 ls = lines_of(f)
