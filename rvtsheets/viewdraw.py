@@ -22,6 +22,7 @@ UNOBSCURED_CATS = {-2009000, -2009003, -2009009, -2009016, -2009017}     # struc
 MEP_SYSTEM_CATS = {-2008044, -2008049, -2008055, -2008050, -2008000, -2008010, -2008016, -2008020}     # pipes / ducts with fittings, accessories, flex: drawn with their system type's graphic overrides
 PIPE_CAT = -2008044
 PIPE_FITTING_CAT = -2008049
+CONDUIT_CAT, CONDUIT_FITTING_CAT = -2008132, -2008128
 NO_SOLID_CLASSES = {'RoomElem', 'AreaElem', 'ZoneElement', 'MassLevelData'}
 
 
@@ -1164,6 +1165,14 @@ class ViewDrawer:
                 # (Revit 2024 PDF Snowdon Plumbing P100, medium detail: one green line per sanitary pipe where we drew both sides)
                 cl_ = self.pipe_centerline(eid, T2, Mv)
                 if cl_ is not None: E = cl_
+            elif cid == CONDUIT_CAT and v['kind'] in ('plan', 'section', '3d') and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_CONDUIT_SINGLELINE', '1') == '1':
+                # conduits at coarse / medium detail are single lines in every view (Revit 2024 PDF Snowdon Electrical E000 coarse 3D: 530 conduit runs drawn as
+                # lines; the body is a smooth cylinder whose only edges are its end rings, so we drew nothing)
+                cl_ = self.pipe_centerline(eid, T2, Mv, cls='RbsConduitCurve')
+                if cl_ is not None: E = cl_
+            elif cid == CONDUIT_FITTING_CAT and v['kind'] in ('plan', 'section', '3d') and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_CONDUIT_SINGLELINE', '1') == '1':
+                cl_ = self.fitting_centerline(eid, T2, O, Mv)
+                if cl_ is not None: E = cl_
             elif cid == PIPE_FITTING_CAT and v['kind'] == 'plan' and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_PIPE_SINGLELINE', '1') == '1':
                 # fittings of single-line pipes: their centre curves (PipeFittingCenterLine owned by the fitting), so the line runs through elbows / tees
                 cl_ = self.fitting_centerline(eid, T2, O, Mv)
@@ -1897,11 +1906,11 @@ class ViewDrawer:
         from .decode import color
         return color(v) if isinstance(v, int) else v
 
-    def pipe_centerline(self, eid, T2, Mv):
+    def pipe_centerline(self, eid, T2, Mv, cls='RbsPipeCurve'):
         """single-line pipe: the axis of the (clipped) pipe body as one view-space edge, raised to the body's top surface. Axis direction from the pipe's
         location line (m_pCurveDriver.m_pCrv.m_dirVec), position from the body vertices (mean of their projections across the axis), extent from the
         vertices along it -> np.array([[a, b]]) or None"""
-        r = self.f.rec(eid, 'RbsPipeCurve')
+        r = self.f.rec(eid, cls)
         if r is None or not len(T2): return None
         crv = ob(ob((r['fields'] or {}).get('m_pCurveDriver') or {}).get('m_pCrv')) or {}
         d = crv.get('m_dirVec')
@@ -1922,7 +1931,10 @@ class ViewDrawer:
         center + r (cos t xVec + sin t yVec) over m_endParams) as view-space edges, raised to the top of the fitting's body -> np.array or None"""
         if not hasattr(self, '_fcl'):
             self._fcl = collections.defaultdict(list)
-            for r in self.f.recs('PipeFittingCenterLine'): self._fcl[self.f.eid((r['fields'] or {}).get('m_OwnerId'))].append(r)
+            for c_ in ('PipeFittingCenterLine', 'ConduitFittingCenterLine'):          # conduit fittings keep the same centre curves (Snowdon Electrical 2024)
+                try: rs_ = self.f.recs(c_)
+                except Exception: rs_ = []
+                for r in rs_: self._fcl[self.f.eid((r['fields'] or {}).get('m_OwnerId'))].append(r)
         pts = []
         for r in self._fcl.get(eid, []):
             for c in (r['fields'] or {}).get('m_CenterCurves') or []:
