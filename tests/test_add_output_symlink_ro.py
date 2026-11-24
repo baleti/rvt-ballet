@@ -5,7 +5,7 @@ TOOL = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', '
 if not os.path.exists(F): print('skip'); sys.exit(0)
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 OLD = b'previous good output'
-def run(out): return subprocess.run([sys.executable, TOOL, F, out, '--src', '512451'], capture_output=True, text=True)
+def run(out): return subprocess.run([sys.executable, TOOL, F, out, '--src', '975217'], capture_output=True, text=True, env=dict(os.environ, RVT_ADD_OVERWRITE='1'))
 with tempfile.TemporaryDirectory() as d:
     tgt = d + '/target.rvt'; open(tgt, 'wb').write(OLD); lnk = d + '/o.rvt'; os.symlink(tgt, lnk)
     r = run(lnk); data = open(lnk, 'rb').read()
