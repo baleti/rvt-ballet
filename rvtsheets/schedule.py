@@ -20,6 +20,16 @@ LEFT_PAD = float(os.environ.get('RVT_SCHED_LEFTPAD', '0.004'))      # left text 
 ANNOTATION_SYMBOLS = -2000150                                            # Generic Annotations
 
 
+def heading_wider(text, width, em, font, bold=False):
+    """a heading wider than its column less 0.004 ft of padding, measured with the font (0.56 em per character without one). The estimate wrapped
+    'Base Offset' / 'Top Offset' in Revit 2022 PDF rst_basic S205 where Revit keeps one line (every row 16 pt low). RVT_SCHED_MEASURE=0: estimate."""
+    if os.environ.get('RVT_SCHED_MEASURE', '1') == '1':
+        from .viewdraw import _font
+        F = _font(font or 'Arial', bold)
+        if F is not None: return F.getlength(text) / 200.0 * em > width - 0.004
+    return len(text) * 0.56 * em > width - 0.004
+
+
 def char_break(word, width, em, font, bold=False):
     """a one-word heading wider than its column (less 0.004 ft of cell padding) breaks after the last character that fits: [head, rest]; None when
     it fits or has a space (spaces wrap elsewhere). Revit 2022 PDF rme_basic M701: 'Manufacturer' (0.0852 ft at 10.4 pt) in a 0.0833 ft column prints
@@ -455,7 +465,7 @@ class Schedules:
             lp = hf[0] * self.em_k(d) * 1.26 if wrap else 0.0          # headings wider than their column wrap at the space (Snowdon Sheet Index PDF: 'Sheet' / 'Number'); the row grows by a text line and the lines sit at its bottom
             def lines_of(f):
                 hd = f['heading']
-                if wrap and ' ' in hd and len(hd) * 0.56 * hf[0] * self.em_k(d) > f['width'] - 0.004: return hd.split(' ', 1) if hd.count(' ') == 1 else [hd[:hd.rfind(' ')], hd[hd.rfind(' ') + 1:]]
+                if wrap and ' ' in hd and heading_wider(hd, f['width'], hf[0] * self.em_k(d), hf[1] if len(hf) > 1 else 'Arial', bool(hf[2]) if len(hf) > 2 else False): return hd.split(' ', 1) if hd.count(' ') == 1 else [hd[:hd.rfind(' ')], hd[hd.rfind(' ') + 1:]]
                 cb = char_break(hd, f['width'], hf[0] * self.em_k(d), hf[1] if len(hf) > 1 else 'Arial', bool(hf[2]) if len(hf) > 2 else False) if wrap else None
                 return cb or [hd]
             nl = max(len(lines_of(f)) for f in d['fields']); extra = (nl - 1) * lp; h = hh + extra

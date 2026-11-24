@@ -18,3 +18,14 @@ def test_fits_or_has_space_or_switch():
     os.environ['RVT_SCHED_CHARWRAP'] = '0'
     try: assert char_break('Manufacturer', 0.0833, EM, 'Arial') is None
     finally: os.environ.pop('RVT_SCHED_CHARWRAP')
+
+
+def test_heading_wider_measured():
+    from rvtsheets.schedule import heading_wider
+    if _font('Arial', False) is None: return
+    w = _font('Arial', False).getlength('Base Offset') / 200.0 * EM
+    assert not heading_wider('Base Offset', w + 0.0045, EM, 'Arial')       # fits with the padding: one line (Revit 2022 PDF rst_basic S205)
+    assert heading_wider('Base Offset', w + 0.003, EM, 'Arial')
+    os.environ['RVT_SCHED_MEASURE'] = '0'
+    try: assert heading_wider('Base Offset', w + 0.0045, EM, 'Arial') == (len('Base Offset') * 0.56 * EM > w + 0.0045 - 0.004)
+    finally: os.environ.pop('RVT_SCHED_MEASURE')
