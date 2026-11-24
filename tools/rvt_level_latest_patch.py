@@ -213,7 +213,7 @@ if __name__ == '__main__':
     diffs = [i for i in range(min(len(out), len(A))) if out[i] != A[i]]
     print('byte diffs vs Revit-made after:', len(diffs), diffs[:10])
 
-def patch_grid(raw, levels, grids, new_id, new_char, grid_names=None):
+def patch_grid(raw, levels, grids, new_id, new_char, grid_names=None, counter_fallback=False):
     """Latest patch for adding one Grid (grammar from Revit's own add, Snowdon Structural 2024 pair c3xgrid, reproduced byte for byte): grid id list (u32 n, n sorted ids) gets the id and n+1; the 50-entry datum list C (found through the lowest level id, as in patch()) gets the id and +1; the one-letter 'last grid name' record (u32 1, letter, ref) becomes new_char."""
     n = len(grids); g0 = _pid(grids[0]); ids = b''.join(_pid(i) for i in grids)
     G = [h for h in find_all(raw, g0) if u32(raw, h - 4) == n and raw[h:h + IDW * n] == ids]
@@ -237,6 +237,7 @@ def patch_grid(raw, levels, grids, new_id, new_char, grid_names=None):
         for x in re.finditer(rb'([\x01-\x10])\x00\x00\x00((?:[\x20-\x7e]\x00){1,16})' + tail, raw):
             k = x.group(1)[0]; txt = x.group(2).decode('utf-16-le')
             if len(txt) == k and txt in grid_names and _succ(txt) == new_char and len(new_char) == len(txt): cand.append((x.start(2), len(x.group(2))))
+        assert cand or counter_fallback, ('grid name counter: no existing-name counter and the 0xb8 counter rule is witnessed only on Revit 2026', 0)
         if not cand:
             # c4x-opusadds 2026-11-24 (Revit 2026 witness on Snowdon HVAC 2026, grids 1-9/A-E/B.1): the grid counter (tag 0xb8 below)
             # held '0', NOT an existing grid name, and Revit wrote the new grid's name '10' into it, count and UTF-16 text together
@@ -244,10 +245,14 @@ def patch_grid(raw, levels, grids, new_id, new_char, grid_names=None):
             # the byte before 7a e1 tags the counter's kind: 0xb8 = grid name in both Revit 2026 witnesses (Structural 'E', HVAC '0'); 0x68 level
             # elevation, 0x6a sheet number, 0x90, 0xa4 are other counters with the same tail
             allc = [x for x in re.finditer(rb'([\x01-\x10])\x00\x00\x00((?:[\x20-\x7e]\x00){1,16})\xb8\x7a\xe1\xff' + (rb'\xff' if IDW == 8 else b''), raw) if len(x.group(2)) == 2 * x.group(1)[0]]
-            # witnessed only for Revit's own choice: a numeric name = highest numeric grid name + 1 ('10' after 1-9); anything else stays refused
-            _nums = [int(n_) for n_ in grid_names if n_.isdigit()]
-            assert new_char.isdigit() and _nums and int(new_char) == max(_nums) + 1, ('grid name counter: %r is not the next numeric grid name (not witnessed)' % new_char, 0)
             assert len(allc) == 1, ('grid name counter not unique', len(allc))
+            # only Revit's own choice is accepted: the counter's successor, stepped past names already used (Revit 2026 witnesses: HVAC/Plumbing
+            # counter '0' with grids 1-9 -> '10'; Facades counter '5' with word-named grids -> '6')
+            _t = allc[0].group(2).decode('utf-16-le'); _seen = set(grid_names)
+            for _k in range(1000):
+                _t = _succ(_t)
+                if _t is None or _t not in _seen: break
+            assert _t == new_char, ('grid name counter: Revit would name the new grid %r, not %r (not witnessed)' % (_t, new_char), 0)
             rep = (allc[0].start(1), 4 + len(allc[0].group(2)), struct.pack('<I', len(new_char)) + new_char.encode('utf-16-le'))
         else:
             assert len(cand) == 1, ('grid name counter not unique', len(cand))
