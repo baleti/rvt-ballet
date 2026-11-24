@@ -299,6 +299,24 @@ class ViewDrawer:
         except Exception: return False
         return False
 
+    CURTAIN_TYPES = ('NewCurtainWallType', 'CurtainWallType', 'NRCurtainWallType')
+
+    def _curtain_walls(self):
+        """walls whose type is a curtain-wall type: Revit draws no body for them (their panels and mullions are elements of their own);
+        drawing the wall's own solid added a heavy cut outline along every curtain wall (real ceiling plan: 3 walls 70-90 percent extra ink)"""
+        if getattr(self, '_cw', None) is None:
+            out = set()
+            def _recs(c):
+                try: return list(self.f.recs(c) or [])
+                except Exception: return []
+            types = {r['id'] for c in self.CURTAIN_TYPES for r in _recs(c)}
+            if types:
+                for c in ('SWall', 'ArcWall'):
+                    for r in _recs(c):
+                        if self.f.eid(r['fields'].get('m_WallAttributesId')) in types: out.add(r['id'])
+            self._cw = out
+        return self._cw
+
     def draw(self, vid, *a, **k):
         v = self.doc['views'].get(vid) or self.doc['views'].get(str(vid))
         from .compose import crop_rect_uv
@@ -314,6 +332,9 @@ class ViewDrawer:
             pieces = self._jog_pieces(v) if v and not getattr(self, '_piece', None) else None
             if pieces: return self._draw_jogged(vid, v, pieces, a, k)
             d = self._draw(vid, *a, **k)
+            if os.environ.get('RVT_CURTAIN_BODY', '1') == '1':
+                cw_ = self._curtain_walls()
+                if cw_: d['prims'] = [p_ for p_ in d['prims'] if p_.get('elem') not in cw_]
             if v and v.get('kind') == 'graphical_column_schedule' and os.environ.get('RVT_GCS_TABLE', '1') == '1':
                 from .gcsched import rebuild
                 try: d['prims'] = rebuild(d, self.f, v, d['prims'], self)
