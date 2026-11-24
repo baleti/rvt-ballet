@@ -19,3 +19,12 @@ class T(unittest.TestCase):
         v = J.twin_strict_verdict(rd('j1t4497c2c0'), J.parse(rd('j1t4497c2c0'))['eh'], ctl, J.parse(rd('j1o4497c2c0'))['eh'], {975217, 1436414, 1387424}, set())
         self.assertIn('also changes', v); self.assertIn('1436416', v)
 if __name__ == '__main__': unittest.main()
+
+class TExplain(unittest.TestCase):
+    def test_explain_names_changed_params(self):
+        o = 'ED 189068 Wall||-1|Area=10.5;Volume=3;LC0,0,1,1\nRESULT ok\n'
+        t = 'ED 189068 Wall||-1|Area=9.75;Volume=3;LC0,0,1,1\nRESULT ok\n'
+        r = J.twin_explain(t, o, [189068])
+        self.assertEqual(len(r), 1); self.assertIn('Area: 10.5 -> 9.75', r[0]); self.assertNotIn('Volume', r[0])
+    def test_explain_no_logs(self):
+        self.assertEqual(J.twin_explain(None, 'x', [1]), ['TWINEXPLAIN: no detail logs'])

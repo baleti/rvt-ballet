@@ -172,6 +172,18 @@ def twin_strict_verdict(tt, pt, ch, oh, allowed, vol):
     if miss: return 'Revit-made twin also changes %d element(s) that our output leaves unchanged: %s' % (len(miss), miss[:10])
     return ''
 
+def twin_explain(t2, o2, ids):
+    """'TWINEXPLAIN id: param: ours -> Revit' lines (output value first, twin value second) from two ED-dumped logs"""
+    out = []
+    if not t2 or not o2: return ['TWINEXPLAIN: no detail logs']
+    dt, do = parse(t2)['ed'], parse(o2)['ed']
+    for k in ids:
+        a_, b_ = do.get(k, ''), dt.get(k, '')
+        fa = dict(x.split('=', 1) for x in a_.split(';') if '=' in x); fb = dict(x.split('=', 1) for x in b_.split(';') if '=' in x)
+        d = ['%s: %s -> %s' % (n, fa.get(n), fb.get(n)) for n in sorted(set(fa) | set(fb)) if fa.get(n) != fb.get(n)]
+        out.append('TWINEXPLAIN %d %s: %s' % (k, b_.split('|')[0], ('; '.join(d) or 'params equal; tail ours %r twin %r' % (a_[-160:], b_[-160:]))[:700]))
+    return out
+
 def twin_string(exp):
     """expectations -> twin edit list for tools/rvt_judge1.cs, or '' if any kind is unsupported (then no twin is attempted)"""
     out = []
@@ -341,6 +353,13 @@ def judge_batch(cases, wd):
                 if strict and code == 0:
                     sv = twin_strict_verdict(tt, pt, pc['eh'], po['eh'], c['allowed'], vol)
                     if sv: code, why = 1, sv
+                    if sv.startswith('Revit-made twin also changes') and os.environ.get('RVT_JUDGE1_TWIN_EXPLAIN', '1') == '1':      # c4x-opusyears 94: one more twin + output open with ED detail for the missed ids, so the FAIL says WHAT Revit changes
+                        try:
+                            mi = [int(x) for x in re.findall(r'\d+', sv.split(':', 1)[1])][:6]
+                            t2 = guest_run(guest, c['year'], c['orig'], [], [], 'j1u%s' % osha[:8], wd, tries=1, twin=tw, timeout=420, ed=mi)
+                            o2 = guest_run(guest, c['year'], c['out'], [], [], 'j1v%s' % osha[:8], wd, tries=1, ed=mi, ext=doc_ext(c['out'], c['orig']))
+                            lines.extend(twin_explain(t2, o2, mi))
+                        except Exception as x: lines.append('TWINEXPLAIN failed: %s' % x)
                     elif pt is None: lines.append('TWINSTRICT: no usable twin output, PASS kept (infra)')
             pr = parse(txt); why += ' [open %s ms, total %s ms, sec %.0f, sha %s]' % (pr['t_open'], pr['t_total'], time.time() - t0, osha[:12])
             open(os.path.join(wd, c['name'] + '.verdict.txt'), 'w').write('\n'.join(lines + [str(code) + ' ' + why]) + '\n')
