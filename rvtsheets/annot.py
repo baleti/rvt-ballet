@@ -789,7 +789,7 @@ class Tags:
             oc = ob(fl.get('m_oTagOrientationCell')) or {'m_orientation': fl.get('m_orientation'), 'm_rotationAngle': fl.get('m_rotationAngle')}      # 2020 layout: orientation on the element
             # tag orientation: 0 horizontal, 1 vertical, 2 model (rotation angle): Snowdon L2 column tags at 45 deg, beam tags at 90 deg
             if oc.get('m_orientation') == 1: ang = math.pi / 2
-            elif oc.get('m_orientation') == 2: ang = float(oc.get('m_rotationAngle') or 0.0)
+            elif oc.get('m_orientation') == 2 and not (r['class'] == 'BeamSystemTag' and os.environ.get('RVT_BST_MODEL', '1') == '1'): ang = float(oc.get('m_rotationAngle') or 0.0)
             elif r['class'] == 'IndependentTag' and os.environ.get('RVT_TAG_ALONG', '1') == '1' and tagged not in (None, INVALID, -1) and (self.d.vis.info.info.get(tagged) or {}).get('cat') == -2001320:
                 # horizontal-orientation tags of straight structural framing run along the beam, read upright (Snowdon L1 124186 vs Revit's DXF: beams along y 90 deg, along x 0 deg)
                 try:
@@ -810,9 +810,7 @@ class Tags:
                     if e_ is not None:
                         bd = (Mv @ (e_[1] - e_[0]))[:2]
                         if np.linalg.norm(bd) > 1e-6:
-                            ang = math.atan2(bd[1], bd[0]) + math.pi / 2
-                            while ang > math.pi / 2 + 1e-6: ang -= math.pi
-                            while ang <= -math.pi / 2 + 1e-6: ang += math.pi
+                            ang = bst_angle(bd, oc)
                 except Exception: pass
             if ang:
                 ca, sa = math.cos(ang), math.sin(ang)
@@ -1053,6 +1051,16 @@ class Markers:
                     org = np.asarray(lab['origin'], float)[:2] * scale + c[:2]
                     out.append({'t': 'text', 'text': str(sn), 'origin': org.tolist(), 'x': [1.0, 0.0], 'size': size, 'font': name, 'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
+
+
+def bst_angle(beam_dir, oc):
+    """text angle of a beam system tag: perpendicular to the held beams (view direction beam_dir), plus the stored rotation when the orientation is
+    'model' (2: relative to the beam system; Revit 2024 PDF Snowdon S107: 65.5 deg joists, rotation 0 -> -24.5 deg), folded to read upright"""
+    ang = math.atan2(beam_dir[1], beam_dir[0]) + math.pi / 2
+    if (oc or {}).get('m_orientation') == 2: ang += float(oc.get('m_rotationAngle') or 0.0)
+    while ang > math.pi / 2 + 1e-6: ang -= math.pi
+    while ang <= -math.pi / 2 + 1e-6: ang += math.pi
+    return ang
 
 
 def typed_value(vals, name):
