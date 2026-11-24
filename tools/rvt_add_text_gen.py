@@ -23,6 +23,9 @@ def make_textnote(g,T,nid,x,y,text,width_per_char=0.121751968503937/18,z=0.0):
     w=width_per_char*n
     for nm in ('TextElement.m_lineWidth','TextElement.m_maxWidth','TextElement.m_trueWidth'): struct.pack_into('<d',rec,sh(nm),w)
     hdr=bytearray(T['hdr']); hdr[0:W]=idb
+    # c4x-opusadds 2026-11-24: Revit 2026 lists the note ITSELF in its header's ElementParents.m_deletion (witness on Snowdon HVAC 2026: [32,
+    # 10352, 1545680]); the clone kept the template id there (parents check: 'deletion parent 1545680 does not exist'), so remap every copy
+    _tb=T['tid'].to_bytes(W,'little'); assert bytes(hdr).count(_tb)<=1, 'template id occurs more than twice in its header'; hdr=bytearray(bytes(hdr).replace(_tb,idb))
     hl={a:(b,c) for a,b,c,_ in T['hlog']}
     item=bytearray(T['item']); rep(item,T['tid'].to_bytes(W,'little'),idb)
     rec=bytearray(g.stamp(bytes(rec))); setphase(hdr); setphase(rec); rec=g.stamp(bytes(rec)); setphase(item); item=restamp(bytes(item),W)
@@ -30,10 +33,12 @@ def make_textnote(g,T,nid,x,y,text,width_per_char=0.121751968503937/18,z=0.0):
 
 base, tf, tid, x, y, text, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), float(sys.argv[4]), float(sys.argv[5]), sys.argv[6], sys.argv[7]
 if not text.strip(): raise SystemExit('REFUSED: blank text note (zero-width note; Revit deletes or rejects it); nothing written')      # c4x-opusadds 2026-11-24: '' and '   ' passed the printable-ASCII check
-import rvt_layout_guard as _lg0; _lg0.require_year(base, ('2024', '2025'), 'text ADD')
+import rvt_layout_guard as _lg0; _lg0.require_year(base, ('2024', '2025', '2026'), 'text ADD')
 g = rvtgen.Gen(base); T = rvtgen.Gen(tf).template(tid); g.itag = T['item'][8 + 8:8 + 10]
 import rvt_layout_guard, rvt_geometry as _G
-rvt_layout_guard.same_year(base, tf); rvt_layout_guard.check(_G.file_geometry_index(base), _G.file_geometry_index(tf), tid, [T['rec'], T['hdr']])
+rvt_layout_guard.same_year(base, tf)
+try: rvt_layout_guard.check(_G.file_geometry_index(base), _G.file_geometry_index(tf), tid, [T['rec'], T['hdr']])
+except AssertionError as e: raise SystemExit('REFUSED: %s; use a template TextNote made by Revit in this same file; nothing written' % (e.args[0][0] if e.args and isinstance(e.args[0], tuple) else e,))      # c4x-opusadds 2026-11-24: was a raw AssertionError
 et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
 best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
 ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
