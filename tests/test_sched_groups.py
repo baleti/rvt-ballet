@@ -68,3 +68,11 @@ def test_field_alignment_read():
     S = schedule.Schedules(types.SimpleNamespace(f=f, doc={'text_types': {}, 'fonts': {}}, dec=types.SimpleNamespace(param_names={}), cat_gstyle=lambda c: None))
     d = S.definition(1)
     assert [x['align'] for x in d['fields']] == [0, 2, 1]
+
+
+def test_grid_runs_skip_bare_rows():
+    """column lines stop at group header / footer / blank rows and restart at the next data row (Revit 2024 PDF Snowdon E010)"""
+    from rvtsheets.schedule import grid_runs
+    spans = [(10, 9, False), (9, 8, False), (8, 7, True), (7, 6, True), (6, 5, False), (5, 4, True)]
+    assert grid_runs(spans, 11) == [(11, 8), (6, 5)]
+    assert grid_runs([(10, 9, False)], 11) == [(11, 9)]

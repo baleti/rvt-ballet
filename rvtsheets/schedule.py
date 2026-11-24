@@ -66,6 +66,19 @@ def split_segment(segments, inst_id, head_h, row_h):
 ROOM_AREA = -1006902
 
 
+def grid_runs(spans, top):
+    """vertical extents of a column line: from the top of the body (or the first data row after bare rows) down to the last data row before a
+    bare (group header / footer / blank / grand total) row. spans: [(y top, y bottom, bare)] top to bottom."""
+    out = []; cur = top
+    for ya, yb, bare in spans:
+        if bare:
+            if cur is not None and cur > ya + 1e-9: out.append((cur, ya))
+            cur = None
+        elif cur is None: cur = ya
+    if cur is not None and spans and cur > spans[-1][1] + 1e-9: out.append((cur, spans[-1][1]))
+    return out
+
+
 def column_totals(rows, tot):
     """'Calculate totals' fields (m_displayType 1): the sum of the column's numbers, printed with the unit text of its cells
     (Revit 2024 PDF Snowdon E010 Electrical Analytical Load Schedule: '332664 VA' under Apparent Load in each group footer). '' elsewhere."""
@@ -534,6 +547,11 @@ class Schedules:
         if d['fixed'] and d['height']:
             n = max(n, int((d['height'] - (y0 - y)) / hb + 1e-6))
         bsize, bname, bbold = d['fonts']['m_bodyTextTypeId']; bem = bsize * self.em_k(d)
+        # Revit draws no grid through group header / footer / blank rows and the grand total: each group's rows form their own gridded
+        # block (Revit 2024 PDF Snowdon E010 load schedule: 'Commercial Tenant' header, '332664 VA' footer and the blank line are bare text)
+        breaks_ = gap is None and os.environ.get('RVT_SCHED_ROWGRID', '1') == '1'
+        bare = lambda j: j < len(rows) and isinstance(rows[j], Row)
+        spans_ = []
         for i in range(n):
             rh = hb
             if i < len(rows):
@@ -552,12 +570,16 @@ class Schedules:
                         al_ = (f.get('align') or 0) if os.environ.get('RVT_SCHED_ALIGN', '1') == '1' and not (isinstance(rows[i], Row) and f is d['fields'][0]) else 0
                         text(c, x, y, f['width'], hb, d['fonts']['m_bodyTextTypeId'], halign=al_)
                     x += f['width']
-            y -= rh; line((x0, y), (x0 + W, y))
+            spans_.append((y, y - rh, bare(i)))
+            y -= rh
+            if not breaks_ or not bare(i) or (i + 1 < n and not bare(i + 1)): line((x0, y), (x0 + W, y))
         x = x0
         for f in d['fields'] + [None]:
             # inside a header group the column line starts below the group caption
             hv = f is None or x == x0
-            if gap is None: line((x, top_grid - (hh if round(x, 9) in inner else 0)), (x, y), hv)
+            if gap is None and breaks_ and any(b_ for _, _, b_ in spans_):
+                for ya, yb in grid_runs(spans_, top_grid - (hh if round(x, 9) in inner else 0)): line((x, ya), (x, yb), hv)
+            elif gap is None: line((x, top_grid - (hh if round(x, 9) in inner else 0)), (x, y), hv)
             else: line((x, top_grid - (hh if round(x, 9) in inner else 0)), (x, gap), hv); line((x, gap), (x, gap - hb), hv); line((x, gap - hb), (x, y), hv)
             if f: x += f['width']
         return out
