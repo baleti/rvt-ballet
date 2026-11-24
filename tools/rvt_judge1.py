@@ -184,6 +184,27 @@ def twin_explain(t2, o2, ids):
         out.append('TWINEXPLAIN %d %s: %s' % (k, b_.split('|')[0], ('; '.join(d) or 'params equal; tail ours %r twin %r' % (a_[-160:], b_[-160:]))[:700]))
     return out
 
+def _tiny(a, b):
+    try: x, y = float(a), float(b)
+    except (TypeError, ValueError): return False
+    return abs(x - y) <= 1e-9 * max(1.0, abs(x), abs(y))
+
+def twin_tiny_only(t2, o2, ids):
+    """c4x-opusyears j91: Revit recomputes a host wall's Area / Volume when an insert moves and lands on the same value up to the last digits
+    (81.826171874998991 vs 81.826171874999). True only if, for every id, ours and the twin differ in at least one parameter and EVERY differing
+    parameter is numeric within 1e-9 relative, and nothing outside the parameter list (location / bbox tail) differs."""
+    if not t2 or not o2: return False
+    dt, do = parse(t2)['ed'], parse(o2)['ed']
+    for k in ids:
+        a_, b_ = do.get(k), dt.get(k)
+        if not a_ or not b_: return False
+        pa, pb = a_.split(';'), b_.split(';')
+        fa = dict(x.split('=', 1) for x in pa if '=' in x); fb = dict(x.split('=', 1) for x in pb if '=' in x)
+        if [x for x in pa if '=' not in x] != [x for x in pb if '=' not in x]: return False      # location / bbox / class tail must be identical
+        d = [n for n in set(fa) | set(fb) if fa.get(n) != fb.get(n)]
+        if not d or not all(_tiny(fa.get(n), fb.get(n)) for n in d): return False
+    return True
+
 def twin_string(exp):
     """expectations -> twin edit list for tools/rvt_judge1.cs, or '' if any kind is unsupported (then no twin is attempted)"""
     out = []
@@ -359,6 +380,8 @@ def judge_batch(cases, wd):
                             t2 = guest_run(guest, c['year'], c['orig'], [], [], 'j1u%s' % osha[:8], wd, tries=1, twin=tw, timeout=420, ed=mi)
                             o2 = guest_run(guest, c['year'], c['out'], [], [], 'j1v%s' % osha[:8], wd, tries=1, ed=mi, ext=doc_ext(c['out'], c['orig']))
                             lines.extend(twin_explain(t2, o2, mi))
+                            if len(mi) == len([int(x) for x in re.findall(r'\d+', sv.split(':', 1)[1])]) and twin_tiny_only(t2, o2, mi):      # every missed id explained and every difference is float recomputation noise
+                                code, why = 0, 'control and output open clean, readback exact; Revit-made twin differs only by float recomputation noise (<= 1e-9 relative) on %s' % mi
                         except Exception as x: lines.append('TWINEXPLAIN failed: %s' % x)
                     elif pt is None: lines.append('TWINSTRICT: no usable twin output, PASS kept (infra)')
             pr = parse(txt); why += ' [open %s ms, total %s ms, sec %.0f, sha %s]' % (pr['t_open'], pr['t_total'], time.time() - t0, osha[:12])

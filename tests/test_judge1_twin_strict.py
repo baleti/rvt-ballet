@@ -28,3 +28,27 @@ class TExplain(unittest.TestCase):
         self.assertEqual(len(r), 1); self.assertIn('Area: 10.5 -> 9.75', r[0]); self.assertNotIn('Volume', r[0])
     def test_explain_no_logs(self):
         self.assertEqual(J.twin_explain(None, 'x', [1]), ['TWINEXPLAIN: no detail logs'])
+
+class TTiny(unittest.TestCase):
+    def test_float_noise_only(self):
+        o = 'ED 189068 Wall||-1|Volume=81.826171874998991;Area=5;BB1,2,3\nRESULT ok\n'
+        t = 'ED 189068 Wall||-1|Volume=81.826171874999;Area=5;BB1,2,3\nRESULT ok\n'
+        self.assertTrue(J.twin_tiny_only(t, o, [189068]))
+    def test_real_change_not_tiny(self):
+        o = 'ED 5 Wall||-1|Volume=81.8;BB1,2,3\n'; t = 'ED 5 Wall||-1|Volume=80.1;BB1,2,3\n'
+        self.assertFalse(J.twin_tiny_only(t, o, [5]))
+    def test_tail_change_not_tiny(self):
+        o = 'ED 5 Wall||-1|Volume=81.826171874998991;BB1,2,3\n'; t = 'ED 5 Wall||-1|Volume=81.826171874999;BB1,2,4\n'
+        self.assertFalse(J.twin_tiny_only(t, o, [5]))
+    def test_missing_detail_not_tiny(self):
+        self.assertFalse(J.twin_tiny_only('x', None, [5])); self.assertFalse(J.twin_tiny_only('ED 6 W||-1|A=1\n', 'ED 6 W||-1|A=1\n', [5]))
+    @unittest.skipUnless(os.path.exists(D + '/j91/out'), 'VM logs absent')
+    def test_real_j91_logs(self):
+        import glob as G
+        n = 0
+        for u in G.glob(D + '/j91/out/j1u*_j1.txt'):
+            v = u.replace('/j1u', '/j1v')
+            if not os.path.exists(v): continue
+            ids = [int(l.split()[1]) for l in open(u) if l.startswith('ED ')]
+            if ids: self.assertTrue(J.twin_tiny_only(open(u).read(), open(v).read(), ids), u); n += 1
+        self.assertGreaterEqual(n, 1)
