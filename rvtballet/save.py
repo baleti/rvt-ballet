@@ -825,7 +825,9 @@ def _pending(ss, mid, d, new_bytes, manifest, light=False):
 # Revit years whose member RE-CUTS are allowed by default (c4x-opusyears 2026-11-23). EMPTY until a year has >= 3 Autodesk files VM-green with re-cut
 # product-path outputs (rules (b)(c)(d) enforced by _frame_check). Evidence so far (j68A, guard bypassed): 2020 rst_basic + Commercial 4/4 PASS,
 # 2021 rst_basic 2/2 PASS (+ j65 Construction research cascade); third file per year (Residential 2020, Technical_school 2021-2023) pending.
-PRE2024_RECUT_YEARS = set()
+# c7x-opusyears 2026-11-24: 2020 has 3 files (rst_basic 2/2, Commercial 2/2, Residential 2/2 j68D) -> listed. 2021-2023: 2 files each PASS
+# (rst_basic, Arch_Link; j68A/C, j77), Technical_school pending (j68E).
+PRE2024_RECUT_YEARS = {'2020'}
 
 
 def member_recuts(src_bytes, out_bytes):
