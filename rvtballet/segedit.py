@@ -832,9 +832,26 @@ def _check_page_bytes(sp, so, pages, dirty):
             if have != want: raise Refused('verify: page %d byte %d differs from the source outside the edited members' % (p, s0 - a + next(i for i in range(n) if have[i] != want[i])))
 
 
+def _dependents_refusal(path, ops, where):
+    """the product's own dependents check (hosted, joined, connected, attached, dimensioned, groups, options) for move/rotate; whole-model extraction, so bounded by size.
+    Raises Refused; returns True when the check ran. c4x-opusyears: also used by apply_ops (SAVE AS): it had no check, so a connected MEP element (Revit's own move also
+    changes the connected network, VM strict twin j93/j100) or a joined element (Revit ignores the move) was moved by the record alone."""
+    geo = [o for o in ops if o['op'] in ('move', 'rotate')]
+    if not geo or os.environ.get('RVTBALLET_ALLOW_GROUP_EDIT') == '1': return False
+    lim = int(os.environ.get('SEGEDIT_DEPENDENTS_MAX_MB', '150')) << 20
+    if os.path.getsize(path) > lim: raise Refused('move/rotate %s: the dependents check needs the whole model and this file is above %d MB' % (where, lim >> 20))
+    sys.path.insert(0, os.path.expanduser('~/src/rvt-ballet')); from rvtballet import save as _save
+    with open(path, 'rb') as f: buf = f.read()
+    try: mem = _save.risky_membership(_save.membership(buf, {o['eid'] for o in geo}), ops)
+    except Exception as e: raise Refused('move/rotate %s: the dependents check failed (%s)' % (where, str(e)[:150]))
+    del buf
+    if mem: e0 = sorted(mem)[0]; raise Refused('element %d is part of a group or design option, or has dependents (%s): move/rotate %s refused (the segment writer moves the record only)' % (e0, '; '.join(mem[e0]), where))
+    return True
+
+
 def apply_ops(path, dest, ops, mode='auto', workers=None):
     """ops: dicts like edit.py's ({'op': 'set_string', 'eid', 'pid' | 'param', 'value', 'expect'?}, {'op': 'move', 'eid', 'dx', 'dy', 'dz'}, {'op': 'rotate', 'eid', 'deg'})"""
-    ops = _validated(ops); t0 = time.time(); s = Session(path, part=partition_of(path, sorted({o['eid'] for o in ops}), workers), workers=workers)
+    ops = _validated(ops); _dependents_refusal(path, ops, 'in a SAVE AS copy'); t0 = time.time(); s = Session(path, part=partition_of(path, sorted({o['eid'] for o in ops}), workers), workers=workers)
     _apply(s, ops)
     info = s.write(dest, mode=mode)
     info['total_seconds'] = round(time.time() - t0, 3); info['members_inflated'] = len(s.J.touched); info['members_total'] = len(s.sp.mem)
@@ -945,17 +962,7 @@ def save_in_place(path, ops, mode='auto', workers=None, force=False, keep=20, ex
     if str(ver) not in _ad.RVT_WRITABLE: raise Refused('Revit %s files are not written by the segment writer (writable years: %s); 2020-2023 save only through the per-op gate of save.py. The file was not touched' % (ver, ', '.join(sorted(_ad.RVT_WRITABLE))))      # c5x-opusyears: a wildcard gate {"rvt": {"*": "open"}} let a 2021 file be overwritten here
     ws = worksharing(path)
     if not (ws or '').startswith('Not enabled'): raise Refused('the model is workshared or of unknown worksharing state (%r)' % ws)
-    geo = [o for o in ops if o['op'] in ('move', 'rotate')]
-    if geo and os.environ.get('RVTBALLET_ALLOW_GROUP_EDIT') != '1':      # the product's own dependents check (hosted, joined, connected, dimensioned, groups, options): whole-model extraction, so bounded by size
-        lim = int(os.environ.get('SEGEDIT_DEPENDENTS_MAX_MB', '150')) << 20
-        if os.path.getsize(path) > lim: raise Refused('move/rotate in place: the dependents check needs the whole model and this file is above %d MB (use SAVE AS)' % (lim >> 20))
-        sys.path.insert(0, os.path.expanduser('~/src/rvt-ballet')); from rvtballet import save as _save
-        with open(path, 'rb') as f: buf = f.read()
-        try: mem = _save.risky_membership(_save.membership(buf, {o['eid'] for o in geo}), ops)
-        except Exception as e: raise Refused('move/rotate in place: the dependents check failed (%s)' % str(e)[:150])
-        del buf
-        if mem: e0 = sorted(mem)[0]; raise Refused('element %d is part of a group or design option, or has dependents (%s): in-place move/rotate refused, use SAVE AS' % (e0, '; '.join(mem[e0])))
-        tm['dependents'] = round(time.time() - t0, 3)
+    if _dependents_refusal(path, ops, 'in place'): tm['dependents'] = round(time.time() - t0, 3)
     st = os.stat(path); fp = guard.Fingerprint(st.st_size, st.st_mtime_ns, _sha256_file(path)); tm['hash0'] = round(time.time() - t0, 3)
     if expect_sha and not force and fp.sha256 != expect_sha: raise Refused('the file changed on disk since it was loaded (content hash differs); reload it, nothing was written')      # load-time fingerprint of the product session
     if not clean_known(fp.sha256) or os.environ.get('SEGEDIT_FULL_SOURCE_CHECK') == '1':      # the savegate source gate, once per content (sha256): a file this writer produced from a clean source is clean by construction

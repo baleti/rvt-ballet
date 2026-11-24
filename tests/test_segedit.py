@@ -34,8 +34,10 @@ def env(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('name,op', [('setstring_mark', dict(op='set_string', eid=EID, param='Mark', value='c8x-probe-7')),
                                       pytest.param('move_x2', dict(op='move', eid=EID, dx=2.0, dy=0.0, dz=0.0), marks=pytest.mark.skip(reason='stale oracle: the old VM-passed move output shifted one origin field; the writer now shifts m_instOrigin and Trf.m_or together (7eb60f1). Regenerate the oracle through the Revit judge, then drop this skip (c5x-rvtmatrix item 135)')), ('rotate90', dict(op='rotate', eid=EID, deg=90.0))])
-def test_shift_layout_equals_vm_passed_old_writer_output(tmp_path, name, op):
-    """the shift layout reproduces the old writer's bytes: every stream equal to the Revit-VM-passed output of the same edit"""
+def test_shift_layout_equals_vm_passed_old_writer_output(tmp_path, monkeypatch, name, op):
+    """the shift layout reproduces the old writer's bytes: every stream equal to the Revit-VM-passed output of the same edit
+    (byte-layout test only: EID is MEP-connected, so the move/rotate dependents refusal is bypassed here)"""
+    monkeypatch.setenv('RVTBALLET_ALLOW_GROUP_EDIT', '1')
     ref = os.path.join(ORACLE, '2024_hvac_%s.rvt' % name)
     if not os.path.exists(ref): pytest.skip('oracle output not present')
     out = str(tmp_path / 'o.rvt'); segedit.apply_ops(os.path.join(ORACLE, '2024_hvac_original.rvt'), out, [op], mode='shift')
@@ -185,13 +187,23 @@ def test_set_num_product_guards_apply():
     with pytest.raises(segedit.Refused): segedit.apply_ops(SRC, "/nonexistent/x.rvt", [dict(op="set_num", eid=EID, param="Area", value=float("nan"))])
 
 
-def test_auto_falls_back_to_shift_on_old_writer_output(tmp_path):
-    """a file saved by the old writer has level-9 members with no room for an exact-size re-encoding: fit refuses, auto takes the shift layout, output gate-clean"""
+def test_auto_falls_back_to_shift_on_old_writer_output(tmp_path, monkeypatch):
+    """a file saved by the old writer has level-9 members with no room for an exact-size re-encoding: fit refuses, auto takes the shift layout, output gate-clean
+    (layout test only: EID is MEP-connected, so the dependents check is bypassed here; test_saveas_move_uses_product_dependents_check covers the refusal)"""
+    monkeypatch.setenv("RVTBALLET_ALLOW_GROUP_EDIT", "1")
     src = os.path.join(ORACLE, "2024_hvac_setstring_mark.rvt")
     if not os.path.exists(src): pytest.skip("oracle output not present")
     with pytest.raises(segedit.Refused, match="does not fit"): segedit.apply_ops(src, str(tmp_path / "f.rvt"), [dict(op="move", eid=EID, dx=2.0, dy=0.0, dz=0.0)], mode="fit")
     info = segedit.apply_ops(src, str(tmp_path / "a.rvt"), [dict(op="move", eid=EID, dx=2.0, dy=0.0, dz=0.0)])
     assert info["mode"] == "shift" and "fallback" in info and gate_damage(str(tmp_path / "a.rvt")) == []
+
+
+def test_saveas_move_uses_product_dependents_check(tmp_path):
+    """c4x-opusyears: SAVE AS (apply_ops) had no dependents check: EID (connected to 13 MEP elements) was moved by its record alone, while Revit's own move of a
+    connected element also changes the connected network (VM strict twin j93/j100). Now refused like in place; nothing written."""
+    out = tmp_path / "c.rvt"
+    with pytest.raises(segedit.Refused, match="dependents"): segedit.apply_ops(SRC, str(out), [dict(op="move", eid=EID, dx=2.0, dy=0.0, dz=0.0)])
+    assert not out.exists()
 
 
 def test_inplace_move_uses_product_dependents_check(env):
