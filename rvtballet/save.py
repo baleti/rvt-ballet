@@ -1723,14 +1723,14 @@ def save_as_light(ss, mid, src, dest, overwrite=False):
     from .lightverify import light_verify
     _keep_ext(src, dest)
     _cloud_gate(src, dest); ss.progress.pop(mid, None); _stage(ss, mid, 'applying edits'); d = ss.doc(mid, src, precheck=False); _refuse_damaged(d)
-    # c4x-opusyears: the light path skipped group_warning, so the semantic refusals measured in the Revit VM (move/rotate of a connected MEP element: Revit's own
-    # move also changes the connected network; move of a joined element: Revit ignores it; delete of a joined family instance: CorruptModelException) were not applied.
-    # group_warning raises those; when membership cannot even be read (likely on the huge models this path is for), a geometry op is refused instead of only warned.
-    gw = group_warning(ss, mid, d.buf)
-    if gw and gw.startswith('could not check'):
-        from .edit import compose
-        geo = sorted({o.get('op') for o in compose(list(ss.edits(mid).ops))} & {'move', 'rotate', 'delete'})
-        if geo: raise GroupOrOption('limited SAVE AS refused: %s; for %s the dependents (groups, joins, MEP connections, attached elements) must be checked and could not be. Nothing was written.' % (gw, '/'.join(geo)))
+    # c4x-opusyears: the light path skipped group_warning and the delete/move read-backs of _readback; geometry ops are refused below, group_warning still runs.
+    from .edit import compose as _compose
+    _unver = sorted({o.get('op') for o in _compose(list(ss.edits(mid).ops))} - {'set_string', 'set_num'})
+    if _unver:      # c4x-opusyears 109: _light_readback reads back only by-name parameter edits; a move/rotate/delete/add got NO read-back, and a delete skipped the
+        # survivor / dangling-reference / group / nested checks of _readback (2024 HVAC: deleting connected fitting 1467511 leaves 3 ducts naming it in m_deletion; Revit deletes such survivors on open)
+        from .lightverify import LightVerifyFailed
+        raise LightVerifyFailed('limited SAVE AS refused: limited verification can only read back parameter edits, not %s; the full verification is needed for those (it needs more memory). Nothing was written.' % '/'.join(_unver))
+    gw = group_warning(ss, mid, d.buf)      # parameter edits only from here: refusals raise, a group member / unknown membership becomes a warning as on SAVE AS
     new_bytes, manifest = _pending(ss, mid, d, None, None, light=True); _refuse_bad_output(new_bytes, ref=d.buf); n = len(ss.edits(mid).ops)
     _stage(ss, mid, 'limited verification (structure only)'); rep = light_verify(d.buf, new_bytes, max(1, n))
     _stage(ss, mid, 'writing'); r = result_json(_guard(_import().save_as, d, new_bytes, dest, manifest, overwrite=overwrite, verify=False))
