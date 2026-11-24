@@ -56,3 +56,15 @@ def test_column_totals_use_raw_values():
     from rvtsheets.schedule import column_totals
     from rvtsheets.elecload import Num
     assert column_totals([[Num('10 VA', 10.4)], [Num('10 VA', 10.4)]], [True]) == ['21 VA']
+
+
+def test_field_alignment_read():
+    """schedule fields carry m_oStyle.m_horizontalAlignment (0 left, 1 centre, 2 right; Snowdon E010 bus schedule: Voltage 2, phases 1)"""
+    import types
+    from rvtsheets import schedule
+    fld = lambda h, a: {'obj': {'m_columnHeading': h, 'm_paramElemId': 1, 'm_oStyle': {'ptr': 1, 'obj': {'m_horizontalAlignment': a}}}, 'ptr': 1}
+    rec = {'fields': {'m_pSchema': {'ptr': 1, 'obj': {'m_pFields': [fld('Name', 0), fld('Voltage', 2), fld('Phases', 1)]}}}}
+    f = types.SimpleNamespace(rec=lambda i, *a: rec, eid=lambda x: x)
+    S = schedule.Schedules(types.SimpleNamespace(f=f, doc={'text_types': {}, 'fonts': {}}, dec=types.SimpleNamespace(param_names={}), cat_gstyle=lambda c: None))
+    d = S.definition(1)
+    assert [x['align'] for x in d['fields']] == [0, 2, 1]

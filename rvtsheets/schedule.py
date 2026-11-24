@@ -173,7 +173,8 @@ class Schedules:
             pid = self.f.eid(o.get('m_paramElemId'))
             x = {'heading': o.get('m_columnHeading') or '', 'width': o.get('m_columnWidth') or 0.08, 'param': pid, 'index': i,
                  'groups': list(o.get('m_headerIds') or []),
-                 'pname': self.dec.param_names.get(str(pid)), 'source': o.get('m_sourceType'), 'total': o.get('m_displayType') == 1}
+                 'pname': self.dec.param_names.get(str(pid)), 'source': o.get('m_sourceType'), 'total': o.get('m_displayType') == 1,
+                 'align': (ob(o.get('m_oStyle')) or {}).get('m_horizontalAlignment') or 0}
             all_fields.append(x)
             if not o.get('m_hidden'): fields.append(x)
         data = ob(fl.get('m_pData')) or {}
@@ -453,7 +454,7 @@ class Schedules:
             size, name, bold = font
             pad = PAD_EM * size if PAD_EM else (LEFT_PAD if size < BIG_TEXT else LEFT_PAD_BIG)
             size *= 0.72 * self.em_k(d)
-            out.append({'t': 'text', 'text': s, 'origin': [x + (w / 2 if halign == 1 else pad), yy - h / 2, 0], 'x': [1, 0, 0], 'size': size, 'font': name, 'bold': bold,
+            out.append({'t': 'text', 'text': s, 'origin': [x + (w / 2 if halign == 1 else w - pad if halign == 2 else pad), yy - h / 2, 0], 'x': [1, 0, 0], 'size': size, 'font': name, 'bold': bold,
                         'halign': halign, 'valign': 1, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
         if d['show_title']:
             h = d['title_h']
@@ -545,7 +546,11 @@ class Schedules:
                     if nl > 1 and c:
                         out.append({'t': 'text', 'text': c, 'origin': [x + LEFT_PAD_B, y - (hb - bem) / 2 - 0.0005, 0], 'x': [1, 0, 0], 'size': bsize * 0.72 * self.em_k(d), 'font': bname,
                                     'bold': bbold, 'halign': 0, 'valign': 0, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
-                    else: text(c, x, y, f['width'], hb, d['fonts']['m_bodyTextTypeId'], halign=0)
+                    else:
+                        # the field's own alignment (m_oStyle.m_horizontalAlignment 0 left, 1 centre, 2 right: Snowdon E010 bus schedule Voltage right,
+                        # phases centred); a footer / header row's title in the first column runs from the left
+                        al_ = (f.get('align') or 0) if os.environ.get('RVT_SCHED_ALIGN', '1') == '1' and not (isinstance(rows[i], Row) and f is d['fields'][0]) else 0
+                        text(c, x, y, f['width'], hb, d['fonts']['m_bodyTextTypeId'], halign=al_)
                     x += f['width']
             y -= rh; line((x0, y), (x0 + W, y))
         x = x0
