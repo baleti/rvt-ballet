@@ -40,6 +40,7 @@ def place(a, off, Mv, ang, dirx, scale, neg_enabled=True):
 
 
 PDF_SHIFT_FT = 2.26 / 304.8      # paper feet
+PDF_PERP_FT = 1.76 / 304.8
 
 
 def pdf_shift(b, ang, halign, scale):
@@ -48,5 +49,8 @@ def pdf_shift(b, ang, halign, scale):
     10 rotated end-aligned -6 pt along the text). RVT_SPOT_PDFSHIFT=0 disables."""
     import os
     if os.environ.get('RVT_SPOT_PDFSHIFT', '1') != '1': return b
-    d = np.array([math.cos(ang), math.sin(ang)]) * (1.0 if halign == 0 else -1.0)
-    return np.asarray(b, dtype=float) - d * PDF_SHIFT_FT * (scale or 1)
+    d = np.array([math.cos(ang), math.sin(ang)]) * (1.0 if (halign == 0 and abs(ang) < 0.5) else -1.0)
+    out = np.asarray(b, dtype=float) - d * PDF_SHIFT_FT * (scale or 1)
+    if abs(ang) > 0.5 and os.environ.get('RVT_SPOT_PDFPERP', '1') == '1':      # rotated text: also 1.76 mm to the right of its reading direction (S105 2024 PDF: vertical spots 5 pt)
+        out = out + np.array([math.sin(ang), -math.cos(ang)]) * PDF_PERP_FT * (scale or 1)
+    return out
