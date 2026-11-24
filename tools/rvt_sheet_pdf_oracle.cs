@@ -59,6 +59,12 @@ foreach (var line in System.IO.File.ReadAllLines(@"__LIST__")) {
         if (!f2) js.Append(","); f2 = false; var bb = si.get_BoundingBox(sh);
         js.Append("{\"id\":" + si.Id.IntegerValue + ",\"schedule\":" + si.ScheduleId.IntegerValue + ",\"title_block_part\":" + (si.IsTitleblockRevisionSchedule ? "true" : "false") + (bb != null ? ",\"min\":" + P(bb.Min) + ",\"max\":" + P(bb.Max) : "") + "}");
       }
+      js.Append("],\"panel_schedules\":[");
+      f2 = true;
+      foreach (var pi in new FilteredElementCollector(d, sh.Id).OfClass(typeof(Autodesk.Revit.DB.Electrical.PanelScheduleSheetInstance)).Cast<Autodesk.Revit.DB.Electrical.PanelScheduleSheetInstance>()) {
+        if (!f2) js.Append(","); f2 = false; var bb = pi.get_BoundingBox(sh);
+        js.Append("{\"id\":" + pi.Id.IntegerValue + ",\"schedule\":" + pi.ScheduleId.IntegerValue + ",\"origin\":" + P(pi.Origin) + (bb != null ? ",\"min\":" + P(bb.Min) + ",\"max\":" + P(bb.Max) : "") + "}");
+      }
       js.Append("]");
       var tx = System.Diagnostics.Stopwatch.StartNew(); string xerr = "";
       try {
