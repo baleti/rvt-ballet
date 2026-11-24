@@ -180,7 +180,7 @@ class _ScaledFont:
 # Revit font -> (substitute family, weight, width ratio real / substitute) used only when fontconfig has no real match for the name (host without the Microsoft fonts);
 # ratios measured against the real files on remote-host (mean over 14 label strings, spread 2-7 %).  Proprietary fonts are installed per user (~/.local/share/fonts), never committed.
 _SUBST = {'trebuchet ms': ('Noto Sans', 'regular', 1.068), 'georgia': ('Liberation Serif', 'regular', 1.045), 'arial black': ('DejaVu Sans', 'bold', 1.032),
-          'verdana': ('DejaVu Sans', 'regular', 1.013)}
+          'verdana': ('DejaVu Sans', 'regular', 1.013), 'courier new': ('DejaVu Sans Mono', 'regular', 0.6 / 0.602)}      # both monospace: 0.600 / 0.602 em advances
 
 
 def _font(name, bold):

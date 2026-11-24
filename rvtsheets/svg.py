@@ -15,6 +15,7 @@ FONT_MAP = {'Arial': "Arial, 'Liberation Sans', Arimo, Helvetica, sans-serif", '
             'Arial Black': "'Arial Black', Arial, 'Liberation Sans', sans-serif",
             'Trebuchet MS': "'Trebuchet MS', 'Noto Sans', 'Open Sans', Arial, sans-serif", 'Verdana': "Verdana, 'DejaVu Sans', sans-serif",
             'Georgia': "Georgia, 'Liberation Serif', Tinos, 'Times New Roman', serif", 'Times New Roman': "'Times New Roman', 'Liberation Serif', Tinos, serif",
+            'Courier New': "'Courier New', 'Liberation Mono', Cousine, 'Nimbus Mono PS', 'DejaVu Sans Mono', monospace",      # monospace stack: every face here is 0.60 em per glyph like Courier New (rst_advanced GCS title, Revit 2022 PDF CourierNew BoldItalic)
             'Swis721 Lt BT': "'Swis721 Lt BT', Arial, 'Liberation Sans', sans-serif", 'ARchitxt': "Arial, 'Liberation Sans', sans-serif"}     # explicit fallback stacks (metric-compatible open fonts after the Revit font); proprietary fonts are never shipped
 
 
