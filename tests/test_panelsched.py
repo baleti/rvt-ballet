@@ -34,3 +34,14 @@ def test_header_label_value_and_ckt_numbers(monkeypatch):
     nums = sorted(int(p['text']) for p in out if p['t'] == 'text' and p['text'].isdigit())
     assert nums == [1, 2, 3, 4, 5, 6]
     assert abs(t['Branch Panel:']['size'] - 9.0 * 19 / 18 * 0.72 * FT) < 1e-12
+
+
+def test_circuit_cells_two_column_three_phase():
+    heads = {'Circuit Description': [2, 13], 'Trip': [3, 12], 'Poles': [4, 11], 'A': [5], 'B': [7], 'C': [9]}
+    circ = {1: {'Load Name': 'Receptacle', 'Rating': 20.0, 'Number of Poles': 1, 'Apparent Load Phase A': 3875.0},           # 360 VA
+            7: {'Load Name': 'HVAC', 'Rating': 40.0, 'Number of Poles': 3, 'Apparent Load Phase A': 1.0, 'Apparent Load Phase B': 1.0, 'Apparent Load Phase C': 1.0},
+            4: {'Load Name': 'Room 23', 'Rating': 20.0, 'Number of Poles': 1, 'Apparent Load Phase B': 10.763910416709722}}
+    got = {(r, c): t for r, c, t, ha in panelsched.circuit_cells(circ, 21, heads)}
+    assert got[(0, 2)] == 'Receptacle' and got[(0, 3)] == '20 A' and got[(0, 5)] == '360 VA'
+    assert got[(1, 13)] == 'Room 23' and got[(1, 8)] == '1 VA'                       # slot 4: right side, row 1 (phase B), second B column
+    assert got[(3, 2)] == 'HVAC' and got[(4, 2)] == '--' and got[(5, 4)] == '--'     # 3-pole circuit on rows 3..5

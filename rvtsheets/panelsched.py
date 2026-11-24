@@ -10,6 +10,7 @@ from .reader import ob, INVALID
 PT_FT = 1 / 72.0 / 12.0
 HALIGN = {0: 0, 1: 1, 2: 2}       # TableCellStyle m_horizontalAlignment: 0 left, 1 centre ('CKT', 'Circuit Description'), 2 right ('Location:'), Revit 2024 PDF E301
 VALIGN = {0: 0, 4: 1, 8: 2}       # m_verticalAlignment: 0 top ('Notes:'), 4 middle, 8 bottom (body heading row: text on the row's bottom)
+VA_INTERNAL = 10.763910416709722       # Revit's internal power unit per W / VA (ft2 for m2): stored 3875.0 prints '360 VA' (E301)
 AMP_PARAMS = {'Mains', 'MCB Rating'}      # printed with the current unit ('200 A', '225 A' in Revit's PDF)
 SIZE_K = 19.0 / 18.0               # printed size = m_textSize x 19/18 (9 -> 9.5 pt, 18 -> 19 pt in Revit's PDF)
 
@@ -31,6 +32,58 @@ def _fmt(v):
     return '' if v is None else str(v)
 
 
+def _fit(txt, width_ft, size_pt, font, bold):
+    """Revit cuts a value wider than its cell and ends it with '...' (E301: '1440...' for 1440 VA in a 12 mm column)"""
+    try:
+        from .viewdraw import _font
+        F = _font(font or 'Arial', bold)
+        if F is None: return txt
+        k = size_pt * SIZE_K / 200.0            # _font is a 200 px face; width in points at the printed size
+        wpt = lambda t: F.getlength(t) * k
+        avail = width_ft * 72 * 12 - 2 * 1.8
+        if wpt(txt) <= avail: return txt
+        while txt and wpt(txt + '...') > avail: txt = txt[:-1]
+        return txt + '...'
+    except Exception: return txt
+
+
+def circuits_by_slot(params, panel_name):
+    """start slot -> circuit params (RbsElectricalSystem with Panel == the panel's name)"""
+    out = {}
+    for d in (params or {}).values():
+        if d.get('class') != 'RbsElectricalSystem': continue
+        pv = d.get('params') or {}
+        if pv.get('Panel') != panel_name: continue
+        try: out[int(pv.get('Start Slot'))] = pv
+        except (TypeError, ValueError): pass
+    return out
+
+
+def circuit_cells(circ, nrows, heads):
+    """(row, column, text, halign) of the circuit rows of a two-column three-phase panel. heads: heading text -> sorted columns
+    ('CKT', 'Circuit Description', 'Trip', 'Poles' twice: left / right; 'A', 'B', 'C' once each, spanning two columns).
+    Slot s: row (s-1)//2, left side when odd; a p-pole circuit holds slots s, s+2...; continuation rows show '--'; a row's phase is row % 3;
+    the left circuit's load goes in the phase heading's column, the right circuit's in the next one (Revit 2024 PDF E301)."""
+    out = []
+    ph = [heads.get(x, [None])[0] for x in ('A', 'B', 'C')]
+    for s0, pv in circ.items():
+        side = 0 if s0 % 2 == 1 else 1; r0 = (s0 - 1) // 2; poles = int(pv.get('Number of Poles') or 1)
+        for k in range(poles):
+            r = r0 + k
+            if r >= nrows: break
+            first = k == 0
+            for key, val, ha in (('Circuit Description', pv.get('Load Name') if first else '--', 0),
+                                 ('Trip', ('%g A' % pv['Rating']) if first and isinstance(pv.get('Rating'), (int, float)) else '--', 1),
+                                 ('Poles', str(poles) if first else '--', 1)):
+                cols = heads.get(key) or []
+                if len(cols) == 2 and val: out.append((r, cols[side], str(val), ha))
+            pc = ph[r % 3]
+            ld = pv.get('Apparent Load Phase ' + 'ABC'[r % 3])
+            if pc is not None and isinstance(ld, (int, float)) and ld:
+                out.append((r, pc + side, '%d VA' % round(ld / VA_INTERNAL), 1))
+    return out
+
+
 def prims(f, inst_id, params=None):
     """sheet prims (feet) of one PanelScheduleSheetInstance"""
     ir = f.rec(inst_id)
@@ -44,6 +97,9 @@ def prims(f, inst_id, params=None):
     tgt = f.eid(vf.get('m_targetId'))
     pv = ((params or {}).get(tgt) or {}).get('params') or {}
     names = _param_names()
+    slots = td.get('m_numberOfSlots')
+    if ncirc and isinstance(slots, int) and slots > 0 and os.environ.get('RVT_PANEL_SLOTROWS', '1') == '1':
+        ncirc = min(ncirc, (slots + 1) // 2)      # a two-column panel has slots / 2 circuit rows (E301: 42 slots -> 21 rows; the segment says 22, Revit draws 21)
     out = []; x0, y = float(org[0]), float(org[1])
     line = {'w': 0.085, 'rgb': [0, 0, 0], 'dash': None, 'pen': 1, 'halftone': False}
     for k, sec in enumerate(td.get('m_SectionData') or []):
@@ -54,10 +110,21 @@ def prims(f, inst_id, params=None):
         if not hs or not ws: continue
         cells = [(_u(rw) or {}).get('m_arrCells') or [] for rw in sec.get('m_tableCells') or []]
         sst = _u(sec.get('m_oStyle')) or {}
-        ckt_cols = []
+        ckt_cols = []; circ_rows = None
         if k == 1 and ncirc and len(hs) > 2:          # body: header row(s) as stored, then one row per circuit row of this placement (circuit texts not generated yet)
-            body = hs[:2] + [hs[2]] * ncirc; cells = cells[:2]; hs = body
+            def _has(rw): return any((_u(c) or {}).get('m_text') or str((_u(c) or {}).get('m_cellType')) == '2' for c in rw)
+            tail = next((i for i in range(2, len(cells)) if _has(cells[i])), len(hs))      # rows after the circuit block (Total Load / Total Amps) are kept as stored
+            body = hs[:2] + [hs[2]] * ncirc + hs[tail:]; cells = cells[:2] + [[] for _ in range(ncirc)] + cells[tail:]; hs = body
             ckt_cols = sorted(int((_u(c) or {}).get('m_column') or 0) for rw in cells for c in rw if (_u(c) or {}).get('m_text') == 'CKT')
+            if os.environ.get('RVT_PANEL_CIRCUITS', '1') == '1' and len(ckt_cols) == 2:
+                heads = {}
+                for rw in cells:
+                    for c in rw:
+                        c = _u(c) or {}
+                        if c.get('m_text'): heads.setdefault(c['m_text'].strip(), []).append(int(c.get('m_column') or 0))
+                heads = {k_: sorted(v_) for k_, v_ in heads.items()}
+                circ_rows = {}
+                for (rr, cc_, val_, ha_) in circuit_cells(circuits_by_slot(params, pv.get('Panel Name')), ncirc, heads): circ_rows.setdefault(rr, []).append((rr, cc_, val_, ha_))
         xs = [x0]
         for w in ws: xs.append(xs[-1] + w)
         yt = y
@@ -91,7 +158,15 @@ def prims(f, inst_id, params=None):
                 out.append({'t': 'text', 'text': str(txt), 'origin': [ox, oy, 0], 'x': [1, 0, 0], 'size': size_pt * SIZE_K * 0.72 / 72.0 / 12.0,      # type size (feet); the SVG layer prints it at size / 0.72
                             'font': cs.get('m_fontName') or sst.get('m_fontName') or 'Arial', 'bold': bool(int(cs.get('m_flag') or 0) & 4),      # m_flag 5 on the bold labels, 1 on value cells
                             'halign': ha, 'valign': va, 'anchor': True, 'cond': [], 'gs': None, 'elem': inst_id})
-            if len(ckt_cols) == 2 and ri >= 2 and os.environ.get('RVT_PANEL_CKT', '1') == '1':
+            if 2 <= ri < 2 + (ncirc or 0) and circ_rows is not None:
+                for (rr, cc_, val_, ha_) in circ_rows.get(ri - 2, []):
+                    if cc_ + 1 >= len(xs): continue
+                    sz_ = float(sst.get('m_textSize') or 9.0); fnt_ = sst.get('m_fontName') or 'Arial'
+                    val_ = _fit(val_, xs[cc_ + 1] - xs[cc_], sz_, fnt_, False)
+                    ox_ = xs[cc_] + 1.8 * PT_FT if ha_ == 0 else (xs[cc_] + xs[cc_ + 1]) / 2
+                    out.append({'t': 'text', 'text': val_, 'origin': [ox_, yt - h / 2, 0], 'x': [1, 0, 0], 'size': sz_ * SIZE_K * 0.72 / 72.0 / 12.0,
+                                'font': fnt_, 'bold': False, 'halign': ha_, 'valign': 1, 'anchor': True, 'cond': [], 'gs': None, 'elem': inst_id})
+            if len(ckt_cols) == 2 and 2 <= ri < 2 + (ncirc or 0) and os.environ.get('RVT_PANEL_CKT', '1') == '1':
                 # two-column panel: circuit numbers 1, 3, 5... on the left, 2, 4, 6... on the right, one pair per circuit row (Revit 2024 PDF E301)
                 n_ = 2 * (ri - 2) + 1
                 for cc_, val_ in zip(ckt_cols, (n_, n_ + 1)):
