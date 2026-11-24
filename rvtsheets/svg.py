@@ -185,7 +185,10 @@ class SVG:
             if p.get('label') and n > 1 and bh_ > 0 and bw_ > 1.0 and os.environ.get('RVT_TB_LABELWRAP', '1') == '1' and bh_ / n >= size_mm * 1.05: lh = bh_ / n        # line pitch from the stored label box height
             sl_ = box_slack(p, size_mm, p.get('font'))
             if n > 1 and sl_:                                                  # several lines (wrapped label): the slack is what the whole block leaves free in the box, not what one line leaves
-                sl_ = (p['box'][1] * FT_MM - (n - 1) * lh - (1.17 if 'trebuchet' in (p.get('font') or '').lower() else 1.15) * size_mm) / 2
+                ml_ = (p['box'][1] * FT_MM - (n - 1) * lh - (1.17 if 'trebuchet' in (p.get('font') or '').lower() else 1.15) * size_mm) / 2
+                if not ((p.get('valign') or 0) == 0 and ml_ < 0 and os.environ.get('RVT_TB_TOPGROW', '1') == '1'): sl_ = ml_
+                # a top-aligned label wrapped past its one-line box grows downward: its first line stays where the one-line text sits
+                # (Revit 2024 PDF Snowdon Plumbing P106 'PLAN - ROOF' / 'SANITARY': first line top 1782.9 pt as P100's one-line title)
             first = first_baseline(p.get('valign'), n, lh, size_mm, p.get('font'), sl_)
         else:
             # saved-graphics rich text: origin = top-left of the layout box (?), alignment inside the box
