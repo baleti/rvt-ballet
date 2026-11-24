@@ -57,6 +57,16 @@ class Rules(unittest.TestCase):
         self.assertTrue(e.rule_ok(1, S('Type Name', 'Equals', 'single')))
         self.assertEqual(e.value(1, {'param_name': 'Family and Type'}), 'Door: Single')
 
+    def test_type_name_comes_from_the_type(self):
+        # Snowdon Structural 2024 L2 (Revit PDF oracle S103): the reader stores an EMPTY 'Type Name|String' / 'Family Name|String' on wall instances;
+        # Revit takes both names from the type, so 'Walls - Concrete NOT' (NOT Type Name contains 'Conc') must not hide 'Concrete 12"' walls
+        e = ev({5: {'class': 'SWall', 'params': {'Family and Type': 747, 'Type Name|String': '', 'Family Name|String': ''}},
+                747: {'class': 'BasicWallType', 'params': {'Type Name': 'Concrete 12"', 'Family Name|String': 'Basic Wall'}}})
+        self.assertEqual(e.value(5, {'param_name': 'Type Name'}), 'Concrete 12"')
+        self.assertEqual(e.value(5, {'param_name': 'Family Name'}), 'Basic Wall')
+        self.assertFalse(e.rule_ok(5, {'rule': 'FilterInverseRule', 'inner': S('Type Name', 'Contains', 'Conc')}))
+        self.assertEqual(e.value(747, {'param_name': 'Type Name'}), 'Concrete 12"')     # the type itself keeps its own value
+
     def test_has_value(self):
         e = ev(self.P)
         self.assertTrue(e.rule_ok(1, {'rule': 'HasValueRule', 'param_name': 'Mark'})); self.assertFalse(e.rule_ok(1, {'rule': 'HasValueRule', 'param_name': 'Nope'}))

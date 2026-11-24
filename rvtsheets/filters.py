@@ -23,6 +23,13 @@ class FilterEval:
     def value(self, eid, rule):
         pe = (self.params().get(eid) or {}).get('params') or {}
         name = rule.get('param_name')
+        tid = pe.get('Family and Type')
+        if name in TYPE_NAME_PARAMS and isinstance(tid, int) and tid != eid:
+            # an instance's Type Name / Family Name ARE its type's (Revit): the reader may store an empty typed copy on the instance
+            # (Snowdon Structural 2024 L2: 'Type Name|String' = '' hid 21 concrete walls through 'Walls - Concrete NOT'; Revit PDF S103 shows them)
+            tp = (self.params().get(tid) or {}).get('params') or {}
+            for k in (name, name + '|String'):
+                if tp.get(k) not in (None, ''): return tp[k]
         for sfx in (('|Double', '|Integer', '|String') if isinstance(name, str) else ()):         # values the reader derives from the record (beam 'z Offset Value' from the cell list) are stored under the typed key and override the plain one (Snowdon framing: 18 -> 165 non-zero)
             if name + sfx in pe and os.environ.get('RVT_TYPED_PARAM', '1') == '1': return pe[name + sfx]
         if name in pe:
