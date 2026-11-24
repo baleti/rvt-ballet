@@ -964,6 +964,7 @@ class ViewDrawer:
             if sbox_ is not None: T2 = _clip_section_box_view(T2, sbox_, O, Mv)
             if len(T2): clipped.append((eid, cid, T2, uvw, fid, gs, ov)); allp.append(T2.reshape(-1, 3))
         if not allp:
+            self._load_boundaries_under(prims)
             self._apply_draw_order(v, vid, prims)
             for p in prims: p.pop('_w', None)
             return {'prims': self._finish(prims, O, Mv), 'stats': dict(self.stats)}
@@ -1220,6 +1221,7 @@ class ViewDrawer:
                     prims.append({'t': 'image', 'uri': 'data:image/png;base64,' + base64.b64encode(got[0]).decode(), 'center': [(a_ + c_) / 2, (b_ + d_) / 2], 'w': c_ - a_, 'h': d_ - b_, 'angle': 0.0, 'elem': None, 'layer': 'surface_fill'})
                     self.stats['solid_fill_elems'] = len(groups)
             except Exception: self.stats['solid_fill_error'] += 1
+        self._load_boundaries_under(prims)
         self._apply_draw_order(v, vid, prims)
         # family symbolic lines in sections/elevations (door swings, window and furniture elevation symbols) are hidden by what is in
         # front of them like model edges (2020 Residential elevations showed every interior door through the walls); tolerance 3"
@@ -2328,14 +2330,16 @@ class ViewDrawer:
 
     def room_fill(self, eid, v, O, Mv, wc):
         """room colour fill: the room's floor outline (lowest planar face of its volume) in the colour scheme's colour for its parameter value"""
-        if not hasattr(self, '_cs'): self._cs = {}
-        if v['id'] not in self._cs: self._cs[v['id']] = self.color_schema(v)
-        cs = self._cs[v['id']]
-        if not cs: return []
-        from .annot import Tags
-        raw = self._tags_for_params().raw_params(eid)
-        val = raw.get(cs['param'])
-        hit = cs['entries'].get(val)
+        if (self.vis.info.info.get(eid) or {}).get('cat') == -2001024:
+            hit = self._load_area_fill(eid, v)                  # Revit 2024 electrical load area: coloured by its area based loads' filter overrides
+        else:
+            if not hasattr(self, '_cs'): self._cs = {}
+            if v['id'] not in self._cs: self._cs[v['id']] = self.color_schema(v)
+            cs = self._cs[v['id']]
+            if not cs: return []
+            raw = self._tags_for_params().raw_params(eid)
+            val = raw.get(cs['param'])
+            hit = cs['entries'].get(val)
         if not hit: return []
         import rvt_elemmesh as E
         m = E.element_mesh(self.f.g, eid); T = np.asarray(m.get('tris') or [], float).reshape(-1, 3, 3)
@@ -2353,7 +2357,38 @@ class ViewDrawer:
         for poly in getattr(polys, 'geoms', [polys]):
             if poly.geom_type != 'Polygon' or poly.is_empty: continue
             out.append({'t': 'fill', 'loops': [list(map(list, poly.exterior.coords))] + [list(map(list, r.coords)) for r in poly.interiors], 'color': hit[0], 'elem': eid, 'layer': 'room_fill'})
+            if (self.vis.info.info.get(eid) or {}).get('cat') == -2001024:
+                # Revit outlines a filled load area in thin black (0.24 pt) over its fill; the magenta boundary curves lie under the fill
+                for ring in [poly.exterior] + list(poly.interiors):
+                    out.append({'t': 'line', 'pts': [list(q) for q in ring.coords], 'style': {'w': 0.085, 'rgb': [0, 0, 0], 'dash': None}, 'elem': eid, 'layer': 'room_fill'})
         return out
+
+    def _load_boundaries_under(self, prims):
+        """<Area Based Load Boundary> curves go under the load area fills (Revit's PDF keeps them only where no filled load area covers them)"""
+        if not self.stats.get('load_area_fill') or os.environ.get('RVT_LOAD_AREA_FILL', '1') != '1': return
+        for p in prims:
+            if p.get('layer') == 'symbolic' and (self.vis.info.info.get(p.get('elem')) or {}).get('cat') == -2001033: p['layer'] = 'underlay'
+
+    def _load_area_fill(self, eid, v):
+        """(rgb, pattern id) of an electrical load area (RoomElem, category Electrical Load Areas) in plan view v: the solid projection
+        fill override of the first view filter that matches one of its area based loads (ZoneElement, Electrical Analytical Loads,
+        cell m_areaBasedLoadIds). Snowdon Electrical 2024 'Power Distribution Design' plans: residential green, commercial blue,
+        circulation tan. None when no filter gives a solid fill."""
+        if os.environ.get('RVT_LOAD_AREA_FILL', '1') != '1': return None
+        import re as _re
+        r = self.f.rec(eid)
+        loads = [int(x) for x in _re.findall(r"'m_areaBasedLoadIds': \[([^\]]*)\]", str((r or {'fields': {}})['fields'].get('m_cellList')))[:1] for x in _re.findall(r'\d+', x)] if r else []
+        ev = self.vis.effective(v)
+        if not ev.get('filters'): return None
+        for lid in loads:
+            _, ovs = self.fe.view_filters(ev, lid, -2001020, (self.doc['categories'].get(-2001020) or {}).get('parent', INVALID))
+            for ov in ovs:
+                if ov.get('surf_fg_visible') is False: continue
+                pat = self.doc['fill_patterns'].get(ov.get('surf_fg_pattern')) if ov.get('surf_fg_pattern') not in (None, -1) else None
+                if pat and pat.get('solid') and isinstance(ov.get('surf_fg_color'), list):
+                    self.stats['load_area_fill'] += 1
+                    return (list(ov['surf_fg_color'])[:3], ov.get('surf_fg_pattern'))
+        return None
 
     def _tags_for_params(self):
         if getattr(self, '_tg', None) is None:

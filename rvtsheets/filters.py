@@ -45,6 +45,15 @@ class FilterEval:
         if isinstance(tid, int) and name in TYPE_NAME_PARAMS:       # only the naming parameters: a general type fallback made Snowdon's 'NOT' filters match (and hide) 2300 elements Revit lists
             tp = (self.params().get(tid) or {}).get('params') or {}
             if name in tp: return tp[name]
+        if name == 'Area Based Load Type' and os.environ.get('RVT_ABL_TYPE', '1') == '1':
+            # Revit 2024 electrical analytical (area based) load: its type is held in the record cell, not as a reader parameter
+            # (Snowdon Electrical 2024 'Power Distribution Design - *' filters colour the load areas by this type)
+            try:
+                import re as _re
+                r = self.dec.f.rec(eid)
+                m = _re.search(r"'m_idElectricalLoadZoneType': (?:EID\()?(\d+)", str((r or {'fields': {}})['fields'].get('m_cellList')))
+                if m: return int(m.group(1))
+            except Exception: pass
         if name in EMPTY_TEXT_PARAMS and (self.params().get(eid) or {}).get('class') in ('SWall', 'Floor', 'FamilyInstance', 'RoofBase', 'FootPrintRoof') and os.environ.get('RVT_EMPTY_MARK', '1') == '1': return ''      # instance text parameters every element has: an empty one is not stored (oracle inverse scene: wall with empty Mark passes 'Mark NOT equals M0')
         return None
 
