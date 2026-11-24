@@ -24,6 +24,19 @@ Render: `RVT_BROWSER=<chromium> rvt-sheets pdf FILE OUT.pdf "A - 04"`.
 4. **Lighting fit.** `RVT_SHADE_DEBUG=normal|flat|mask` renders normals / base colours / triangle mask; shade = Revit pixel / base colour; fit `a + b clip(n.L)^e` with L in camera axes. Revit's shaded 3D light is fixed to the camera (upper left, in the image plane), shade = .37 + 1.05 (n.L)^1.25. Plan facets are not fitted yet.
 5. **Material sources.** A mesh without per-face materials keeps its material in `m_materialId` (text) or the Material instance parameter (site surfaces); terrain prints at material x ~1.43.
 
+## Public oracle over every sample file (2020-2026)
+- Revit exports every sheet of the 21 public sample files: one PDF per sheet (2022+) or a 150 dpi PNG (2020/2021, no PDF API), plus a
+  sheets.json listing (viewports, schedules, panel schedules). `tools/sheet_oracle_compare.py ORACLE_DIR FILE.rvt [--only S1,S2]` renders and
+  scores every sheet; `tools/sheet_oracle_table.py CMP_DIR --md NOTES.md --ledger L.jsonl --label TEXT` writes the table (text after a
+  `<!-- notes -->` line in NOTES.md is kept). closeness = 100 x min(P, R, words hit / Revit words); 195 sheets.
+- Recipes added with it:
+  6. **Vector rulers.** Horizontal / vertical lines from `page.get_drawings()` of both PDFs give exact row and frame positions; their
+     differences (one constant, or k x a step per segment) name the rule (a schedule's title row adds 13 pt per segment).
+  7. **Stored order before guessed order.** When Revit's row order is neither by name nor by id, look for an id array on the view itself
+     (panel schedules: `m_elemArrLoadClassifications`).
+  8. **Release-specific exporter behaviour.** The same file exported by two Revit years can differ (2022 PDFs draw every segment of a
+     graphical column schedule, 2023 PDFs only the placed rows); gate such rules on the file's year (BasicFileInfo).
+
 ## Pitfalls
 - A Revit PDF is only a valid oracle for the model state it was printed from. The projectQ copy (14 Nov 19:18) predates the PDFs (20:44): viewports, grids, sections, levels and the active design option changed; judging the renderer on those sheets is meaningless until both come from one save.
 - Never `pgrep -f script` inside an ssh wait loop (matches itself).
