@@ -20,3 +20,8 @@ def test_footer_title_count_blank_and_grand_total(monkeypatch):
 def test_title_only_footer_and_no_grouping():
     assert [r[0] for r in group_rows(rows(['L1', 'L2']), {'gflags': [52], 'grand': (0, 0, 0, '')}, 2)] == ['0', 'L1', '', '1', 'L2', '']
     assert group_rows(rows(['L1']), {'gflags': [0], 'grand': (0, 0, 0, '')}, 2) == [['0', 'L1']]
+
+
+def test_level_keys_carry_the_name_for_footer_titles():
+    out = group_rows([(1, [((0, -10.0, 'Parking'), 0)], ['E1', 'Parking']), (2, [((0, 0.0, 'L1 - Block 35'), 0)], ['101', 'L1'])], {'gflags': [116], 'grand': (0, 0, 0, '')}, 2)
+    assert [r[0] for r in out] == ['E1', 'Parking: 1', '', '101', 'L1 - Block 35: 1', '']

@@ -40,7 +40,7 @@ def group_rows(out, d, nf):
     for eid, sk, cells in out:
         key = sk[0][0] if sk else None
         if gf and cur is not None and key != cur: footer(title, n); n = 0
-        if gf and (cur is None or key != cur): cur = key; title = str(key[2] if key and key[0] == 1 else (('%g' % key[1]) if key else ''))
+        if gf and (cur is None or key != cur): cur = key; title = str(key[2] if key and key[2] else (('%g' % key[1]) if key else ''))
         rows.append(cells); n += 1
     if gf and cur is not None: footer(title, n)
     g = d.get('grand') or (0, 0, 0, '')
@@ -183,10 +183,14 @@ class Schedules:
                 if fid in fi: fid = fi.index(fid)                       # sort fields name a field id (m_fieldIds order = field order), not an index
                 if isinstance(fid, int) and 0 <= fid < len(af):
                     v = self.value(eid, af[fid], p)
+                    lvl_ = None
                     if isinstance(v, int) and not isinstance(v, bool) and os.environ.get('RVT_SCHED_IDSORT', '1') == '1':
                         disp_ = self.cell_text(eid, af[fid], p)
-                        if disp_ and disp_ != str(v): v = disp_      # an element id (Level) sorts and groups by its displayed name, as in Revit (Snowdon M002 Space Schedule: L1 - Block 35 .. Parking .. R2)
-                    k = (0, float(v), '') if isinstance(v, (int, float)) and not isinstance(v, bool) else (1, 0.0, str(v or ''))
+                        pl_ = self.params().get(v) or {}
+                        if pl_.get('class') == 'Level' and isinstance((pl_.get('params') or {}).get('Elevation'), (int, float)):
+                            lvl_ = (0, float(pl_['params']['Elevation']), disp_ or str(v))      # Levels sort by elevation, then name (Snowdon M002: Parking first, L1 - Block 35/37/43, .. R2)
+                        elif disp_ and disp_ != str(v): v = disp_      # other element ids sort by their displayed name
+                    k = lvl_ or ((0, float(v), '') if isinstance(v, (int, float)) and not isinstance(v, bool) else (1, 0.0, str(v or '')))
                     sk.append((k, order))
             if d.get('filters') and os.environ.get('RVT_SCHED_FILTER', '1') == '1' and not self._passes(eid, d, p): continue
             out.append((eid, sk, [self.cell_text(eid, fd, p) for fd in d['fields']]))
