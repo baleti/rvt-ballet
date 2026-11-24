@@ -50,3 +50,43 @@ def test_circuit_cells_two_column_three_phase():
 def test_merged_cell_cover():
     assert panelsched._cover({'m_coverRight': '1'}) == 1 and panelsched._cover({'m_coverRight': 0}) == 0
     assert panelsched._cover({'m_coverRight': 4294967295}) == 0 and panelsched._cover({}) == 0
+
+
+VA = panelsched.VA_INTERNAL
+
+
+class F2(F):
+    def __init__(self, recs, classes): super().__init__(recs); self.c = classes
+    def recs(self, cls): return [{'id': i, 'fields': {'m_name': n}} for i, n in self.c.items()] if cls == 'ElectricalLoadClassification' else []
+
+
+def test_unit_text_power_and_current():
+    assert panelsched.unit_text('Total Connected Apparent Power', 275340.61318122636) == '25580 VA'     # E301 P108: Revit prints 25580 VA
+    assert panelsched.unit_text('Total Connected Current', 67.71) == '68 A'
+    assert panelsched.unit_text('Mains', 200.0) == '200 A'
+    assert panelsched.unit_text('Power Factor', 0.95) == '0.95' and panelsched.unit_text('Panel Name', 'P108') == 'P108'
+
+
+def test_load_classes_from_panel_map_and_summary_cells():
+    lc = [(566466, {'first': 566466, 'second': {'first': 20000 * VA, 'second': 20000 * VA}}),
+          (566470, {'first': 566470, 'second': {'first': 0.0, 'second': 0.0}}),
+          (614220, {'first': 614220, 'second': {'first': 4140 * VA, 'second': 2070 * VA}})]
+    f = F2({1: {'fields': {'m_pDesignPropManager': {'m_LCLoadMap': lc}}}}, {566466: 'HVAC', 566470: 'Other', 614220: 'Receptacle'})
+    cls = panelsched.load_classes(f, 1)
+    assert [c[0] for c in cls] == ['HVAC', 'Other', 'Receptacle']
+    heads = {'Load Classification': [1], 'Connected Load': [2], 'Demand Factor': [3], 'Estimated Demand': [4]}
+    got = {(r, c): t for r, c, t, ha in panelsched.class_cells(heads, cls)}
+    assert got[(2, 1)] == 'HVAC' and got[(2, 2)] == '20000 VA' and got[(2, 3)] == '100.00%' and got[(2, 4)] == '20000 VA'
+    assert got[(3, 3)] == '0.00%'                                  # nothing connected: Revit prints 0.00% (EL1 'Power 0 VA 0.00% 0 VA')
+    assert got[(4, 3)] == '50.00%' and got[(4, 4)] == '2070 VA'
+
+
+def test_panel_totals_phase_true_load_and_three_phase_current():
+    params = {10: {'class': 'RbsElectricalSystem', 'params': {'Panel': 'P109', 'Start Slot': 1, 'True Load Phase A': 6757 * VA, 'Apparent Current Phase A': 56.4}},
+              11: {'class': 'RbsElectricalSystem', 'params': {'Panel': 'P109', 'Start Slot': 5, 'True Load Phase A': 76 * VA, 'Apparent Load Phase A': 80 * VA, 'Apparent Current Phase A': 0.67}},
+              84111: {'params': {'Line to Line Voltage': 161518, 'Phase': 1}}, 161518: {'params': {'Actual Voltage': 208 * VA}}}
+    f = F({1: {'fields': {'m_pDesignPropManager': {'m_dApparentLoad': 24396 * VA, 'm_dDemandLoad': 24396 * VA}}}})
+    t = panelsched.panel_totals(f, 1, params, {'Panel Name': 'P109', 'Distribution System': 84111})
+    assert round(t['Apparent Load Phase A'] / VA) == 6833                 # true load: the 80 VA lighting circuit at power factor 0.95 counts 76 (Revit P109 phase C)
+    assert round(t['Total Connected Current']) == 68 and round(t['Total Estimated Demand Current']) == 68
+    assert abs(t['Current Phase A'] - 57.07) < 1e-9 and t['Apparent Load Phase B'] == 0

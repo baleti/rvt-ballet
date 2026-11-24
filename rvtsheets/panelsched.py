@@ -91,6 +91,77 @@ def circuit_cells(circ, nrows, heads):
     return out
 
 
+def unit_text(nm, val):
+    """value of a panel parameter as Revit prints it: power in VA (internal / VA_INTERNAL, integer), currents in A, else plain"""
+    if not isinstance(val, float) or not nm: return _fmt(val)
+    if nm in AMP_PARAMS or 'Current' in nm: return '%d A' % round(val)
+    if ('Load' in nm or 'Power' in nm) and 'Factor' not in nm: return '%d VA' % round(val / VA_INTERNAL)
+    return _fmt(val)
+
+
+def _dp(f, panel_id):
+    r = f.rec(panel_id, 'FamilyInstance') if panel_id is not None else None
+    return _u((r or {}).get('fields', {}).get('m_pDesignPropManager')) or {} if r else {}
+
+
+def load_classes(f, panel_id):
+    """[(name, connected, demand)] (internal power units) of a panel: m_pDesignPropManager.m_LCLoadMap (classification id ->
+    (connected, demand)), names from ElectricalLoadClassification.m_name, ordered by name (Revit 2024 PDF E301: 'Appliance - Dwelling Unit',
+    'HVAC', 'Other', 'Receptacle'; open: Revit lists 'Power' after 'Receptacle')"""
+    names = {r['id']: (r['fields'].get('m_name') or '') for r in f.recs('ElectricalLoadClassification')}
+    out = []
+    for e in _dp(f, panel_id).get('m_LCLoadMap') or []:
+        e = _u(e)
+        if isinstance(e, (list, tuple)) and len(e) == 2: key, val = e
+        elif isinstance(e, dict): key, val = e.get('first'), e.get('second')
+        else: continue
+        val = _u(val)
+        if isinstance(val, dict) and isinstance(_u(val.get('second')), dict): key, val = val.get('first'), _u(val.get('second'))      # (id, (id, (connected, demand)))
+        try: con, dem = float(val.get('first') or 0), float(val.get('second') or 0)
+        except (TypeError, ValueError, AttributeError): continue
+        cid = f.eid(key)
+        if cid in names: out.append((names[cid], con, dem))
+    return sorted(out, key=lambda t: t[0].lower())
+
+
+def panel_totals(f, panel_id, params, pv):
+    """computed panel values Revit does not store as parameters: per-phase Total Load (sum of the circuits' True Load Phase X:
+    P109 phase C 6833 VA = 6757 + 80 VA lighting at power factor 0.95), per-phase currents (sum of the circuits' Apparent Current Phase X;
+    Revit's differs by up to 4 A on some panels, rule open), Total Connected / Estimated Demand Current = S / (sqrt(3) V_LL) on a three-phase
+    distribution system, S / V_LL otherwise (E301: 24396 VA at 208 V -> 68 A), and the stored totals m_dApparentLoad / m_dDemandLoad"""
+    import math
+    out = {}
+    circ = circuits_by_slot(params, pv.get('Panel Name'))
+    for p in 'ABC':
+        out['Apparent Load Phase ' + p] = sum(float(c.get('True Load Phase ' + p) or 0) for c in circ.values())
+        out['Current Phase ' + p] = sum(float(c.get('Apparent Current Phase ' + p) or 0) for c in circ.values())
+    dp = _dp(f, panel_id)
+    con, dem = dp.get('m_dApparentLoad'), dp.get('m_dDemandLoad')
+    if isinstance(con, float): out['Total Connected Apparent Power'] = con
+    if isinstance(dem, float): out['Total Demand Apparent Power'] = dem
+    ds = ((params or {}).get(pv.get('Distribution System')) or {}).get('params') or {}
+    vt = ((params or {}).get(ds.get('Line to Line Voltage')) or {}).get('params') or {}
+    vll = vt.get('Actual Voltage')
+    if isinstance(vll, float) and vll > 0:
+        vll /= VA_INTERNAL; k = math.sqrt(3) if ds.get('Phase') == 1 else 1.0
+        for nm, s in (('Total Connected Current', con), ('Total Estimated Demand Current', dem)):
+            if isinstance(s, float): out[nm] = s / VA_INTERNAL / (k * vll)
+    return out
+
+
+def class_cells(heads, classes, row0=2):
+    """(row, column, text, halign) of the load summary rows: one row per classification from row0, columns under the headings
+    'Load Classification' / 'Connected Load' / 'Demand Factor' / 'Estimated Demand' (factor = demand / connected, '100.00%'; '0.00%' when nothing connected)"""
+    out = []
+    col = {k: (heads.get(k) or [None])[0] for k in ('Load Classification', 'Connected Load', 'Demand Factor', 'Estimated Demand')}
+    for i, (nm, con, dem) in enumerate(classes):
+        r = row0 + i
+        for key, txt, ha in (('Load Classification', nm, 0), ('Connected Load', '%d VA' % round(con / VA_INTERNAL), 1),
+                             ('Demand Factor', '%.2f%%' % (100.0 * dem / con if con else 0.0), 1), ('Estimated Demand', '%d VA' % round(dem / VA_INTERNAL), 1)):
+            if col[key] is not None: out.append((r, col[key], txt, ha))
+    return out
+
+
 def prims(f, inst_id, params=None):
     """sheet prims (feet) of one PanelScheduleSheetInstance"""
     ir = f.rec(inst_id)
@@ -103,6 +174,10 @@ def prims(f, inst_id, params=None):
     ncirc = sum(int(s.get('m_numberOfCircuitRows') or 0) for s in segs) or None
     tgt = f.eid(vf.get('m_targetId'))
     pv = ((params or {}).get(tgt) or {}).get('params') or {}
+    calc = os.environ.get('RVT_PANEL_TOTALS', '1') == '1'
+    if calc:          # computed values (Total Load / Amps per phase, totals, currents) where the panel stores none or only internal units
+        try: pv = dict(pv, **{k_: v_ for k_, v_ in panel_totals(f, tgt, params, pv).items() if not isinstance(pv.get(k_), (int, float)) or k_.startswith('Total')})
+        except Exception: pass
     names = _param_names()
     slots = td.get('m_numberOfSlots')
     if ncirc and isinstance(slots, int) and slots > 0 and os.environ.get('RVT_PANEL_SLOTROWS', '1') == '1':
@@ -118,6 +193,16 @@ def prims(f, inst_id, params=None):
         cells = [(_u(rw) or {}).get('m_arrCells') or [] for rw in sec.get('m_tableCells') or []]
         sst = _u(sec.get('m_oStyle')) or {}
         ckt_cols = []; circ_rows = None
+        sec_heads = {}
+        for rw in cells:
+            for c in rw:
+                c = _u(c) or {}
+                if c.get('m_text'): sec_heads.setdefault(c['m_text'].strip(), []).append(int(c.get('m_column') or 0))
+        if calc and 'Load Classification' in sec_heads:        # load summary: one row per classification of the panel (m_LCLoadMap)
+            circ_rows = {}
+            for (rr, cc_, val_, ha_) in class_cells({k_: sorted(v_) for k_, v_ in sec_heads.items()}, load_classes(f, tgt)): circ_rows.setdefault(rr - 2, []).append((rr, cc_, val_, ha_))
+            lc_rows = True
+        else: lc_rows = False
         if k == 1 and ncirc and len(hs) > 2:          # body: header row(s) as stored, then one row per circuit row of this placement (circuit texts not generated yet)
             def _has(rw): return any((_u(c) or {}).get('m_text') or str((_u(c) or {}).get('m_cellType')) == '2' for c in rw)
             tail = next((i for i in range(2, len(cells)) if _has(cells[i])), len(hs))      # rows after the circuit block (Total Load / Total Amps) are kept as stored
@@ -154,7 +239,7 @@ def prims(f, inst_id, params=None):
                     val = pv.get(nm) if nm else None
                     if isinstance(val, int) and not isinstance(val, bool) and val > 0 and (params or {}).get(val):      # an element id (Distribution System 84111): its name ('120/208 Wye')
                         val = ((params[val].get('params') or {}).get('Type Name')) or val
-                    txt = _fmt(val) + (' A' if nm in AMP_PARAMS and isinstance(val, float) else '') if val is not None else ''
+                    txt = (unit_text(nm, val) if calc else _fmt(val) + (' A' if nm in AMP_PARAMS and isinstance(val, float) else '')) if val is not None else ''
                 if not txt: continue
                 ci = int(c.get('m_column') or 0)
                 if ci <= 0: continue
@@ -170,7 +255,7 @@ def prims(f, inst_id, params=None):
                 out.append({'t': 'text', 'text': str(txt), 'origin': [ox, oy, 0], 'x': [1, 0, 0], 'size': size_pt * SIZE_K * 0.72 / 72.0 / 12.0,      # type size (feet); the SVG layer prints it at size / 0.72
                             'font': cs.get('m_fontName') or sst.get('m_fontName') or 'Arial', 'bold': bool(int(cs.get('m_flag') or 0) & 4),      # m_flag 5 on the bold labels, 1 on value cells
                             'halign': ha, 'valign': va, 'anchor': True, 'cond': [], 'gs': None, 'elem': inst_id})
-            if 2 <= ri < 2 + (ncirc or 0) and circ_rows is not None:
+            if circ_rows is not None and (2 <= ri < 2 + (ncirc or 0) or (lc_rows and ri >= 2)):
                 for (rr, cc_, val_, ha_) in circ_rows.get(ri - 2, []):
                     if cc_ + 1 >= len(xs): continue
                     sz_ = float(sst.get('m_textSize') or 9.0); fnt_ = sst.get('m_fontName') or 'Arial'
