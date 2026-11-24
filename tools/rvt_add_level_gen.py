@@ -26,6 +26,13 @@ if _pn is None:
     et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
     best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
     ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8)
+    if str(_lg0.year_of(base)) == '2026' and ea != eb:
+        # c4x-opusadds 2026-11-24 (VM b45): Revit 2026 silently dropped the new level on vendor Snowdon Site 2026 with the (f1,f0) pick (1018,1080,1080)
+        # in its partition /100 (newest creation episode 1079), the same drop as Electrical 2026 (b35, f0 != f1). Picks with f0 == f1 stay as they were
+        # (2026 HVAC/Plumbing/Facades VM PASS, Facades from another partition); 2024/2025 keep f0 != f1 rows (VM PASS). So only a 2026 f0 != f1 pick
+        # moves to the partition's newest CREATION episode, refused when that row also has f0 != f1
+        ea, eb, _ = g.best_triple(own_partition=True, by_created=True); print('2026: partition', g.pn, 'creation-episode triple', (ea, eb))
+        if ea != eb: raise SystemExit('REFUSED: newest creation row of %s has f0 %d != f1 %d (layout not VM-proven on 2026); nothing written' % (g.pn, ea, eb))
 else:
     ea, eb, _ = g.best_triple(own_partition=True, by_created=True); print('template partition', _pn, 'own-partition triple', (ea, eb))
     # c4x-opusadds 2026-11-24: the new row takes the partition's newest CREATION episode (f0==f1); a pick whose f0 and f1 differ was dropped by Revit 2026 (b35)
