@@ -13,7 +13,7 @@ from .style import Resolver
 from .visibility import Visibility
 from .viewrules import property_line_candidate
 from . import patterns, gfx
-from .visibility import CAT_TYPES, PHASE_IDX
+from .visibility import CAT_TYPES, PHASE_IDX, MEP_ABOVE_CUT_CATS
 from . import gfx
 
 FEATURE_ANGLE = math.radians(20)
@@ -107,6 +107,27 @@ def _feature_edges(T, fid=None):
 
 def info_cls_topo(self, eid):
     return (self.vis.info.info.get(eid) or {}).get('cls') in ('SiteSurface', 'TopographySurface')
+
+
+def _open_cut_fragments(open_, closed, tol=1e-3):
+    """open chains of a section cut that are NOT lying on a closed loop's outline: real cut edges of a solid stored as separate open pieces
+    (2021 Technical school 'Section Through Main Stair': each stair tread is an open sheet, 100 chains; 2 closed after the gap rule and the
+    other 98 were dropped as touching faces, so the flight showed riser ticks only). A fragment on a closed outline (a face touching the
+    plane) is still dropped. RVT_CUT_KEEP_OPEN=0 drops all open chains (old behaviour)."""
+    if not open_ or os.environ.get('RVT_CUT_KEEP_OPEN', '1') != '1': return []
+    try:
+        from shapely.geometry import LineString
+        from shapely.ops import unary_union
+        rim = unary_union([LineString([q[:2] for q in c]) for c in closed if len(c) > 1]).buffer(tol)
+        return [l for l in open_ if len(l) > 1 and not rim.covers(LineString([q[:2] for q in l]))]
+    except Exception: return []
+
+
+def mep_silhouettes(kind, cid):
+    """round ducts / pipes / conduits and their fittings are smooth cylinders: draw their silhouette edges in plans (Snowdon HVAC L3) and
+    orthographic 3D views (Snowdon HVAC M000 cover: we drew end rings only). RVT_MEP_SIL=0 / RVT_MEP_SIL_3D=0 switch off."""
+    if cid not in MEP_ABOVE_CUT_CATS or os.environ.get('RVT_MEP_SIL', '1') != '1': return False
+    return kind == 'plan' or (kind == '3d' and os.environ.get('RVT_MEP_SIL_3D', '1') == '1')
 
 
 def _silhouette_edges(T):
@@ -344,6 +365,24 @@ class ViewDrawer:
                         if self.f.eid(r['fields'].get('m_WallAttributesId')) in types: out.add(r['id'])
             self._cw = out
         return self._cw
+
+    FORM_CLASSES = ('ExtrusionElem', 'BlendElem', 'SweepElem', 'RevolutionElem', 'SweptBlendElem')
+
+    def _no_body_solid(self, eid):
+        """solids with no visible body in plans / sections (2021 Technical school 'Section Through Main Stair', Revit PDF shows neither):
+        a shaft opening is a void (its solid made a cut outline and a cap hiding the stair background), and the form of an in-place MASS
+        family ('Main Building' extrusion: its cut cap hid the whole building interior). Loadable mass instances are left alone."""
+        i = self.vis.info.info.get(eid) or {}
+        if i.get('cls') == 'ShaftOpening': return True
+        if i.get('cls') not in self.FORM_CLASSES: return False
+        c = self.__dict__.setdefault('_famcat', {})
+        try:
+            fam = self.f.eid(self.f.rec(eid)['fields'].get('m_famId'))
+            if fam not in c:
+                fc = self.f.eid((self.f.rec(fam) or {'fields': {}})['fields'].get('m_categoryId')) if fam else None
+                c[fam] = fc - 2 ** 32 if fc is not None and fc > 2 ** 31 else fc
+            return c[fam] == -2003400
+        except Exception: return False
 
     def draw(self, vid, *a, **k):
         v = self.doc['views'].get(vid) or self.doc['views'].get(str(vid))
@@ -933,6 +972,9 @@ class ViewDrawer:
             imp = SheetComposer.imperial(type('X', (), {'doc': self.doc, 'IMPERIAL': SheetComposer.IMPERIAL})())
             try: prims += Datums(self).draw(vid, v, datum_ids, O, Mv, scale, res, imp)
             except Exception as ex: self.stats['datum_error'] += 1; print('datum error', repr(ex))
+        if v['kind'] in ('plan', 'section') and os.environ.get('RVT_NOVOID_SOLIDS', '1') == '1':
+            n_ = len(solids); solids = [x for x in solids if not self._no_body_solid(x[0])]
+            if len(solids) < n_: self.stats['void_or_mass_solid_skipped'] += n_ - len(solids)
         self.stats['solids'] += len(solids)
         if not solids and not prims: return {'prims': self._finish(prims, O, Mv), 'stats': dict(self.stats)}
         # depth range clip
@@ -997,6 +1039,7 @@ class ViewDrawer:
         tdb_ = None; tdb_t = 100.0
         noocc_all_ = os.environ.get('RVT_NOOCC') == 'all'; noocc_ = {int(x) for x in os.environ.get('RVT_NOOCC', '').split(',') if x and x != 'all'}
         single_ = v['kind'] == 'plan' and (ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_PIPE_SINGLELINE', '1') == '1'
+        cw_occ_ = self._curtain_walls() if os.environ.get('RVT_CURTAIN_BODY', '1') == '1' and os.environ.get('RVT_CURTAIN_NOOCC', '1') == '1' else set()
         for c in clipped:
             if noocc_all_ or c[1] in noocc_: continue
             if single_ and c[1] in (PIPE_CAT, PIPE_FITTING_CAT) and (c[6] or {}).get('detail_level') in (None, 1, 2): self.stats['single_line_not_occluder'] += 1; continue      # single-line pipes / fittings are symbols, not bodies: a riser above a main does not break its line (Snowdon Plumbing P100)
@@ -1008,6 +1051,7 @@ class ViewDrawer:
                     self.stats['transparent_not_occluder'] += 1; continue
                 if not (hlr_ and v['kind'] == '3d' and os.environ.get('RVT_TRANSP_HLR', '1') == '1'):      # 3D only: in plans the rule cost Snowdon L2-L5 / R2 P .001-.002, L5 R .007
                     self.stats['transparent_not_occluder'] += 1; continue      # a surface made transparent by an override does not hide what lies behind it (oracle filters scene A: floor outline under 50 % transparent walls); in hidden-line 3D views it still hides (Snowdon CoverSheet vs Revit PNG)
+            if c[1] == -2000011 and c[0] in cw_occ_: self.stats['curtain_wall_not_occluder'] += 1; continue      # curtain wall host sheet: no body in Revit, its panels / mullions hide (2021 Technical school stair section: three curtain walls hid the stairs, railings, furniture beyond)
             if c[1] == -2003500 and v['kind'] == 'section': continue        # stacked-wall parents duplicate their child walls (and cover curtain-wall storefronts): not occluders (Commercial east/south elevation DXF R 0.66/0.69 -> 0.80/0.85)
             self.stats['occluder_cat %s' % c[1]] += 1
             db.add(self._carve_tris(c[2], carve_boxes[c[0]]) if c[0] in carve_boxes else c[2])
@@ -1016,7 +1060,7 @@ class ViewDrawer:
             if cut_w is not None: T = _clip_tris_halfspace(T, np.array([0, 0, 1.0]), cut_w)
             if wf is not None and wf > -1e8: T = _clip_tris_halfspace(T, np.array([0, 0, -1.0]), -wf)
             if len(T): db.add(T)
-        caps = []
+        caps = []; cap_eids_ = []
         # cut regions
         if cut_w is not None:
             for eid, cid, T2, uvw, fid, gs, ov in clipped:
@@ -1051,8 +1095,10 @@ class ViewDrawer:
                                 segs = keep_segs_ if os.environ.get('RVT_CUTPOLY') == '2' else [(np.array(a_), np.array(b_)) for l in loops2 for a_, b_ in zip(l, l[1:])]
                     except Exception: self.stats['cut_polygonize_error'] += 1
                 if closed2:                     # open fragments next to closed loops come from faces touching the plane: drop them
-                    loops2 = closed2
+                    keep_open = _open_cut_fragments([l for l in loops2 if not any(l is c_ for c_ in closed2)], closed2)
+                    loops2 = closed2 + keep_open
                     segs = [(np.array(a), np.array(b)) for l in loops2 for a, b in zip(l, l[1:])]
+                    if keep_open: self.stats['cut_open_kept'] += len(keep_open)
                 if closed2 and cid == -2000011 and eid in carve_boxes and cut_w is not None:
                     # hosted door / window openings are missing in the saved wall solid: take their box out of the cut region where the section plane crosses it
                     try:
@@ -1072,7 +1118,7 @@ class ViewDrawer:
                                     segs = [(np.array(a), np.array(b)) for l in loops2 for a, b in zip(l, l[1:])]
                                     self.stats['cut_openings'] += 1
                     except Exception: self.stats['carve_error'] += 1
-                if not (os.environ.get('RVT_TRANSP_OCC', '1') == '1' and ov.get('transparency')): caps.append(loops2)       # a transparent cut face hides nothing below it
+                if not (os.environ.get('RVT_TRANSP_OCC', '1') == '1' and ov.get('transparency')): caps.append(loops2); cap_eids_.append(eid)       # a transparent cut face hides nothing below it
                 prim = {'t': 'cut', 'loops': loops2, 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in segs], 'style': st, 'elem': eid, 'cat': cid, 'layer': 'cut'}
                 fill = self.cut_fill(eid, cid, gs, ov, ev.get('detail_level') or 2)
                 if fill and ov.get('halftone'):
@@ -1153,7 +1199,7 @@ class ViewDrawer:
             if os.environ.get('RVT_CAPSKIP') and (os.environ['RVT_CAPSKIP'] == 'all' or ci_ in [int(x) for x in os.environ['RVT_CAPSKIP'].split(',')]): continue
             reg = patterns.region([l for l in loops2 if len(l) > 3 and np.allclose(l[0], l[-1], atol=1e-6)])
             if reg is None: continue
-            if os.environ.get('RVT_DBGCAPS'): print('CAP', [len(l) for l in loops2], np.round(reg.bounds, 1).tolist(), round(reg.area, 1))
+            if os.environ.get('RVT_DBGCAPS'): print('CAP', cap_eids_[ci_] if ci_ < len(cap_eids_) else 'topo', [len(l) for l in loops2], np.round(reg.bounds, 1).tolist(), round(reg.area, 1))
             try:
                 import mapbox_earcut as earcut
                 for poly in getattr(reg, 'geoms', [reg]):
@@ -1174,7 +1220,8 @@ class ViewDrawer:
                     Es = _silhouette_edges(T2) if len(T2) <= 150000 else np.zeros((0, 2, 3))      # pure-python edge map: skip huge single elements
                     if len(Es): E = np.concatenate([E, Es]) if len(E) else Es
                 except Exception: self.stats['railing_sil_error'] += 1
-            if v['kind'] == 'plan' and cid in MEP_ABOVE_CUT_CATS and os.environ.get('RVT_MEP_SIL', '1') == '1':
+            if mep_silhouettes(v['kind'], cid):
+                # 3D too: Revit 2024 PDF Snowdon HVAC M000 cover (orthographic 3D): every round duct / pipe drawn with its two silhouette lines, we drew end rings only
                 # round ducts / pipes are faceted cylinders: their only feature edges are the end rings (points in plan); Revit draws the two silhouette
                 # lines (Snowdon HVAC L3: 8 in round ducts, every edge projected to a point before)
                 try:
