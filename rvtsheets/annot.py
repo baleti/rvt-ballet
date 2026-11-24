@@ -874,6 +874,7 @@ class Tags:
                 nm = prm.get('name') or ''
                 v = raw.get(prm.get('param')) if isinstance(prm.get('param'), int) and prm.get('param') < 0 else None
                 if v in (None, ''): v = vals.get(nm, v)           # instance parameter stored empty (ceiling Type Mark ''): fall back to the type's value (officeC ceiling tag 'C-04')
+                if v is None and nm: v = typed_value(vals, nm)
                 if v is None and nm and isinstance(prm.get('param'), int) and prm['param'] < 0 and os.environ.get('RVT_TAGBYNAME', '1') == '1':
                     # the label's built-in id is not stored on this element but another built-in parameter with the SAME NAME is (isolated footing: label 'Width' -1001558, family value under
                     # 'Width' -1001568; Revit resolves by name: 'Cap36"x36"x24"')
@@ -1051,6 +1052,15 @@ class Markers:
                     org = np.asarray(lab['origin'], float)[:2] * scale + c[:2]
                     out.append({'t': 'text', 'text': str(sn), 'origin': org.tolist(), 'x': [1.0, 0.0], 'size': size, 'font': name, 'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
+
+
+def typed_value(vals, name):
+    """a parameter value the reader keeps only under a typed key ('Fixture Units|Double' on pipes: Revit 2024 PDF Snowdon Plumbing P300 tags print
+    '6"ø 2 fu', ours '6"ø fu'); None when absent. RVT_TAG_TYPEDKEY=0 disables."""
+    if os.environ.get('RVT_TAG_TYPEDKEY', '1') != '1': return None
+    for sfx in ('|Double', '|Integer', '|String'):
+        if vals.get(name + sfx) is not None: return vals[name + sfx]
+    return None
 
 
 def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
