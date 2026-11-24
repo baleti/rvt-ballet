@@ -26,3 +26,36 @@ def test_load_values(monkeypatch):
     assert v[VOLTAGE] == '208 V' and v[PHASES] == 3 and v[CURRENT] == '79 A' and v[SUPPLY_FROM] == 'TP102'
     monkeypatch.setenv('RVT_ELEC_LOAD_CALC', '0')
     assert load_values(_F(), LOAD) == {}
+
+
+NODE, UP = 20, 21
+
+
+class _FN(_F):
+    def rec(self, i):
+        if i == NODE: return {'fields': {'m_cellList': {'obj': {'m_cells': [{'obj': {'m_downstreamNodeIds': [5]}}, {'obj': {
+            'm_numberOfPhases': 3, 'm_dVoltage': 208 * K_SI, 'm_dRating': 1200.0}}, {'obj': {'m_upstreamNodeIds': [UP]}}]}}}}
+        if i == 30: return {'fields': {'m_cellList': {'obj': {'m_cells': [{'obj': {'m_numberOfPhases': 3, 'm_dVoltage': 208 * K_SI, 'm_dPowerFactor': 1.0,
+            'm_dTrueLoad': 15000 * K_SI, 'm_eLoadType': 0, 'm_idLoadClassification': 77}}, {'obj': {'m_upstreamNodeIds': [2 ** 64 - 1]}}]}}}}
+        return super().rec(i)
+    def params(self): return {UP: {'params': {'Name': 'SWITCHBOARD'}}, NODE: {'params': {'Name': 'MAIN1', 'Total Connected Apparent Power': 572042 * K_SI}}}
+
+
+def test_bus_and_equipment_values(monkeypatch):
+    """bus nodes (E010 bus schedule MAIN1: SWITCHBOARD 208 V 3 1588 A 1200 A) and equipment loads (ELEV1 15000 VA 42 A; no supply -> <None>)"""
+    from rvtsheets.elecload import NODE_VOLTAGE, CURRENT_RATING, TOTAL_CURRENT, LOAD_TYPE, LOAD_CLASS
+    monkeypatch.delenv('RVT_ELEC_LOAD_CALC', raising=False)
+    v = load_values(_FN(), NODE)
+    assert v[SUPPLY_FROM] == 'SWITCHBOARD' and v[NODE_VOLTAGE] == '208 V' and v[PHASES] == 3
+    assert v[CURRENT_RATING] == '1200 A' and v[CURRENT_RATING].raw == 1200.0 and v[TOTAL_CURRENT] == '1588 A'
+    e = load_values(_FN(), 30)
+    assert e[APPARENT_LOAD] == '15000 VA' and e[CURRENT] == '42 A' and e[SUPPLY_FROM] == '<None>' and e[LOAD_TYPE] == 'Equipment Load' and e[LOAD_CLASS] == 77
+
+
+def test_node_name_from_strname(monkeypatch):
+    """analytical nodes print m_strName, not their stale 'Name' parameter (E010: parameter MB03, Revit prints MB13)"""
+    from rvtsheets.elecload import node_name
+    monkeypatch.delenv('RVT_NODE_STRNAME', raising=False)
+    f = types.SimpleNamespace(rec=lambda i: {'class': 'MEPAnalyticalDistributionNode', 'fields': {'m_strName': 'MB13'}} if i == 5 else {'class': 'SWall', 'fields': {}})
+    assert node_name(f, 5) == 'MB13' and node_name(f, 6) is None
+    monkeypatch.setenv('RVT_NODE_STRNAME', '0'); assert node_name(f, 5) is None

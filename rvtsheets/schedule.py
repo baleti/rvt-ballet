@@ -304,6 +304,7 @@ class Schedules:
             raw = self.value(eid, af[k], p); txt = str(self.cell_text(eid, af[k], p) or '')
             sv = str(((val.get('m_str') or {}) if isinstance(val.get('m_str'), dict) else {'m_str': val.get('m_str')}).get('m_str') or '')
             a, b = txt.lower(), sv.lower()
+            if getattr(raw, 'raw', None) is not None: raw = raw.raw          # calculated cell text with its number (elecload.Num: Current Rating 1200 A)
             num = isinstance(raw, (int, float)) and not isinstance(raw, bool); dv = val.get('m_dbl') or 0.0
             ok = {2: a == b, 3: a != b, 8: b in a, 9: b not in a, 10: a.startswith(b), 11: not a.startswith(b), 12: a.endswith(b), 13: not a.endswith(b)}.get(typ)
             if typ in (4, 5, 6, 7) and num: ok = {4: raw > dv, 5: raw >= dv, 6: raw < dv, 7: raw <= dv}[typ]
@@ -327,6 +328,10 @@ class Schedules:
         """cell value by parameter id: the element's stored values, then its type's (derived symbols -> master type, family type
         parameters by caption through rvt_params.symbol_params), then the reader's named parameters"""
         pid = fd['param']
+        if pid == -1153537:
+            from .elecload import node_name
+            nn = node_name(self.f, eid)
+            if nn: return nn
         raw = self._raw(eid)
         if pid in raw and raw[pid] not in (None, ''): return raw[pid]
         tp = self._type_params(eid)
