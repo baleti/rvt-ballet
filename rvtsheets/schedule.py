@@ -20,6 +20,36 @@ LEFT_PAD = float(os.environ.get('RVT_SCHED_LEFTPAD', '0.004'))      # left text 
 ANNOTATION_SYMBOLS = -2000150                                            # Generic Annotations
 
 
+class Row(list):
+    """a generated schedule row (group footer / blank line / grand total): text runs across the columns, never wraps"""
+    kind = 'footer'
+
+
+def group_rows(out, d, nf):
+    """rows with Revit's grouping of the FIRST sort field (m_groupingFlags: 4 footer, 16 footer title, 64 footer count, 32 blank line;
+    Snowdon HVAC M002, Revit 2024 PDF: 'Space Schedule' flags 116 -> 'L4: 12' + blank line, 'Heat Recovery Unit Summary' 52 -> 'L4' + blank
+    line) and the grand total row (m_showGrandTotal / Title / Count: 'Grand total: 37'). out: [(eid, sort keys, cells)] sorted."""
+    if os.environ.get('RVT_SCHED_GROUPS', '1') != '1': return [r[2] for r in out]
+    gf = (d.get('gflags') or [0])[0] if d.get('gflags') else 0
+    rows = []
+    def footer(title, n):
+        txt = (title if gf & 16 else '') + ((': ' if gf & 16 else '') + str(n) if gf & 64 else '')
+        if gf & 4 and txt: rows.append(Row([txt] + [''] * (nf - 1)))
+        if gf & 32: b = Row([''] * nf); b.kind = 'blank'; rows.append(b)
+    cur = None; n = 0; title = ''
+    for eid, sk, cells in out:
+        key = sk[0][0] if sk else None
+        if gf and cur is not None and key != cur: footer(title, n); n = 0
+        if gf and (cur is None or key != cur): cur = key; title = str(key[2] if key and key[0] == 1 else (('%g' % key[1]) if key else ''))
+        rows.append(cells); n += 1
+    if gf and cur is not None: footer(title, n)
+    g = d.get('grand') or (0, 0, 0, '')
+    if g[0] and out:
+        txt = (g[3] if g[1] else '') + ((': ' if g[1] else '') + str(len(out)) if g[2] else '')
+        if txt: rows.append(Row([txt] + [''] * (nf - 1)))
+    return rows
+
+
 class Schedules:
     def __init__(self, composer):
         self.sc = composer; self.f = composer.f; self.doc = composer.doc; self.dec = composer.dec
@@ -101,6 +131,8 @@ class Schedules:
                 'category': self.f.eid(sch.get('m_categoryId')), 'instance': sch.get('m_bInstanceSchedule', 1),
                 'filters': [(path(x, 'm_fieldId', 'm_id'), (ob(x) or {}).get('m_filterType'), (ob((ob(x) or {}).get('m_value')) or {})) for x in sch.get('m_filterArr') or []],
                 'sort': [(path(s, 'm_fieldId', 'm_id'), (ob(s) or {}).get('m_sortOrder', 0)) for s in sch.get('m_sortFieldArr') or []],
+                'gflags': [int((ob(s) or {}).get('m_groupingFlags') or 0) for s in sch.get('m_sortFieldArr') or []],
+                'grand': (sch.get('m_showGrandTotal'), sch.get('m_showGrandTotalTitle'), sch.get('m_showGrandTotalCount'), sch.get('m_grandTotalTitle') or 'Grand total'),
                 'field_ids': fids, 'header_rows': hdr_rows, 'title_size': title_size, 'all_fields': all_fields, 'header_set': {h.get('m_id'): h.get('m_caption') or '' for h in (ob(x) for x in sch.get('m_headerSet') or []) if h},
                 'fonts': {k: self.font(fl.get(k)) for k in ('m_titleTextTypeId', 'm_headerTextTypeId', 'm_bodyTextTypeId')},
                 'grid_gs': self.sc.cat_gstyle(self.f.eid(sch.get('m_bodyGridCategoryId'))), 'outline_gs': self.sc.cat_gstyle(self.f.eid(sch.get('m_outlineGridCategoryId'))), 'medium_gs': self.sc.cat_gstyle(-2000043), 'tb_inst': self.f.eid(sch.get('m_titleBlockInstId'))}
@@ -151,6 +183,9 @@ class Schedules:
                 if fid in fi: fid = fi.index(fid)                       # sort fields name a field id (m_fieldIds order = field order), not an index
                 if isinstance(fid, int) and 0 <= fid < len(af):
                     v = self.value(eid, af[fid], p)
+                    if isinstance(v, int) and not isinstance(v, bool) and os.environ.get('RVT_SCHED_IDSORT', '1') == '1':
+                        disp_ = self.cell_text(eid, af[fid], p)
+                        if disp_ and disp_ != str(v): v = disp_      # an element id (Level) sorts and groups by its displayed name, as in Revit (Snowdon M002 Space Schedule: L1 - Block 35 .. Parking .. R2)
                     k = (0, float(v), '') if isinstance(v, (int, float)) and not isinstance(v, bool) else (1, 0.0, str(v or ''))
                     sk.append((k, order))
             if d.get('filters') and os.environ.get('RVT_SCHED_FILTER', '1') == '1' and not self._passes(eid, d, p): continue
@@ -159,7 +194,7 @@ class Schedules:
         out.sort(key=lambda r: r[0])
         for i in reversed(range(max((len(r[1]) for r in out), default=0))):
             out.sort(key=lambda r: r[1][i][0] if i < len(r[1]) else (2, 0.0, ''), reverse=bool(out and i < len(out[0][1]) and out[0][1][i][1]))
-        return [r[2] for r in out]
+        return group_rows(out, d, len(d['fields']))
 
     def _passes(self, eid, d, p):
         """schedule filters (m_filterArr: field id, internal type = API ScheduleFilterType + 2: 3 not equal, 9 does not contain, ...; value m_str / m_dbl); all must hold.
@@ -386,7 +421,8 @@ class Schedules:
             rh = hb
             if i < len(rows):
                 x = x0
-                cells = [v if (isinstance(v, str) and re.fullmatch(r"[0-9 '\"/.-]+", v)) else wrap_text(v, f['width'] - 0.008, bem, bname, bool(bbold)) for f, v in zip(d['fields'], rows[i])]      # lengths and numbers never wrap: Revit lets them run into the next column
+                if isinstance(rows[i], Row): cells = list(rows[i])      # group footer / grand total: one line running across the columns
+                else: cells = [v if (isinstance(v, str) and re.fullmatch(r"[0-9 '\"/.-]+", v)) else wrap_text(v, f['width'] - 0.008, bem, bname, bool(bbold)) for f, v in zip(d['fields'], rows[i])]      # lengths and numbers never wrap: Revit lets them run into the next column
                 nl = max((c.count('\n') + 1 for c in cells), default=1)
                 if nl > 1: rh = hb + (nl - 1) * bem * LINE_K                      # a long value wraps inside its column and the row grows (Revit 'How Do I': two-line rows)
                 for f, v, c in zip(d['fields'], rows[i], cells):
