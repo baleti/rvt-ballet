@@ -5,6 +5,7 @@ readback 2 of 2 fail b53), the same drop as Electrical 2026 (b35). On 2026 the n
 import os, struct, subprocess, sys, tempfile, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, '..', 'tools'), os.path.join(HERE, '..'), os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]
+PATHS = list(sys.path[:4])
 S = os.path.expanduser('~/rvt-research/corpus/2026/59_Snowdon_Towers_Sample_Site.rvt')
 @unittest.skipUnless(os.path.exists(S), 'no Snowdon Site 2026 sample')
 class T(unittest.TestCase):
@@ -25,7 +26,7 @@ class T(unittest.TestCase):
         h = lambda f: hashlib.sha256(open(f, 'rb').read()).hexdigest(); h0 = h(S)
         tool = os.path.join(HERE, '..', 'tools', 'rvt_add_level_gen.py')
         code = ('import sys, runpy; sys.path[:0] = %r; import rvtgen; rvtgen.Gen.best_triple = lambda self, **k: (5, 6, 6); '
-                'sys.argv = [%r, %r, sys.argv[1], "Level C4X", "123.5"]; runpy.run_path(%r, run_name="__main__")') % (sys.path[:4], tool, S, tool)
+                'sys.argv = [%r, %r, sys.argv[1], "Level C4X", "123.5"]; runpy.run_path(%r, run_name="__main__")') % (PATHS, tool, S, tool)
         with tempfile.TemporaryDirectory() as d:
             out = os.path.join(d, 'o.rvt')
             r = subprocess.run([sys.executable, '-c', code, out], capture_output=True, text=True, timeout=3600)

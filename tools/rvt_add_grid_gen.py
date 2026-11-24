@@ -3,12 +3,15 @@ import sys, os, struct
 WL = os.path.expanduser('~/rvt-research/write-lab'); sys.path[:0] = [WL, os.path.expanduser('~/rvt-research'), os.path.dirname(os.path.abspath(__file__))]; os.environ['RVT_GEOM'] = '1'
 import rvtgen, genlib, rvt_geometry as G, rvt_level_latest_patch as P
 base, tf, tid, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
-import rvt_layout_guard as _lg0; _lg0.require_year(base, ('2024', '2025'), 'grid ADD')
+import rvt_layout_guard as _lg0; _lg0.require_year(base, ('2024', '2025', '2026'), 'grid ADD')
 ix = G.file_geometry_index(base); lv = sorted(e for e, v in ix.items() if str(v) == 'Level'); gr = sorted(e for e, v in ix.items() if str(v) == 'Grid')
 g = rvtgen.Gen(base); T = rvtgen.Gen(tf).template(tid); g.itag = T['item'][8 + 8:8 + 10]
 et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
 best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
-ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
+ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8)
+# c4x-opusadds 2026-11-24: Revit 2026 silently drops a NEW row whose f0 != f1 (level ADD VM b35/b45; Revit's own 2026 grid add writes (1062,1062,1062), wit26grid)
+if str(_lg0.year_of(base)) == '2026' and ea != eb: raise SystemExit('REFUSED: 2026 ElemTable pick (%d,%d) has f0 != f1 (Revit 2026 drops such rows); nothing written' % (ea, eb))
+tr = (ea, eb, eb)
 nid = g.nextid; g.nextid += 1; W = 8; idb = nid.to_bytes(W, 'little'); L = {nn: (o, e) for nn, o, e, _ in T['log']}
 rec = bytearray(T['rec']); rec[4:12] = idb; genlib.rep(rec, T['tid'].to_bytes(W, 'little'), idb)
 name = bytes(rec[L['DatumPlane.m_text'][0]:L['DatumPlane.m_text'][1]]); ch = name[4:5].decode()
