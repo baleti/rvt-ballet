@@ -809,9 +809,10 @@ def _move_roof(ed, o):
     import re as _re, struct as _st
     eid = o['eid']; g = ed.g
     if o['dz']: raise EditError('roof/floor %d: only a plan move (dz 0) is witnessed; refused, nothing changed' % eid)
-    if g.W != 8: raise EditError('roof/floor %d: the move rule is Revit-verified on 2024-2026 files only (8-byte ids); refused, nothing changed' % eid)
+    if g.W != 8 and os.environ.get('RVTBALLET_SKETCHMOVE_4B') != '1': raise EditError('roof/floor %d: the move rule is Revit-verified on 2024-2026 files only (8-byte ids); refused, nothing changed' % eid)
+    _lim = 0xFFFFFF00 if g.W == 4 else 2 ** 40      # 4-byte ids read unsigned: -1..-256 are not element references
     if _hosted_on(ed, eid): raise EditError('roof/floor %d hosts elements (skylights, openings): their co-move is not witnessed; refused, nothing changed' % eid)
-    ids = lambda e: {int(x) for l in g.e.trace(e)[3] if l[1] == 'ElementId.m_id' for x in _re.findall(r'(\d+)', str(l[4]))[-1:] if int(x) < 2 ** 40}      # leaf ids one per field: a logged list value is cut at 60 chars (rvt_decode), never parse lists
+    ids = lambda e: {int(x) for l in g.e.trace(e)[3] if l[1] == 'ElementId.m_id' for x in _re.findall(r'(\d+)', str(l[4]))[-1:] if int(x) < _lim}      # leaf ids one per field: a logged list value is cut at 60 chars (rvt_decode), never parse lists
     cls = lambda e: g.e.trace(e)[2].get('class')
     kind = cls(eid); skf = {'ProfileRoof': 'ProfileRoof.m_sketchId', 'Floor': 'ExtrusionHelper.m_sketchId', 'Ceiling': 'ExtrusionHelper.m_sketchId'}.get(kind)      # Ceiling: twin opm_cemv301782 (synthetic 2024 scene), record GLines only      # Floor: twin opm_flmv935200 (Structural 2024), same rule family
     sk = [l for l in g.e.trace(eid)[3] if l[1] == skf] if skf else []
@@ -834,7 +835,15 @@ def _move_roof(ed, o):
         B = _body(ed, e); f = [l for l in g.e.trace(e)[3] if l[1] in names and l[3] - l[2] == 24]
         if want is not None and len(f) != want: raise EditError('roof/floor %d: element %d has %d %s fields (expected %d); refused, nothing changed' % (eid, e, len(f), '/'.join(names), want))
         return [(l[2], 24, _st.pack('<3d', *[a + b for a, b in zip(_st.unpack_from('<3d', B, l[2]), d)])) for l in f]
-    deps = set(ed.dependents(eid)) - {s} - set(lines)
+    # c7x-opusmoves 2026-11-24 (twins opm_romv1248098 / opm_flmv935200, compared field by field): Revit also translates the sketch's own
+    # dimensions (Sketch.m_dimIds: refPnts, seg origins, Trf/lastTrf translation, old origins/ref ends, witness lines) and adds d to the
+    # sketch plane's OneElementMovablePlaneRef.m_vecInPlane (datum-hosted sketch plane offset)
+    _dm = [l for l in g.e.trace(s)[3] if l[1] == 'Sketch.m_dimIds']
+    dims = sorted({int(_re.findall(r'(\d+)', str(l[4]))[-1]) for l in g.e.trace(s)[3] if _dm and l[1] == 'ElementId.m_id' and _dm[0][2] <= l[2] < _dm[0][3]}) if _dm else []
+    if any(cls(x) != 'LinearDimString' for x in dims): raise EditError('roof/floor %d: sketch %d holds dimensions of an unwitnessed class; refused, nothing changed' % (eid, s))
+    for e in dims + [sp]:
+        if g.e.trace(e)[0] != g.pn: raise EditError('roof/floor %d: element %d lives in another partition; refused, nothing changed' % (eid, e))
+    deps = set(ed.dependents(eid)) - {s, sp} - set(lines) - set(dims)
     if deps: raise EditError('roof/floor %d: other elements depend on it (%s: joins, openings, tags, ...); their update is not witnessed; refused, nothing changed' % (eid, sorted(deps)[:4]))
     plan = [(eid, shift(eid, ('GLine.m_origin',), len(lines)) if kind in ('ProfileRoof', 'Ceiling') else shift(eid, ('GLine.m_origin', 'Plane.m_origin')))]      # floor record: every GLine and Plane origin (4 + 2 in the twin)
     if not plan[0][1]: raise EditError('roof/floor %d: no footprint geometry in the record; refused, nothing changed' % eid)
@@ -844,6 +853,24 @@ def _move_roof(ed, o):
     se += [(l[2], 32, _st.pack('<4d', 1.0, 1.0, 0.0, 0.0)) for l in env]      # every sketch surface envelope ends in Revit's reset form [[1,1],[0,0]] (twin: 1 of 3 changed, the other 2 already reset)
     plan.append((s, se))
     for l in lines: plan.append((l, shift(l, ('GLine.m_origin',), 1)))
+    def dimshift(e):
+        B = _body(ed, e); out = []
+        for l in g.e.trace(e)[3]:
+            n, a, b = l[1], l[2], l[3]
+            if n in ('DimSegInfo.m_origin', 'Trf.m_or', 'Dimension.m_oldOrigin', 'GLine.m_origin') and b - a == 24: pts = [a]
+            elif n == 'WitnessRefInfo.m_oldRefSegEnds' and b - a == 48: pts = [a, a + 24]
+            elif n == 'Dimension.m_lastTrf' and b - a == 96: pts = [a + 72]
+            elif n == 'Dimension.m_refPnts' and b - a >= 4 and (b - a - 4) % 24 == 0 and _st.unpack_from('<I', B, a)[0] == (b - a - 4) // 24: pts = [a + 4 + 24 * k for k in range((b - a - 4) // 24)]
+            else: continue
+            out += [(q, 24, _st.pack('<3d', *[x + y for x, y in zip(_st.unpack_from('<3d', B, q), d)])) for q in pts]
+        if not out: raise EditError('roof/floor %d: sketch dimension %d layout not witnessed; refused, nothing changed' % (eid, e))
+        return out
+    for x in dims: plan.append((x, dimshift(x)))
+    _vp = [l for l in g.e.trace(sp)[3] if l[1] == 'OneElementMovablePlaneRef.m_vecInPlane' and l[3] - l[2] == 24]
+    if len(_vp) != 1: raise EditError('roof/floor %d: sketch plane %d is not a datum-hosted movable plane; refused, nothing changed' % (eid, sp))
+    _tr = [l for l in g.e.trace(sp)[3] if l[1] == 'Trf.m_or' and l[3] - l[2] == 24]      # the sketch plane's own transform origin moves too (twin: Trf.m_or (0,0,z) -> (dx,dy,z))
+    if len(_tr) != 1: raise EditError('roof/floor %d: sketch plane %d transform layout not witnessed; refused, nothing changed' % (eid, sp))
+    _B = _body(ed, sp); plan.append((sp, [(q[2], 24, _st.pack('<3d', *[x + y for x, y in zip(_st.unpack_from('<3d', _B, q[2]), d)])) for q in (_vp[0], _tr[0])]))
     hdrs = []
     for e in [eid, s] + lines:
         T = g.template(e); h = bytearray(T['hdr']); f = [(a, b) for n, a, b, v in T['hlog'] if n == 'Outline.m_minmax' and b - a == 48]
@@ -871,7 +898,7 @@ def _move_roof(ed, o):
     for e, ed_ in plan: ed._rec_edit(e, ed_)
     for e, h in hdrs: g.replace_existing(e, hdr=h)
     pt = g.pt
-    MOVE_EXTRA.extend([s] + lines)
+    MOVE_EXTRA.extend([s, sp] + lines + dims)
     for st, ln, z in zones: g.edits = getattr(g, 'edits', []) + [(st + ln + 0.25, lambda st=st, ln=ln, z=z: pt.replace(st, ln, z))]      # same length: the next record's A link is unchanged
 
 

@@ -10,7 +10,7 @@ os.environ.update(RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ENABLE_ROOFMOVE='1
 from rvtballet import edit, save
 src = open(S, 'rb').read(); op = lambda dx: [edit.validate_op({'op': 'move', 'eid': 1248098, 'dx': dx, 'dy': 0.0, 'dz': 0.0})]
 nb, _ = edit.apply_full(src, op(1.0))
-assert sorted(edit.MOVE_EXTRA) == [1248097, 1248101, 1248102, 1248103, 1248104], edit.MOVE_EXTRA
+assert sorted(edit.MOVE_EXTRA) == [1248096, 1248097, 1248101, 1248102, 1248103, 1248104, 1248258, 1248259, 1248260], edit.MOVE_EXTRA      # sketch plane, sketch, lines, sketch dimensions
 save._readback(src, nb, op(1.0))
 try: save._readback(src, nb, op(2.0)); print('FAIL a +2 ft declaration of a +1 ft roof move was accepted'); sys.exit(1)
 except Exception as e: assert 'did not shift' in str(e) or 'not the requested' in str(e), str(e)[:200]

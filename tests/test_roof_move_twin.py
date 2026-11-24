@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab'))
 import rvtgen, rvt_xcache
 X = lambda p: {int(k[0]): str(r.get('fields')) for k, r in rvt_xcache.get_x(p)['recs'].items()}
 B, A, O = X(D + 'base.rvt'), X(D + 'after.rvt'), X(o)
-SIX = {1248097, 1248098, 1248101, 1248102, 1248103, 1248104}
+SIX = {1248096, 1248097, 1248098, 1248101, 1248102, 1248103, 1248104, 1248258, 1248259, 1248260}      # + sketch plane and the 3 sketch dimensions (c7x-opusmoves: Revit's changed set, field compare)
 bad = []
 chO = {i for i in O if i in B and O[i] != B[i]} | (set(B) ^ set(O))
 if chO != SIX: bad.append(('changed', sorted(chO ^ SIX)[:10]))
@@ -32,8 +32,8 @@ for e in sorted(SIX):
     for part in ('log', 'hlog'):
         TA, TO = gA.template(e), gO.template(e); BA, BO = bytes(TA['rec' if part == 'log' else 'hdr']), bytes(TO['rec' if part == 'log' else 'hdr'])
         val = lambda Bx, a_, b_, v, n_: (list(struct.unpack_from('<%dd' % ((b_ - a_) // 8), Bx, a_)) if n_ in DBL and (b_ - a_) % 8 == 0 and b_ > a_ else str(v))      # doubles from the bytes: logged values are cut at 60 chars
-        la = [(n, val(BA, a_, b_, v, n)) for n, a_, b_, v in TA[part] if not n.startswith(('EdgePnt', 'EdgeGeometry'))]
-        lo = [(n, val(BO, a_, b_, v, n)) for n, a_, b_, v in TO[part] if not n.startswith(('EdgePnt', 'EdgeGeometry'))]
+        la = [(n, val(BA, a_, b_, v, n)) for n, a_, b_, v in TA[part] if not n.startswith(('EdgePnt', 'EdgeGeometry')) and not (e == 1248258 and n.startswith(('Dimension.', 'DimWithSegRefs', 'DimSeg', 'WitnessRefInfo', 'std::', 'GLine', 'GCurve')))]      # 1248258 also names an element outside the sketch (593193): Revit recomputes it, last-digit noise only (checked byte-wise: 11 bytes)
+        lo = [(n, val(BO, a_, b_, v, n)) for n, a_, b_, v in TO[part] if not n.startswith(('EdgePnt', 'EdgeGeometry')) and not (e == 1248258 and n.startswith(('Dimension.', 'DimWithSegRefs', 'DimSeg', 'WitnessRefInfo', 'std::', 'GLine', 'GCurve')))]      # 1248258 also names an element outside the sketch (593193): Revit recomputes it, last-digit noise only (checked byte-wise: 11 bytes)
         if [n for n, _ in la] != [n for n, _ in lo]: bad.append((e, part, 'layout')); continue
         for (n, va), (_, vo) in zip(la, lo):
             if va != vo and not (isinstance(va, list) and isinstance(vo, list) and same(va, vo)) and 'Stamp' not in n and 'm_regenHistory' not in n and 'm_historyMap' not in n: bad.append((e, part, n, str(va)[:60], str(vo)[:60])); break

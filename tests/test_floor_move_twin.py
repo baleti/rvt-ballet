@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab'))
 import rvtgen, rvt_xcache
 X = lambda p: {int(k[0]): str(r.get('fields')) for k, r in rvt_xcache.get_x(p)['recs'].items()}
 B, A, O = X(D + 'base.rvt'), X(D + 'after.rvt'), X(o)
-SIX = {935199, 935200, 935201, 935202, 935203, 935204, 935205}
+SIX = {935199, 935200, 935201, 935202, 935203, 935204, 935205, 935206}      # + sketch plane
 bad = []
 chO = {i for i in O if i in B and O[i] != B[i]} | (set(B) ^ set(O))
 if chO != SIX: bad.append(('changed', sorted(chO ^ SIX)[:10]))
