@@ -936,6 +936,7 @@ def _rvtedit_pass(a, b, ops):
     import rvtedit
     ed = rvtedit.Edit(a); deleted = []; ed._deleted_ids = deleted
     _check_batch_names(ops)
+    _inplace_refuse(ed, ops)
     for o in ops:
         try:
             if o['op'] == 'delete':
@@ -1083,6 +1084,21 @@ def _set_type_num(ed, src, o):
             if same: raise EditError('type parameter %r of element %d already has value %r: nothing to change, refused (no needless rewrite)' % (o['param'], o['eid'], o['value']))
             break
     ed.set_type_param(o['eid'], pid, o['value'])
+
+
+def _inplace_refuse(ed, ops):
+    """c4x-opusyears 133: an IN-PLACE family instance (named by FamilySymbol.m_ownerInstanceId) owns its family: Revit deletes the family with the
+    instance and keeps the family geometry relative to it, so a record-only delete/move/rotate/change_type leaves an orphan family or a stale
+    owner reference. No public 2024-2026 sample has one (2020 Residential: 201267, 205611); refused on every year until a Revit pair says otherwise.
+    An unreadable census refuses the op (geometry/structure ops only)."""
+    risky = {o['eid'] for o in ops if o.get('op') in ('delete', 'move', 'rotate', 'change_type') and isinstance(o.get('eid'), int)}
+    if not risky: return
+    from . import fastquery as _fq
+    try: rows = _fq.collect(ed.src, cls='FamilySymbol', fields=['m_ownerInstanceId'], names=False)
+    except Exception as x: raise EditError('could not check whether the edited elements are in-place family instances (%s): refused, nothing was changed' % type(x).__name__)
+    own = {r.get('m_ownerInstanceId'): r['id'] for r in rows if isinstance(r.get('m_ownerInstanceId'), int) and r['m_ownerInstanceId'] > 0}
+    for e in sorted(risky):
+        if e in own: raise EditError('element %d is an in-place family instance (it owns family type %d): Revit deletes or moves the in-place family together with it, a record-only edit would leave the family orphaned or stale; refused, nothing was changed. Edit it in Revit.' % (e, own[e]))
 
 
 def _type_users(ed, src, eid):
