@@ -22,6 +22,15 @@ def fmt_elev(ft, imperial, f=None):
     return '%d' % round(ft * 304.8)
 
 
+def scope_box_governed(f, e):
+    """a datum's per-view extent record whose m_dbViewId names a scope box (VolumeOfInterest): the datum follows the box, the record's 2D ends are
+    stale (Snowdon Plumbing: grid 1 has 2D ends 41.1 / 42.8 / 45.3 / 50.2 / 55.7 ft in different plans, Revit draws every one to the box end 55.5).
+    RVT_SCOPEBOX_GRIDEXT=0 disables."""
+    if os.environ.get('RVT_SCOPEBOX_GRIDEXT', '1') != '1' or not e: return False
+    r = f.rec(f.eid(e.get('m_dbViewId')))
+    return r is not None and r.get('class') == 'VolumeOfInterest'
+
+
 def scope_box_extend(uv0, uv1, offsets, scale):
     """a scope-box grid's plan line extended at both ends by the annotation offset (paper ft, default 1 in) x scale
     (Snowdon HVAC L3 1/8\": +8 ft each end = Revit's PDF to 0.1 pt)"""
@@ -132,6 +141,8 @@ class Datums:
             if abs(dline @ x) > abs(dline @ y): ax, lo, hi = x, a0, a1; on_x = True
             else: ax, lo, hi = y, b0, b1; on_x = False
             e = ext.get(eid) or {}
+            if e and r['class'] == 'Grid' and v.get('kind') == 'plan' and scope_box_governed(self.f, e):
+                e = {}          # extents governed by a scope box: the view's stored 2D ends are stale, Revit draws the box extents (Snowdon Plumbing P106 R1 / R2: heads at the box end, 15 ft past the 2D end)
             # per-view 2D extents (freeEnd/bubbleEnd) override the 3D extents when set (?)
             grid_ext = None
             if r['class'] == 'Grid' and e.get('m_freeEnd3d') is not None and (e.get('m_freeEnd3d') or e.get('m_bubbleEnd3d')):
