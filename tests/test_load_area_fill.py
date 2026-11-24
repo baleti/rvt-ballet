@@ -83,3 +83,19 @@ def test_schedule_value_area_based_load_type():
     s = schedule.Schedules.__new__(schedule.Schedules); s.f = _F()
     s._raw = lambda eid: {}; s._type_params = lambda eid: {}
     assert s.value(LOAD, {'param': ABL_TYPE_PARAM, 'pname': 'Area Based Load Type'}, {}) == TYPE
+
+
+def test_load_area_3d_floor_outline(monkeypatch):
+    """3D views: only the floor outline of the 8 ft load area volume, heavy (Revit 2024 PDF Snowdon Electrical E000: 1.8 pt)"""
+    import types
+    import numpy as np
+    box = []
+    for z in (0.0, 8.0):                                            # top and bottom of a 10 x 4 box (two triangles each) plus one side
+        box += [[[0, 0, z], [10, 0, z], [10, 4, z]], [[0, 0, z], [10, 4, z], [0, 4, z]]]
+    box += [[[0, 0, 0], [10, 0, 0], [10, 0, 8]]]
+    monkeypatch.setitem(sys.modules, 'rvt_elemmesh', types.SimpleNamespace(element_mesh=lambda g, e: {'tris': box}))
+    d = _drawer(); d.f = types.SimpleNamespace(g=None)
+    res = types.SimpleNamespace(line=lambda *a, **k: {'w': 0.1, 'rgb': [0, 0, 0], 'dash': None})
+    P = d._load_area_fill.__self__.load_area_outline(AREA, np.zeros(3), np.eye(3), res)
+    assert len(P) == 1 and P[0]['t'] == 'line' and abs(P[0]['style']['w'] - 0.635) < 1e-9
+    xs = np.asarray(P[0]['pts']); assert len(xs) == 5 and xs[:, 0].max() == 10 and xs[:, 1].max() == 4

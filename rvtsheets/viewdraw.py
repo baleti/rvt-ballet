@@ -658,6 +658,10 @@ class ViewDrawer:
                     ip = self.insulation(eid, O, Mv, res)
                     if ip is not None: prims += ip; self.stats['insulation'] += 1; continue
                 except Exception: self.stats['insulation_error'] += 1
+            if info['cls'] == 'RoomElem' and info['cat'] == -2001024 and v['kind'] == '3d':
+                try: prims += self.load_area_outline(eid, O, Mv, res)
+                except Exception: self.stats['load_area_3d_error'] += 1
+                continue
             if info['cls'] in NO_SOLID_CLASSES: self.stats['spatial_skipped'] += 1; continue     # rooms/spaces/areas: drawn through their sub-categories (interior fill, reference), stage 5
             try: pieces = (self.repeating_detail(eid, W) if info['cls'] == 'CurveElem' and os.environ.get('RVT_REPDETAIL', '1') == '1' else None) or W.walk_record(eid)
             except Exception as ex:
@@ -2380,6 +2384,27 @@ class ViewDrawer:
                 # Revit outlines a filled load area in thin black (0.24 pt) over its fill; the magenta boundary curves lie under the fill
                 for ring in [poly.exterior] + list(poly.interiors):
                     out.append({'t': 'line', 'pts': [list(q) for q in ring.coords], 'style': {'w': 0.085, 'rgb': [0, 0, 0], 'dash': None}, 'elem': eid, 'layer': 'room_fill'})
+        return out
+
+    def load_area_outline(self, eid, O, Mv, res):
+        """electrical load area in a 3D view: the outline of its floor (lowest flat faces of the volume) as one heavy line per ring, hiding nothing and
+        hidden by nothing (Revit 2024 PDF Snowdon Electrical E000 cover 3D: translucent cyan areas with 1.8 pt outlines at each level; the 8 ft
+        volume's top and vertical edges are not drawn)"""
+        import rvt_elemmesh as E
+        from shapely.ops import unary_union
+        m = E.element_mesh(self.f.g, eid); T = np.asarray(m.get('tris') or [], float).reshape(-1, 3, 3)
+        if not len(T): return []
+        low = T[:, :, 2].min(); flat = T[(np.abs(T[:, :, 2] - low) < 1e-3).all(1)]
+        if not len(flat): return []
+        pg = unary_union([patterns.region([t[:, :2].tolist() + [t[0, :2].tolist()]]) for t in flat if patterns.region([t[:, :2].tolist() + [t[0, :2].tolist()]]) is not None]).buffer(1e-6, join_style=2).buffer(-1e-6, join_style=2).simplify(1e-6)
+        st = dict(res.line(None, -2001024, 'proj', eid), w=float(os.environ.get('RVT_LOAD_AREA_W', '0.635')))
+        out = []
+        for g in getattr(pg, 'geoms', [pg]):
+            if g.geom_type != 'Polygon' or g.is_empty: continue
+            for ring in [g.exterior] + list(g.interiors):
+                P = np.array([[x, y, low] for x, y in ring.coords], float)
+                out.append({'t': 'line', 'pts': ((P - O) @ np.asarray(Mv, float).T)[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': 'projection'})
+        self.stats['load_area_3d'] += 1
         return out
 
     def _load_boundaries_under(self, prims):
