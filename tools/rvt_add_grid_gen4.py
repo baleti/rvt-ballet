@@ -72,7 +72,8 @@ def crossing_grids(normal, others):
         cr = (normal[1] * n2[2] - normal[2] * n2[1], normal[2] * n2[0] - normal[0] * n2[2], normal[0] * n2[1] - normal[1] * n2[0])
         if math.sqrt(sum(c * c for c in cr)) > 1e-6: out.append(gid)
     return out
-if os.environ.get('RVTBALLET_GRID_STALE_TRACKER') != '1':
+_TRK = os.environ.get('RVTBALLET_GRID_TRACKER') == '1'      # research: update the tracker by rule (tools/rvt_gcs_tracker.py) instead of refusing
+if os.environ.get('RVTBALLET_GRID_STALE_TRACKER') != '1' and not _TRK:
     _ni = _gridint_entries(base)
     if _ni:
         _cx = crossing_grids(N, [(x, _normal(x)) for x in gr])
@@ -102,4 +103,16 @@ def _lp(raw):
         except AssertionError as e: sys.exit('REFUSED: the Latest grid registries / name counter do not match the known 4-byte grammar for name %r (%s); nothing written' % (name, e))
     finally: P.set_width(8)
 g.latest_edits = [('Latest', _lp)]; g.edits = []
+if _TRK:
+    import rvt_gcs_tracker as GT
+    _trk = [int(x['id']) for x in FQ.collect(base, cls='GCSTracker')]
+    if len(_trk) != 1: raise SystemExit('REFUSED: %d GCSTracker elements (expected 1); nothing written' % len(_trk))
+    _G = GT.grid_geoms(base, [tid])
+    if tid not in _G: raise SystemExit('REFUSED: template grid geometry not decoded; nothing written')
+    _ng = dict(_G[tid]); _ng['o'] = [_ng['o'][k] + off * N[k] for k in range(3)]
+    _TT = g.template(_trk[0])      # ValueError (other partition) -> refusal hook
+    _tf = next(r['fields'] for (e, c), r in GT._fast().extract(base, only_ids=[_trk[0]], want_all=True)['recs'].items() if e == _trk[0])
+    _nr, _k = GT.tracker_patch(base, bytes(_TT['rec']), _TT['log'], _tf, nid, _ng)
+    if _k == 0: print('tracker: the new grid crosses no tracked grid; tracker unchanged')
+    else: g.replace_existing(_trk[0], rec=_nr); print('tracker', _trk[0], 'inserted', _k, 'intersections')
 LG.atomic_commit(g, out, base); print('wrote', out, 'new grid id', nid, 'name', name, 'template', tid, 'offset', off, 'normal', tuple(round(c, 6) for c in N), 'triple', tr)
