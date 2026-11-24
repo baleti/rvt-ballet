@@ -422,6 +422,27 @@ def section_image(drawer, vid, width_px=2400, max_tris=2_000_000):
     return png, w, h, (ctr[0] - abs(half[0]), ctr[1] - abs(half[1]), ctr[0] + abs(half[0]), ctr[1] + abs(half[1]))
 
 
+def ortho3d_image(drawer, vid, width_px=2400, max_tris=2_000_000, rect=None):
+    """shaded image of an orthographic 3D view (isometric) covering its crop rectangle, drawn under the view's linework like section_image:
+    (png, w, h, rect) or None. Revit 2022 PDF rme_basic M601 'Typical Make Up Air Isometric Detail': the ducts are filled, we drew edges only."""
+    got = collect(drawer, vid, max_tris)
+    if got is None: return None
+    T, C, A, (O, X, Y, Z, c, persp), K = got
+    b = c.get('bounds')
+    if persp or not len(T) or (not b and rect is None): return None
+    v = drawer.doc['views'][vid]
+    T, C, A = _clip_section_box(v, T, C, A)
+    if not len(T): return None
+    if rect is not None:            # uncropped view: the rectangle its linework covers (view u / v feet)
+        half = ((rect[2] - rect[0]) / 2, (rect[3] - rect[1]) / 2); ctr = ((rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2)
+    else:
+        half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2); ctr = ((b[0][0] + b[0][1]) / 2, (b[1][0] + b[1][1]) / 2)
+    Zs = -Z
+    eye = O + Zs * (float(((T - O) @ Zs).max()) + 10.0)
+    png, w, h = render(T, C, A, eye, X, Y, Z, None, None, width_px, False, ortho_half=half, centre=ctr, sky=((255, 255, 255), (255, 255, 255)))
+    return png, w, h, (ctr[0] - abs(half[0]), ctr[1] - abs(half[1]), ctr[0] + abs(half[0]), ctr[1] + abs(half[1]))
+
+
 def is_shaded_section(v):
     """section / elevation drawn with a shaded style (ViewDisplayMgr.m_model.m_surfaces 3..7; 7 = Snowdon 2024 Longitudinal, whose Revit export is filled)"""
     return v.get('kind') == 'section' and ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces') in (3, 4, 5, 6, 7)

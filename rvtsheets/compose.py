@@ -164,6 +164,20 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
                     s.raw('<g data-view="%s" data-shaded="1"%s><image x="%.3f" y="%.3f" width="%.3f" height="%.3f" href="data:image/png;base64,%s" preserveAspectRatio="none"/></g>'
                           % (v['id'], clip, a[0], a[1], b[0] - a[0], b[1] - a[1], base64.b64encode(img[0]).decode()))
             except Exception as ex: log('shaded section %s failed: %r' % (v['id'], ex))
+        if v['kind'] == '3d' and (v.get('crop') or {}).get('proj_method') != 2 and shaded3d.is_shaded(v) and os.environ.get('RVT_SHADED_ORTHO3D', '1') == '1':
+            try:                                                            # orthographic shaded 3D (isometric details): surfaces filled under the edges
+                import base64
+                rr = cr
+                if rr is None:              # uncropped: the extent of the view's model linework (rme_basic M601 isometric)
+                    import numpy as _np
+                    pts_ = [q for p in d['prims'] if p.get('layer') in viewsvg.MODEL_LAYERS for q in (p.get('pts') or [x for sg in (p.get('segs') or []) for x in sg])]
+                    if pts_: P_ = _np.asarray([q[:2] for q in pts_], float); rr = (P_[:, 0].min(), P_[:, 1].min(), P_[:, 0].max(), P_[:, 1].max())
+                img = shaded3d.ortho3d_image(vd, v['id'], 2400, rect=None if cr else rr) if rr else None
+                if img:
+                    a = tx(rr[0], rr[3]); b = tx(rr[2], rr[1])
+                    s.raw('<g data-view="%s" data-shaded="1"%s><image x="%.3f" y="%.3f" width="%.3f" height="%.3f" href="data:image/png;base64,%s" preserveAspectRatio="none"/></g>'
+                          % (v['id'], clip, a[0], a[1], b[0] - a[0], b[1] - a[1], base64.b64encode(img[0]).decode()))
+            except Exception as ex: log('shaded ortho 3d %s failed: %r' % (v['id'], ex))
         s.raw('<g data-view="%s"%s>' % (v['id'], clip))
         rest = [p for p in d['prims'] if p.get('elem') not in datum_ids(d)]
         if clip3:
