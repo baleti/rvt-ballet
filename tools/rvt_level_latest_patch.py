@@ -159,6 +159,7 @@ def patch_v3(raw, levels, new_id, names=None):
         out[pos:pos + dl] = ins
     return bytes(out), ops
 
+_WIDE = False      # c4x-opusadds 2026-11-24: Revit 2025 Site witness has registry counts n, n-2, n-1, ... (8-byte ids); set True by callers after VM proof
 def patch_v2(raw, levels, new_id, names=None):
     """Plumbing 2024 grammar (learnt from a Revit-made pair): A, B, C as in patch(); then four registries R1,R2 (variable entries, count n) and R3,R4 (28-byte entries, count n-1) that each get one new 28-byte entry. Raises AssertionError on any mismatch."""
     n = len(levels); lo = _pid(levels[0]); hits = find_all(raw, lo)
@@ -178,12 +179,14 @@ def patch_v2(raw, levels, new_id, names=None):
         if h <= a or u32(raw, h - 4) != n: continue
         try:
             k1, e1 = var(h - 4); k2, e2 = var(e1); k3, e3 = var(e2); k4, e4 = var(e3)   # four registries (std or variable entries), counts n or n-1 (Plumbing 2024: n,n,n-1,n-1; HVAC 2024: n,n-1,n-1,n-1)
-            assert k1 == n and all((k in (n, n - 1)) if IDW == 8 else (1 <= k <= n) for k in (k2, k3, k4))   # 4-byte ids (Revit 2023 rst witness): counts n, n, n-2, n-2 (two registries omit levels 311/694); exactness is checked against Revit-made pairs
+            assert k1 == n and all((k in (n, n - 1)) if (IDW == 8 and not _WIDE) else (1 <= k <= n) for k in (k2, k3, k4))   # 4-byte ids (Revit 2023 rst witness): counts n, n, n-2, n-2 (two registries omit levels 311/694); exactness is checked against Revit-made pairs
         except (AssertionError, struct.error): continue
         cands.append((h - 4, e1, e2, e3, e4, k1))
     assert len(cands) == 1, ('Plumbing-grammar registries not unique', len(cands))
     r1, e1, e2, e3, e4, k1 = cands[0]; ks = (n, u32(raw, e1), u32(raw, e2), u32(raw, e3))
-    mid = [h for h in hits if a < h < r1]; assert len(mid) == 2, ('B/C anchors', mid); b_, c = mid
+    mid = [h for h in hits if a < h < r1]
+    if _WIDE and len(mid) > 2: mid = mid[:2]      # Site 2025 witness: 4 more first-level-id hits after C (not touched by Revit); B, C are the first two and must pass the grammar below
+    assert len(mid) == 2, ('B/C anchors', mid); b_, c = mid
     nb = u32(raw, b_ - 4); assert 0 < nb <= n and raw[c - 8:c - 4] == b'\1\0\0\0', 'B/C grammar'
     m = u32(raw, c - 4); assert 0 < m < 100000 and raw[c:c + IDW * m].count(lo) == 1
     ops = [(a - 4, 4, struct.pack('<I', n + 1)), (a + IDW * n, 0, _pid(new_id)), (b_ - 4, 4, struct.pack('<I', nb + 1)), (c - 8, 0, _pid(new_id) + struct.pack('<I', 0)),

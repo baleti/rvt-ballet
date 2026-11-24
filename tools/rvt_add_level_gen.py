@@ -10,7 +10,12 @@ base, out, name, z = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
 import rvt_layout_guard as _lg0; _lg0.require_year(base, ('2024', '2025', '2026'), 'level ADD')
 import rvt_name_guard; rvt_name_guard.require_free(base, 'levels', name)
 ix = G.file_geometry_index(base); lv = sorted(e for e, v in ix.items() if str(v) == 'Level')
-tid = int(sys.argv[5]) if len(sys.argv) > 5 else lv[len(lv) // 2]
+def _project_levels():      # c4x-opusadds 2026-11-24: Snowdon Site keeps family-owned Levels in the Level list; the default template must be a PROJECT level
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); import rvtballet.fastquery as FQ
+    return sorted(x['id'] for x in FQ.levels_grids(base)['levels'])
+_pl = [e for e in lv if e in set(_project_levels())]
+if len(sys.argv) <= 5 and not _pl: raise SystemExit('REFUSED: no project-owned Level to use as template; nothing written')
+tid = int(sys.argv[5]) if len(sys.argv) > 5 else _pl[len(_pl) // 2]
 g = rvtgen.Gen(base); _pn = None
 try: TL = g.template(tid)
 except ValueError:      # c4x-opusadds 2026-11-24: vendor (never Revit-resaved) Snowdon 2025 keeps every Level in Partitions/24 while Gen opens /22:
@@ -36,7 +41,16 @@ def _lp(raw):
     try: return P.patch(raw, lv, nid, names=nm)[0]
     except AssertionError:
         try: return P.patch_v2(raw, lv, nid, names=nm)[0]
-        except AssertionError as e: sys.exit('REFUSED: the Latest level registries of this file do not match the known layout (%s); nothing written' % (e,))
+        except AssertionError as e:
+            # c4x-opusadds 2026-11-24 (Revit 2025 Snowdon Site witness, byte-equal): registry counts n, n-2, n-1, n-1, 4 extra first-level-id hits
+            # after C, and the name counter 'L3' whose prefix only matches a Level owned by a family ('Level 1'); last fallback, strict grammars first
+            if str(_lg0.year_of(base)) not in ('2025',): sys.exit('REFUSED: the Latest level registries of this file do not match the known layout (%s); the wide Site grammar is proven (byte-equal to a Revit witness) only for Revit 2025; nothing written' % (e,))
+            P._WIDE = True
+            try:
+                import rvtballet.fastquery as FQ
+                return P.patch_v2(raw, lv, nid, names=sorted({x['name'] for x in FQ.collect(base, cls='Level')}))[0]
+            except AssertionError as e2: sys.exit('REFUSED: the Latest level registries of this file do not match the known layout (%s / %s); nothing written' % (e, e2))
+            finally: P._WIDE = False
 g.latest_edits = [('Latest', _lp)]
 g.edits = []
 import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote', out, 'new level id', nid, 'template', tid, 'levels before', len(lv))
