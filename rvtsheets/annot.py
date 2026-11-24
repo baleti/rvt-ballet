@@ -1095,7 +1095,9 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
         if P is None: return []
         if os.environ.get('RVT_DBG_SEC'): print('SEC', eid, np.round(P0_[:, :2], 1).tolist(), np.round(P[:, :2], 1).tolist())
         clipped_ = len(P) != len(P0_) or not np.allclose(P[0], P0_[0], atol=1e-6) or not np.allclose(P[-1], P0_[-1], atol=1e-6)
-    st = res.line(None, -2000200, 'proj', eid, annotation=True)
+    # the cut line itself takes category -2000201 (pen 3 in Snowdon: Revit 2024 PDF of Plumbing P100 draws it 0.58 pt = 0.2032 mm, pen 3; the
+    # -2000200 style is pen 1, 0.22 pt) when the file defines that category; RVT_SECLINE_CAT=0 keeps -2000200
+    st = res.line(None, section_line_cat(doc), 'proj', eid, annotation=True)
     out = [{'t': 'line', 'pts': P.tolist(), 'style': st, 'elem': eid, 'layer': 'annotation', 'part': 'line'}]
     bs = fl.get('m_boundedSpace') or {}
     look = (Mv @ np.asarray(bs['m_basis'][2], float))[:2] if bs.get('m_basis') else np.array([0.0, 1.0])
@@ -1139,6 +1141,11 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
             out.append({'t': 'text', 'text': txt, 'origin': org[:2], 'x': [1.0, 0.0], 'size': (font.get('size') or 0.0078) * scale, 'font': font.get('name') or 'Arial',
                         'halign': SheetComposer._halign(lab['flags'] or 0), 'valign': SheetComposer._valign(lab['flags'] or 0), 'anchor': True, 'elem': eid, 'layer': 'text'})
     return out
+
+
+def section_line_cat(doc):
+    """category whose projection style draws a section's cut line in plans: -2000201 when the file has it, else -2000200"""
+    return -2000201 if os.environ.get('RVT_SECLINE_CAT', '1') == '1' and -2000201 in (doc.get('categories') or {}) else -2000200
 
 
 def _section_visible(P, bs, O, Mv, v, scale):

@@ -29,3 +29,13 @@ def test_long_front_cut_still_clipped():
     P = np.array([[-73.4, 60.0], [-73.4, -40.0]])
     Q = _section_visible(P, BS, np.zeros(3), np.eye(3), V, 96)
     assert np.allclose(Q, [[-73.4, 45.26], [-73.4, -30.86]], atol=1e-6)
+
+
+def test_section_line_category(monkeypatch):
+    # Revit 2024 PDF of Snowdon Plumbing P100: section lines 0.58 pt = pen 3 = category -2000201's style (-2000200 is pen 1)
+    from rvtsheets.annot import section_line_cat
+    monkeypatch.setenv('RVT_SECLINE_CAT', '1')
+    assert section_line_cat({'categories': {-2000200: {}, -2000201: {}}}) == -2000201
+    assert section_line_cat({'categories': {-2000200: {}}}) == -2000200
+    monkeypatch.setenv('RVT_SECLINE_CAT', '0')
+    assert section_line_cat({'categories': {-2000201: {}}}) == -2000200
