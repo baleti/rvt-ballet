@@ -22,6 +22,15 @@ def fmt_elev(ft, imperial, f=None):
     return '%d' % round(ft * 304.8)
 
 
+def scope_box_extend(uv0, uv1, offsets, scale):
+    """a scope-box grid's plan line extended at both ends by the annotation offset (paper ft, default 1 in) x scale
+    (Snowdon HVAC L3 1/8\": +8 ft each end = Revit's PDF to 0.1 pt)"""
+    ext = max(offsets or [1 / 12.0]) * scale
+    a = np.asarray(uv0, float); b = np.asarray(uv1, float); d = b - a; L = float(np.hypot(*d))
+    if L <= 1e-9: return a, b
+    return a - d / L * ext, b + d / L * ext
+
+
 class Datums:
     def __init__(self, drawer):
         self.d = drawer; self.f = drawer.f; self.doc = drawer.doc
@@ -206,6 +215,15 @@ class Datums:
                 # no stored bubble end: head at the right end (Commercial building section, West elevation levels) unless the datum's origin sits exactly at one envelope end
                 # (Commercial Mezzanine, envelope u -45.2 .. 0): the head is there (left end in the North elevation and the wall section, right end in the building section)
                 if not (abs(hi) < 1e-6 and abs(lo) > 1e-6 and os.environ.get('RVT_LVLHEAD') != 'right'): uv0, uv1 = uv1, uv0
+            if r['class'] == 'Grid' and grid_ext is None and v.get('kind') == 'plan' and os.environ.get('RVT_SCOPEBOX_EXT', '1') == '1':
+                # a grid governed by a scope box (its 3D extents = the box) runs past the box by the view's annotation offset x scale, like a datum
+                # reaching a crop region (Revit 2024 PDF, Snowdon HVAC L3 at 1/8": grid lines 72.0 pt = 1 in on paper longer at BOTH ends than the box;
+                # Structural L2, same offsets but no scope box: no extension). Measured at one scale only: 1 in on paper vs annotation offset not separable.
+                try:
+                    sb_ = ((self.d.fe.params().get(eid) or {}).get('params') or {}).get('Scope Box')
+                    if isinstance(sb_, int) and sb_ not in (-1, INVALID):
+                        uv0, uv1 = scope_box_extend(uv0, uv1, (v.get('crop') or {}).get('annotation_offsets'), scale)
+                except Exception: pass
             if v.get('kind') in ('section', 'plan') and not self._meets_crop(v, uv0, uv1): continue      # outside an active crop: hidden
             if r['class'] == 'Grid' and grid_ext is None and v.get('kind') in ('plan', 'section'):
                 # 3D-extent grid in a cropped view: drawn to the annotation crop region (crop + offsets x scale), the bubble moves there
