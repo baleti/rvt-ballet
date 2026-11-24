@@ -367,6 +367,12 @@ def plan_image(drawer, vid, width_px=2400, max_tris=2_000_000):
     if os.environ.get('RVT_PLAN_PLANTING', '0') != '1':           # planting is drawn as symbol linework in Revit's plan, not as shaded foliage meshes
         keep = K != -2001360
         if keep.any(): T, C, A, K = T[keep], C[keep], A[keep], K[keep]
+    v_ = drawer.doc['views'].get(vid) or {}; r_ = v_.get('range') or {}
+    if r_.get('cut') is not None and r_.get('plan_view_type') != 2 and os.environ.get('RVT_PLAN_SHADE_CUT', '1') == '1':
+        # a plan shows the model below its cut plane: without the cut the shaded top view looked at the roof / floor above (2020 rme_basic
+        # 'Callout of Level 1 HVAC WSHP TYP' on M601: 49 % dark grey where Revit's PNG and the 2022 PDF are near white)
+        T, C, A, K = _clip_attr(T, C, A, K, np.array([0.0, 0.0, 1.0]), float(r_['cut']))
+        if not len(T): return None
     # collect() flips the stored direction for 3D views (which point at the eye); a plan's already looks down -Z after the same flip
     eye = np.array([O[0], O[1], float(T[:, :, 2].max()) + 10.0]); fwd = np.array([0.0, 0.0, -1.0])
     half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2); ctr = ((b[0][0] + b[0][1]) / 2, (b[1][0] + b[1][1]) / 2)
