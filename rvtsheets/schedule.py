@@ -71,6 +71,26 @@ class Row(list):
     kind = 'footer'
 
 
+_NUM = re.compile(r'^\s*(-?[0-9][0-9,]*(?:\.[0-9]+)?)\s*(.*?)\s*$')
+
+
+def number_of(v):
+    m = _NUM.match(v) if isinstance(v, str) else None
+    return float(m.group(1).replace(',', '')) if m else 0.0
+
+
+def column_format(vals):
+    """(decimals, unit suffix) of a column's numeric texts ('1234 SF' -> (0, 'SF')), None when no cell is a number"""
+    ms = [_NUM.match(v) for v in vals if isinstance(v, str)]; ms = [m for m in ms if m]
+    if not ms: return None
+    dec = max((len(m.group(1).split('.')[1]) if '.' in m.group(1) else 0) for m in ms)
+    return dec, ms[0].group(2)
+
+
+def format_total(x, dec, unit):
+    return ('%.*f' % (dec, x)) + (' ' + unit if unit else '')
+
+
 def group_rows(out, d, nf):
     """rows with Revit's grouping of the FIRST sort field (m_groupingFlags: 2 header, 4 footer, 16 footer title, 64 footer count, 32 blank line;
     Snowdon HVAC M002, Revit 2024 PDF: 'Space Schedule' flags 116 -> 'L4: 12' + blank line, 'Heat Recovery Unit Summary' 52 -> 'L4' + blank
@@ -78,9 +98,18 @@ def group_rows(out, d, nf):
     if os.environ.get('RVT_SCHED_GROUPS', '1') != '1': return [r[2] for r in out]
     gf = (d.get('gflags') or [0])[0] if d.get('gflags') else 0
     rows = []
+    # fields with 'Calculate totals' (m_displayType 1) print their group's sum in the footer row under their own column, with the column's
+    # unit and decimals (Revit 2024 PDF Snowdon HVAC M002 Space Schedule 'Parking: 6 .. 0 SF', Electrical E010 'Commercial Tenant: 8 .. 332664 VA')
+    tot = [i for i, fd in enumerate(d.get('fields') or []) if fd.get('total')] if os.environ.get('RVT_SCHED_TOTALS', '1') == '1' else []
+    fmt = {i: column_format([r[2][i] for r in out if i < len(r[2])]) for i in tot}
+    grp = []
     def footer(title, n):
         txt = (title if gf & 16 else '') + ((': ' if gf & 16 else '') + str(n) if gf & 64 else '')
-        if gf & 4 and txt: rows.append(Row([txt] + [''] * (nf - 1)))
+        cells = [txt] + [''] * (nf - 1)
+        for i in tot:
+            if fmt[i] is not None and i > 0: cells[i] = format_total(sum(number_of(c[i]) for c in grp if i < len(c)), *fmt[i])
+        if gf & 4 and (txt or any(cells[1:])): rows.append(Row(cells))
+        grp.clear()
         if gf & 32: b = Row([''] * nf); b.kind = 'blank'; rows.append(b)
     cur = None; n = 0; title = ''
     for eid, sk, cells in out:
@@ -94,7 +123,7 @@ def group_rows(out, d, nf):
             else: title = ''
             if gf & 2 and os.environ.get('RVT_SCHED_GHEADER', '1') == '1':
                 h = Row([title] + [''] * (nf - 1)); h.kind = 'header'; rows.append(h)      # group header row, empty for the blank group (E010: 'Commercial Tenant' above its rows)
-        rows.append(cells); n += 1
+        rows.append(cells); grp.append(cells); n += 1
     if gf and cur is not None: footer(title, n)
     g = d.get('grand') or (0, 0, 0, '')
     if g[0] and out:
@@ -149,7 +178,7 @@ class Schedules:
             pid = self.f.eid(o.get('m_paramElemId'))
             x = {'heading': o.get('m_columnHeading') or '', 'width': o.get('m_columnWidth') or 0.08, 'param': pid, 'index': i,
                  'groups': list(o.get('m_headerIds') or []),
-                 'pname': self.dec.param_names.get(str(pid)), 'source': o.get('m_sourceType')}
+                 'pname': self.dec.param_names.get(str(pid)), 'source': o.get('m_sourceType'), 'total': o.get('m_displayType') == 1}
             all_fields.append(x)
             if not o.get('m_hidden'): fields.append(x)
         data = ob(fl.get('m_pData')) or {}
