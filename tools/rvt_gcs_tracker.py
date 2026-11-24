@@ -4,8 +4,8 @@ RVTBALLET_GRID_TRACKER=1).
 Rule learned from Revit 2023 (Autodesk rst_basic 2023: Revit-saved base vs Revit's own Grid.Create, decoded record 103632) and
 checked offline on both files: m_gridIntersections = every pair of grids whose plan SEGMENTS (plane origin + u * xVec, u inside the
 plane envelope) intersect; entry = (m_x, m_y, m_minZ, m_maxZ, m_grid0 < m_grid1) with z = overlap of the two envelopes' v ranges;
-list sorted by (x, y). Recomputed lists equal the stored ones (39/39 and 42/42 pairs, same order, values within 1e-14; not bit-exact:
-Revit's kernel rounds differently). m_colGridMap: each tracked element references every intersection at minimal plan distance
+list sorted by EXACT (x, y) doubles. Recomputed lists equal the stored ones (39/39, 42/42, rme 2021 84/84 pairs, values within 1e-9;
+not bit-exact: Revit's kernel rounds differently, so ties on x inside one grid's group are ordered by Revit's own last-bit noise). m_colGridMap: each tracked element references every intersection at minimal plan distance
 (ties kept); 159/159 entries obey it. Adding a grid therefore re-associates any element nearer to a new intersection; that part is
 NOT implemented: tracker_patch REFUSES when any tracked element would be as near or nearer to a new intersection than to its current one.
 Old entries are kept byte-for-byte; only the new grid's entries are inserted and the count raised."""
@@ -62,7 +62,7 @@ def intersect(a, b):
     return (ox + t * dx, oy + t * dy, max(za[0], zb[0]), min(za[1], zb[1]))
 
 
-def _key(x, y): return (round(x, 6), round(y, 6))
+def _key(x, y): return (x, y)      # Revit sorts by the EXACT doubles (rme_basic 2021 witness: x -12.140000000000015 sorts before -12.14 whatever y)
 
 
 def tracker_patch(path, rec, log, tracker_fields, new_id, new_geom):
@@ -83,7 +83,8 @@ def tracker_patch(path, rec, log, tracker_fields, new_id, new_geom):
     # the rule must reproduce the stored list on this file before we extend it
     calc = sorted(((r[0], r[1], r[2], r[3], a, b) for i, a in enumerate(gids) for b in gids[i + 1:] for r in [intersect(G[a], G[b])] if r),
                   key=lambda t: _key(t[0], t[1]))
-    if [(t[4], t[5]) for t in calc] != [(s[4], s[5]) for s in stored] or any(abs(c[k] - s[k]) > 1e-9 for c, s in zip(calc, stored) for k in range(4)):
+    cm = {(t[4], t[5]): t for t in calc}
+    if set(cm) != {(s[4], s[5]) for s in stored} or any(abs(cm[(s[4], s[5])][k] - s[k]) > 1e-9 for s in stored for k in range(4)):
         raise SystemExit('REFUSED: recomputing the stored grid intersections from grid geometry does not reproduce the tracker (rule does not hold here); nothing written')
     new = []
     for gid in gids:

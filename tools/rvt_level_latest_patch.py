@@ -221,10 +221,27 @@ def patch_grid(raw, levels, grids, new_id, new_char, grid_names=None):
     if not mm and grid_names:      # numeric single-character grid names (Revit 2023 rst witness: grids 2-8, Revit names the new one '9'): several 1-char counters exist ('1','1','8'); the grid one holds an existing grid name whose successor is the new name
         mm = [x for x in re.finditer(rb'\x01\x00\x00\x00([0-9])\x00' + (rb'[\x00-\xff]\x7a\xe1\xff\xff' if IDW == 8 else rb'[\x00-\xff]\x7a\xe1\xff'), raw)
               if x.group(1).decode() in grid_names and chr(ord(x.group(1).decode()) + 1) == new_char]
-    assert len(mm) == 1, ('grid name counter not unique', len(mm))
+    rep = None
+    if not mm and grid_names:      # c4x-opusadds 2026-11-24: multi-character counters (Revit 2021 rme_basic witness: u32 2 + UTF-16 '10' -> '11', same
+        # field as the 1-char form). The counter holds an existing grid name whose successor (trailing number + 1, or next letter) is the new
+        # name; only SAME-LENGTH successors are supported ('9' -> '10' changes the string length: not witnessed, refused).
+        def _succ(t):
+            m_ = re.match(r'^(.*?)(\d+)$', t)
+            if m_: return m_.group(1) + str(int(m_.group(2)) + 1)
+            return t[:-1] + chr(ord(t[-1]) + 1) if t and t[-1].isalpha() else None
+        tail = rb'[\x00-\xff]\x7a\xe1\xff' + (rb'\xff' if IDW == 8 else b'')
+        cand = []
+        for x in re.finditer(rb'([\x01-\x10])\x00\x00\x00((?:[\x20-\x7e]\x00){1,16})' + tail, raw):
+            k = x.group(1)[0]; txt = x.group(2).decode('utf-16-le')
+            if len(txt) == k and txt in grid_names and _succ(txt) == new_char and len(new_char) == len(txt): cand.append((x.start(2), len(x.group(2))))
+        assert len(cand) == 1, ('grid name counter not unique', len(cand))
+        rep = (cand[0][0], cand[0][1], new_char.encode('utf-16-le'))
+    if rep is None:
+        assert len(mm) == 1, ('grid name counter not unique', len(mm))
+        rep = (mm[0].start(1), 1, new_char.encode())
     ops = [(g - 4, 4, struct.pack('<I', n + 1)), (g + IDW * n, 0, _pid(new_id)),
            (c - 4, 4, struct.pack('<I', m + 1)), (c + IDW * m, 0, _pid(new_id)),
-           (mm[0].start(1), 1, new_char.encode())]
+           rep]
     out = bytearray(raw)
     for pos, dl, ins in sorted(ops, key=lambda o: (-o[0], o[1] == 0)): out[pos:pos + dl] = ins
     return bytes(out), ops
