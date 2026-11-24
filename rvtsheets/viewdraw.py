@@ -22,6 +22,7 @@ UNOBSCURED_CATS = {-2009000, -2009003, -2009009, -2009016, -2009017}     # struc
 MEP_SYSTEM_CATS = {-2008044, -2008049, -2008055, -2008050, -2008000, -2008010, -2008016, -2008020}     # pipes / ducts with fittings, accessories, flex: drawn with their system type's graphic overrides
 PIPE_CAT = -2008044
 PIPE_FITTING_CAT = -2008049
+CONDUIT_CAT, CONDUIT_FITTING_CAT = -2008132, -2008128
 NO_SOLID_CLASSES = {'RoomElem', 'AreaElem', 'ZoneElement', 'MassLevelData'}
 
 
@@ -668,6 +669,10 @@ class ViewDrawer:
                     ip = self.insulation(eid, O, Mv, res)
                     if ip is not None: prims += ip; self.stats['insulation'] += 1; continue
                 except Exception: self.stats['insulation_error'] += 1
+            if info['cls'] == 'RoomElem' and info['cat'] == -2001024 and v['kind'] == '3d':
+                try: prims += self.load_area_outline(eid, O, Mv, res)
+                except Exception: self.stats['load_area_3d_error'] += 1
+                continue
             if info['cls'] in NO_SOLID_CLASSES: self.stats['spatial_skipped'] += 1; continue     # rooms/spaces/areas: drawn through their sub-categories (interior fill, reference), stage 5
             try: pieces = (self.repeating_detail(eid, W) if info['cls'] == 'CurveElem' and os.environ.get('RVT_REPDETAIL', '1') == '1' else None) or W.walk_record(eid)
             except Exception as ex:
@@ -975,6 +980,7 @@ class ViewDrawer:
             if sbox_ is not None: T2 = _clip_section_box_view(T2, sbox_, O, Mv)
             if len(T2): clipped.append((eid, cid, T2, uvw, fid, gs, ov)); allp.append(T2.reshape(-1, 3))
         if not allp:
+            self._load_boundaries_under(prims)
             self._apply_draw_order(v, vid, prims)
             for p in prims: p.pop('_w', None)
             return {'prims': self._finish(prims, O, Mv), 'stats': dict(self.stats)}
@@ -1097,7 +1103,8 @@ class ViewDrawer:
             for eid, cid, ov in topo:
                 try:
                     from .compose import crop_rect_uv
-                    caps += self.topo_poche(eid, cid, ov, O, Mv, cut_w, scale, res, prims, crop_rect_uv(v))
+                    from . import shaded3d as shaded3d_
+                    caps += self.topo_poche(eid, cid, ov, O, Mv, cut_w, scale, res, prims, crop_rect_uv(v), shaded=shaded3d_.is_shaded_section(v))
                 except Exception: self.stats['topo_error'] += 1
                 if os.environ.get('RVT_TOPO_SIL', '1') == '1':
                     try:                                                      # the ground beyond the plane: its silhouette edges with hidden-line removal (Residential west elevation: Revit draws several ground lines, ours only the profile)
@@ -1179,6 +1186,14 @@ class ViewDrawer:
                 # (Revit 2024 PDF Snowdon Plumbing P100, medium detail: one green line per sanitary pipe where we drew both sides)
                 cl_ = self.pipe_centerline(eid, T2, Mv)
                 if cl_ is not None: E = cl_
+            elif cid == CONDUIT_CAT and v['kind'] in ('plan', 'section', '3d') and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_CONDUIT_SINGLELINE', '1') == '1':
+                # conduits at coarse / medium detail are single lines in every view (Revit 2024 PDF Snowdon Electrical E000 coarse 3D: 530 conduit runs drawn as
+                # lines; the body is a smooth cylinder whose only edges are its end rings, so we drew nothing)
+                cl_ = self.pipe_centerline(eid, T2, Mv, cls='RbsConduitCurve')
+                if cl_ is not None: E = cl_
+            elif cid == CONDUIT_FITTING_CAT and v['kind'] in ('plan', 'section', '3d') and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_CONDUIT_SINGLELINE', '1') == '1':
+                cl_ = self.fitting_centerline(eid, T2, O, Mv)
+                if cl_ is not None: E = cl_
             elif cid == PIPE_FITTING_CAT and v['kind'] == 'plan' and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_PIPE_SINGLELINE', '1') == '1':
                 # fittings of single-line pipes: their centre curves (PipeFittingCenterLine owned by the fitting), so the line runs through elbows / tees
                 cl_ = self.fitting_centerline(eid, T2, O, Mv)
@@ -1237,6 +1252,7 @@ class ViewDrawer:
                     prims.append({'t': 'image', 'uri': 'data:image/png;base64,' + base64.b64encode(got[0]).decode(), 'center': [(a_ + c_) / 2, (b_ + d_) / 2], 'w': c_ - a_, 'h': d_ - b_, 'angle': 0.0, 'elem': None, 'layer': 'surface_fill'})
                     self.stats['solid_fill_elems'] = len(groups)
             except Exception: self.stats['solid_fill_error'] += 1
+        self._load_boundaries_under(prims)
         self._apply_draw_order(v, vid, prims)
         # family symbolic lines in sections/elevations (door swings, window and furniture elevation symbols) are hidden by what is in
         # front of them like model edges (2020 Residential elevations showed every interior door through the walls); tolerance 3"
@@ -1918,11 +1934,11 @@ class ViewDrawer:
         from .decode import color
         return color(v) if isinstance(v, int) else v
 
-    def pipe_centerline(self, eid, T2, Mv):
+    def pipe_centerline(self, eid, T2, Mv, cls='RbsPipeCurve'):
         """single-line pipe: the axis of the (clipped) pipe body as one view-space edge, raised to the body's top surface. Axis direction from the pipe's
         location line (m_pCurveDriver.m_pCrv.m_dirVec), position from the body vertices (mean of their projections across the axis), extent from the
         vertices along it -> np.array([[a, b]]) or None"""
-        r = self.f.rec(eid, 'RbsPipeCurve')
+        r = self.f.rec(eid, cls)
         if r is None or not len(T2): return None
         crv = ob(ob((r['fields'] or {}).get('m_pCurveDriver') or {}).get('m_pCrv')) or {}
         d = crv.get('m_dirVec')
@@ -1943,7 +1959,10 @@ class ViewDrawer:
         center + r (cos t xVec + sin t yVec) over m_endParams) as view-space edges, raised to the top of the fitting's body -> np.array or None"""
         if not hasattr(self, '_fcl'):
             self._fcl = collections.defaultdict(list)
-            for r in self.f.recs('PipeFittingCenterLine'): self._fcl[self.f.eid((r['fields'] or {}).get('m_OwnerId'))].append(r)
+            for c_ in ('PipeFittingCenterLine', 'ConduitFittingCenterLine'):          # conduit fittings keep the same centre curves (Snowdon Electrical 2024)
+                try: rs_ = self.f.recs(c_)
+                except Exception: rs_ = []
+                for r in rs_: self._fcl[self.f.eid((r['fields'] or {}).get('m_OwnerId'))].append(r)
         pts = []
         for r in self._fcl.get(eid, []):
             for c in (r['fields'] or {}).get('m_CenterCurves') or []:
@@ -2040,7 +2059,7 @@ class ViewDrawer:
             if len(P) > 1: prims.append({'t': 'line', 'pts': P.tolist(), 'style': st, 'elem': eid, 'layer': 'projection'})
         self.stats['topo_boundary'] += 1
 
-    def topo_poche(self, eid, cid, ov, O, Mv, cut_w, scale, res, prims, crop=None):
+    def topo_poche(self, eid, cid, ov, O, Mv, cut_w, scale, res, prims, crop=None, shaded=False):
         """topography cut by a section: the surface mesh (reader polymesh) meets the cut plane in a profile; Revit fills below it down to
         the poche base with the site material's cut pattern (SiteSettings poche base not decoded: 30 ft below the lowest profile point,
         the viewport crop cuts it). Returns the poche loops (added to the hidden-line caps)."""
@@ -2068,6 +2087,12 @@ class ViewDrawer:
             loop = P.tolist() + [[P[-1, 0], base], [P[0, 0], base], P[0].tolist()]
             loops.append(loop)
             prims.append({'t': 'line', 'pts': P.tolist(), 'style': st, 'elem': eid, 'layer': 'cut'})
+            mc_ = (mats.get(mid) or {}).get('color')
+            if shaded and isinstance(mc_, list) and os.environ.get('RVT_TOPO_SHADED_FILL', '1') == '1':
+                # shaded section / elevation: the earth poche is filled with the cut material's shading colour under its cut pattern
+                # (Revit 2020 image export, Commercial A-03 elevations: Earth (97,75,62) band below grade; we drew the pattern on white)
+                prims.append({'t': 'fill', 'loops': [loop], 'color': list(mc_)[:3], 'elem': eid, 'layer': 'cut_fill'})
+                self.stats['topo_shaded_fill'] += 1
             pat = self.doc['fill_patterns'].get(cp.get('id')) if cp.get('id') is not None else None
             if pat:
                 reg = patterns.region([loop])
@@ -2352,14 +2377,16 @@ class ViewDrawer:
 
     def room_fill(self, eid, v, O, Mv, wc):
         """room colour fill: the room's floor outline (lowest planar face of its volume) in the colour scheme's colour for its parameter value"""
-        if not hasattr(self, '_cs'): self._cs = {}
-        if v['id'] not in self._cs: self._cs[v['id']] = self.color_schema(v)
-        cs = self._cs[v['id']]
-        if not cs: return []
-        from .annot import Tags
-        raw = self._tags_for_params().raw_params(eid)
-        val = raw.get(cs['param'])
-        hit = cs['entries'].get(val)
+        if (self.vis.info.info.get(eid) or {}).get('cat') == -2001024:
+            hit = self._load_area_fill(eid, v)                  # Revit 2024 electrical load area: coloured by its area based loads' filter overrides
+        else:
+            if not hasattr(self, '_cs'): self._cs = {}
+            if v['id'] not in self._cs: self._cs[v['id']] = self.color_schema(v)
+            cs = self._cs[v['id']]
+            if not cs: return []
+            raw = self._tags_for_params().raw_params(eid)
+            val = raw.get(cs['param'])
+            hit = cs['entries'].get(val)
         if not hit: return []
         import rvt_elemmesh as E
         m = E.element_mesh(self.f.g, eid); T = np.asarray(m.get('tris') or [], float).reshape(-1, 3, 3)
@@ -2377,7 +2404,59 @@ class ViewDrawer:
         for poly in getattr(polys, 'geoms', [polys]):
             if poly.geom_type != 'Polygon' or poly.is_empty: continue
             out.append({'t': 'fill', 'loops': [list(map(list, poly.exterior.coords))] + [list(map(list, r.coords)) for r in poly.interiors], 'color': hit[0], 'elem': eid, 'layer': 'room_fill'})
+            if (self.vis.info.info.get(eid) or {}).get('cat') == -2001024:
+                # Revit outlines a filled load area in thin black (0.24 pt) over its fill; the magenta boundary curves lie under the fill
+                for ring in [poly.exterior] + list(poly.interiors):
+                    out.append({'t': 'line', 'pts': [list(q) for q in ring.coords], 'style': {'w': 0.085, 'rgb': [0, 0, 0], 'dash': None}, 'elem': eid, 'layer': 'room_fill'})
         return out
+
+    def load_area_outline(self, eid, O, Mv, res):
+        """electrical load area in a 3D view: the outline of its floor (lowest flat faces of the volume) as one heavy line per ring, hiding nothing and
+        hidden by nothing (Revit 2024 PDF Snowdon Electrical E000 cover 3D: translucent cyan areas with 1.8 pt outlines at each level; the 8 ft
+        volume's top and vertical edges are not drawn)"""
+        import rvt_elemmesh as E
+        from shapely.ops import unary_union
+        m = E.element_mesh(self.f.g, eid); T = np.asarray(m.get('tris') or [], float).reshape(-1, 3, 3)
+        if not len(T): return []
+        low = T[:, :, 2].min(); flat = T[(np.abs(T[:, :, 2] - low) < 1e-3).all(1)]
+        if not len(flat): return []
+        pg = unary_union([patterns.region([t[:, :2].tolist() + [t[0, :2].tolist()]]) for t in flat if patterns.region([t[:, :2].tolist() + [t[0, :2].tolist()]]) is not None]).buffer(1e-6, join_style=2).buffer(-1e-6, join_style=2).simplify(1e-6)
+        st = dict(res.line(None, -2001024, 'proj', eid), w=float(os.environ.get('RVT_LOAD_AREA_W', '0.635')))
+        out = []
+        for g in getattr(pg, 'geoms', [pg]):
+            if g.geom_type != 'Polygon' or g.is_empty: continue
+            for ring in [g.exterior] + list(g.interiors):
+                P = np.array([[x, y, low] for x, y in ring.coords], float)
+                out.append({'t': 'line', 'pts': ((P - O) @ np.asarray(Mv, float).T)[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': 'projection'})
+        self.stats['load_area_3d'] += 1
+        return out
+
+    def _load_boundaries_under(self, prims):
+        """<Area Based Load Boundary> curves go under the load area fills (Revit's PDF keeps them only where no filled load area covers them)"""
+        if not self.stats.get('load_area_fill') or os.environ.get('RVT_LOAD_AREA_FILL', '1') != '1': return
+        for p in prims:
+            if p.get('layer') == 'symbolic' and (self.vis.info.info.get(p.get('elem')) or {}).get('cat') == -2001033: p['layer'] = 'underlay'
+
+    def _load_area_fill(self, eid, v):
+        """(rgb, pattern id) of an electrical load area (RoomElem, category Electrical Load Areas) in plan view v: the solid projection
+        fill override of the first view filter that matches one of its area based loads (ZoneElement, Electrical Analytical Loads,
+        cell m_areaBasedLoadIds). Snowdon Electrical 2024 'Power Distribution Design' plans: residential green, commercial blue,
+        circulation tan. None when no filter gives a solid fill."""
+        if os.environ.get('RVT_LOAD_AREA_FILL', '1') != '1': return None
+        import re as _re
+        r = self.f.rec(eid)
+        loads = [int(x) for x in _re.findall(r"'m_areaBasedLoadIds': \[([^\]]*)\]", str((r or {'fields': {}})['fields'].get('m_cellList')))[:1] for x in _re.findall(r'\d+', x)] if r else []
+        ev = self.vis.effective(v)
+        if not ev.get('filters'): return None
+        for lid in loads[::-1]:                                   # several loads on one area: the later one is drawn on top (Snowdon L3/L4 corridor 1646260: residential + circulation -> circulation tan)
+            _, ovs = self.fe.view_filters(ev, lid, -2001020, (self.doc['categories'].get(-2001020) or {}).get('parent', INVALID))
+            for ov in ovs:
+                if ov.get('surf_fg_visible') is False: continue
+                pat = self.doc['fill_patterns'].get(ov.get('surf_fg_pattern')) if ov.get('surf_fg_pattern') not in (None, -1) else None
+                if pat and pat.get('solid') and isinstance(ov.get('surf_fg_color'), list):
+                    self.stats['load_area_fill'] += 1
+                    return (list(ov['surf_fg_color'])[:3], ov.get('surf_fg_pattern'))
+        return None
 
     def _tags_for_params(self):
         if getattr(self, '_tg', None) is None:

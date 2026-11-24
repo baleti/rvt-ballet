@@ -7,7 +7,7 @@ from rvtsheets.viewdraw import ViewDrawer
 dec = Decoder(sys.argv[1]); doc = dec.doc(); vid = int(sys.argv[2])
 vd = ViewDrawer(dec, doc); dr = vd.draw(vid)
 agg = collections.defaultdict(lambda: [collections.Counter(), [1e9, 1e9], [-1e9, -1e9]])
-for p in dr['prims']:
+for p in [q for q in dr["prims"] if q.get("elem") in vd.vis.info.info]:
     c = vd.vis.info.info[p['elem']]['cls'] + ':' + str((doc['categories'].get(vd.vis.info.info[p['elem']]['cat']) or {}).get('name'))
     a = agg[c]; a[0][p['layer']] += 1
     pts = p.get('pts') or [q for l in p.get('loops') or [] for q in l] + [q for s in p.get('segs') or [] for q in s]

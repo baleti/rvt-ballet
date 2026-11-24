@@ -17,6 +17,7 @@ LEFT_PAD_BIG = float(os.environ.get('RVT_SCHED_LEFTPAD_BIG', '0.0063'))
 LEFT_PAD = float(os.environ.get('RVT_SCHED_LEFTPAD', '0.004'))      # left text margin in a schedule cell (ft): Commercial cover sheet Revit PDF prints the sheet-list text 2.0 pt right of the old 0.004
 
 
+from .filters import ABL_TYPE_PARAM
 ANNOTATION_SYMBOLS = -2000150                                            # Generic Annotations
 
 
@@ -71,7 +72,7 @@ class Row(list):
 
 
 def group_rows(out, d, nf):
-    """rows with Revit's grouping of the FIRST sort field (m_groupingFlags: 4 footer, 16 footer title, 64 footer count, 32 blank line;
+    """rows with Revit's grouping of the FIRST sort field (m_groupingFlags: 2 header, 4 footer, 16 footer title, 64 footer count, 32 blank line;
     Snowdon HVAC M002, Revit 2024 PDF: 'Space Schedule' flags 116 -> 'L4: 12' + blank line, 'Heat Recovery Unit Summary' 52 -> 'L4' + blank
     line) and the grand total row (m_showGrandTotal / Title / Count: 'Grand total: 37'). out: [(eid, sort keys, cells)] sorted."""
     if os.environ.get('RVT_SCHED_GROUPS', '1') != '1': return [r[2] for r in out]
@@ -85,7 +86,14 @@ def group_rows(out, d, nf):
     for eid, sk, cells in out:
         key = sk[0][0] if sk else None
         if gf and cur is not None and key != cur: footer(title, n); n = 0
-        if gf and (cur is None or key != cur): cur = key; title = str(key[2] if key and key[2] else (('%g' % key[1]) if key else ''))
+        if gf and (cur is None or key != cur):
+            cur = key
+            # blank values group under an empty title (Revit 2024 PDF Snowdon E010: ': 3', not '0: 3'); numbers print as numbers
+            if key and key[2]: title = str(key[2])
+            elif key and (key[0] == 0 or os.environ.get('RVT_SCHED_BLANKTITLE', '1') != '1'): title = '%g' % key[1]
+            else: title = ''
+            if gf & 2 and os.environ.get('RVT_SCHED_GHEADER', '1') == '1':
+                h = Row([title] + [''] * (nf - 1)); h.kind = 'header'; rows.append(h)      # group header row, empty for the blank group (E010: 'Commercial Tenant' above its rows)
         rows.append(cells); n += 1
     if gf and cur is not None: footer(title, n)
     g = d.get('grand') or (0, 0, 0, '')
@@ -301,6 +309,9 @@ class Schedules:
         if pid in tp and tp[pid] not in (None, ''): return tp[pid]
         v = named.get(fd['pname'])
         if v is None and fd['pname'] in tp: v = tp[fd['pname']]
+        if v is None and pid == ABL_TYPE_PARAM:
+            from .filters import area_based_load_type
+            v = area_based_load_type(self.f, eid)
         if v is None and pid == -1001362:                            # Head Height (not stored): sill elevation + type height
             r = self.f.rec(eid); h = tp.get(-1001300)
             el = (r or {'fields': {}})['fields'].get('m_elevation')
