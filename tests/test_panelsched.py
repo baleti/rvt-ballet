@@ -45,3 +45,8 @@ def test_circuit_cells_two_column_three_phase():
     assert got[(0, 2)] == 'Receptacle' and got[(0, 3)] == '20 A' and got[(0, 5)] == '360 VA'
     assert got[(1, 13)] == 'Room 23' and got[(1, 8)] == '1 VA'                       # slot 4: right side, row 1 (phase B), second B column
     assert got[(3, 2)] == 'HVAC' and got[(4, 2)] == '--' and got[(5, 4)] == '--'     # 3-pole circuit on rows 3..5
+
+
+def test_merged_cell_cover():
+    assert panelsched._cover({'m_coverRight': '1'}) == 1 and panelsched._cover({'m_coverRight': 0}) == 0
+    assert panelsched._cover({'m_coverRight': 4294967295}) == 0 and panelsched._cover({}) == 0

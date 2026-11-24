@@ -32,6 +32,13 @@ def _fmt(v):
     return '' if v is None else str(v)
 
 
+def _cover(c):
+    """number of extra columns a merged cell spans to the right (m_coverRight; covered cells carry m_coverLeft = -1)"""
+    try: n = int(c.get('m_coverRight') or 0)
+    except (TypeError, ValueError): return 0
+    return n if 0 < n < 1000 else 0
+
+
 def _fit(txt, width_ft, size_pt, font, bold):
     """Revit cuts a value wider than its cell and ends it with '...' (E301: '1440...' for 1440 VA in a 12 mm column)"""
     try:
@@ -132,7 +139,12 @@ def prims(f, inst_id, params=None):
             if h <= 0: continue
             yb = yt - h
             out.append({'t': 'line', 'pts': [[xs[0], yb, 0], [xs[-1], yb, 0]], 'style': dict(line), 'elem': inst_id, 'cond': []})
+            covered = set()           # column boundaries inside merged cells of this row (m_coverRight: the cell spans that many more columns)
+            for c in (cells[ri] if ri < len(cells) else []):
+                c = _u(c) or {}; n_ = _cover(c)
+                for j in range(1, n_ + 1): covered.add(int(c.get('m_column') or 0) + j)
             for ci in range(1, len(ws) + 1):
+                if ci in covered: continue
                 out.append({'t': 'line', 'pts': [[xs[ci], yt, 0], [xs[ci], yb, 0]], 'style': dict(line), 'elem': inst_id, 'cond': []})
             for c in (cells[ri] if ri < len(cells) else []):
                 c = _u(c) or {}
@@ -150,10 +162,10 @@ def prims(f, inst_id, params=None):
                 size_pt = float(cs.get('m_textSize') or sst.get('m_textSize') or 9.0)
                 ha = HALIGN.get(int(cs.get('m_horizontalAlignment') if cs.get('m_horizontalAlignment') is not None else sst.get('m_horizontalAlignment') or 0), 0)
                 if ci + 1 >= len(xs): continue
-                cx0, cx1 = xs[ci], xs[ci + 1]           # m_column counts the zero-width dummy column 0
+                cx0, cx1 = xs[ci], xs[min(ci + 1 + _cover(c), len(xs) - 1)]           # m_column counts the zero-width dummy column 0; merged cells span m_coverRight more columns ('A' over 2)
                 va = VALIGN.get(int(cs.get('m_verticalAlignment') if cs.get('m_verticalAlignment') is not None else sst.get('m_verticalAlignment') or 4), 1)
-                oy = yt - pad if va == 0 else (yb + pad if va == 2 else yt - h / 2)
                 pad = 1.8 * PT_FT
+                oy = yt - pad if va == 0 else (yb + pad if va == 2 else yt - h / 2)
                 ox = cx0 + pad if ha == 0 else (cx1 - pad if ha == 2 else (cx0 + cx1) / 2)
                 out.append({'t': 'text', 'text': str(txt), 'origin': [ox, oy, 0], 'x': [1, 0, 0], 'size': size_pt * SIZE_K * 0.72 / 72.0 / 12.0,      # type size (feet); the SVG layer prints it at size / 0.72
                             'font': cs.get('m_fontName') or sst.get('m_fontName') or 'Arial', 'bold': bool(int(cs.get('m_flag') or 0) & 4),      # m_flag 5 on the bold labels, 1 on value cells
