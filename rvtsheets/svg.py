@@ -18,6 +18,22 @@ FONT_MAP = {'Arial': "Arial, 'Liberation Sans', Arimo, Helvetica, sans-serif", '
             'Swis721 Lt BT': "'Swis721 Lt BT', Arial, 'Liberation Sans', sans-serif", 'ARchitxt': "Arial, 'Liberation Sans', sans-serif"}     # explicit fallback stacks (metric-compatible open fonts after the Revit font); proprietary fonts are never shipped
 
 
+WIN_EM = {'arial': 1.1172, 'trebuchet': 1.1611, 'georgia': 1.1362, 'verdana': 1.2153, 'arial black': 1.4102}     # (usWinAscent + usWinDescent) / unitsPerEm of the Microsoft fonts
+
+
+def tbx_pitch_ok(lh, size_mm, font):
+    """is a line pitch taken from a rich text's stored height plausible: within 12 % of the font's GDI line height?
+    Revit PDF exports: 2020 Residential A-1 Arial consultant block prints 14.0 pt at 12.5 pt (= 1.117 win height; stored height gives 13.9,
+    the plain 1.15 em gives 14.4); 2024 Snowdon title block Trebuchet consultant blocks print 15.7 pt (1.256 em) where the stored height gives
+    18.9 pt (1.51 em, 30 % over Trebuchet's 1.161): the stored height is not a line count there, line_pitch(font) is used instead (all baselines
+    within 0.1 pt, Snowdon Structural S600 P/R +.017). RVT_TB_TBXPITCH=1 always trusts the stored height (old rule), 0 never."""
+    m = os.environ.get('RVT_TB_TBXPITCH', 'check')
+    if m in ('0', '1'): return m == '1'
+    f = (font or 'arial').lower()
+    win = WIN_EM['arial black'] if 'black' in f else next((v for k, v in WIN_EM.items() if k in f), 1.15)
+    return abs(lh / (size_mm * win) - 1) <= 0.12
+
+
 def revit_pt(size_mm):
     """rendered font size (paper mm) as Revit's PDF export prints it: the em (type size x EM) in points rounded UP to the next 0.5 pt (3/32" 9.375 -> 9.5,
     3/16" 18.75 -> 19.0), exact half points stay (1/8" 12.5, 1/4" 25.0, Arial 3/8" 37.5) except from 45 pt up where they move up by 0.5 (1/2" 50 -> 50.5,
@@ -178,7 +194,7 @@ class SVG:
             to_ = p.get('text_off') or [0, 0]; tbx = p.get('text_box') or [0, 0]
             if len(lines) == 1 and tbx[0] > 0 and to_[0] and os.environ.get('RVT_TB_TEXTOFF', '1') == '1':
                 dx = to_[0] * FT_MM; ha = 'start'                 # Revit stores the aligned text's left edge inside the layout box (cover sheet URL: centred in the cell, not right-aligned)
-            if len(lines) > 1 and tbx[1] > 0 and os.environ.get('RVT_TB_TEXTOFF', '1') == '1': lh = tbx[1] * FT_MM / len(lines)      # line pitch from the stored text height (consultant blocks 1.56 x size: 64 px not 69 px of the 3000 px cover sheet export)
+            if len(lines) > 1 and tbx[1] > 0 and os.environ.get('RVT_TB_TEXTOFF', '1') == '1' and tbx_pitch_ok(tbx[1] * FT_MM / len(lines), size_mm, p.get('font')): lh = tbx[1] * FT_MM / len(lines)      # line pitch from the stored text height (consultant blocks 1.56 x size: 64 px not 69 px of the 3000 px cover sheet export)
             first = rtf_first(size_mm, p.get('font'))
             if bw > 1.0 and not p.get('nowrap') and p['text'].count(' ') >= 3:      # short labels ('Drawn By') overflow in a fallback font like Revit's does not wrap them
                 # rich text in a layout box (title block labels): lines wrap at the box width like Revit's text
