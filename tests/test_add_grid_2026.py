@@ -29,4 +29,16 @@ class T(unittest.TestCase):
             r = subprocess.run([sys.executable, '-c', code, out], capture_output=True, text=True, timeout=3600)
             self.assertNotEqual(r.returncode, 0); self.assertIn('f0 != f1', r.stdout + r.stderr); self.assertFalse(os.path.exists(out))
         self.assertEqual(h(S), h0)
+    def test_unknown_latest_layout_refuses_clean(self):
+        """Snowdon HVAC 2026 (f0 == f1 pick, but its Latest grid name counter does not fit the known grammar) used to stop with a raw
+        AssertionError traceback; it must be a clean REFUSED with no output, no temp file and the original byte-identical."""
+        H = os.path.expanduser('~/rvt-research/corpus/2026/54_Snowdon_Towers_Sample_HVAC.rvt')
+        if not os.path.exists(H): self.skipTest('no Snowdon HVAC 2026')
+        h0 = h(H)
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, 'o.rvt')
+            r = subprocess.run([sys.executable, TOOL, H, TF, '1037167', out], capture_output=True, text=True, timeout=3600)
+            self.assertNotEqual(r.returncode, 0); self.assertIn('REFUSED', r.stdout + r.stderr); self.assertNotIn('Traceback', r.stderr)
+            self.assertEqual(os.listdir(d), [])
+        self.assertEqual(h(H), h0)
 if __name__ == '__main__': unittest.main()

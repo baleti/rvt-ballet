@@ -20,7 +20,12 @@ import rvt_name_guard; rvt_name_guard.require_free(base, 'grids', ch)
 rec = g.stamp(bytes(rec)); hdr, _ = genlib.hdr_ids(T, nid, W)
 item = bytearray(T['item']); item[0:W] = idb
 g.new.append((bytes(hdr), rec, bytes(item), nid)); g.rows.append(genlib._row(g, T, nid, W, tr))
-g.latest_edits = [('Latest', lambda raw: P.patch_grid(raw, lv, gr, nid, ch)[0])]; g.edits = []
+def _lp(raw):
+    # c4x-opusadds 2026-11-24: Snowdon HVAC/Plumbing/Facades 2026 stopped here with a raw AssertionError traceback ('grid name counter not unique');
+    # an unknown Latest layout is a clean refusal (nothing written), not a crash
+    try: return P.patch_grid(raw, lv, gr, nid, ch)[0]
+    except AssertionError as e: raise SystemExit('REFUSED: the Latest grid registries of this file do not match the known layout (%s); nothing written' % (e,))
+g.latest_edits = [('Latest', _lp)]; g.edits = []
 # item 188: Revit also rewrites the existing GridIntersection holder when the new grid crosses others (HVAC 2024 pair: element 379382). Opt-in: RVT_GRID_HOLDER=<id> copies that element's record+header from the TEMPLATE file.
 _hid = os.environ.get('RVT_GRID_HOLDER')
 if _hid:
