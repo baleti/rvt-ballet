@@ -24,8 +24,10 @@ def heading_wider(text, width, em, font, bold=False):
     """a heading wider than its column less 0.004 ft of padding, measured with the font (0.56 em per character without one). The estimate wrapped
     'Base Offset' / 'Top Offset' in Revit 2022 PDF rst_basic S205 where Revit keeps one line (every row 16 pt low). RVT_SCHED_MEASURE=0: estimate."""
     if os.environ.get('RVT_SCHED_MEASURE', '1') == '1':
-        from .viewdraw import _font
-        F = _font(font or 'Arial', bold)
+        try:
+            from .viewdraw import _font
+            F = _font(font or 'Arial', bold)
+        except ImportError: F = None
         if F is not None: return F.getlength(text) / 200.0 * em > width - 0.004
     return len(text) * 0.56 * em > width - 0.004
 
@@ -35,8 +37,10 @@ def char_break(word, width, em, font, bold=False):
     it fits or has a space (spaces wrap elsewhere). Revit 2022 PDF rme_basic M701: 'Manufacturer' (0.0852 ft at 10.4 pt) in a 0.0833 ft column prints
     'Manufactur' / 'er' and the heading row grows by a line (body 14 pt lower)"""
     if ' ' in word or len(word) < 2 or os.environ.get('RVT_SCHED_CHARWRAP', '1') != '1': return None
-    from .viewdraw import _font
-    F = _font(font or 'Arial', bold)
+    try:
+        from .viewdraw import _font
+        F = _font(font or 'Arial', bold)
+    except ImportError: return None
     if F is None: return None
     wd = lambda t: F.getlength(t) / 200.0 * em
     avail = width - 0.004
