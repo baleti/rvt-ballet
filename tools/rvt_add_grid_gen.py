@@ -17,16 +17,21 @@ if str(_lg0.year_of(base)) == '2026' and ea != eb:
 tr = (ea, eb, eb)
 nid = g.nextid; g.nextid += 1; W = 8; idb = nid.to_bytes(W, 'little'); L = {nn: (o, e) for nn, o, e, _ in T['log']}
 rec = bytearray(T['rec']); rec[4:12] = idb; genlib.rep(rec, T['tid'].to_bytes(W, 'little'), idb)
-name = bytes(rec[L['DatumPlane.m_text'][0]:L['DatumPlane.m_text'][1]]); ch = name[4:5].decode()
-if len(name) != 6: raise AssertionError('template grid name is not a single character (m_text span %d bytes, %r): the Latest name-counter grammar is only known for single-letter names (HVAC numeric names need a new pair, queue 189b); nothing written' % (len(name), name))
+name = bytes(rec[L['DatumPlane.m_text'][0]:L['DatumPlane.m_text'][1]]); _nc = struct.unpack_from('<I', name, 0)[0] if len(name) >= 4 else 0
+# c4x-opusadds 2026-11-24: m_text = u32 char count + UTF-16 text; multi-character names ('10', Revit 2026 HVAC witness) allowed since patch_grid's
+# 0xb8 grid counter rewrite is byte-equal to Revit's Latest for a length-changing name
+if not (1 <= _nc <= 16 and len(name) == 4 + 2 * _nc): raise SystemExit('REFUSED: template grid name field has an unknown layout (%d bytes, %r); nothing written' % (len(name), name))
+ch = name[4:].decode('utf-16-le')
 import rvt_name_guard; rvt_name_guard.require_free(base, 'grids', ch)
 rec = g.stamp(bytes(rec)); hdr, _ = genlib.hdr_ids(T, nid, W)
 item = bytearray(T['item']); item[0:W] = idb
 g.new.append((bytes(hdr), rec, bytes(item), nid)); g.rows.append(genlib._row(g, T, nid, W, tr))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); import rvtballet.fastquery as _FQ
+_gn = list(_FQ.levels_grids(base)['grids'])
 def _lp(raw):
     # c4x-opusadds 2026-11-24: Snowdon HVAC/Plumbing/Facades 2026 stopped here with a raw AssertionError traceback ('grid name counter not unique');
     # an unknown Latest layout is a clean refusal (nothing written), not a crash
-    try: return P.patch_grid(raw, lv, gr, nid, ch)[0]
+    try: return P.patch_grid(raw, lv, gr, nid, ch, grid_names=_gn)[0]
     except (AssertionError, IndexError, KeyError, ValueError, struct.error) as e: raise SystemExit('REFUSED: the Latest grid registries of this file do not match the known layout (%s); nothing written' % (e,))
 g.latest_edits = [('Latest', _lp)]; g.edits = []
 # item 188: Revit also rewrites the existing GridIntersection holder when the new grid crosses others (HVAC 2024 pair: element 379382). Opt-in: RVT_GRID_HOLDER=<id> copies that element's record+header from the TEMPLATE file.

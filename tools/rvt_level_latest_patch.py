@@ -237,8 +237,21 @@ def patch_grid(raw, levels, grids, new_id, new_char, grid_names=None):
         for x in re.finditer(rb'([\x01-\x10])\x00\x00\x00((?:[\x20-\x7e]\x00){1,16})' + tail, raw):
             k = x.group(1)[0]; txt = x.group(2).decode('utf-16-le')
             if len(txt) == k and txt in grid_names and _succ(txt) == new_char and len(new_char) == len(txt): cand.append((x.start(2), len(x.group(2))))
-        assert len(cand) == 1, ('grid name counter not unique', len(cand))
-        rep = (cand[0][0], cand[0][1], new_char.encode('utf-16-le'))
+        if not cand:
+            # c4x-opusadds 2026-11-24 (Revit 2026 witness on Snowdon HVAC 2026, grids 1-9/A-E/B.1): the grid counter (tag 0xb8 below)
+            # held '0', NOT an existing grid name, and Revit wrote the new grid's name '10' into it, count and UTF-16 text together
+            # (1 -> 2 chars, +2 bytes), byte-equal to Revit's Latest. Used only when exactly one such counter exists.
+            # the byte before 7a e1 tags the counter's kind: 0xb8 = grid name in both Revit 2026 witnesses (Structural 'E', HVAC '0'); 0x68 level
+            # elevation, 0x6a sheet number, 0x90, 0xa4 are other counters with the same tail
+            allc = [x for x in re.finditer(rb'([\x01-\x10])\x00\x00\x00((?:[\x20-\x7e]\x00){1,16})\xb8\x7a\xe1\xff' + (rb'\xff' if IDW == 8 else b''), raw) if len(x.group(2)) == 2 * x.group(1)[0]]
+            # witnessed only for Revit's own choice: a numeric name = highest numeric grid name + 1 ('10' after 1-9); anything else stays refused
+            _nums = [int(n_) for n_ in grid_names if n_.isdigit()]
+            assert new_char.isdigit() and _nums and int(new_char) == max(_nums) + 1, ('grid name counter: %r is not the next numeric grid name (not witnessed)' % new_char, 0)
+            assert len(allc) == 1, ('grid name counter not unique', len(allc))
+            rep = (allc[0].start(1), 4 + len(allc[0].group(2)), struct.pack('<I', len(new_char)) + new_char.encode('utf-16-le'))
+        else:
+            assert len(cand) == 1, ('grid name counter not unique', len(cand))
+            rep = (cand[0][0], cand[0][1], new_char.encode('utf-16-le'))
     if rep is None:
         assert len(mm) == 1, ('grid name counter not unique', len(mm))
         rep = (mm[0].start(1), 1, new_char.encode())
