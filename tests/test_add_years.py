@@ -5,7 +5,7 @@ import os, sys, subprocess, tempfile, unittest, glob
 CORPUS = os.environ.get('RVT_CORPUS', os.path.expanduser('~/rvt-research/corpus'))
 TOOL = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'rvt_add_clone.py')
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-CASES = [(2020, '18_rst_basic_sample_project.rvt', 512451), (2021, '26_Arch_Link_Model.rvt', 172320),
+CASES = [(2020, '18_rst_basic_sample_project.rvt', 975217), (2021, '26_Arch_Link_Model.rvt', 172320),
          (2022, '32_Arch_Link_Model.rvt', 172320), (2023, '38_Arch_Link_Model.rvt', 172320)]
 
 class AddYears(unittest.TestCase):

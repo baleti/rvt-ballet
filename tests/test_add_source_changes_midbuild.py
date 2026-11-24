@@ -6,8 +6,8 @@ if not os.path.exists(F): print('skip'); sys.exit(0)
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 with tempfile.TemporaryDirectory() as d:
     src = d + '/s.rvt'; shutil.copy(F, src); base = d + '/base.rvt'
-    r = subprocess.run([sys.executable, TOOL, src, base, '--src', '512451'], capture_output=True, text=True); assert r.returncode == 0, r.stdout + r.stderr
-    p = subprocess.Popen([sys.executable, TOOL, src, d + '/o.rvt', '--src', '512451'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    r = subprocess.run([sys.executable, TOOL, src, base, '--src', '975217'], capture_output=True, text=True); assert r.returncode == 0, r.stdout + r.stderr
+    p = subprocess.Popen([sys.executable, TOOL, src, d + '/o.rvt', '--src', '975217'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     t = time.time()
     while p.poll() is None and not [n for n in os.listdir(d) if '.part' in n] and time.time() - t < 600: time.sleep(0.005)
     n = os.path.getsize(src)
