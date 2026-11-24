@@ -18,7 +18,7 @@ class X(unittest.TestCase):
             new = sorted(set(i1) - set(i0)); self.assertEqual(len(new), 1)
             r = subprocess.run([sys.executable, E, a, b, 'del:%d' % new[0]], capture_output=True, text=True, cwd=os.path.dirname(E))
             if not os.path.exists(b):
-                self.assertRegex(r.stdout + r.stderr, r'(?i)refus|cannot|not'); return   # clean refusal is acceptable (fail closed)
+                self.assertRegex(r.stdout + r.stderr, r'(?i)refus|cannot|not'); self.skipTest('delete of the added wall refused fail-closed: ' + (r.stdout + r.stderr)[-200:])   # safe, but the round trip is unexercised
             i2 = G.file_geometry_index(b)
             self.assertEqual(set(i2), set(i0)); self.assertEqual({e for e, v in i2.items() if str(v) == 'SWall'}, {e for e, v in i0.items() if str(v) == 'SWall'})
         self.assertEqual(h0, hashlib.sha256(open(F, 'rb').read()).hexdigest())
