@@ -48,12 +48,29 @@ def test_title_row_over_each_segment(monkeypatch):
     assert len(t) == 1 and t[0]['halign'] == 1 and top(a) < t[0]['origin'][1] < top(b) + 0.1      # hangs from just over the row's top line
 
 
+class _FB(_F):
+    def rec(self, i):
+        r = super().rec(i)
+        if i == 1: r['fields']['m_aoAttrs'] = [{'obj': {}}, {'obj': {'m_bBold': 1}}]
+        return r
+
+
 def test_level_texts_twice_zero_elevation_once(monkeypatch):
-    # Revit 2022 / 2023 PDF of rst_advanced S-2.2: '03 - Floor', '7600' ... twice at one spot, the elevation '0' once
+    # Revit 2022 / 2023 PDF of rst_advanced S-2.2 (bold level attribute): '03 - Floor', '7600' ... twice at one spot, the elevation '0' once;
+    # rst_basic S205 (plain level attribute): once
     monkeypatch.setenv('RVT_GCS_DOUBLE', '1')
-    out = [p for p in gcsched.rebuild({}, _F([]), {'id': 1, 'scale': 100}, _prims()) if p['t'] == 'text' and p.get('gcs_page') == 0]
+    plain = [p for p in gcsched.rebuild({}, _F([]), {'id': 1, 'scale': 100}, _prims()) if p['t'] == 'text' and p.get('gcs_page') == 0]
+    assert sum(p['text'] == 'L2' for p in plain) == 2
+    out = [p for p in gcsched.rebuild({}, _FB([]), {'id': 1, 'scale': 100}, _prims()) if p['t'] == 'text' and p.get('gcs_page') == 0]
     n = lambda s: sum(p['text'] == s for p in out)
     assert (n('L1'), n('L2'), n('10'), n('0')) == (4, 4, 4, 2)          # two strips each
     monkeypatch.setenv('RVT_GCS_DOUBLE', '0')
-    out = [p for p in gcsched.rebuild({}, _F([]), {'id': 1, 'scale': 100}, _prims()) if p['t'] == 'text' and p.get('gcs_page') == 0]
+    out = [p for p in gcsched.rebuild({}, _FB([]), {'id': 1, 'scale': 100}, _prims()) if p['t'] == 'text' and p.get('gcs_page') == 0]
     assert sum(p['text'] == 'L2' for p in out) == 2
+
+
+def test_level_text_baselines_by_font():
+    assert gcsched.level_text_baselines('Arial') == (6.45, 13.05, 13.1)
+    assert gcsched.level_text_baselines('Arial Black') == (10.0, 17.6, 15.9)
+    v = gcsched.level_text_baselines('Verdana')                 # between the two by its win height
+    assert 6.45 < v[0] < 10.0 and gcsched.level_text_baselines(None) == (6.45, 13.05, 13.1)

@@ -39,6 +39,19 @@ def _type_name(f, eid):
     except Exception: return ''
 
 
+# measured Revit 2022 PDF baselines (pt): (name over line, elevation under line, 'Column Locations' under row top) per level font height
+_LT = {'arial': (6.45, 13.05, 13.1), 'arial black': (10.0, 17.6, 15.9)}
+_WIN = {'arial': 1.1172, 'arial black': 1.4102, 'trebuchet ms': 1.1611, 'georgia': 1.1362, 'verdana': 1.2153}
+
+
+def level_text_baselines(font):
+    """(name, elevation, location) baseline offsets in paper pt for the GCS level font; other fonts interpolate by their win height"""
+    k = (font or 'Arial').lower()
+    if k in _LT: return _LT[k]
+    h = _WIN.get(k, _WIN['arial']); t = (h - _WIN['arial']) / (_WIN['arial black'] - _WIN['arial'])
+    return tuple(a + t * (b - a) for a, b in zip(_LT['arial'], _LT['arial black']))
+
+
 def _is_zero(s):
     try: return float(str(s).replace(',', '').strip()) == 0.0
     except ValueError: return False
@@ -180,14 +193,20 @@ def rebuild(dr_, f, v, prims, vd=None):
         if font: t['font'] = font
         t.pop('layer', None); t['layer'] = 'text'
         out.append(t)
-    # text baselines (model mm): fitted on Revit 2022 PDF of rst_advanced S-2.2 (level name 10.0 pt over its line, elevation 17.6 pt under,
-    # 'Column Locations' 15.9 pt and the cell labels 24.6 pt under the row's top line, 1:100); RVT_GCS_TEXTFIT=0 keeps the 2020 PNG fit
-    if os.environ.get('RVT_GCS_TEXTFIT', '1') == '1': dn, de, dl, dc = 656.3 * k_, 317.4 * k_, 257.4 * k_, 564.7 * k_
-    else: dn, de, dl, dc = 472.9, 215.1, 215.1, 621.1
-    # strip texts start 7.3 pt (left) / 4.1 pt further (right) in from the strip edge (same PDFs: ours were 2.7 / 4.1 pt short)
-    xl, xrr = (245.0 * k_, 370.0 * k_) if os.environ.get('RVT_GCS_TEXTFIT', '1') == '1' else (150.0, 225.0)
-    # Revit 2022 and 2023 PDFs carry every level name and elevation text twice at the same spot, except an elevation reading 0 (once)
-    dbl = os.environ.get('RVT_GCS_DOUBLE', '1') == '1'
+    # left / right strip texts (Revit 2022 PDFs of rst_basic S205: level font Arial, side 30 mm; rst_advanced S-2.2: Arial Black bold, side 50 mm):
+    # baselines in paper pt, name over its level line / elevation under it / 'Column Locations' under its row's top line, grow with the LEVEL
+    # font's height (win ascent + descent, em): Arial 6.45 / 13.05 / 13.1, Arial Black 10.0 / 17.6 / 15.9 (interpolated by that height for other
+    # fonts); cell labels 24.6 pt under the row top in both. Strip texts start 0.049 x side width in (right strip 0.0745 x side after xr).
+    if os.environ.get('RVT_GCS_TEXTFIT', '1') == '1':
+        n_, e_, c_ = level_text_baselines(lvl_font)
+        PT = 25.4 / 72 * 100 * k_                                    # model mm per paper pt
+        dn, de, dl, dc = (n_ + 8.6) * PT, (e_ - 8.6) * PT, (c_ - 8.6) * PT, 564.7 * k_
+        xl, xrr = 0.049 * side, 0.0745 * side
+    else: dn, de, dl, dc, xl, xrr = 472.9, 215.1, 215.1, 621.1, 150.0, 225.0
+    # Revit prints a BOLD level attribute (m_aoAttrs[1].m_bBold) by emitting every level name and elevation twice at one spot (an elevation
+    # reading 0 once): rst_advanced 2022 / 2023 PDFs; rst_basic's plain level texts appear once
+    a1 = (fl.get('m_aoAttrs') or [{}, {}])[1:2] or [{}]; a1 = a1[0].get('obj', a1[0]) if isinstance(a1[0], dict) else {}
+    dbl = os.environ.get('RVT_GCS_DOUBLE', '1') == '1' and bool(a1.get('m_bBold'))
     npages = (len(cols) + per - 1) // per
     for k in range(npages):
         k0 = len(out)
