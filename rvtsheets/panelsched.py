@@ -91,6 +91,22 @@ def circuit_cells(circ, nrows, heads):
     return out
 
 
+def switchboard_cells(circ, nrows, heads):
+    """(row, column, text, halign) of a switchboard's circuit rows (m_scheduleType 1): one row per slot, a circuit on its start slot's row, columns under
+    'Circuit Description' / '# of Poles' / 'Frame Size' / 'Trip Rating' / 'Load' (Revit 2024 PDF E307: 'P406 3 400 A 100 A 16190 VA')"""
+    out = []
+    col = lambda k: (heads.get(k) or [None])[0]
+    for s0, pv in circ.items():
+        r = s0 - 1
+        if not 0 <= r < nrows: continue
+        num = lambda k, fmt: (fmt % pv[k]) if isinstance(pv.get(k), (int, float)) and not isinstance(pv.get(k), bool) else None
+        for key, txt, ha in (('Circuit Description', pv.get('Load Name'), 0), ('# of Poles', num('Number of Poles', '%d'), 1),
+                             ('Frame Size', num('Frame', '%g A'), 1), ('Trip Rating', num('Rating', '%g A'), 1),
+                             ('Load', ('%d VA' % round(pv['Apparent Load'] / VA_INTERNAL)) if isinstance(pv.get('Apparent Load'), (int, float)) else None, 1)):
+            if col(key) is not None and txt: out.append((r, col(key), str(txt), ha))
+    return out
+
+
 def unit_text(nm, val):
     """value of a panel parameter as Revit prints it: power in VA (internal / VA_INTERNAL, integer), currents in A, else plain"""
     if not isinstance(val, float) or not nm: return _fmt(val)
@@ -187,8 +203,9 @@ def prims(f, inst_id, params=None):
         except Exception: pass
     names = _param_names()
     slots = td.get('m_numberOfSlots')
+    sw = td.get('m_scheduleType') == 1 and os.environ.get('RVT_PANEL_SWITCHBOARD', '1') == '1'
     if ncirc and isinstance(slots, int) and slots > 0 and os.environ.get('RVT_PANEL_SLOTROWS', '1') == '1':
-        ncirc = min(ncirc, (slots + 1) // 2)      # a two-column panel has slots / 2 circuit rows (E301: 42 slots -> 21 rows; the segment says 22, Revit draws 21)
+        ncirc = min(ncirc, slots if sw else (slots + 1) // 2)      # a two-column panel has slots / 2 circuit rows (E301: 42 slots -> 21 rows; the segment says 22, Revit draws 21); a switchboard (m_scheduleType 1) one row per slot (E307: 12)
     out = []; x0, y = float(org[0]), float(org[1])
     line = {'w': 0.085, 'rgb': [0, 0, 0], 'dash': None, 'pen': 1, 'halftone': False}
     for k, sec in enumerate(td.get('m_SectionData') or []):
@@ -215,7 +232,7 @@ def prims(f, inst_id, params=None):
             tail = next((i for i in range(2, len(cells)) if _has(cells[i])), len(hs))      # rows after the circuit block (Total Load / Total Amps) are kept as stored
             body = hs[:2] + [hs[2]] * ncirc + hs[tail:]; cells = cells[:2] + [[] for _ in range(ncirc)] + cells[tail:]; hs = body
             ckt_cols = sorted(int((_u(c) or {}).get('m_column') or 0) for rw in cells for c in rw if (_u(c) or {}).get('m_text') == 'CKT')
-            if os.environ.get('RVT_PANEL_CIRCUITS', '1') == '1' and len(ckt_cols) == 2:
+            if os.environ.get('RVT_PANEL_CIRCUITS', '1') == '1' and (len(ckt_cols) == 2 or (sw and len(ckt_cols) == 1)):
                 heads = {}
                 for rw in cells:
                     for c in rw:
@@ -223,7 +240,8 @@ def prims(f, inst_id, params=None):
                         if c.get('m_text'): heads.setdefault(c['m_text'].strip(), []).append(int(c.get('m_column') or 0))
                 heads = {k_: sorted(v_) for k_, v_ in heads.items()}
                 circ_rows = {}
-                for (rr, cc_, val_, ha_) in circuit_cells(circuits_by_slot(params, pv.get('Panel Name')), ncirc, heads): circ_rows.setdefault(rr, []).append((rr, cc_, val_, ha_))
+                cf = switchboard_cells if len(ckt_cols) == 1 else circuit_cells
+                for (rr, cc_, val_, ha_) in cf(circuits_by_slot(params, pv.get('Panel Name')), ncirc, heads): circ_rows.setdefault(rr, []).append((rr, cc_, val_, ha_))
         xs = [x0]
         for w in ws: xs.append(xs[-1] + w)
         yt = y
@@ -270,6 +288,9 @@ def prims(f, inst_id, params=None):
                     ox_ = xs[cc_] + 1.8 * PT_FT if ha_ == 0 else (xs[cc_] + xs[cc_ + 1]) / 2
                     out.append({'t': 'text', 'text': val_, 'origin': [ox_, yt - h / 2, 0], 'x': [1, 0, 0], 'size': sz_ * SIZE_K * 0.72 / 72.0 / 12.0,
                                 'font': fnt_, 'bold': False, 'halign': ha_, 'valign': 1, 'anchor': True, 'cond': [], 'gs': None, 'elem': inst_id})
+            if sw and len(ckt_cols) == 1 and 2 <= ri < 2 + (ncirc or 0) and ckt_cols[0] + 1 < len(xs):       # switchboard: circuit numbers 1..slots, one per row (E307)
+                out.append({'t': 'text', 'text': str(ri - 1), 'origin': [(xs[ckt_cols[0]] + xs[ckt_cols[0] + 1]) / 2, yt - h / 2, 0], 'x': [1, 0, 0], 'size': float(sst.get('m_textSize') or 9.0) * SIZE_K * 0.72 / 72.0 / 12.0,
+                            'font': sst.get('m_fontName') or 'Arial', 'bold': False, 'halign': 1, 'valign': 1, 'anchor': True, 'cond': [], 'gs': None, 'elem': inst_id})
             if len(ckt_cols) == 2 and 2 <= ri < 2 + (ncirc or 0) and os.environ.get('RVT_PANEL_CKT', '1') == '1':
                 # two-column panel: circuit numbers 1, 3, 5... on the left, 2, 4, 6... on the right, one pair per circuit row (Revit 2024 PDF E301)
                 n_ = 2 * (ri - 2) + 1

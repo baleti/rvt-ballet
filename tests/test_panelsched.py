@@ -98,3 +98,28 @@ def test_panel_header_from_type_feeder_and_distribution_system():
     t = panelsched.panel_totals(F({}), 1, params, pv)
     assert t['Supply From'] == 'MB13' and t['Number of Phases'] == 3 and t['Number of Wires'] == 4
     assert t['Mounting'] == 'Recessed' and t['Enclosure'] == 'Type 1' and 'Mains' not in t          # the instance's own Mains (200 A) wins over the type's
+
+
+def test_switchboard_one_row_per_slot():
+    heads = {'CKT': [1], 'Circuit Description': [2], '# of Poles': [3], 'Frame Size': [4], 'Trip Rating': [5], 'Load': [6]}
+    circ = {1: {'Load Name': 'P406', 'Number of Poles': 3, 'Frame': 400.0, 'Rating': 100.0, 'Apparent Load': 16190 * VA},
+            2: {'Load Name': 'P407', 'Number of Poles': 3, 'Frame': 400.0, 'Rating': 100.0, 'Apparent Load': 14419 * VA}, 13: {'Load Name': 'X'}}
+    got = {(r, c): t for r, c, t, ha in panelsched.switchboard_cells(circ, 12, heads)}
+    assert got[(0, 2)] == 'P406' and got[(0, 3)] == '3' and got[(0, 4)] == '400 A' and got[(0, 5)] == '100 A' and got[(0, 6)] == '16190 VA'
+    assert got[(1, 2)] == 'P407' and not any(r >= 12 for r, c in got)        # slot 13 is outside a 12-slot switchboard
+
+
+def test_switchboard_body_rows_and_numbers(monkeypatch):
+    monkeypatch.setattr(panelsched, '_param_names', lambda: {})
+    body = {'m_rows': [{'m_dHeight': 0}, {'m_dHeight': 40 * FT}, {'m_dHeight': 13.5 * FT}, {'m_dHeight': 13.5 * FT}],
+            'm_cols': [{'m_dWidth': 0}, {'m_dWidth': 34 * FT}, {'m_dWidth': 100 * FT}],
+            'm_oStyle': {'m_textSize': 9.0, 'm_horizontalAlignment': 1, 'm_verticalAlignment': 8},
+            'm_tableCells': [{'m_arrCells': []}, {'m_arrCells': [cell(1, 'CKT', h=1, v=8), cell(2, 'Circuit Description', h=1, v=8)]}, {'m_arrCells': []},
+                             {'m_arrCells': [cell(1, 'Legend:')]}]}
+    view = {'fields': {'m_targetId': 77, 'm_oTableData': {'m_SectionData': [{'m_rows': [], 'm_cols': []}, body], 'm_numberOfSlots': 12, 'm_scheduleType': 1}}}
+    inst = {'fields': {'m_scheduleId': 5, 'm_origin': {'m_xyz': [0.0, 0.0, 0.0]}, 'm_segments': [{'m_numberOfCircuitRows': 21}]}}
+    out = panelsched.prims(F({5: view, 9: inst}), 9, {77: {'params': {'Panel Name': 'MB23'}}})
+    nums = sorted(int(p['text']) for p in out if p['t'] == 'text' and p['text'].isdigit())
+    assert nums == list(range(1, 13))                                   # 12 slots -> 12 rows numbered 1..12 (a panelboard would get 6 rows)
+    leg = [p for p in out if p['t'] == 'text' and p['text'] == 'Legend:'][0]
+    assert abs(leg['origin'][1] - (-(40 + 13 * 13.5) + 1.8) * FT) < 1e-9          # Legend row after 12 circuit rows (section valign 8: bottom + pad)
