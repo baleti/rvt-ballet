@@ -34,6 +34,10 @@ if _fy == 2026 and not os.environ.get('RVT_ADD26_EXPERIMENT'): sys.exit('REFUSED
 if _fy == 2024 and os.environ.get('RVTGEN_INPLACE'):      # in-place layout opened only on a 2024 file saved by Revit (build stamp 20231029); all 3 originals (stamp 20230206) were CorruptModel
     _st = _re.findall(r'(20\d{6})_\d{4}\(x\d+\)', _bfi)
     if not _st or int(_st[0]) < 20231029: sys.exit('REFUSED: in-place add needs a 2024 file saved by Revit build >= 20231029 (BasicFileInfo stamp %s); originals were CorruptModel in the VM; nothing written' % (_st[:1],))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rvt_writer_ledger as _led
+_m = _led.refuse_if_chained(src)
+if _m: sys.exit(_m)
 if not os.environ.get('RVT_ADD_WORKSHARED_FORCE'):      # workshared models carry worksets + central link the writer does not maintain (same rule as rvt_add_clone and the in-place save)
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
     from rvtballet.save import worksharing_state
@@ -104,4 +108,5 @@ if _rc == 0 and os.path.exists(dst) and os.environ.get('RVT_MEMBER_CAP') != '0':
 if _rc == 0 and os.path.exists(dst):      # c3x-opusjudge 2026-11-23: new wall header parents must exist and be sorted (Site 2026: dangling parent 0 = Revit silently dropped the wall)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import rvt_parents_check as _pc
     _pc.gate(src, dst)
+    if os.path.exists(dst): _led.record(dst)
 sys.exit(_rc)
