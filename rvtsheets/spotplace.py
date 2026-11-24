@@ -37,3 +37,16 @@ def place(a, off, Mv, ang, dirx, scale, neg_enabled=True):
         b += np.array([ca, sa]) * (0.0115 * sc)
     halign = 0 if ((abs(ang) < 0.5 and not endh) or neg) else 2
     return b, halign
+
+
+PDF_SHIFT_FT = 2.26 / 304.8      # paper feet
+
+
+def pdf_shift(b, ang, halign, scale):
+    """leaderless spot text moved 2.26 mm (paper) back against the direction it extends from its anchor: the offsets above were fitted on
+    Revit's DXF insertion points, Revit's PDF prints the text that much nearer (Snowdon Structural S107 2024 PDF: 23 horizontal spots +6 pt,
+    10 rotated end-aligned -6 pt along the text). RVT_SPOT_PDFSHIFT=0 disables."""
+    import os
+    if os.environ.get('RVT_SPOT_PDFSHIFT', '1') != '1': return b
+    d = np.array([math.cos(ang), math.sin(ang)]) * (1.0 if halign == 0 else -1.0)
+    return np.asarray(b, dtype=float) - d * PDF_SHIFT_FT * (scale or 1)

@@ -275,6 +275,7 @@ class Annotations:
                         elif ang <= -math.pi / 2 + 1e-9: ang += math.pi
                 except Exception: pass
                 b, hal_ = spotplace.place(a, off, Mv, ang, dirx_, scale, os.environ.get('RVT_SPOT_NEG', '1') == '1')
+                b = spotplace.pdf_shift(b, ang, hal_, scale)
             opt = ob(tf.get('m_oLinFormatOptions')) or {}
             txt = units.fmt_length(self._spot_z(fl, P), opt, self.proj_len)
             return [{'t': 'text', 'text': txt, 'origin': b.tolist(), 'x': [math.cos(ang), math.sin(ang)], 'size': size, 'font': font.get('name') or 'Arial',
