@@ -1161,13 +1161,15 @@ def _set_type_eid(ed, src, o):
         c_new, c_old = int(z['cat'][ix[o['target']]]), int(z['cat'][ix[old]])
     except Exception: raise EditError('type parameter edit refused: cannot read the categories of target %d and of the current value %d; nothing was changed' % (o['target'], old))
     if c_new != c_old: raise EditError('target %d has category id %d but the parameter currently points at category id %d: refused' % (o['target'], c_new, c_old))
-    nb = struct.pack('<Q', o['target']); offs = {}
+    w = ev[0][3] - ev[0][2]      # c4x-opusyears 116: 4-byte ids on Revit 2020-2023 files (8 on 2024+); the year gate still refuses 2020-2023 writes by default
+    if w not in (4, 8) or (w == 4 and not 0 < o['target'] < 2 ** 31): raise EditError('unexpected element-id field width %d (or target id does not fit it); nothing was changed' % w)
+    nb = struct.pack('<Q' if w == 8 else '<I', o['target']); offs = {}
     for l in log:
-        if l[1] in ('NamedParam.m_elemId', 'Identifier.m_id64') and l[3] - l[2] == 8:
+        if l[1] in ('NamedParam.m_elemId', 'Identifier.m_id64') and l[3] - l[2] == w:
             v = _eid_val(l[4]) if l[1] == 'NamedParam.m_elemId' else int(str(l[4]))
             if v == old: offs[l[2]] = nb
     if ev[0][2] not in offs: raise EditError('internal: the parameter value field was not located; nothing was changed')
-    ed._rec_edit(o['eid'], [(off, 8, b) for off, b in sorted(offs.items())])
+    ed._rec_edit(o['eid'], [(off, w, b) for off, b in sorted(offs.items())])
     _hdr_follow(ed, o['eid'], old, o['target'], 'set_type_eid')      # c3x-opusjudge 2026-11-23: Revit pair c1xeid swaps 579117 -> 579118 in m_deletion too; ours kept 579117
 
 
