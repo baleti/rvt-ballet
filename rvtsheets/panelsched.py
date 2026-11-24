@@ -10,6 +10,7 @@ from .reader import ob, INVALID
 PT_FT = 1 / 72.0 / 12.0
 HALIGN = {0: 0, 1: 1, 2: 2}       # TableCellStyle m_horizontalAlignment: 0 left, 1 centre ('CKT', 'Circuit Description'), 2 right ('Location:'), Revit 2024 PDF E301
 VALIGN = {0: 0, 4: 1, 8: 2}       # m_verticalAlignment: 0 top ('Notes:'), 4 middle, 8 bottom (body heading row: text on the row's bottom)
+AMP_PARAMS = {'Mains', 'MCB Rating'}      # printed with the current unit ('200 A', '225 A' in Revit's PDF)
 SIZE_K = 19.0 / 18.0               # printed size = m_textSize x 19/18 (9 -> 9.5 pt, 18 -> 19 pt in Revit's PDF)
 
 
@@ -71,7 +72,10 @@ def prims(f, inst_id, params=None):
                 txt = c.get('m_text')
                 if not txt and str(c.get('m_cellType')) == '2':
                     pid = f.eid(c.get('m_paramId')); nm = names.get(pid)
-                    txt = _fmt(pv.get(nm)) if nm else ''
+                    val = pv.get(nm) if nm else None
+                    if isinstance(val, int) and not isinstance(val, bool) and val > 0 and (params or {}).get(val):      # an element id (Distribution System 84111): its name ('120/208 Wye')
+                        val = ((params[val].get('params') or {}).get('Type Name')) or val
+                    txt = _fmt(val) + (' A' if nm in AMP_PARAMS and isinstance(val, float) else '') if val is not None else ''
                 if not txt: continue
                 ci = int(c.get('m_column') or 0)
                 if ci <= 0: continue
