@@ -74,6 +74,21 @@ def _column_fill(vd, f, eid):
     except Exception: return None
 
 
+def attr_font(f, fl, k):
+    """font name of the k-th text attribute of a graphical column schedule view (m_aoAttrs[k].m_fontId -> FontElem m_pFont.m_name; order title,
+    level, location as m_titleTextInfo / m_levelTextInfo / m_locationTextInfo): rst_advanced has 'Courier New', 'Arial Black', 'Arial' and
+    Revit's 2022 PDF prints the level names / elevations in Arial-Black, 'Column Locations' in ArialMT"""
+    try:
+        at = fl.get('m_aoAttrs') or []
+        if k >= len(at): return None
+        a = at[k].get('obj', at[k]) if isinstance(at[k], dict) else {}
+        r = f.rec(f.eid(a.get('m_fontId')))
+        ft = (r or {'fields': {}})['fields'].get('m_pFont') or {}
+        ft = ft.get('obj', ft) if isinstance(ft, dict) else {}
+        return ft.get('m_name') or None
+    except Exception: return None
+
+
 def rebuild(dr_, f, v, prims, vd=None):
     """prims of the stored drawing -> prims of the schedule table"""
     r = f.rec(v['id']); fl = r['fields'] if r else {}
@@ -94,6 +109,7 @@ def rebuild(dr_, f, v, prims, vd=None):
     levels = sorted([d for d in lev.values() if 'y' in d and d['texts']], key=lambda d: -d['y'])
     if not levels: return prims
     tmpl = dict(levels[0]['texts'][0]); tmpl['size'] = (fl.get('m_textSize') or 0.0078740157) * sc          # 2.4 mm paper text
+    lvl_font = attr_font(f, fl, 1) if os.environ.get('RVT_GCS_LEVELFONT', '1') == '1' else None
     top = levels[0]['y'] + above; bot = levels[-1]['y'] - below; loc = bot + between      # bot = bottom edge of the 'Column Locations' row
     page_h = top - bot; pitch = page_h + between
     # cell label and columns
@@ -113,8 +129,9 @@ def rebuild(dr_, f, v, prims, vd=None):
     line = {'w': 0.1, 'rgb': [0, 0, 0], 'dash': None, 'pen': 1, 'halftone': False}
     def L(x0, y0, x1, y1, page_y):
         out.append({'t': 'line', 'pts': [[x0 / FT, (y0 + page_y) / FT], [x1 / FT, (y1 + page_y) / FT]], 'style': dict(line), 'layer': 'symbolic', 'paper': False, 'part': 'frame', 'elem': v['id']})
-    def T(s, x, y, page_y, halign):
+    def T(s, x, y, page_y, halign, font=None):
         t = dict(tmpl); t.update({'text': s, 'origin': [x / FT, (y + page_y) / FT], 'halign': halign, 'valign': 0, 'anchor': True, 'elem': v['id'], 'cat': None, 'part': 'text'})
+        if font: t['font'] = font
         t.pop('layer', None); t['layer'] = 'text'
         out.append(t)
     npages = (len(cols) + per - 1) // per
@@ -129,7 +146,8 @@ def rebuild(dr_, f, v, prims, vd=None):
         for x0 in (150, xr + 225):
             for lv in levels:
                 names_ = lv['texts']
-                if len(names_) >= 2: T(names_[0]['text'], x0, lv['y'] + 472.9, py, 0); T(names_[1]['text'], x0, lv['y'] - 215.1, py, 0)
+                if len(names_) >= 2:
+                    T(names_[0]['text'], x0, lv['y'] + 472.9, py, 0, lvl_font); T(names_[1]['text'], x0, lv['y'] - 215.1, py, 0, lvl_font)
             T('Column Locations', 150 if x0 == 150 else xr + 225, loc - 215.1, py, 0)
         for j, (lab, ids) in enumerate(part):
             cx = side + j * mesh + mesh / 2
