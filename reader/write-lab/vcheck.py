@@ -253,7 +253,9 @@ def main():
             _f0max={pn:max(v) for pn,v in f0s.items()}
             # b38 (same pair, (1260,1260,1260): 1260 is a modification episode never used as f0 in /39) was ALSO dropped: f0 must EQUAL the partition max f0.
             _dr=[(i,wh_o.get(i),tuple(tr_o[i])) for i in sorted(set(tr_o)-set(tr_s)) if wh_o.get(i) in _f0max and tr_o[i][0]!=_f0max[wh_o.get(i)]]
-            if _dr: E('%d new elements have an ElemTable creation episode f0 that is not their partition\'s newest creation episode (%s), e.g. %s: Revit drops such elements silently (VM b35 older f0, b38 unused newer f0)'%(len(_dr),{p_:_f0max[p_] for _,p_,_t in _dr},_dr[:2]))
+            # DOWNGRADED to WARN 2026-11-24 15:xx (c4x-opusadds): the 74-pair scan finds VM PASS outputs with the same pattern on 2020-2022 files
+            # (2020 text fixedwriter, 2021 door editlab, ...); the rule is only proven on the 2026 vendor Electrical pair. Scope being refined.
+            if _dr: W('%d new elements have an ElemTable creation episode f0 that is not their partition\'s newest creation episode (%s), e.g. %s: Revit drops such elements silently (VM b35 older f0, b38 unused newer f0)'%(len(_dr),{p_:_f0max[p_] for _,p_,_t in _dr},_dr[:2]))
             for i in sorted(set(tr_o)-set(tr_s)):
                 pn=wh_o.get(i)
                 if pn is None: W('new element %d: no header found in any partition'%i)
