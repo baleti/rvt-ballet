@@ -1140,9 +1140,19 @@ def _section_visible(P, bs, O, Mv, v, scale):
     e0 = min(float(P[0] @ ax), float(P[-1] @ ax)); e1 = max(float(P[0] @ ax), float(P[-1] @ ax))
     if 0 < lo - e0 <= tol: lo = e0
     if 0 < e1 - hi <= tol: hi = e1
+    act = (bs.get('m_boundActive') or [[1, 1]])[0]
+    extended = False
+    if len(P) == 2 and all(act) and os.environ.get('RVT_SECTION_EXTEND', '1') == '1':
+        # a straight section whose stored front cut is shorter than its view's crop width: Revit draws the line over the whole width (Snowdon Plumbing
+        # P100: front cut 11.9 ft, crop 76 ft; Revit's line and heads at the crop ends). The end nearer each bound moves out to it.
+        P = np.array(P, float)
+        for i_ in (0, 1):
+            t_ = float(P[i_] @ ax); other = float(P[1 - i_] @ ax)
+            tgt = hi if t_ >= other else lo
+            if (tgt - t_) * (1 if t_ >= other else -1) > tol: P[i_] = P[i_] + (tgt - t_) * ax; extended = True
     rects = []
     cr = crop_rect_uv(v)
-    if cr is not None and max(P[:, 0].max() - cr[2], cr[0] - P[:, 0].min(), P[:, 1].max() - cr[3], cr[1] - P[:, 1].min()) < 3.0 * scale / 96.0:
+    if cr is not None and not extended and max(P[:, 0].max() - cr[2], cr[0] - P[:, 0].min(), P[:, 1].max() - cr[3], cr[1] - P[:, 1].min()) < 3.0 * scale / 96.0:
         return P         # cropped plan whose crop hardly cuts the line (Commercial Level 1, view 32: Revit shows the full line, heads at both ends): unchanged (rule unknown)
     if cr is not None:
         ins = 0.2375 / 12 * scale

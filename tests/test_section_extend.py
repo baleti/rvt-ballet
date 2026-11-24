@@ -1,0 +1,31 @@
+"""plan section lines span the section view's crop width (m_boundedSpace), extended when the stored front cut is shorter (Revit 2024 PDF
+Snowdon Plumbing P100: front cut 11.9 ft, crop 76 ft, Revit draws the long line) and clipped when it is longer (Commercial, existing rule)"""
+import os, sys
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from rvtsheets.annot import _section_visible
+
+BS = {'m_orig': [-73.4, -3.88, 28.0], 'm_basis': [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0]],
+      'm_boundOffset': [[49.14, -26.98], [-17.6, -48.2], [8.0, 0.0]], 'm_boundActive': [[1, 1], [1, 1], [1, 0]]}
+V = {'kind': 'plan', 'crop': {}}
+
+
+def test_short_front_cut_extends_to_crop_width():
+    P = np.array([[-73.4, 19.04], [-73.4, 7.19]])
+    Q = _section_visible(P, BS, np.zeros(3), np.eye(3), V, 96)
+    assert np.allclose(Q, [[-73.4, 45.26], [-73.4, -30.86]], atol=1e-6)        # head end (first point) at the far bound, tail at the near one
+
+
+def test_extension_switch_and_inactive_crop():
+    P = np.array([[-73.4, 19.04], [-73.4, 7.19]])
+    os.environ['RVT_SECTION_EXTEND'] = '0'
+    try: assert np.allclose(_section_visible(P, BS, np.zeros(3), np.eye(3), V, 96), P)
+    finally: os.environ.pop('RVT_SECTION_EXTEND')
+    bs = dict(BS, m_boundActive=[[1, 0], [1, 1], [1, 0]])                     # crop width not active: the stored line stays
+    assert np.allclose(_section_visible(P, bs, np.zeros(3), np.eye(3), V, 96), P)
+
+
+def test_long_front_cut_still_clipped():
+    P = np.array([[-73.4, 60.0], [-73.4, -40.0]])
+    Q = _section_visible(P, BS, np.zeros(3), np.eye(3), V, 96)
+    assert np.allclose(Q, [[-73.4, 45.26], [-73.4, -30.86]], atol=1e-6)
