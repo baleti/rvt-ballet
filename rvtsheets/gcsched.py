@@ -53,13 +53,44 @@ def split_wide(ps, width):
     return [p for p in ps if not any(p is w for w in wide)], wide
 
 
+_FLOORS = {}
+def _floor_boxes(f):
+    """bounding boxes (min, max, feet) of the model's floors, once per file"""
+    k = id(f)
+    if k not in _FLOORS:
+        import rvt_elemmesh as E
+        out = []
+        for r in f.recs('Floor'):
+            try:
+                bb = E.element_mesh(f.g, r['id']).get('bbox')
+                if bb: out.append((np.asarray(bb[0], float), np.asarray(bb[1], float)))
+            except Exception: pass
+        _FLOORS.clear(); _FLOORS[k] = out
+    return _FLOORS[k]
+
+
+def trim_top(c0, c1, floors, eps=0.01):
+    """top of a column member cut by a floor it reaches into: a floor whose plan box holds the column's centre and whose thickness spans the
+    column top lowers the top to the floor's underside (Revit 2022 / 2023 PDFs of rst_advanced S-2.x: each storey's member stops 300 mm, the
+    'Generic Concrete 300mm' slab, under the next level)"""
+    cx, cy = (c0[0] + c1[0]) / 2, (c0[1] + c1[1]) / 2; top = c1[2]
+    for a, b in floors:
+        if a[0] - eps <= cx <= b[0] + eps and a[1] - eps <= cy <= b[1] + eps and a[2] - eps <= top <= b[2] + eps and c0[2] + eps < a[2] < top:
+            top = a[2]
+    return top
+
+
 def _column_box(f, eid):
-    """(smaller horizontal extent, z0, z1) of the column's solid in feet"""
+    """(smaller horizontal extent, z0, z1) of the column's solid in feet; z1 cut back to the underside of a floor it runs into"""
     try:
         import rvt_elemmesh as E
         bb = E.element_mesh(f.g, eid).get('bbox')
-        d = np.asarray(bb[1], float) - np.asarray(bb[0], float)
-        return float(min(d[0], d[1])), float(bb[0][2]), float(bb[1][2])
+        c0, c1 = np.asarray(bb[0], float), np.asarray(bb[1], float); d = c1 - c0
+        z1 = float(c1[2])
+        if os.environ.get('RVT_GCS_FLOORCUT', '1') == '1':
+            try: z1 = float(trim_top(c0, c1, _floor_boxes(f)))
+            except Exception: pass
+        return float(min(d[0], d[1])), float(c0[2]), z1
     except Exception: return None
 
 

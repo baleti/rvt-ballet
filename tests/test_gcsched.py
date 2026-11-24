@@ -30,3 +30,13 @@ def test_pages_and_cells():
     xs = sorted(p['pts'][0][0] for p in cols)
     assert abs(xs[1] - xs[0] - 0.0984252 * 304.8 * 100 / 304.8) < 1e-6 or abs(xs[2] - xs[0]) > 0     # 2 on page 1 (one mesh apart), 1 on page 2
     assert min(p['pts'][0][1] for p in cols) < -9              # page 2 is below page 1
+
+
+def test_member_top_cut_by_floor():
+    import numpy as np
+    c0, c1 = np.array([0.0, 0.0, 0.0]), np.array([1.5, 1.5, 12.467])                     # one storey, 3800 mm
+    slab = (np.array([-50.0, -50.0, 12.467 - 0.984]), np.array([50.0, 50.0, 12.467]))    # 300 mm floor whose top is the next level
+    assert abs(gcsched.trim_top(c0, c1, [slab]) - (12.467 - 0.984)) < 1e-9
+    away = (slab[0] + [200, 0, 0], slab[1] + [200, 0, 0])                                 # not over the column
+    above = (slab[0] + [0, 0, 5], slab[1] + [0, 0, 5])                                    # higher up
+    assert gcsched.trim_top(c0, c1, [away, above]) == 12.467
