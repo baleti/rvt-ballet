@@ -48,6 +48,9 @@ def split_segment(segments, inst_id, head_h, row_h):
     return (a, None if k == len(segments) - 1 else a + caps[k]), segments[k][0]
 
 
+ROOM_AREA = -1006902
+
+
 class Row(list):
     """a generated schedule row (group footer / blank line / grand total): text runs across the columns, never wraps"""
     kind = 'footer'
@@ -218,6 +221,9 @@ class Schedules:
                         if pl_.get('class') == 'Level' and isinstance((pl_.get('params') or {}).get('Elevation'), (int, float)):
                             lvl_ = (0, float(pl_['params']['Elevation']), disp_ or str(v))      # Levels sort by elevation, then name (Snowdon M002: Parking first, L1 - Block 35/37/43, .. R2)
                         elif disp_ and disp_ != str(v): v = disp_      # other element ids sort by their displayed name
+                    elif isinstance(v, str) and (af[fid].get('pname') == 'Level' or 'Level' in (af[fid].get('heading') or '')) and os.environ.get('RVT_SCHED_IDSORT', '1') == '1':
+                        el_ = self.level_elevations().get(v)
+                        if el_ is not None: lvl_ = (0, el_, v)      # spaces / rooms give their Level as its name: same elevation order (Snowdon HVAC M002 Space Schedule: Parking group first)
                     k = lvl_ or ((0, float(v), '') if isinstance(v, (int, float)) and not isinstance(v, bool) else (1, 0.0, str(v or '')))
                     sk.append((k, order))
             if d.get('filters') and os.environ.get('RVT_SCHED_FILTER', '1') == '1' and not self._passes(eid, d, p): continue
@@ -227,6 +233,19 @@ class Schedules:
         for i in reversed(range(max((len(r[1]) for r in out), default=0))):
             out.sort(key=lambda r: r[1][i][0] if i < len(r[1]) else (2, 0.0, ''), reverse=bool(out and i < len(out[0][1]) and out[0][1][i][1]))
         return group_rows(out, d, len(d['fields']))
+
+    def level_elevations(self):
+        """Level name -> elevation (memoised)"""
+        m = self.__dict__.get('_lvl_el')
+        if m is None:
+            m = {}
+            for x in self.params().values():
+                q = x.get('params') or {}
+                if x.get('class') == 'Level' and isinstance(q.get('Elevation'), (int, float)):
+                    nm = q.get('Name') if isinstance(q.get('Name'), str) else None
+                    if nm: m[nm] = float(q['Elevation'])
+            self._lvl_el = m
+        return m
 
     def _passes(self, eid, d, p):
         """schedule filters (m_filterArr: field id, internal type = API ScheduleFilterType + 2: 3 not equal, 9 does not contain, ...; value m_str / m_dbl); all must hold.
@@ -250,6 +269,8 @@ class Schedules:
         v = self.value(eid, fd, named)
         if v is None and fd['heading'].rstrip().endswith('?') and fd['param'] in self._raw(eid): v = False       # a Yes/No parameter stored as 0
         if v is None and fd['heading'].rstrip().endswith('?') and self._raw_has(eid, fd['param']): v = False
+        if v is None and fd['param'] == ROOM_AREA and os.environ.get('RVT_SCHED_NOTENCLOSED', '1') == '1' and (self.f.rec(eid) or {}).get('class') == 'RoomElem':
+            return 'Not Enclosed'          # a room / space without a computed area (Revit 2024 PDF Snowdon HVAC M002 Space Schedule: every space 'Not Enclosed')
         return self.fmt(v, fd['pname'])
 
     def _raw_has(self, eid, pid):
