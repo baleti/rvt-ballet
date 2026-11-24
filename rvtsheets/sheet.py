@@ -77,7 +77,7 @@ class SheetComposer:
         g = self.f.graphics(tb['symbol'])
         if g and g.get('class') == 'GElement':
             col = gfx.Collector(self.f)
-            for p in col.collect(g):
+            for p in self._expand_nested(col.collect(g)):
                 if p.get('t') == 'line' and os.environ.get('RVT_TB_REFLINES', '1') == '1' and (self.doc['gstyles'].get(p.get('gs')) or {}).get('cat') == -2000064: continue      # grey text-box guide lines of the family (category -2000064): not in Revit's print (Snowdon consultant boxes)
                 out += self._place(p, R, o, tb['id'])
             if col.unknown: out.append({'t': 'note', 'text': 'unknown graphics nodes %s' % col.unknown})
@@ -112,6 +112,32 @@ class SheetComposer:
         if flags & 0x800: return 2
         if flags & 0x400: return 1
         return 0
+
+    def _expand_nested(self, prims, depth=0):
+        """'instance' prims (a family nested in a title block / annotation symbol: GInstance + its transform, scale included) -> the nested
+        symbol's own graphics in the parent's coordinates, recursively. Without this a nested family drew nothing on the sheet (a nested
+        lettering family of 2335 strokes in a real title block; env RVT_TB_NESTED=0 restores)."""
+        out = []
+        for p in prims:
+            if p.get('t') != 'instance': out.append(p); continue
+            if os.environ.get('RVT_TB_NESTED', '1') != '1' or depth > 6: continue
+            g = self.f.graphics(p.get('symbol'))
+            if not g or g.get('class') != 'GElement': continue
+            Ri = np.asarray(p.get('R') if p.get('R') is not None else np.eye(3), float); oi = np.asarray(p.get('o') if p.get('o') is not None else [0, 0, 0], float)
+            k = float(abs(np.linalg.det(Ri))) ** (1 / 3) or 1.0
+            T = lambda pts: gfx.transform_pts(pts, Ri.tolist(), oi.tolist())
+            for q in self._expand_nested(gfx.Collector(self.f).collect(g), depth + 1):
+                if q.get('t') == 'image': continue                      # nested image placement not composed (not seen in a title block yet)
+                q = dict(q)
+                if q.get('pts'): q['pts'] = T(q['pts'])
+                if q.get('loops'): q['loops'] = [T(l) for l in q['loops'] if l]
+                if q.get('t') == 'text':
+                    if q.get('origin') is not None: q['origin'] = T([q['origin']])[0]
+                    for a in ('x', 'y'):
+                        if q.get(a) is not None: q[a] = (Ri @ np.asarray(q[a], float) / k).tolist()
+                    if q.get('size'): q['size'] = q['size'] * k
+                out.append(q)
+        return out
 
     def _place(self, p, R, o, eid):
         q = dict(p, elem=eid)
@@ -161,7 +187,7 @@ class SheetComposer:
         g = self.f.graphics(sid)
         if g and g.get('class') == 'GElement':
             col = gfx.Collector(self.f)
-            for p in col.collect(g):
+            for p in self._expand_nested(col.collect(g)):
                 if stretch_line and p['t'] == 'line' and len(p['pts']) == 2 and abs(p['pts'][0][1]) < 1e-6 and abs(p['pts'][1][1]) < 1e-6:
                     p = dict(p, pts=[[min(p['pts'][0][0], p['pts'][1][0]), 0, 0], [stretch_line, 0, 0]])
                 out += self._place(p, R, o, eid)
