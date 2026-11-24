@@ -233,6 +233,10 @@ def view_image(drawer, vid, width_px=1600, max_tris=2_000_000):
     hlr_sky = view_background(drawer, vid).get('m_type') == 512
     if hlr_sky: C = np.full_like(C, 255.0)           # hidden-line style: surfaces are neutral (white, shaded by the light) not material coloured
     sky = ((36, 62, 112), (125, 155, 195)) if hlr_sky else ((176, 197, 218), (232, 238, 244))      # Revit's 'sky' background: dark blue at the zenith fading to the horizon
+    bg_ = view_background(drawer, vid)
+    if bg_.get('m_type') == 256 and isinstance(bg_.get('m_backgroundColor'), int) and os.environ.get('RVT_BG_SOLID', '1') == '1':
+        cc_ = bg_['m_backgroundColor']; col_ = (cc_ & 255, (cc_ >> 8) & 255, (cc_ >> 16) & 255)
+        sky = (col_, col_)            # background type 256 = one solid colour (Revit 2024 PDF Snowdon Site G100 cover view: 242 grey, no sky gradient)
     b = c.get('bounds') or [[1, -1], [1, -1], [0, 0]]
     if persp:
         # crop bounds of a perspective view = tangents on the unit-distance plane: [[right, left], [top, bottom], ...]
@@ -429,8 +433,9 @@ def is_shaded_plan(v):
 
 
 def is_shaded(v):
-    """3D view drawn with a shaded style (ViewDisplayMgr.m_model.m_surfaces: 2 = hidden line, 4 = shading / realistic)"""
-    return v.get('kind') == '3d' and ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces') in (3, 4, 5, 6)
+    """3D view drawn with a shaded style (ViewDisplayMgr.m_model.m_surfaces: 2 = hidden line, 4 = shading / realistic; 7 as in sections: Revit 2024 PDF
+    Snowdon Site G100 'Cover Sheet View' is filled)"""
+    return v.get('kind') == '3d' and ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces') in ((3, 4, 5, 6, 7) if os.environ.get('RVT_SHADE7_3D', '1') == '1' else (3, 4, 5, 6))
 
 
 def view_svg(drawer, vid, width_px=1600):
