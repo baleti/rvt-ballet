@@ -8,7 +8,7 @@ from .svg import font_stack
 def _rgb(c): return '#%02x%02x%02x' % tuple(int(a) for a in (c or [0, 0, 0])[:3])
 
 
-MODEL_LAYERS = {'cut', 'projection', 'underlay', 'symbolic', 'symbolic_fill', 'cut_fill', 'surface_fill'}
+MODEL_LAYERS = {'cut', 'cut_fill_solid', 'projection', 'underlay', 'symbolic', 'symbolic_fill', 'cut_fill', 'surface_fill'}
 
 
 def bounds(prims, model_only=True):
@@ -60,7 +60,7 @@ def _paper_len(pts, tx):
     return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(P, P[1:]))
 
 
-def body(prims, scale, tx, layer_order=('underlay', 'room_fill', 'symbolic_fill', 'cut_fill', 'surface_fill', 'projection', 'cut', 'symbolic', 'annotation_fill'), clip=None, mclip=False):
+def body(prims, scale, tx, layer_order=('underlay', 'room_fill', 'symbolic_fill', 'cut_fill_solid', 'cut_fill', 'surface_fill', 'projection', 'cut', 'symbolic', 'annotation_fill'), clip=None, mclip=False):
     """svg elements; tx(u, v) -> paper mm (x, y)"""
     out = []
     def D(pts): return ' '.join(('M' if i == 0 else 'L') + '%.3f %.3f' % tx(*p[:2]) for i, p in enumerate(pts))
@@ -110,6 +110,7 @@ def body(prims, scale, tx, layer_order=('underlay', 'room_fill', 'symbolic_fill'
                         if not keep_: continue
                         p = dict(p, segs=keep_)
         e = ' data-e="%s"' % p.get('elem')
+        if os.environ.get('RVT_SVG_LAYER') == '1': e += ' data-l="%s%s"' % (p.get('layer'), 'P%s' % p['pat'] if p.get('pat') is not None else '')      # debug: drawing layer of the prim (ink attribution per layer)
         if mclip and (p.get('layer') in MODEL_LAYERS or p.get('layer') == 'mask') and p.get('cat') != -2000150: e += ' clip-path="url(#cropclip)"'      # model content is cut at the crop region (Revit shows nothing of it beyond)
         if p['t'] == 'line':
             fp_ = fitted([p['pts']], p['style'], e)
@@ -117,7 +118,7 @@ def body(prims, scale, tx, layer_order=('underlay', 'room_fill', 'symbolic_fill'
             else: out.append('<path d="%s" %s%s/>' % (D(p['pts']), stroke(p['style']), e))
         elif p['t'] == 'segs':
             segs_ = p['segs']
-            if p.get('layer') in ('cut_fill', 'surface_fill', 'symbolic_fill') and abs(p['style'].get('w', 0) - 0.1) < 1e-6 and os.environ.get('RVT_DOTS', '1') == '1' and len(segs_) > 8:
+            if p.get('layer') in ('cut_fill', 'surface_fill', 'symbolic_fill') and p['style'].get('w', 0) <= 0.18 + 1e-6 and os.environ.get('RVT_DOTS', '1') == '1' and len(segs_) > 8:
                 # stipple dots (dashes shorter than 0.5 mm on paper: Sand, Concrete specks) are drawn as 0.3 mm black dots like Revit's export (1 px at 3000 px sheets), not as 0.1 mm slivers
                 dots, rest = [], []
                 for sg in segs_:

@@ -557,7 +557,9 @@ class Visibility:
                 if cr_ is not None: crop_v = (float(cr_[1]), float(cr_[3]))
             except Exception: crop_v = None
         out = {}; why = {}
+        _hide = {int(x) for x in os.environ.get('RVT_DBG_HIDE', '').split(',') if x.strip()}      # debug: element ids left out of every view
         for eid, e in self.info.info.items():
+            if _hide and eid in _hide: why[eid] = 'dbg_hide'; continue
             if not e['has_header'] and e['cls'] in ('Level', 'Grid') and not e['type']:
                 # some datums (2020 Residential level 'first floor') have no element header: category from the class, shown by default
                 e = dict(e, cat={'Level': -2000240, 'Grid': -2000220}[e['cls']], vflags=1, has_header=True)

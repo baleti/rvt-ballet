@@ -159,6 +159,17 @@ def _tess_fn():
 _FONTS = {}
 
 
+
+def _hatch_w(doc, scale):
+    """fill-pattern (hatch) line width: Revit draws pattern lines with pen 1 of the model pen table at the view scale (private 1:20/1:50
+    sections: 0.18 mm = 0.51 pt for every wall-layer hatch stroke, where pen 1 = 0.18 mm up to 1:50 and 0.1 mm at 1:100); RVT_HATCH_PEN1=0: fixed 0.1 mm"""
+    if os.environ.get('RVT_HATCH_PEN1', '0') != '1': return 0.1
+    try:
+        from .style import pen_mm
+        return pen_mm(doc, 1, scale or 100)
+    except Exception:
+        return 0.1
+
 class _ScaledFont:
     """a substitute font whose advances are scaled to the missing font's (measured mean width ratio on typical Revit label strings)"""
     def __init__(self, f, k): self.f, self.k = f, k
@@ -811,7 +822,7 @@ class ViewDrawer:
                     if pl.get('m_dir') and fl.get('R'):
                         dv = Mv @ (np.asarray(fl['R'], float) @ np.array([pl['m_dir'][0], pl['m_dir'][1], 0.0]))
                         if np.hypot(dv[0], dv[1]) > 1e-9: rot = math.atan2(dv[1], dv[0])
-                    prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale, view_rot=rot), 'style': {'w': 0.1, 'rgb': col if isinstance(col, list) else [0, 0, 0], 'dash': None},
+                    prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale, view_rot=rot), 'style': {'w': _hatch_w(self.doc, scale), 'rgb': col if isinstance(col, list) else [0, 0, 0], 'dash': None},
                                   'elem': eid, 'layer': 'symbolic_fill'})
                 elif 'placer' in fl and fl.get('edge_gs') not in (None, -1) and fl['edge_gs'] not in W.invisible_gs and self._region_rgb(fl['edge_gs'], res) not in (None, [255, 255, 255]):
                     # filled region type with a visible line style: its colour is the style's (Commercial 'Help Button' Solid Blue / Solid Black regions)
@@ -1061,15 +1072,21 @@ class ViewDrawer:
                 if fill and ov.get('halftone'):
                     from .style import HALFTONE_MIX
                     fill = dict(fill, color=[int(round(a + (255 - a) * HALFTONE_MIX)) for a in fill['color']])
+                cf_i = None
                 if fill:
                     reg = patterns.region([l for l in loops2 if len(l) > 3 and np.allclose(l[0], l[-1], atol=1e-6)])
                     pat = self.doc['fill_patterns'].get(fill['pattern'])
                     if reg is not None and pat:
                         if pat.get('solid'): prim['fill'] = fill['color']
-                        else: prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale), 'style': {'w': 0.1, 'rgb': fill['color'], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
+                        else: cf_i = len(prims); prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale), 'style': {'w': _hatch_w(self.doc, scale), 'rgb': fill['color'], 'dash': None}, 'elem': eid, 'layer': 'cut_fill', 'pat': 'C%s' % fill['pattern']})
                 if cid in (-2000011, -2000032, -2000035) and closed2 and (ev.get('detail_level') or 2) != 1 and (ov.get('cut_fg_visible') is not False or os.environ.get('RVT_CUTSURF', '1') == '1'):
+                    self._wl_done = False
                     try: self.wall_layers(eid, closed2, Mv, scale, res, ov, prims, st, cid)
                     except Exception: self.stats['layer_error'] += 1
+                    # RULE (private 1540 sections, 11 walls): a compound host's cut shows only its layers' materials; the whole-body hatch (category material) goes
+                    if self._wl_done and os.environ.get('RVT_COMPOUND_CUTFILL', '0') == '1' and ov.get('cut_fg_pattern') is None:
+                        if cf_i is not None: prims[cf_i] = dict(prims[cf_i], segs=[]); self.stats['body_hatch_dropped'] += 1
+                        prim.pop('fill', None)
                 prims.append(prim)
                 self.stats['cut_elements'] += 1
         if topo and v['kind'] == 'plan' and not is_rcp and os.environ.get('RVT_TOPO_OUTLINE', '1') == '1':
@@ -1782,7 +1799,7 @@ class ViewDrawer:
         if pat is not None and not pat.get('solid'):
             reg = patterns.region(loops)
             if reg is None: return []
-            return [{'t': 'segs', 'segs': patterns.hatch(reg, pat, scale, view_rot=0.0), 'style': {'w': 0.1, 'rgb': col, 'dash': None}, 'elem': eid, 'layer': 'symbolic_fill'}]
+            return [{'t': 'segs', 'segs': patterns.hatch(reg, pat, scale, view_rot=0.0), 'style': {'w': _hatch_w(self.doc, scale), 'rgb': col, 'dash': None}, 'elem': eid, 'layer': 'symbolic_fill'}]
         return [{'t': 'fill', 'loops': loops, 'color': col, 'pattern': pid, 'elem': eid, 'layer': 'symbolic_fill'}]
 
     def _region_rgb(self, gs, res):
@@ -1882,6 +1899,13 @@ class ViewDrawer:
                 return None
         st = self.doc['gstyles'].get(gs) or {}
         mid = ov.get('_mat')                                  # material of the cut body's faces (compound layers, families)
+        if mid in (None, -1) and cid in self.HOST_CATS and os.environ.get('RVT_COMPOUND_CUTFILL', '0') == '1':
+            cs_ = self._compound_of(eid)                       # compound host: the cut is its layers' materials, not the category's
+            ls_ = [ob(x) for x in (cs_ or {}).get('m_layers') or []]; ls_ = [l for l in ls_ if (l.get('m_layerWidth') or 0) > 1e-6]
+            if ls_:
+                si_ = cs_.get('m_structuralMaterialLayerIndex'); al_ = [ob(x) for x in cs_.get('m_layers') or []]
+                l_ = ls_[0] if len(ls_) == 1 else (al_[si_] if isinstance(si_, int) and 0 <= si_ < len(al_) else max(ls_, key=lambda l: l['m_layerWidth']))
+                mid = self.f.eid(l_.get('m_materialId'))
         if mid in (None, -1): mid = st.get('material', -1)
         if mid in (None, -1): mid = ((self.doc['categories'].get(cid) or {}).get('proj') or {}).get('material', -1)
         m = self.materials().get(mid) if mid not in (None, -1) else None
@@ -2048,7 +2072,7 @@ class ViewDrawer:
             if pat:
                 reg = patterns.region([loop])
                 if reg is not None and not pat.get('solid'):
-                    prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale), 'style': {'w': 0.1, 'rgb': cp.get('color') or [0, 0, 0], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
+                    prims.append({'t': 'segs', 'segs': patterns.hatch(reg, pat, scale), 'style': {'w': _hatch_w(self.doc, scale), 'rgb': cp.get('color') or [0, 0, 0], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
         self.stats['topo_poche'] += len(loops)
         return [loops]
 
@@ -2450,10 +2474,13 @@ class ViewDrawer:
         for l in order: edges.append(edges[-1] + l['m_layerWidth'] * (hi - lo) / tot)
         mats = self.materials(); reg = patterns.region([l for l in loops if len(l) > 3])
         if reg is None: return
+        self._wl_done = True
         from shapely.geometry import box, Polygon
         from shapely import affinity
         for i, l in enumerate(order):
             m = mats.get(self.f.eid(l.get('m_materialId'))) or {}
+            if not m and os.environ.get('RVT_COMPOUND_CUTFILL', '0') == '1':      # layer material <By Category>: the category's material
+                m = mats.get(((self.doc['categories'].get(cid) or {}).get('proj') or {}).get('material', -1)) or {}
             cp = (m.get('cut_pattern') or {}); pat = self.doc['fill_patterns'].get(cp.get('id')) if cp.get('id') is not None else None
             if os.environ.get('RVT_DBG_WL'): print('DBGWL', eid, i, self.f.eid(l.get('m_materialId')), bool(m), repr(cp)[:80], pat is not None, len(mats), flush=True)
             if ov.get('cut_fg_visible') is False:        # cut pattern switched off by the view: Revit still prints the material's surface (model) pattern in the layer (Commercial typ. parapet 196813: 'Brick' courses)
@@ -2466,12 +2493,16 @@ class ViewDrawer:
             if ov.get('cut_fg_visible') is False and getattr(self, '_rep_region', None) is not None and not self._rep_region.is_empty:
                 piece = piece.difference(self._rep_region)
                 if piece.is_empty: continue
+            if pat is not None and pat.get('solid') and os.environ.get('RVT_COMPOUND_CUTFILL', '0') == '1':       # solid-fill layer (insulation, membrane): the strip filled in the pattern colour
+                for g_ in getattr(piece, 'geoms', [piece]):
+                    if g_.geom_type == 'Polygon' and g_.area > 1e-9:
+                        prims.append({'t': 'fill', 'loops': [[list(q) for q in g_.exterior.coords]] + [[list(q) for q in r_.coords] for r_ in g_.interiors], 'color': cp.get('color') or [0, 0, 0], 'pattern': cp.get('id'), 'elem': eid, 'layer': 'cut_fill_solid'})      # under every hatch of the view (an overlapping wall's pattern stays visible)
             if pat is not None and not pat.get('solid'):
                 patterns.ANCHOR = (nr, float(edges[i] + (c @ nr))) if os.environ.get('RVT_PAT_ANCHOR', '1') == '1' else None
                 try: hs_ = patterns.hatch(piece, pat, scale)
                 finally: patterns.ANCHOR = None
-                hw_ = st['w'] if pat.get('target', 0) != 0 and os.environ.get('RVT_MODELPAT_W', '1') == '1' else 0.1      # model patterns (Brick courses) are drawn at the category's cut line weight, drafting patterns at pen 1 (Revit Typ. Parapet: bricks outlined as heavily as the wall)
-                prims.append({'t': 'segs', 'segs': hs_, 'style': {'w': hw_, 'rgb': cp.get('color') or [0, 0, 0], 'dash': None}, 'elem': eid, 'layer': 'cut_fill'})
+                hw_ = st['w'] if pat.get('target', 0) != 0 and os.environ.get('RVT_MODELPAT_W', '1') == '1' else _hatch_w(self.doc, scale)      # model patterns (Brick courses) are drawn at the category's cut line weight, drafting patterns at pen 1 (Revit Typ. Parapet: bricks outlined as heavily as the wall)
+                prims.append({'t': 'segs', 'segs': hs_, 'style': {'w': hw_, 'rgb': cp.get('color') or [0, 0, 0], 'dash': None}, 'elem': eid, 'layer': 'cut_fill', 'pat': cp.get('id')})
             if i:                                                       # interface line between layers
                 a = c + ax * a0 + nr * edges[i]; b = c + ax * a1 + nr * edges[i]
                 seg = reg.intersection(Polygon([a - nr * 1e-4, b - nr * 1e-4, b + nr * 1e-4, a + nr * 1e-4]).buffer(1e-6))
@@ -2524,7 +2555,7 @@ class ViewDrawer:
             vis = db.visible_parts(seg3, eps * 1.5)
             if os.environ.get('RVT_DBG_SURF'): print('SURF', eid, 'segs', len(segs), 'ok', int(ok.sum()), 'vis', len(vis), 'cut_w', cw_, 'w range', float(np.nanmin(w)), float(np.nanmax(w)))
             col = ov.get('surf_fg_color') if isinstance(ov.get('surf_fg_color'), list) else (sp.get('color') or [0, 0, 0])
-            if vis: prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': {'w': 0.1, 'rgb': col, 'dash': None}, 'elem': eid, 'layer': 'surface_fill'})
+            if vis: prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': {'w': _hatch_w(self.doc, scale), 'rgb': col, 'dash': None}, 'elem': eid, 'layer': 'surface_fill'})
 
     def _face_planes(self, uvw, idx, n):
         """front faces of one material grouped by plane: [(triangle indices, M)] where M maps the face's own (horizontal, up-slope) axes to view (u, v): surface patterns are laid in the face plane
