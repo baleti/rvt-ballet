@@ -31,6 +31,15 @@ def _xs(p):
     return []
 
 
+def split_wide(ps, width):
+    """(kept, dropped) column prims: a prim wider than any column (more than max(5 ft, 3 x the column's own width)) is a solid projected in the
+    wrong frame (2020 rst_advanced 151662: 'segs' 218 ft wide and flat); it is neither drawn nor used for centring the member in its cell,
+    and the member's outline (solid box) is drawn instead, as in Revit's export (S-2.1 P .714 -> .770, R .619 -> .678)"""
+    lim = max(5.0, 3 * (width or 0.0))
+    wide = [p for p in ps if _xs(p) and max(_xs(p)) - min(_xs(p)) > lim]
+    return [p for p in ps if not any(p is w for w in wide)], wide
+
+
 def _column_box(f, eid):
     """(smaller horizontal extent, z0, z1) of the column's solid in feet"""
     try:
@@ -119,10 +128,14 @@ def rebuild(dr_, f, v, prims, vd=None):
             T(lab, cx, loc - 621.1, py, 1)
             for cid in ids:
                 ps = sym.get(cid, [])
-                allx = [x for p in ps for x in _xs(p)]
-                if not allx: continue
-                mx = (min(allx) + max(allx)) / 2
                 bb_ = _column_box(f, cid) if vd is not None and os.environ.get('RVT_GCS_FILL', '1') == '1' else None
+                ps, wide = split_wide(ps, bb_[0] if bb_ else 0.0) if os.environ.get('RVT_GCS_WIDEDROP', '1') == '1' else (ps, [])
+                allx = [x for p in ps for x in _xs(p)]
+                if not allx and not (wide and bb_): continue
+                mx = (min(allx) + max(allx)) / 2 if allx else cx / FT
+                if wide and bb_:
+                    x0_, x1_ = cx / FT - bb_[0] / 2, cx / FT + bb_[0] / 2; y0_, y1_ = bb_[1] + py / FT, bb_[2] + py / FT
+                    out.append({'t': 'line', 'pts': [[x0_, y0_], [x1_, y0_], [x1_, y1_], [x0_, y1_], [x0_, y0_]], 'style': dict(line, w=0.18), 'elem': cid, 'cat': COLUMN_CAT, 'layer': 'projection', 'part': 'member'})
                 col_ = _column_fill(vd, f, cid) if bb_ is not None and bb_[0] * FT >= 100 else None
                 if col_:        # the column's profile (smaller horizontal extent of its solid, base to top) carries its material surface pattern colour (Revit DXF: one S-COLS HATCH per column; HSS tubes are hollow rings, not filled here)
                     x0_, x1_ = cx / FT - bb_[0] / 2, cx / FT + bb_[0] / 2; y0_, y1_ = bb_[1] + py / FT, bb_[2] + py / FT
