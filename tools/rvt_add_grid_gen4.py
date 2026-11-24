@@ -72,7 +72,10 @@ def crossing_grids(normal, others):
         cr = (normal[1] * n2[2] - normal[2] * n2[1], normal[2] * n2[0] - normal[0] * n2[2], normal[0] * n2[1] - normal[1] * n2[0])
         if math.sqrt(sum(c * c for c in cr)) > 1e-6: out.append(gid)
     return out
-_TRK = os.environ.get('RVTBALLET_GRID_TRACKER') == '1'      # research: update the tracker by rule (tools/rvt_gcs_tracker.py) instead of refusing
+# c4x-opusadds 2026-11-24 (queue item 36): tracker update by rule (tools/rvt_gcs_tracker.py) is the DEFAULT; VM full-readback PASS on
+# vendor rst_basic 2020/2021/2022/2023 and rme_basic 2021 (b27-b32). RVTBALLET_GRID_TRACKER=0 restores the old crossing refusal;
+# RVTBALLET_GRID_STALE_TRACKER=1 (research) leaves the tracker untouched. Column re-association placements stay REFUSED inside tracker_patch.
+_TRK = os.environ.get('RVTBALLET_GRID_TRACKER', '1') != '0' and os.environ.get('RVTBALLET_GRID_STALE_TRACKER') != '1'
 if os.environ.get('RVTBALLET_GRID_STALE_TRACKER') != '1' and not _TRK:
     _ni = _gridint_entries(base)
     if _ni:
