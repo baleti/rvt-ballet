@@ -153,6 +153,12 @@ def guest_run(guest, year, f, loc, par, tag, wd, tries=3, ed=(), twin='', timeou
         guest.down(year)      # hang / crash / no output: fresh Revit for the retry
     return None
 
+def twin_usable(tt):
+    """a twin log counts only if the twin edit was applied AND Revit raised no Error-severity failure: an unresolved Error rolls the twin transaction back, so the
+    twin then equals the control (c4x-opusyears j86: column rotate -> 'Can't project Analytical Model', twin hash of the rotated column == control) and must not be
+    used as evidence for 'Revit-derived dependent' or 'transient first-open'. 47 twin logs on disk: only those 2 carried a FAILURE Error line."""
+    return bool(tt) and 'TWIN applied' in tt and not any(l.startswith('FAILURE Error') for l in tt.splitlines())
+
 def twin_string(exp):
     """expectations -> twin edit list for tools/rvt_judge1.cs, or '' if any kind is unsupported (then no twin is attempted)"""
     out = []
@@ -309,7 +315,7 @@ def judge_batch(cases, wd):
                 tw = twin_string(c['exp'])
                 if tw:
                     tt = guest_run(guest, c['year'], c['orig'], [], [], 'j1t%s' % osha[:8], wd, tries=2, twin=tw, timeout=420)
-                    if tt and 'TWIN applied' in tt and parse(tt)['opened']: pt = parse(tt)['eh']
+                    if twin_usable(tt) and parse(tt)['opened']: pt = parse(tt)['eh']
                     else: lines.append('TWIN: no usable twin (%s)' % ((tt or '')[:150].replace(chr(10), ' ') if tt else 'no output'))
                 if force_twin: lines.append('TWINFORCE: twin %s; ids differing output vs twin (outside allowed, not volatile): %s' % ('usable' if pt is not None else 'NOT usable', sorted(k for k in (pt or {}).keys() & po['eh'].keys() if pt[k] != po['eh'][k] and k not in c['allowed'] and k not in pc['volatile'])[:10] if pt is not None else 'n/a'))
                 vol = pc['volatile']; volcls = {pc['ec'].get(k) for k in vol} - {None}
