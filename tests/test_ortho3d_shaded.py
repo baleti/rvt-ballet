@@ -28,3 +28,12 @@ def test_uncropped_uses_given_rect_and_perspective_is_skipped(monkeypatch):
     assert seen['ortho_half'] == (2.0, 3.0) and seen['centre'] == (1.0, 1.0)
     D, seen = _setup(monkeypatch, persp=True)
     assert shaded3d.ortho3d_image(D, 5, 100) is None
+
+
+def test_lighten_png():
+    import io
+    from PIL import Image
+    bio = io.BytesIO(); Image.new('RGBA', (2, 1), (55, 155, 255, 255)).save(bio, 'PNG')
+    out = Image.open(io.BytesIO(shaded3d.lighten_png(bio.getvalue(), 0.45))).convert('RGBA').getpixel((0, 0))
+    assert out[:3] == (165, 210, 255) and out[3] == 255          # 255 - 200 x 0.45 = 165 (rme M601 ducts: Revit 190 where we drew 85)
+    assert shaded3d.lighten_png(b'not a png', 0.45) == b'not a png'

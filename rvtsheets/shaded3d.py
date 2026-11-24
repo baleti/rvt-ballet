@@ -422,6 +422,17 @@ def section_image(drawer, vid, width_px=2400, max_tris=2_000_000):
     return png, w, h, (ctr[0] - abs(half[0]), ctr[1] - abs(half[1]), ctr[0] + abs(half[0]), ctr[1] + abs(half[1]))
 
 
+def lighten_png(png, k):
+    """every colour's distance from white scaled by k (alpha kept); the input unchanged when it is not a readable image"""
+    try:
+        import io
+        from PIL import Image
+        im = Image.open(io.BytesIO(png)).convert('RGBA'); a_ = np.asarray(im).astype(float)
+        a_[:, :, :3] = 255.0 - (255.0 - a_[:, :, :3]) * k
+        bio = io.BytesIO(); Image.fromarray(np.clip(a_, 0, 255).astype(np.uint8), 'RGBA').save(bio, 'PNG'); return bio.getvalue()
+    except Exception: return png
+
+
 def ortho3d_image(drawer, vid, width_px=2400, max_tris=2_000_000, rect=None):
     """shaded image of an orthographic 3D view (isometric) covering its crop rectangle, drawn under the view's linework like section_image:
     (png, w, h, rect) or None. Revit 2022 PDF rme_basic M601 'Typical Make Up Air Isometric Detail': the ducts are filled, we drew edges only."""
@@ -440,6 +451,11 @@ def ortho3d_image(drawer, vid, width_px=2400, max_tris=2_000_000, rect=None):
     Zs = -Z
     eye = O + Zs * (float(((T - O) @ Zs).max()) + 10.0)
     png, w, h = render(T, C, A, eye, X, Y, Z, None, None, width_px, False, ortho_half=half, centre=ctr, sky=((255, 255, 255), (255, 255, 255)))
+    k = float(os.environ.get('RVT_ORTHO3D_LIGHT', '0.45'))
+    if k < 1.0:
+        # Revit's PDF shading of isometrics is much lighter than our lit material colour: distance from white x 0.45 (rme M601 ducts 190 / 177 vs
+        # 85 / 61; rst_basic S001 piles 210 vs 155, pile cap 160 vs 89)
+        png = lighten_png(png, k)
     return png, w, h, (ctr[0] - abs(half[0]), ctr[1] - abs(half[1]), ctr[0] + abs(half[0]), ctr[1] + abs(half[1]))
 
 
