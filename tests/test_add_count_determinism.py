@@ -11,11 +11,11 @@ class T(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             sh = []
             for n in 'ab':
-                p = os.path.join(d, n + '.rvt'); r = run(F, p, '--src', '512451', '--count', '3')
+                p = os.path.join(d, n + '.rvt'); r = run(F, p, '--src', '975217', '--count', '3')
                 self.assertEqual(r.returncode, 0, r.stdout[-300:] + r.stderr[-300:]); self.assertIn('new id 1480132', r.stdout)
                 sh.append(hashlib.sha256(open(p, 'rb').read()).hexdigest())
             self.assertEqual(sh[0], sh[1])
             for c in ('0', '51'):
-                p = os.path.join(d, 'c' + c + '.rvt'); r = run(F, p, '--src', '512451', '--count', c)
+                p = os.path.join(d, 'c' + c + '.rvt'); r = run(F, p, '--src', '975217', '--count', c)
                 self.assertNotEqual(r.returncode, 0); self.assertFalse(os.path.exists(p))
 if __name__ == '__main__': unittest.main()
