@@ -1723,10 +1723,19 @@ def save_as_light(ss, mid, src, dest, overwrite=False):
     from .lightverify import light_verify
     _keep_ext(src, dest)
     _cloud_gate(src, dest); ss.progress.pop(mid, None); _stage(ss, mid, 'applying edits'); d = ss.doc(mid, src, precheck=False); _refuse_damaged(d)
+    # c4x-opusyears: the light path skipped group_warning, so the semantic refusals measured in the Revit VM (move/rotate of a connected MEP element: Revit's own
+    # move also changes the connected network; move of a joined element: Revit ignores it; delete of a joined family instance: CorruptModelException) were not applied.
+    # group_warning raises those; when membership cannot even be read (likely on the huge models this path is for), a geometry op is refused instead of only warned.
+    gw = group_warning(ss, mid, d.buf)
+    if gw and gw.startswith('could not check'):
+        from .edit import compose
+        geo = sorted({o.get('op') for o in compose(list(ss.edits(mid).ops))} & {'move', 'rotate', 'delete'})
+        if geo: raise GroupOrOption('limited SAVE AS refused: %s; for %s the dependents (groups, joins, MEP connections, attached elements) must be checked and could not be. Nothing was written.' % (gw, '/'.join(geo)))
     new_bytes, manifest = _pending(ss, mid, d, None, None, light=True); _refuse_bad_output(new_bytes, ref=d.buf); n = len(ss.edits(mid).ops)
     _stage(ss, mid, 'limited verification (structure only)'); rep = light_verify(d.buf, new_bytes, max(1, n))
     _stage(ss, mid, 'writing'); r = result_json(_guard(_import().save_as, d, new_bytes, dest, manifest, overwrite=overwrite, verify=False))
     r['verify'] = rep; r['limited_verification'] = True
+    if gw: r.setdefault('warnings', []).append(gw)
     lc = layout_changes(d.buf, new_bytes)
     lw = ['the page-layout check could not run: this output is NOT confirmed to keep the layout of the source'] if lc is None else ['page layout of %s changed (%s -> %s, %+d bytes): NOT confirmed to open in Revit' % (k, la, lb, dz) for k, la, lb, dz in (lc or [])]
     r['warnings'] = r.get('warnings', []) + lw + ['LIMITED verification only (no element-level comparison): the output is structurally consistent with the source (all untouched streams identical, only %d gzip member(s) of the edited partition changed) but it is NOT confirmed that only the declared elements changed or that Revit accepts it. Open the copy in Revit before relying on it.' % rep['changed_members']]
