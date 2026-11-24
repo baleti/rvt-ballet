@@ -123,3 +123,17 @@ def test_switchboard_body_rows_and_numbers(monkeypatch):
     assert nums == list(range(1, 13))                                   # 12 slots -> 12 rows numbered 1..12 (a panelboard would get 6 rows)
     leg = [p for p in out if p['t'] == 'text' and p['text'] == 'Legend:'][0]
     assert abs(leg['origin'][1] - (-(40 + 13 * 13.5) + 1.8) * FT) < 1e-9          # Legend row after 12 circuit rows (section valign 8: bottom + pad)
+
+
+def test_load_classes_follow_view_order():
+    # Revit 2024 Snowdon Electrical E300-E307: rows in the schedule view's m_elemArrLoadClassifications order ('Power' after 'Receptacle')
+    from rvtsheets import panelsched as P
+
+    class F:
+        def eid(self, x): return x
+        def recs(self, cls): return [{'id': i, 'fields': {'m_name': n}} for i, n in ((1, 'HVAC'), (2, 'Other'), (3, 'Receptacle'), (4, 'Power'), (5, 'Zeta'))]
+        def rec(self, i, cls=None):
+            return {'fields': {'m_pDesignPropManager': {'m_LCLoadMap': [{'first': k, 'second': {'first': 1.0, 'second': 1.0}} for k in (4, 3, 2, 1, 5)]}}}
+    vf = {'m_oTableData': {'obj': {'x': [{'m_elemArrLoadClassifications': [1, 2, 3, 4]}]}}}
+    assert [n for n, c, d in P.load_classes(F(), 9, P.class_order(F(), vf))] == ['HVAC', 'Other', 'Receptacle', 'Power', 'Zeta']
+    assert [n for n, c, d in P.load_classes(F(), 9)] == ['HVAC', 'Other', 'Power', 'Receptacle', 'Zeta']

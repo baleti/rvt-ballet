@@ -120,10 +120,33 @@ def _dp(f, panel_id):
     return _u((r or {}).get('fields', {}).get('m_pDesignPropManager')) or {} if r else {}
 
 
-def load_classes(f, panel_id):
+def _find_key(o, key, depth=0):
+    """first value stored under KEY anywhere in a decoded record (dicts / lists / {'obj': ..} wrappers)"""
+    if depth > 8: return None
+    o = _u(o)
+    if isinstance(o, dict):
+        if key in o: return o[key]
+        it = o.values()
+    elif isinstance(o, (list, tuple)): it = o
+    else: return None
+    for v in it:
+        r = _find_key(v, key, depth + 1)
+        if r is not None: return r
+    return None
+
+
+def class_order(f, view_fields):
+    """load classification ids in the panel schedule view's own order (m_elemArrLoadClassifications), or None"""
+    if os.environ.get('RVT_PANEL_LCORDER', '1') != '1': return None
+    arr = _find_key(view_fields, 'm_elemArrLoadClassifications')
+    return [f.eid(x) for x in arr] if isinstance(arr, list) and arr else None
+
+
+def load_classes(f, panel_id, order=None):
     """[(name, connected, demand)] (internal power units) of a panel: m_pDesignPropManager.m_LCLoadMap (classification id ->
-    (connected, demand)), names from ElectricalLoadClassification.m_name, ordered by name (Revit 2024 PDF E301: 'Appliance - Dwelling Unit',
-    'HVAC', 'Other', 'Receptacle'; open: Revit lists 'Power' after 'Receptacle')"""
+    (connected, demand)), names from ElectricalLoadClassification.m_name. Rows follow ORDER (the schedule view's m_elemArrLoadClassifications:
+    Revit 2024 PDF E300-E307, every panel: 'HVAC', 'Lighting - Dwelling Unit', 'Other', 'Receptacle', 'Power', i.e. that list, not by
+    name); classes missing from it come after, by name"""
     names = {r['id']: (r['fields'].get('m_name') or '') for r in f.recs('ElectricalLoadClassification')}
     out = []
     for e in _dp(f, panel_id).get('m_LCLoadMap') or []:
@@ -136,8 +159,10 @@ def load_classes(f, panel_id):
         try: con, dem = float(val.get('first') or 0), float(val.get('second') or 0)
         except (TypeError, ValueError, AttributeError): continue
         cid = f.eid(key)
-        if cid in names: out.append((names[cid], con, dem))
-    return sorted(out, key=lambda t: t[0].lower())
+        if cid in names: out.append((names[cid], con, dem, cid))
+    rank = {c: i for i, c in enumerate(order or [])}
+    out.sort(key=lambda t: (rank.get(t[3], len(rank)), t[0].lower()))
+    return [t[:3] for t in out]
 
 
 def panel_totals(f, panel_id, params, pv):
@@ -224,7 +249,7 @@ def prims(f, inst_id, params=None):
                 if c.get('m_text'): sec_heads.setdefault(c['m_text'].strip(), []).append(int(c.get('m_column') or 0))
         if calc and 'Load Classification' in sec_heads:        # load summary: one row per classification of the panel (m_LCLoadMap)
             circ_rows = {}
-            for (rr, cc_, val_, ha_) in class_cells({k_: sorted(v_) for k_, v_ in sec_heads.items()}, load_classes(f, tgt)): circ_rows.setdefault(rr - 2, []).append((rr, cc_, val_, ha_))
+            for (rr, cc_, val_, ha_) in class_cells({k_: sorted(v_) for k_, v_ in sec_heads.items()}, load_classes(f, tgt, class_order(f, vf))): circ_rows.setdefault(rr - 2, []).append((rr, cc_, val_, ha_))
             lc_rows = True
         else: lc_rows = False
         if k == 1 and ncirc and len(hs) > 2:          # body: header row(s) as stored, then one row per circuit row of this placement (circuit texts not generated yet)
