@@ -445,6 +445,12 @@ for (e, c), r in x['recs'].items():
             try:
                 if en['second']['m_gridIntRefArray']: gridtrk.update(ids(en['first']))
             except (KeyError, TypeError): pass
+for (e, c), r in x['recs'].items():      # c4x-rvtdiff 331: a column placed by the Revit API on a grid intersection has an EMPTY GridsForColumn entry but StructAttachInfo.m_oParentRefs naming the two Grids (Revit VM c4x_cgmv 2024: move +1 ft rewrites m_oParentRefs, m_interXparam and drops a ref; the writer left them stale, diff_cmp 'only API changes it')
+    if c != 'FamilyInstance' or e not in want: continue
+    t = []; find(r.get('fields'), 'm_oParentRefs', t)
+    if not t: continue
+    g = []; find(r.get('fields'), 'm_elemId', g)
+    if any(i < 2 ** 32 - 1 and i != e and cls_of.get(i) == 'Grid' for v in g for i in ids(v)): gridtrk.add(e)
 for (e, c), r in x['recs'].items():
     if e not in want: continue
     d = []; find(r.get('fields'), 'm_designOptionId', d); h = []; find(r.get('fields'), 'm_hostId', h)
@@ -723,6 +729,8 @@ def _guard(fn, *a, **k):
     if d is not None and str(getattr(d, 'version', '')) in PRE2024_OPS and not getattr(d, '_pre2024_ok', False):
         # c6x-opusyears: savegate checks the writable years only at OPEN; a 2020-2023 document opened by _pre2024_open would otherwise save ANY op, explicit
         # new_bytes or a limited-verification SAVE AS. Every write of such a document needs the per-op approval of _pre2024_gate for this exact call.
+        _why = getattr(d, '_pre2024_why', None)
+        if _why: raise sg.UnsupportedVersion('Revit %s file: %s. The file was not touched.' % (d.version, _why))
         raise sg.UnsupportedVersion('Revit %s file: only these edits can be saved for this year: %s (this save has another op, raw bytes, a no-op save or a limited verification). The file was not touched.'
                                     % (d.version, ', '.join(sorted(PRE2024_OPS[str(d.version)])) or 'none'))
     try: return fn(*a, **k)
@@ -1669,11 +1677,14 @@ def _pre2024_gate(fn):
         if sg is None or not ops: return fn(ss, mid, src, *a, **k)
         d0 = ss.doc(mid, src); y = str(d0.version) if str(d0.version) in PRE2024_OPS else None      # year sniffed by savegate at open: no second CFB parse of a large buffer on every SAVE AS
         ok = PRE2024_OPS.get(y) if env else (PRE2024_DEFAULT_OVERWRITE if ow else PRE2024_DEFAULT_SAVEAS).get(y)
-        if not env and os.path.splitext(src)[1].lower() not in ('.rvt', '.rte'): ok = None      # c5x-opusyears: default-on evidence is project/template files only; a 2022 family (.rfa) was saved by default with no Revit evidence
-        if not env and ok and not (worksharing_state(d0.buf) or '').startswith('Not enabled'): ok = None      # c5x-opusyears: default-on evidence is non-workshared files only (17 of 25 real 2020-2023 files are workshared)
+        why = None
+        if not env and os.path.splitext(src)[1].lower() not in ('.rvt', '.rte'): ok = None; why = 'the default edits for this year cover project and template files only (.rvt, .rte)'      # c5x-opusyears: default-on evidence is project/template files only; a 2022 family (.rfa) was saved by default with no Revit evidence
+        if not env and ok and not (worksharing_state(d0.buf) or '').startswith('Not enabled'): ok = None; why = 'this is a workshared file (central or local copy): pre-2024 workshared saves are not Revit-verified'      # c5x-opusyears: default-on evidence is non-workshared files only (17 of 25 real 2020-2023 files are workshared)
         if not env and any(o.get('op') == 'set_string' and not (o.get('kind') == 'AString' and o.get('field') == 'ParamValueAString.m_value' and o.get('param') == 'Comments') for o in ops): ok = None      # default-on covers only the VM-evidenced form (a named text PARAMETER value); raw field writes (type names, ...) still need the env
         if not env and any(o.get('op') == 'set_num' and o.get('param') not in PRE2024_DEFAULT_NUM_PARAMS for o in ops): ok = None      # default-on numbers: only the VM-evidenced parameters (raw fields have no param name)
-        if not ok or any(o.get('op') not in ok for o in ops): return fn(ss, mid, src, *a, **k)      # not approved: _guard refuses the write of a pre-2024 document
+        if not ok or any(o.get('op') not in ok for o in ops):
+            d0._pre2024_why = why      # c7x-opusyears: _guard names the real reason (a workshared 2023 real file was told 'another op, raw bytes, ...')
+            return fn(ss, mid, src, *a, **k)      # not approved: _guard refuses the write of a pre-2024 document
         from savegate import adapters
         old = adapters.RVT_WRITABLE; adapters.RVT_WRITABLE = tuple(old) + (y,); d = ss.doc(mid, src); d._pre2024_ok = True
         try: return fn(ss, mid, src, *a, **k)
