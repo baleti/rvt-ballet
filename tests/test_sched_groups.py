@@ -76,3 +76,21 @@ def test_grid_runs_skip_bare_rows():
     spans = [(10, 9, False), (9, 8, False), (8, 7, True), (7, 6, True), (6, 5, False), (5, 4, True)]
     assert grid_runs(spans, 11) == [(11, 8), (6, 5)]
     assert grid_runs([(10, 9, False)], 11) == [(11, 9)]
+
+
+def test_heading_greedy_wrap():
+    """Revit 2024 PDF Snowdon E010 meter bank: 'Total Connected Current' in a narrow column wraps to three lines"""
+    from rvtsheets.schedule import wrap_words
+    wide = lambda t: len(t) > 10
+    assert wrap_words('Total Connected Current', wide) == ['Total', 'Connected', 'Current']
+    assert wrap_words('Current Rating', lambda t: len(t) > 8) == ['Current', 'Rating']
+    assert wrap_words('Number of Phases', lambda t: len(t) > 9) == ['Number of', 'Phases']
+
+
+def test_split_segment_rows():
+    """E010 meter bank: the segment height holds headings + rows (the title excluded by the caller); 17 rows fit segment 0"""
+    from rvtsheets.schedule import split_segment
+    segs = [(0.396, [7]), (0.167, [8])]
+    (a, b), h = split_segment(segs, 7, 0.0396, 0.0208)
+    assert (a, b) == (0, 17) and h == 0.396
+    assert split_segment(segs, 8, 0.0396, 0.0208)[0] == (17, None)

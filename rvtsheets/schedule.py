@@ -66,6 +66,15 @@ def split_segment(segments, inst_id, head_h, row_h):
 ROOM_AREA = -1006902
 
 
+def wrap_words(text, too_wide):
+    """greedy word wrap of a heading: as many words per line as fit (too_wide(line) is False)"""
+    out, cur = [], ''
+    for w in text.split(' '):
+        if cur and too_wide(cur + ' ' + w): out.append(cur); cur = w
+        else: cur = (cur + ' ' + w) if cur else w
+    return out + [cur]
+
+
 def grid_runs(spans, top):
     """vertical extents of a column line: from the top of the body (or the first data row after bare rows) down to the last data row before a
     bare (group header / footer / blank / grand total) row. spans: [(y top, y bottom, bare)] top to bottom."""
@@ -527,6 +536,10 @@ class Schedules:
             lp = hf[0] * self.em_k(d) * 1.26 if wrap else 0.0          # headings wider than their column wrap at the space (Snowdon Sheet Index PDF: 'Sheet' / 'Number'); the row grows by a text line and the lines sit at its bottom
             def lines_of(f):
                 hd = f['heading']
+                hw_ = lambda t_: heading_wider(t_, f['width'], hf[0] * self.em_k(d), hf[1] if len(hf) > 1 else 'Arial', bool(hf[2]) if len(hf) > 2 else False)
+                if wrap and ' ' in hd and hw_(hd) and os.environ.get('RVT_SCHED_HDR_GREEDY', '1') == '1':
+                    # greedy word wrap: as many words per line as fit the column (Revit 2024 PDF Snowdon E010 meter bank: 'Total' / 'Connected' / 'Current')
+                    return wrap_words(hd, hw_)
                 if wrap and ' ' in hd and heading_wider(hd, f['width'], hf[0] * self.em_k(d), hf[1] if len(hf) > 1 else 'Arial', bool(hf[2]) if len(hf) > 2 else False): return hd.split(' ', 1) if hd.count(' ') == 1 else [hd[:hd.rfind(' ')], hd[hd.rfind(' ') + 1:]]
                 cb = char_break(hd, f['width'], hf[0] * self.em_k(d), hf[1] if len(hf) > 1 else 'Arial', bool(hf[2]) if len(hf) > 2 else False) if wrap else None
                 return cb or [hd]
@@ -539,7 +552,9 @@ class Schedules:
         gap = None
         if d['show_headers'] and d.get('grid_lines', 1) and d.get('initial_spacer') and os.environ.get('RVT_SCHED_FIT', '1') == '1':
             gap = y; y -= hb; line((x0, y), (x0 + W, y))                  # 'blank row before data': one body-height row without grid between the headings and the first row (Revit Window Schedule export)
-        seg_h = split_segment(d.get('segments'), inst_id, y0 - y, hb)
+        # a segment's m_height holds its headings and rows, not the title (Revit 2024 PDF Snowdon E010 meter bank: 17 rows in the 0.396 ft segment)
+        head_ = (y0 - y) - (d['title_h'] if d['show_title'] and os.environ.get('RVT_SCHED_SEG_NOTITLE', '1') == '1' else 0.0)
+        seg_h = split_segment(d.get('segments'), inst_id, head_, hb)
         if seg_h is not None and os.environ.get('RVT_SCHED_SPLIT', '1') == '1':
             (a_, b_), h_ = seg_h; rows = rows[a_:b_]
             if d['fixed']: d = dict(d, height=h_)
