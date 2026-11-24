@@ -679,6 +679,11 @@ class ViewDrawer:
                 if self.vis.pfilters[ev['phase_filter']]['presentation'][PHASE_IDX[st_]] == 2:
                     pov = self.doc.get('phase_overrides', {}).get(PHASE_IDX[st_])
             ov = res.overrides(eid, cid, fovs, pov, self.system_override(eid, cid))
+            if info['cls'] == 'RbsWireCurve' and v['kind'] == 'plan' and os.environ.get('RVT_WIRES', '1') == '1':
+                try:
+                    wp_ = self.wire_prims(eid, O, Mv, res, ov)
+                    if wp_: prims += wp_; self.stats['wires'] += 1; continue
+                except Exception: self.stats['wire_error'] += 1
             if info['cls'] in ('SiteSurface', 'TopographySurface'): topo.append((eid, cid, ov))
             anno = CAT_TYPES.get(cid) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(cid) or {}).get('parent')) == 'Annotation'
             if anno and info['cls'] == 'FamilyInstance':
@@ -1933,6 +1938,42 @@ class ViewDrawer:
         top = float(np.asarray(T2, float)[:, :, 2].max())
         E[:, :, 2] = np.minimum(E[:, :, 2] + (top - float(E[:, :, 2].mean())), top) + 1e-4      # on the body's top surface
         return E
+
+    @staticmethod
+    def wire_points(fl, seg=24):
+        """plan points of a wire (RbsWireCurve): m_rgPoints (start, middle(s), end); m_bDrawCircularArc 1 = the circular arc through start, middle and end
+        (Revit 2022 rme_basic Level 2 lighting plan: arc wires between fixtures), else the polyline (chamfered / spline wires: approximated)"""
+        raw = fl.get('m_rgPoints') or []
+        P = []
+        for q in raw:
+            q = q[0] if isinstance(q, list) and q and isinstance(q[0], list) else q
+            if isinstance(q, (list, tuple)) and len(q) >= 2: P.append([float(q[0]), float(q[1])])
+        if len(P) < 2: return None
+        P = np.asarray(P, float)
+        if len(P) == 3 and fl.get('m_bDrawCircularArc'):
+            a, cv, c = P
+            b = (a + 2 * cv + c) / 4.0            # the stored middle point is the arc's control vertex: the arc passes halfway between it and the chord (Revit 2022 rme_basic E201 overlay)
+            d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]))
+            if abs(d) > 1e-12:
+                ux = ((a @ a) * (b[1] - c[1]) + (b @ b) * (c[1] - a[1]) + (c @ c) * (a[1] - b[1])) / d
+                uy = ((a @ a) * (c[0] - b[0]) + (b @ b) * (a[0] - c[0]) + (c @ c) * (b[0] - a[0])) / d
+                o = np.array([ux, uy]); r = float(np.linalg.norm(a - o))
+                ta, tb, tc = (math.atan2(*(q - o)[::-1]) for q in (a, b, c))
+                def ccw(t0, t1): return (t1 - t0) % (2 * math.pi)
+                sweep = ccw(ta, tc) if ccw(ta, tb) <= ccw(ta, tc) else -ccw(tc, ta)        # the arc from a to c passing through b
+                ts = ta + np.linspace(0, sweep, seg + 1)
+                return np.stack([o[0] + r * np.cos(ts), o[1] + r * np.sin(ts)], 1)
+        return P
+
+    def wire_prims(self, eid, O, Mv, res, ov):
+        """view-specific electrical wires (no solids) drawn as their 2D curve in the Wires category style"""
+        r = self.f.rec(eid, 'RbsWireCurve')
+        if r is None: return []
+        P = self.wire_points(r['fields'] or {})
+        if P is None: return []
+        W3 = np.column_stack([P, np.zeros(len(P))])
+        uv = ((W3 - np.asarray(O, float) * np.array([1, 1, 0])) @ np.asarray(Mv, float).T)[:, :2]
+        return [{'t': 'line', 'pts': uv.tolist(), 'style': res.line(None, -2008039, 'proj', eid, ov=ov), 'elem': eid, 'layer': 'projection'}]
 
     SYSTEM_TYPE_CLASSES = ('RbsPipingSystemType', 'RbsHvacSystemType')
 

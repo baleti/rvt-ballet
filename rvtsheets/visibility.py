@@ -14,7 +14,8 @@ OWNED_ONLY_KINDS = {'drafting', 'anon_drafting', 'legend', 'rendering', 'schedul
 MARKER_CLASSES = {'Section', 'InteriorElevArrow', 'InteriorElev', 'CalloutTag'}
 ABOVE_CUT_KEEP = {'Viewer3d', 'JoistSystem', 'BeamSystem', 'Rebar', 'RebarInSystem', 'AreaReinforcement', 'PathReinforcement', 'PropertyLineSegment', 'Property', 'Grid', 'Level', 'RefPlane', 'InteriorElev', 'InteriorElevArrow', 'Section', 'ExtentElem', 'ModelClipBox'}
 MEP_ABOVE_CUT_CATS = {-2008000, -2008010, -2008016, -2008020, -2008013, -2008044, -2008049, -2008055, -2008050, -2008099,
-                      -2008130, -2008126, -2008132, -2008128, -2001140}      # ducts / pipes / cable trays / conduits with fittings, accessories, insulation, air terminals, sprinklers, mechanical equipment
+                      -2008130, -2008126, -2008132, -2008128, -2001140,      # ducts / pipes / cable trays / conduits with fittings, accessories, insulation, air terminals, sprinklers, mechanical equipment
+                      -2001120, -2008087}      # lighting fixtures / devices (Revit 2022 rme_basic Level 2 lighting plan: 140 ceiling fixtures between cut and top drawn)
 MEP_DISCIPLINES = {4, 8, 16}     # Mechanical, Electrical, Plumbing view discipline
 
 
@@ -739,7 +740,7 @@ class Visibility:
                 if bb is not None and e['cat'] in ABOVE_CUT_CATS and v['kind'] == 'plan' and v.get('range') and v['range'].get('plan_view_type') != 2 and os.environ.get('RVT_FRAME_ABOVE', '1') == '1':
                     cz_ = v['range'].get('cut')
                     if cz_ is not None and bb[0][2] > cz_ + 0.01: why[eid] = 'above_cut'; continue          # wholly above the plan's cut plane: never in Revit's list (framing 468 / columns 48 / rebar 30 / foundations 6 / connections 16 / floors 12 predicted, 0 listed, over every oracle plan of 4 files; walls are mixed and stay)
-                if bb is not None and e['cat'] == -2001120 and v['kind'] == 'plan' and v.get('range') and (v['range'].get('plan_view_type') != 2):
+                if bb is not None and e['cat'] == -2001120 and v['kind'] == 'plan' and v.get('range') and (v['range'].get('plan_view_type') != 2) and not mep_above_cut(v, e['cat'], bb):      # MEP-discipline plans show them (rme_basic Level 2 lighting plan, Revit 2022 PDF)
                     # ceiling-hosted lighting fixtures wholly above the cut plane are not in a floor plan (Residential plans 32 / 180203 / basement: collector lists none; the ceiling plan, whose cut plane is at the ceiling, lists them)
                     cz = v['range'].get('cut')
                     if cz is not None and bb[0][2] >= cz - 1e-6: why[eid] = 'above_cut_lighting'; continue
