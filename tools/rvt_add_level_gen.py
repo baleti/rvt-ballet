@@ -22,7 +22,9 @@ if _pn is None:
     best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
     ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8)
 else:
-    ea, eb, _ = g.best_triple(own_partition=True); print('template partition', _pn, 'own-partition triple', (ea, eb))
+    ea, eb, _ = g.best_triple(own_partition=True, by_created=True); print('template partition', _pn, 'own-partition triple', (ea, eb))
+    # c4x-opusadds 2026-11-24: the new row takes the partition's newest CREATION episode (f0==f1); a pick whose f0 and f1 differ was dropped by Revit 2026 (b35)
+    if ea != eb: raise SystemExit('REFUSED: newest creation row of %s has f0 %d != f1 %d (layout not VM-proven); nothing written' % (_pn, ea, eb))
 tr = (ea, eb, eb)
 nid = g.nextid; g.nextid += 1
 hd, rec, it, row = genlib.make_level(g, TL, nid, name, z, tr); g.new.append((hd, rec, it, nid)); g.rows.append(row)
