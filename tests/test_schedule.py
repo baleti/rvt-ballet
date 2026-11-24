@@ -231,7 +231,9 @@ def test_header_wrap_growth_and_toggle(layout, monkeypatch):
     d['fields'][0].update(heading='Long heading', width=.04)
     p = s.prims(1, (0, 0))
     assert [t['text'] for t in texts(p)][:3] == ['Long', 'heading', 'B']
-    assert texts(p)[3]['origin'][1] == pytest.approx(-.15 - .01/.72*1.26)
+    from rvtsheets.schedule import heading_pitch
+    hf = d['fonts']['m_headerTextTypeId']
+    assert texts(p)[3]['origin'][1] == pytest.approx(-.15 - .01/.72*heading_pitch(hf[1] if len(hf) > 1 else 'Arial'))
     monkeypatch.setenv('RVT_SCHED_WRAP', '0')
     p = s.prims(1, (0, 0))
     assert texts(p)[0]['text'] == 'Long heading'

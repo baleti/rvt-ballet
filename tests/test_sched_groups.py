@@ -105,3 +105,9 @@ def test_grand_total_carries_column_totals(monkeypatch):
     assert list(out[-2]) == ['B: 1', '7 VA'] and list(out[-1]) == ['Grand total: 3', '22 VA'] and out[-1].kind == 'grand'
     monkeypatch.setenv('RVT_SCHED_GRANDSUM', '0')
     out = group_rows(out_, d, 2); assert list(out[-1]) == ['Grand total: 3', ''] and out[-2].kind == 'blank'
+
+
+def test_heading_pitch_by_font(monkeypatch):
+    from rvtsheets.schedule import heading_pitch
+    monkeypatch.delenv('RVT_SCHED_HDR_PITCH', raising=False)
+    assert heading_pitch('Arial') == 1.124 and heading_pitch('Trebuchet MS') == 1.26

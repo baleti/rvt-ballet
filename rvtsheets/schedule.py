@@ -66,6 +66,13 @@ def split_segment(segments, inst_id, head_h, row_h):
 ROOM_AREA = -1006902
 
 
+def heading_pitch(font):
+    """line pitch (em) of a wrapped column heading: Trebuchet 1.26 (Snowdon Sheet Index PDF), Arial 1.124 (Revit 2024 PDF Snowdon E010
+    meter bank 'Total' / 'Connected' / 'Current': 14.05 pt at 12.5 pt; 1.26 put the rows 3.5 pt low)"""
+    if 'arial' in (font or 'arial').lower() and os.environ.get('RVT_SCHED_HDR_PITCH', '1') == '1': return 1.124
+    return 1.26
+
+
 def wrap_words(text, too_wide):
     """greedy word wrap of a heading: as many words per line as fit (too_wide(line) is False)"""
     out, cur = [], ''
@@ -541,7 +548,7 @@ class Schedules:
             y -= 2 * h; line((x0, y), (x0 + W, y), 'mid'); header_top = y + 2 * h
         elif d['show_headers']:
             h = hh; x = x0; hf = d['fonts']['m_headerTextTypeId']; wrap = os.environ.get('RVT_SCHED_WRAP', '1') == '1'
-            lp = hf[0] * self.em_k(d) * 1.26 if wrap else 0.0          # headings wider than their column wrap at the space (Snowdon Sheet Index PDF: 'Sheet' / 'Number'); the row grows by a text line and the lines sit at its bottom
+            lp = hf[0] * self.em_k(d) * heading_pitch(hf[1] if len(hf) > 1 else 'Arial') if wrap else 0.0          # headings wider than their column wrap at the space (Snowdon Sheet Index PDF: 'Sheet' / 'Number'); the row grows by a text line and the lines sit at its bottom
             def lines_of(f):
                 hd = f['heading']
                 hw_ = lambda t_: heading_wider(t_, f['width'], hf[0] * self.em_k(d), hf[1] if len(hf) > 1 else 'Arial', bool(hf[2]) if len(hf) > 2 else False)
