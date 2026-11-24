@@ -140,6 +140,13 @@ def panel_totals(f, panel_id, params, pv):
     if isinstance(con, float): out['Total Connected Apparent Power'] = con
     if isinstance(dem, float): out['Total Demand Apparent Power'] = dem
     ds = ((params or {}).get(pv.get('Distribution System')) or {}).get('params') or {}
+    if isinstance(pv.get('Panel'), str) and pv.get('Panel'): out['Supply From'] = pv['Panel']        # the panel feeding this one (E301 P108: 'MB13')
+    if ds.get('Phase') in (0, 1): out['Number of Phases'] = 3 if ds['Phase'] == 1 else 1               # distribution system: Phase 1 = three phase ('Phases: 3')
+    if isinstance(ds.get('Wires'), int) and ds['Wires'] > 0: out['Number of Wires'] = ds['Wires']      # 'Wires: 4'
+    tp = ((params or {}).get(pv.get('Type Id')) or {}).get('params') or {}
+    for k_, v_ in tp.items():                    # a parameter missing on the panel comes from its type (Mounting 'Recessed', Enclosure 'Type 1')
+        nm_ = k_.split('|')[0]
+        if nm_ not in pv and nm_ not in out and v_ not in (None, ''): out[nm_] = v_
     vt = ((params or {}).get(ds.get('Line to Line Voltage')) or {}).get('params') or {}
     vll = vt.get('Actual Voltage')
     if isinstance(vll, float) and vll > 0:

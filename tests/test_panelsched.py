@@ -90,3 +90,11 @@ def test_panel_totals_phase_true_load_and_three_phase_current():
     assert round(t['Apparent Load Phase A'] / VA) == 6833                 # true load: the 80 VA lighting circuit at power factor 0.95 counts 76 (Revit P109 phase C)
     assert round(t['Total Connected Current']) == 68 and round(t['Total Estimated Demand Current']) == 68
     assert abs(t['Current Phase A'] - 57.07) < 1e-9 and t['Apparent Load Phase B'] == 0
+
+
+def test_panel_header_from_type_feeder_and_distribution_system():
+    params = {84111: {'params': {'Phase': 1, 'Wires': 4}}, 1403414: {'params': {'Mounting|String': 'Recessed', 'Enclosure|String': 'Type 1', 'Mains|Double': 100.0}}}
+    pv = {'Panel Name': 'P108', 'Panel': 'MB13', 'Distribution System': 84111, 'Type Id': 1403414, 'Mains': 200.0}
+    t = panelsched.panel_totals(F({}), 1, params, pv)
+    assert t['Supply From'] == 'MB13' and t['Number of Phases'] == 3 and t['Number of Wires'] == 4
+    assert t['Mounting'] == 'Recessed' and t['Enclosure'] == 'Type 1' and 'Mains' not in t          # the instance's own Mains (200 A) wins over the type's
