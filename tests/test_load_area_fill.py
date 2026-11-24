@@ -7,6 +7,7 @@ from rvtsheets.filters import FilterEval
 from rvtsheets import viewdraw
 
 LOAD, AREA, TYPE = 1644490, 1656273, 1655390
+LOAD2, AREA2, TYPE2 = 1647813, 1646260, 1655389
 RULE = {'op': 'LogicalAnd', 'inverted': 0, 'children': [{'op': 'params', 'children': [
     {'rule': 'FilterElementIdRule', 'param': -1153533, 'param_name': 'Area Based Load Type', 'evaluator': 'FilterNumericEquals', 'rulevalue': TYPE}]}]}
 FILTER = {'name': 'Power Distribution Design - Residential', 'categories': [-2001020], 'rules': RULE}
@@ -16,17 +17,22 @@ class _F:
     def rec(self, i, *a):
         if i == LOAD: return {'fields': {'m_cellList': {'obj': {'m_cells': [{'obj': {'m_idElectricalLoadZoneType': TYPE, 'm_eLoadType': 1}}]}}}}
         if i == AREA: return {'fields': {'m_cellList': {'obj': {'m_cells': [{'obj': {'m_areaBasedLoadIds': [LOAD], 'm_cachedBoundary': []}}]}}}}
+        if i == AREA2: return {'fields': {'m_cellList': {'obj': {'m_cells': [{'obj': {'m_areaBasedLoadIds': [LOAD, LOAD2]}}]}}}}
+        if i == LOAD2: return {'fields': {'m_cellList': {'obj': {'m_cells': [{'obj': {'m_idElectricalLoadZoneType': TYPE2}}]}}}}
         return None
-    def params(self): return {LOAD: {'class': 'ZoneElement', 'params': {'Name': 'Residence 403'}}}
+    def params(self): return {LOAD: {'class': 'ZoneElement', 'params': {'Name': 'Residence 403'}}, LOAD2: {'class': 'ZoneElement', 'params': {}}}
 
 
 class _Dec:
     f = _F()
 
 
-DOC = {'filters': {7: FILTER}, 'categories': {}, 'fill_patterns': {20: {'solid': True}}}
+FILTER2 = dict(FILTER, rules={'op': 'LogicalAnd', 'children': [dict(RULE['children'][0], children=[dict(RULE['children'][0]['children'][0], rulevalue=TYPE2)])]})
+DOC = {'filters': {7: FILTER, 8: FILTER2}, 'categories': {}, 'fill_patterns': {20: {'solid': True}}}
 VIEW = {'id': 1, 'kind': 'plan', 'filters': [{'filter': 7, 'visible': True, 'enabled': True,
-                                             'overrides': {'surf_fg_pattern': 20, 'surf_fg_color': [207, 234, 21]}}]}
+                                             'overrides': {'surf_fg_pattern': 20, 'surf_fg_color': [207, 234, 21]}},
+                                            {'filter': 8, 'visible': True, 'enabled': True,
+                                             'overrides': {'surf_fg_pattern': 20, 'surf_fg_color': [207, 184, 152]}}]}
 
 
 def test_area_based_load_type_value():
@@ -50,6 +56,7 @@ def _drawer():
 def test_load_area_fill_colour():
     d = _drawer()
     assert d._load_area_fill(AREA, VIEW) == ([207, 234, 21], 20) and d.stats['load_area_fill'] == 1
+    assert d._load_area_fill(AREA2, VIEW) == ([207, 184, 152], 20)            # two loads: the later one (circulation) shows
     v2 = dict(VIEW, filters=[dict(VIEW['filters'][0], overrides={'surf_fg_pattern': 20, 'surf_fg_color': [207, 234, 21], 'surf_fg_visible': False})])
     assert d._load_area_fill(AREA, v2) is None
     os.environ['RVT_LOAD_AREA_FILL'] = '0'

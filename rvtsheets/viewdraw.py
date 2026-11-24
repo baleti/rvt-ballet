@@ -2380,7 +2380,7 @@ class ViewDrawer:
         loads = [int(x) for x in _re.findall(r"'m_areaBasedLoadIds': \[([^\]]*)\]", str((r or {'fields': {}})['fields'].get('m_cellList')))[:1] for x in _re.findall(r'\d+', x)] if r else []
         ev = self.vis.effective(v)
         if not ev.get('filters'): return None
-        for lid in loads:
+        for lid in loads[::-1]:                                   # several loads on one area: the later one is drawn on top (Snowdon L3/L4 corridor 1646260: residential + circulation -> circulation tan)
             _, ovs = self.fe.view_filters(ev, lid, -2001020, (self.doc['categories'].get(-2001020) or {}).get('parent', INVALID))
             for ov in ovs:
                 if ov.get('surf_fg_visible') is False: continue
