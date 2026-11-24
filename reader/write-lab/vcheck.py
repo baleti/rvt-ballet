@@ -255,6 +255,13 @@ def main():
             _dr=[(i,wh_o.get(i),tuple(tr_o[i])) for i in sorted(set(tr_o)-set(tr_s)) if wh_o.get(i) in _f0max and tr_o[i][0]!=_f0max[wh_o.get(i)]]
             # DOWNGRADED to WARN 2026-11-24 15:xx (c4x-opusadds): the 74-pair scan finds VM PASS outputs with the same pattern on 2020-2022 files
             # (2020 text fixedwriter, 2021 door editlab, ...); the rule is only proven on the 2026 vendor Electrical pair. Scope being refined.
+            # c4x-opusadds 2026-11-24 (VM b45, Snowdon Site 2026, 2nd proof after Electrical b35): on Revit 2026 a NEW row with f0 != f1 (creation episode
+            # older than its modification episode) is SILENTLY DROPPED; every 2026 VM PASS new row has f0 == f1 (HVAC/Plumbing/Facades/Site fixed, Electrical 1258x3).
+            # ERROR for exactly that on 2026; 2020-2025 keep such rows (VM PASS), so there it stays the WARN below.
+            try: import re as _re; _yr=_re.search(r'(20\d\d)', S['BasicFileInfo'].data.decode('utf-16-le','ignore')).group(1)
+            except Exception: _yr=None
+            _d26=[(i,wh_o.get(i),tuple(tr_o[i])) for i in sorted(set(tr_o)-set(tr_s)) if _yr=='2026' and tr_o[i][0]!=tr_o[i][1]]
+            if _d26: E('%d new elements on Revit 2026 have an ElemTable row with creation episode f0 != modification episode f1, e.g. %s: Revit 2026 drops such elements silently (VM b35, b45)'%(len(_d26),_d26[:2]))
             if _dr: W('%d new elements have an ElemTable creation episode f0 that is not their partition\'s newest creation episode (%s), e.g. %s: Revit drops such elements silently (VM b35 older f0, b38 unused newer f0)'%(len(_dr),{p_:_f0max[p_] for _,p_,_t in _dr},_dr[:2]))
             for i in sorted(set(tr_o)-set(tr_s)):
                 pn=wh_o.get(i)
