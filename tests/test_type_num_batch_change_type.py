@@ -18,3 +18,12 @@ class T(unittest.TestCase):
 
 
 if __name__ == '__main__': unittest.main()
+
+
+class T2(unittest.TestCase):
+    def test_host_elements_count_as_type_users(self):      # c4x-opusyears 143: walls/floors/roofs/ceilings using a type are users too
+        from rvtballet import edit, fastquery
+        old = fastquery.collect
+        fastquery.collect = lambda src, cls=None, **k: [{'id': 1, 'type_id': 777}] if cls in ('Wall', 'Floor') else []
+        try: self.assertEqual(edit._type_users(SimpleNamespace(), 'unused.rvt', 777), 2)
+        finally: fastquery.collect = old

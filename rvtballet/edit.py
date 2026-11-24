@@ -1135,7 +1135,7 @@ def _type_users(ed, src, eid):
     c4x-opusyears 120: set_type_num on a placed type was accepted (opt-in) and left every instance stale; an unreadable census counts as used (refuse)."""
     from . import fastquery as _fq
     tids = {}
-    for c in ('FamilyInstance', 'IndependentTag', 'AnnotationSymbol', 'Mullion', 'Panel', 'TextNote'):      # c4x-opusyears 142: mullions are not listed under FamilyInstance (Commercial 2020 mullion type 28599: 0 vs 257)
+    for c in ('FamilyInstance', 'IndependentTag', 'AnnotationSymbol', 'Mullion', 'Panel', 'TextNote', 'Wall', 'Floor', 'RoofBase', 'Ceiling', 'Railing', 'Stairs', 'Grid', 'Level', 'Viewport'):      # c4x-opusyears 143: host types (wall/floor/roof/ceiling) and datum/viewport types too      # c4x-opusyears 142: mullions are not listed under FamilyInstance (Commercial 2020 mullion type 28599: 0 vs 257)
         try: rows = _fq.collect(src, cls=c, names=False)
         except ValueError as x:
             if 'no schema class matches' in str(x): continue      # class absent from this file's schema: no users of that kind
