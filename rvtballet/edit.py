@@ -557,6 +557,36 @@ def _refs_to(ed, ids, exclude):
     return [(int(k[0]), str(k[1])) for k, r in rvt_xcache.get_x_ro(ed.src)['recs'].items() if int(k[0]) not in exclude and ids & {int(x) for x in pat.findall(str(r.get('fields')))}]
 
 
+_ATTACHMAP = {}
+_ATTACH_FIELDS = ('m_endStructId', 'm_otherId')      # structural framing / brace end attached to a column or beam (FamInstCurveDriver end join)
+
+
+def _struct_attached(ed, eid):
+    """(id, class, field) of records whose end is ATTACHED to eid (framing m_endStructId / m_otherId) or that are eid's coupled analytical model
+    (AnalyticalModel* m_ownerElementId, 2020-2022). Revit moves/rotates these together with eid (VM twin j87, 2021+2022 rst_basic column 1436414 +0.5,+0.25:
+    braces 1436416/1437055, beam 1046402, analytical column 1436415, analytical beams, Hub nodes and a LineLoad all changed in Revit's own move);
+    the writer moves only eid, so Revit opened our file clean but with the framing left behind (semantic ESCAPE found by c4x-opusyears 74).
+    Map built once per source file."""
+    import rvt_xcache, re as _re
+    st = os.stat(ed.src); key = (os.path.abspath(ed.src), st.st_size, st.st_mtime_ns)
+    if key not in _ATTACHMAP:
+        pat = _re.compile(r"'(m_endStructId|m_otherId|m_ownerElementId)': EID\((\d+)\)"); m = {}
+        for k, r in rvt_xcache.get_x_ro(ed.src)['recs'].items():
+            cls = str(k[1]) if len(k) > 1 else ''
+            for fn, h in set(pat.findall(str(r.get('fields')))):
+                if int(h) == int(k[0]): continue
+                if fn == 'm_ownerElementId' and not cls.startswith('Analytical'): continue
+                m.setdefault(int(h), []).append((int(k[0]), cls, fn))
+        _ATTACHMAP.clear(); _ATTACHMAP[key] = m
+    return sorted(_ATTACHMAP[key].get(int(eid), ()))
+
+
+def _refuse_attached(ed, o, verb):
+    if os.environ.get('RVTBALLET_MOVE_ANY') == '1' or os.environ.get('RVTBALLET_ATTACH_CHECK', '1') == '0': return
+    a = _struct_attached(ed, o['eid'])
+    if a: raise EditError('element %d: %s refused, %d element(s) are attached to it or are its analytical model %s; Revit %ss them with it (framing ends, analytical nodes, loads), the writer would leave them behind; nothing changed' % (o['eid'], verb, len(a), [x[:2] for x in a[:4]], verb))
+
+
 _HOSTMAP = {}
 
 
@@ -918,6 +948,7 @@ def _rvtedit_pass(a, b, ops):
                 try:
                     if any(str(x[1]).startswith('StructFootingUserData.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: move refused, it is a structural footing (StructFootingUserData / StructAttachInfo): its bounding box does not follow the placement origin (rst_basic 2023 element 512451: box shift 0 for a requested 1 ft move)' % o['eid'])
                     if _o0 == (0.0, 0.0, 0.0) and ed.g.e.trace(o['eid'])[2].get('class') != 'RvtLinkInstance' and not any(str(x[1]).startswith('GLine') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: move refused, its placement origin Trf.m_or is exactly (0,0,0) (host-relative or unplaced), so a move would not change the record; nothing was changed' % o['eid'])
+                    _refuse_attached(ed, o, 'move')      # c4x-opusyears 74: attached framing / coupled analytical model (Revit twin moves them too)
                     if any(str(x[1]).startswith('FamInstCurveDriver.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: move refused, it is a curve-located family instance (beam / brace: FamInstCurveDriver with its own curve, end joins and cached extents); moving only its placement origin makes the box inconsistent (measured on Snowdon Structural 2024 and rst_basic 2023). Columns and point-located instances are supported' % o['eid'])
                     if any(str(x[1]).startswith('LinearDimString') for x in ed.g.e.trace(o['eid'])[3]) or ed.g.e.trace(o['eid'])[2].get('class') == 'LinearDimString': raise EditError('element %d is a dimension: Revit does not honour a moved dimension record, so the move is refused' % o['eid'])
                     _cls = ed.g.e.trace(o['eid'])[2].get('class')
@@ -956,6 +987,7 @@ def _rvtedit_pass(a, b, ops):
                 _grp_refuse(ed, o)
                 if _is_pinned(ed, o['eid']): raise EditError('element %d is pinned (Element.m_locked): rotating a pinned element is refused, as Revit does; unpin it first' % o['eid'])
                 if any(str(x[1]).startswith('StructFootingUserData.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: rotate refused, it is a structural footing (StructFootingUserData / StructAttachInfo): its box does not follow the placement frame (a 1 ft move measured box shift 0 on rst_basic 2023 512451)' % o['eid'])
+                _refuse_attached(ed, o, 'rotate')
                 if any(str(x[1]).startswith('FamInstCurveDriver.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: rotate refused, it is a curve-located family instance (beam / brace: FamInstCurveDriver with its own curve, end joins and cached extents); rotating only its placement frame makes the record inconsistent. Columns and point-located instances are supported' % o['eid'])
                 if ed.g.e.trace(o['eid'])[2].get('class') == 'SWall' and _hosted_on(ed, o['eid']) and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # c1x-opusmoves 2026-11-23: the opt-in isolated-wall rotate accepted Facades 2024 wall 802674, which hosts window 802675 + 4 nested GMs (m_hostId only): they would stay at their old position
                     _h = _hosted_on(ed, o['eid']); raise EditError('element %d is a wall that hosts %d element(s) %s: rotating it would leave them at their old position (Revit rotates hosted doors/windows with their wall; not reproduced); nothing changed' % (o['eid'], len(_h), _h[:4]))
