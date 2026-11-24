@@ -846,6 +846,12 @@ def _dependents_refusal(path, ops, where):
     except Exception as e: raise Refused('move/rotate %s: the dependents check failed (%s)' % (where, str(e)[:150]))
     del buf
     if mem: e0 = sorted(mem)[0]; raise Refused('element %d is part of a group or design option, or has dependents (%s): move/rotate %s refused (the segment writer moves the record only)' % (e0, '; '.join(mem[e0]), where))
+    from types import SimpleNamespace as _NS
+    from rvtballet import edit as _edit      # c4x-opusyears 137: the in-place / owned-instance guard of the product editor (edit._inplace_refuse) applies here too
+    for p_ in (os.path.expanduser('~/rvt-research'), os.path.expanduser('~/rvt-research/write-lab')):
+        if p_ not in sys.path: sys.path.insert(0, p_)
+    try: _edit._inplace_refuse(_NS(src=path), geo)
+    except _edit.EditError as e: raise Refused('%s (%s)' % (e, where))
     return True
 
 

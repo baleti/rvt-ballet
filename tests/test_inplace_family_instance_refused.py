@@ -28,8 +28,21 @@ class T(unittest.TestCase):
     def test_delete_inplace_refused(self):
         self.assertIn('is an in-place family instance', self._apply({'op': 'delete', 'eid': 201267}))
 
+    def test_owned_baluster_and_wall_owned_refused(self):
+        self.assertIn('baluster/post template instance owned by railing type', self._apply({'op': 'delete', 'eid': 163727}))
+        self.assertRegex(self._apply({'op': 'delete', 'eid': 205611}), 'in-place family instance|instance owned by wall')
+
     def test_move_inplace_refused(self):
         self.assertIn('is an in-place family instance', self._apply({'op': 'move', 'eid': 201267, 'dx': 1.0, 'dy': 0.0, 'dz': 0.0}))
+
+    def test_segedit_fast_writer_refuses_inplace_move(self):
+        import tempfile
+        from rvtballet import segedit
+        d = tempfile.mkdtemp(); out = os.path.join(d, 'o.rvt')
+        try: segedit.apply_ops(S, out, [{'op': 'move', 'eid': 201267, 'dx': 1.0, 'dy': 0.0, 'dz': 0.0}]); r = 'ACCEPTED'
+        except Exception as x: r = '%s %s' % (type(x).__name__, x)
+        self.assertIn('in-place family instance', r)
+        self.assertFalse(os.path.exists(out))
 
     def test_normal_instance_not_flagged(self):
         self.assertNotIn('in-place family instance', self._apply({'op': 'move', 'eid': 147505, 'dx': 0.5, 'dy': 0.0, 'dz': 0.0}))

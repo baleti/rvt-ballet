@@ -761,6 +761,7 @@ def _change_type(ed, o):
     if cur == o['type_eid']: raise EditError('element %d already has type %d' % (o['eid'], cur))
     mid = _field64(ed, o['type_eid'], 'FamilySymbol.m_masterId')      # surrogate/derived symbol: Revit API ChangeTypeId refused it (2024 HVAC: 1530089, m_masterId=1379030, empty name)
     if mid is not None and not _noid(mid) and os.environ.get('RVTBALLET_TEST_ALLOW_DERIVED_TYPE') != '1': raise EditError('type %d is a derived symbol of type %d (FamilySymbol.m_masterId set), not a user type: change_type refused (Revit rejects it)' % (o['type_eid'], mid))
+    if os.environ.get('RVTBALLET_CHANGETYPE_NESTED') != '1': _change_type_nested_refuse(ed, o['eid'])      # research bypass only
     ed.set_field(o['eid'], 'FamilyInstance.m_masterSymbolId', o['type_eid'], fmt='<I' if _field_w(ed, o['eid'], 'FamilyInstance.m_masterSymbolId')[1] == 4 else '<Q')      # 4-byte id slot on 2020-2023
     _hdr_follow(ed, o['eid'], cur, o['type_eid'], 'change_type')      # c3x-opusjudge 2026-11-23: header m_deletion/m_appearanceParents still named the OLD type (2020 Residential door 147540: 59780 kept after -> 59772); deleting/purging the old type would take the instance with it
 
@@ -1086,6 +1087,22 @@ def _set_type_num(ed, src, o):
     ed.set_type_param(o['eid'], pid, o['value'])
 
 
+def _change_type_nested_refuse(ed, eid):
+    """c4x-opusyears 135: a type change of an instance with shared nested sub-instances (FamilyInstance.m_superInstanceId = eid) makes Revit delete the
+    old sub-instances and create the new type's ones (same reason delete refuses them, c6x-rvtwrite item 160); a sub-instance itself is driven by its
+    parent's family. A record-only type swap leaves them stale: refused, nothing changed."""
+    import rvt_xcache, re as _re
+    needle = "'m_superInstanceId': EID(%d)" % int(eid); mine = None; kids = []
+    for k2, r2 in rvt_xcache.get_x_ro(ed.src)['recs'].items():
+        if k2[1] != 'FamilyInstance': continue
+        f2 = str(r2.get('fields'))
+        if int(k2[0]) == int(eid): mine = f2
+        elif needle in f2: kids.append(int(k2[0]))
+    if kids: raise EditError('element %d has %d nested sub-instance(s) (%s): Revit replaces them when the type changes, this editor does not; change_type refused, nothing was changed' % (eid, len(kids), kids[:5]))
+    m = _re.search(r"'m_superInstanceId': EID\((\d+)\)", mine or '')
+    if m and not _noid(int(m.group(1))) and int(m.group(1)) > 0: raise EditError('element %d is a nested sub-instance of %s: its type is driven by the parent family; change_type refused, nothing was changed' % (eid, m.group(1)))
+
+
 def _inplace_refuse(ed, ops):
     """c4x-opusyears 133: an IN-PLACE family instance (named by FamilySymbol.m_ownerInstanceId) owns its family: Revit deletes the family with the
     instance and keeps the family geometry relative to it, so a record-only delete/move/rotate/change_type leaves an orphan family or a stale
@@ -1094,11 +1111,23 @@ def _inplace_refuse(ed, ops):
     risky = {o['eid'] for o in ops if o.get('op') in ('delete', 'move', 'rotate', 'change_type') and isinstance(o.get('eid'), int)}
     if not risky: return
     from . import fastquery as _fq
-    try: rows = _fq.collect(ed.src, cls='FamilySymbol', fields=['m_ownerInstanceId'], names=False)
+    own = {}
+    try: rows = _fq.collect(ed.src, cls='FamilySymbol', fields=['m_ownerInstanceId'], names=False)      # 2020 Residential 201267 -> 201265
     except Exception as x: raise EditError('could not check whether the edited elements are in-place family instances (%s): refused, nothing was changed' % type(x).__name__)
-    own = {r.get('m_ownerInstanceId'): r['id'] for r in rows if isinstance(r.get('m_ownerInstanceId'), int) and r['m_ownerInstanceId'] > 0}
+    for r in rows:
+        v = r.get('m_ownerInstanceId')
+        if isinstance(v, int) and v in risky: own.setdefault(v, 'an in-place family instance (it owns family type %d)' % r['id'])
+    import re as _re, rvt_xcache      # m_instId is nested (not a light collect field): regex over the cached record fields of the two owner classes
+    pat = _re.compile(r"'m_instId': EID\((\d+)\)")
+    what = {'BaseRailingSym': 'a baluster/post template instance owned by railing type %d'}      # c4x-opusyears 105: 2020 Residential 163727, Commercial 214880. NOT SWall.m_instId: that lists the wall's hosted inserts (door 147540 in wall 146497), not owned instances
+    try:
+        for k, r in rvt_xcache.get_x_ro(ed.src)['recs'].items():
+            if str(k[1]) in what:
+                for x in pat.findall(str(r.get('fields'))):
+                    if int(x) in risky: own.setdefault(int(x), what[str(k[1])] % int(k[0]))
+    except Exception as x: raise EditError('could not check whether the edited elements are owned instances (%s): refused, nothing was changed' % type(x).__name__)
     for e in sorted(risky):
-        if e in own: raise EditError('element %d is an in-place family instance (it owns family type %d): Revit deletes or moves the in-place family together with it, a record-only edit would leave the family orphaned or stale; refused, nothing was changed. Edit it in Revit.' % (e, own[e]))
+        if e in own: raise EditError('element %d is %s: Revit edits or deletes it together with its owner, a record-only edit would leave the owner orphaned or stale; refused, nothing was changed. Edit it in Revit.' % (e, own[e]))
 
 
 def _type_users(ed, src, eid):

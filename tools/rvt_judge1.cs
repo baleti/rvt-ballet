@@ -58,7 +58,9 @@ try {
         else if (q[0] == "rotate") { var lp0 = e.Location as LocationPoint; if (lp0 == null) throw new Exception("twin rotate needs LocationPoint"); ElementTransformUtils.RotateElement(d, e.Id, Line.CreateBound(lp0.Point, lp0.Point + XYZ.BasisZ), double.Parse(q[2], System.Globalization.CultureInfo.InvariantCulture) * Math.PI / 180.0); }
         else if (q[0] == "delete") { d.Delete(e.Id); }
         else if (q[0] == "param" && q[2] == "Type Name" && e is ElementType) { e.Name = q[3]; }      // c7x-opusyears: the Type Name parameter is read-only in the API; Revit renames a type through Element.Name
-        else if (q[0] == "param") { var p0 = e.LookupParameter(q[2]); if (p0 == null || p0.IsReadOnly) throw new Exception("twin parameter unusable " + q[2]);
+        else if (q[0] == "param") { var p0 = e.LookupParameter(q[2]); if (p0 == null || p0.IsReadOnly) { foreach (Parameter pz in e.GetParameters(q[2])) if (!pz.IsReadOnly) { p0 = pz; break; } }      // c4x-opusyears j115: a read-only duplicate name (type Material) hid the writable one
+          if ((p0 == null || p0.IsReadOnly) && q[2] == "Material") p0 = e.get_Parameter(BuiltInParameter.MATERIAL_ID_PARAM);
+          if (p0 == null || p0.IsReadOnly) throw new Exception("twin parameter unusable " + q[2]);
           bool okp = p0.StorageType == StorageType.Integer ? p0.Set(int.Parse(q[3])) : p0.StorageType == StorageType.Double ? p0.Set(double.Parse(q[3], System.Globalization.CultureInfo.InvariantCulture)) : p0.StorageType == StorageType.String ? p0.Set(q[3]) : p0.StorageType == StorageType.ElementId ? p0.Set(new ElementId((__IDT__)long.Parse(q[3]))) : false;      // c4x-opusyears 120: ElementId (material, element-id type parameters)
           if (!okp) throw new Exception("twin parameter set refused " + q[2]); }
         else if (q[0] == "chtype") { e.ChangeTypeId(new ElementId((__IDT__)long.Parse(q[2]))); }      // c4x-opusyears 118: Revit-made change_type twin
