@@ -949,7 +949,7 @@ def _rvtedit_pass(a, b, ops):
             else:
                 if o['field'] in ('DatumPlane.m_text', 'DBView.m_viewName', 'SymbolInfo.m_name', LINKNAME_FIELD): _check_element_name(o['value'])
                 if o['field'] in ('DatumPlane.m_text', 'DBView.m_viewName'): _check_datum_name_unique(a, o)
-                if o['field'] == 'SymbolInfo.m_name': _check_symbol_name_unique(a, o)
+                if o['field'] == 'SymbolInfo.m_name': _check_type_rename_class(ed, o); _check_symbol_name_unique(a, o)
                 ed._str_edit(o['eid'], o['field'], o['value'], o['match'])
         except (IndexError, KeyError, StopIteration, AssertionError, struct_error()) as e:
             try: _gone = o['eid'] not in ed.g.e.m.ids
@@ -1193,6 +1193,20 @@ def _check_datum_name_unique(src, o):
     for k, v in r['recs'].items():
         if k[1] == mine[0][1] and k[0] != o['eid'] and _nk(str(v.get('fields', {}).get(fld, ''))) == new:
             raise EditError('a %s named %r already exists (element %d): Revit does not allow duplicate names; nothing was changed' % (k[1], o['value'], k[0]))
+
+
+# c7x-opusyears 2026-11-24: type classes whose SymbolInfo.m_name rename passed the full-readback Revit judge (FamilySymbol 2020-2026, FamSymSurrogate 2024/2026,
+# SysMullionFamSym 2021-2023, Family 2025). Other ElementType classes can own dependents named after them: j76 (2020 rst_basic) renamed LeaderStyle 234 and Revit
+# renamed its GStyleElem 236 too, which our file kept stale. Refuse the rest until a class has its own VM witness (RVTBALLET_TYPERENAME_ANY=1: research only).
+TYPE_RENAME_CLASSES = frozenset(('FamilySymbol', 'FamSymSurrogate', 'SysMullionFamSym', 'Family'))
+
+
+def _check_type_rename_class(ed, o):
+    if os.environ.get('RVTBALLET_TYPERENAME_ANY') == '1': return
+    try: cls = ed.g.e.trace(o['eid'])[2].get('class')
+    except Exception: return      # element lookup errors are reported by the edit itself
+    if cls not in TYPE_RENAME_CLASSES:
+        raise EditError('type %d is a %s: renaming this kind of type is not Revit-verified (Revit may rename dependent styles with it, e.g. an arrowhead LeaderStyle and its graphics style); refused, nothing changed' % (o['eid'], cls))
 
 
 def _check_symbol_name_unique(src, o):
