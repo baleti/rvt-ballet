@@ -35,8 +35,9 @@ async def run():
         out = os.path.join(_T, 'ga.rvt'); r = await c.post('/api/m/m/saveas', json={'dest': out}); j = await r.json()
         assert r.status == 200 and not any('group' in w for w in j.get('warnings', [])), ('plain instance move must not warn', j.get('warnings'))
         await c.post('/api/m/m/edit/undo', json={}); r = await c.post('/api/m/m/edit', json={'op': 'move', 'eid': 1421734, 'dx': 1.0})
-        assert r.status == 200, ('group member edit refused at the edit stage', r.status)
-        if True:
+        assert r.status == 400 and 'member of group 1421744' in await r.text(), ('group member move must be refused at the edit stage (eecedb9)', r.status)
+        r = await c.post('/api/m/m/edit', json={'op': 'set_string', 'eid': 1421734, 'param': 'Comments', 'value': 'gm1'})
+        if r.status == 200:      # a non-geometric edit of a group member reaches the save: SAVE AS must warn
             out2 = os.path.join(_T, 'gb.rvt'); r = await c.post('/api/m/m/saveas', json={'dest': out2}); j = await r.json()
             for _ in range(3):      # the viewer's memory guard (507 too_big) refuses safely when little RAM is free after the earlier save: retry
                 if r.status != 507: break

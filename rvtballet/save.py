@@ -1597,7 +1597,7 @@ def rotate_connected_refusal(mem, ops):
     return hits[0] if hits else None
 
 
-CONNECTED_MOVE_REFUSE = 10      # connected-MEP count from which a move/rotate is refused (23 hung Revit, 3 passed; 4..9 unmeasured, so the bound is a guess between)
+CONNECTED_MOVE_REFUSE = 1       # connected-MEP count from which a move/rotate is refused. Was 10 (23 hung Revit 2025, 3 'passed' under the old judge). c4x-opusyears j93 strict twin (Revit 2021 VM, rme_basic): fittings 508063 (connected to 4) and 479053 (connected to 3) moved by the product path opened clean, but Revit's own move also changes 8 / 6 connected ducts and fittings that our output leaves stale (semantic ESCAPE). So any connected element is refused.
 
 
 def group_warning(ss, mid, buf):
@@ -1622,7 +1622,7 @@ def group_warning(ss, mid, buf):
     cm = sorted((int(x.split()[2]), e) for e, why in mem.items() if e in {o['eid'] for o in ops if o.get('op') in ('move', 'rotate')} for x in why if x.startswith('connected to '))
     if cm and cm[-1][0] >= CONNECTED_MOVE_REFUSE:      # Revit 2025 VM (Snowdon Electrical): a move of eid 1403442 (connected to 23 MEP elements) was accepted by the gate but Revit hung/crashed 3/3 at dx 0.25 and 2.0 (dx 0.01 opened); instances connected to 3 passed. Revit regenerates the connected network, the writer moves one record
         from .edit import EditError
-        raise EditError('element %d: move/rotate refused, it is connected to %d MEP elements; Revit regenerates the whole connected network and a copy with only this record moved hung Revit in the VM (measured). Move a less connected element' % (cm[-1][1], cm[-1][0]))
+        raise EditError('element %d: move/rotate refused, it is connected to %d MEP element(s); Revit regenerates the connected network (its own move also moves or resizes the connected ducts/pipes/fittings, measured), and a copy with only this record moved leaves them stale or hung Revit in the VM. Disconnect it first, or move an unconnected element' % (cm[-1][1], cm[-1][0]))
     if not mem: return None
     e0 = sorted(mem)[0]
     return 'element %d is part of a group or design option, or is a moved element with dependents (hosted doors/windows, dimensions, level-relative elements) (%s): Revit opens such a copy without complaint, but a group member then differs from the other instances of its group type, a moved window/door can end up off its host wall, and dimensions or level-relative elements are not updated; check the copy in Revit before relying on it' % (e0, '; '.join(mem[e0]))

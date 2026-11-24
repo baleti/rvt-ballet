@@ -1,4 +1,4 @@
-"""A move/rotate of an element connected to many MEP elements is refused (Revit 2025 hang, measured); few connections and non-move ops stay allowed."""
+"""A move/rotate of an element connected to any MEP element is refused (Revit 2025 hang at 23; Revit 2021 strict twin j93: connected to 3 and 4 also wrong, the connected network is not updated); non-move ops stay allowed."""
 import pytest
 from types import SimpleNamespace
 from rvtballet import save, edit
@@ -21,8 +21,10 @@ def test_many_connections_rotate_refused(monkeypatch):
         _run(monkeypatch, 12, 'rotate')
 
 
-def test_few_connections_still_warns_only(monkeypatch):
-    assert 'connected to 3' in _run(monkeypatch, 3, 'move')
+def test_few_connections_refused(monkeypatch):
+    for n in (1, 3, 4):
+        with pytest.raises(edit.EditError, match='connected to %d MEP' % n):
+            _run(monkeypatch, n, 'move')
 
 
 def test_param_edit_not_refused(monkeypatch):
