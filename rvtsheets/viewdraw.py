@@ -1081,7 +1081,8 @@ class ViewDrawer:
             for eid, cid, ov in topo:
                 try:
                     from .compose import crop_rect_uv
-                    caps += self.topo_poche(eid, cid, ov, O, Mv, cut_w, scale, res, prims, crop_rect_uv(v))
+                    from . import shaded3d as shaded3d_
+                    caps += self.topo_poche(eid, cid, ov, O, Mv, cut_w, scale, res, prims, crop_rect_uv(v), shaded=shaded3d_.is_shaded_section(v))
                 except Exception: self.stats['topo_error'] += 1
                 if os.environ.get('RVT_TOPO_SIL', '1') == '1':
                     try:                                                      # the ground beyond the plane: its silhouette edges with hidden-line removal (Residential west elevation: Revit draws several ground lines, ours only the profile)
@@ -2018,7 +2019,7 @@ class ViewDrawer:
             if len(P) > 1: prims.append({'t': 'line', 'pts': P.tolist(), 'style': st, 'elem': eid, 'layer': 'projection'})
         self.stats['topo_boundary'] += 1
 
-    def topo_poche(self, eid, cid, ov, O, Mv, cut_w, scale, res, prims, crop=None):
+    def topo_poche(self, eid, cid, ov, O, Mv, cut_w, scale, res, prims, crop=None, shaded=False):
         """topography cut by a section: the surface mesh (reader polymesh) meets the cut plane in a profile; Revit fills below it down to
         the poche base with the site material's cut pattern (SiteSettings poche base not decoded: 30 ft below the lowest profile point,
         the viewport crop cuts it). Returns the poche loops (added to the hidden-line caps)."""
@@ -2046,6 +2047,12 @@ class ViewDrawer:
             loop = P.tolist() + [[P[-1, 0], base], [P[0, 0], base], P[0].tolist()]
             loops.append(loop)
             prims.append({'t': 'line', 'pts': P.tolist(), 'style': st, 'elem': eid, 'layer': 'cut'})
+            mc_ = (mats.get(mid) or {}).get('color')
+            if shaded and isinstance(mc_, list) and os.environ.get('RVT_TOPO_SHADED_FILL', '1') == '1':
+                # shaded section / elevation: the earth poche is filled with the cut material's shading colour under its cut pattern
+                # (Revit 2020 image export, Commercial A-03 elevations: Earth (97,75,62) band below grade; we drew the pattern on white)
+                prims.append({'t': 'fill', 'loops': [loop], 'color': list(mc_)[:3], 'elem': eid, 'layer': 'cut_fill'})
+                self.stats['topo_shaded_fill'] += 1
             pat = self.doc['fill_patterns'].get(cp.get('id')) if cp.get('id') is not None else None
             if pat:
                 reg = patterns.region([loop])
