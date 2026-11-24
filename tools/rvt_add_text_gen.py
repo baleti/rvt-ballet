@@ -9,7 +9,8 @@ def make_textnote(g,T,nid,x,y,text,width_per_char=0.121751968503937/18,z=0.0):
     if not (text.isascii() and text.isprintable() and not any(c in text for c in '{}\\')): raise SystemExit('REFUSED: text must be printable ASCII without braces or backslash (RTF escaping of other characters is not witnessed in Revit); nothing written')
     W=8; L={n:(o,e) for n,o,e,_ in T['log']}; idb=nid.to_bytes(W,'little'); r=bytes(T['rec'])
     f0,f1=L['TextElement.m_arrTextFragments']; rt0,rt1=L['RtfData.m_arrRtfStream']
-    old=r[f0:f1]; assert struct.unpack_from('<I',old,0)[0]==1
+    old=r[f0:f1]
+    if struct.unpack_from('<I',old,0)[0]!=1: raise SystemExit('REFUSED: template TextNote has %d text fragments (only single-fragment templates are witnessed); pick another template; nothing written' % struct.unpack_from('<I',old,0)[0])      # c4x-opusadds 2026-11-24: was a raw AssertionError on Snowdon 2026 HVAC/Structural/Plumbing
     n=len(text); u=text.encode('utf-16-le')
     frag=struct.pack('<I',1)+struct.pack('<I',n)+u+struct.pack('<I',n)+old[len(old)-12:]        # count, len, utf16, nLengthInRichEditCtrl, mask/effects/numbering
     rtf=r[rt0+4:rt1]; i=_re.search(rb'\\fs\d+ ',rtf).end(); j=rtf.index(b'\\par',i)
@@ -36,6 +37,12 @@ rvt_layout_guard.same_year(base, tf); rvt_layout_guard.check(_G.file_geometry_in
 et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
 best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
 ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
+if str(_lg0.year_of(base)) == '2026':
+    # c4x-opusadds 2026-11-24: Revit 2026 silently drops new rows whose f0 != f1 (level ADD b35/b45) or whose f0 is not the partition's newest
+    # creation episode (grid ADD Facades b63); only rows equal to that episode are VM-proven, so anything else refuses
+    if ea != eb: raise SystemExit('REFUSED: 2026 ElemTable pick (%d,%d) has f0 != f1 (Revit 2026 drops such rows); nothing written' % (ea, eb))
+    _cf = g.best_triple(own_partition=True, by_created=True)[0]
+    if ea != _cf: raise SystemExit('REFUSED: 2026 ElemTable pick f0 %d is not the newest creation episode %d (Revit 2026 dropped such rows); nothing written' % (ea, _cf))
 nid = g.nextid; g.nextid += 1
 hd, rec, it = make_textnote(g, T, nid, x, y, text)
 g.new.append((hd, rec, it, nid)); g.rows.append(genlib._row(g, T, nid, 8, tr)); g.edits = []
