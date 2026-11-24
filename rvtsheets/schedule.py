@@ -312,6 +312,9 @@ class Schedules:
         if v is None and pid == ABL_TYPE_PARAM:
             from .filters import area_based_load_type
             v = area_based_load_type(self.f, eid)
+        if v is None:
+            from .elecload import CALC_PARAMS, load_values
+            if pid in CALC_PARAMS: v = load_values(self.f, eid).get(pid)      # area based electrical loads: calculated, not stored (Snowdon E010)
         if v is None and pid == -1001362:                            # Head Height (not stored): sill elevation + type height
             r = self.f.rec(eid); h = tp.get(-1001300)
             el = (r or {'fields': {}})['fields'].get('m_elevation')
