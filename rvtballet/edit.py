@@ -1060,6 +1060,9 @@ def _set_type_num(ed, src, o):
     try: _mid = _field64(ed, o['eid'], 'FamilySymbol.m_masterId')
     except (IndexError, KeyError): raise EditError('element %d does not exist in this file: set_type_num refused' % o['eid'])
     if _mid is not None and not _noid(_mid): raise EditError('element %d is a derived symbol of type %d (FamilySymbol.m_masterId set): edit the master type instead; nothing was changed' % (o['eid'], _mid))
+    if os.environ.get('RVTBALLET_TYPENUM_PLACED') != '1':
+        n_used = _type_users(ed, src, o['eid'])
+        if n_used: raise EditError('type %d is used by %d placed element(s): Revit regenerates their geometry from a type value, a bare type write leaves them at the old size (Revit VM, Snowdon Structural 2024 column type 605926 h 2 -> 3: instance 606069 volume and element hash unchanged); refused, nothing was changed' % (o['eid'], n_used))
     pid = o.get('pid')
     if pid is None:
         rr = os.path.expanduser('~/rvt-research')
@@ -1080,6 +1083,29 @@ def _set_type_num(ed, src, o):
             if same: raise EditError('type parameter %r of element %d already has value %r: nothing to change, refused (no needless rewrite)' % (o['param'], o['eid'], o['value']))
             break
     ed.set_type_param(o['eid'], pid, o['value'])
+
+
+def _type_users(ed, src, eid):
+    """number of placed elements (family instances, tags, annotation symbols) whose type is `eid` or a symbol derived from it (FamilySymbol.m_masterId == eid).
+    c4x-opusyears 120: set_type_num on a placed type was accepted (opt-in) and left every instance stale; an unreadable census counts as used (refuse)."""
+    from . import fastquery as _fq
+    tids = {}
+    for c in ('FamilyInstance', 'IndependentTag', 'AnnotationSymbol'):
+        try: rows = _fq.collect(src, cls=c, names=False)
+        except ValueError as x:
+            if 'no schema class matches' in str(x): continue      # class absent from this file's schema: no users of that kind
+            raise EditError('could not list the elements using type %d (%s): refused, nothing was changed' % (eid, x))
+        except Exception as x: raise EditError('could not list the elements using type %d (%s): refused, nothing was changed' % (eid, type(x).__name__))
+        for r in rows:
+            t = r.get('type_id')
+            if isinstance(t, int) and t > 0: tids[t] = tids.get(t, 0) + 1
+    n = tids.get(eid, 0)
+    for t, k in tids.items():
+        if t == eid: continue
+        try: m = _field64(ed, t, 'FamilySymbol.m_masterId')
+        except (IndexError, KeyError): continue
+        if m == eid: n += k
+    return n
 
 
 def _set_type_material(ed, src, o):

@@ -213,6 +213,8 @@ def twin_string(exp):
         elif e['kind'] == 'rotate': out.append('rotate|%d|%r' % (e['eid'], float(e['deg'])))
         elif e["kind"] in ("delete", "absent"): out.append('delete|%d' % e['eid'])
         elif e['kind'] == 'param' and e.get('type') in ('Integer', 'Double', 'String') and '|' not in str(e['value']) and RS not in str(e['value']): out.append('param|%d|%s|%s' % (e['eid'], e['name'], e['value']))
+        elif e['kind'] == 'param' and e.get('type') == 'ElementId' and isinstance(e.get('value'), int): out.append('param|%d|%s|%d' % (e['eid'], e['name'], e['value']))      # c4x-opusyears 120
+        elif e['kind'] == 'param' and e.get('type') == 'Changed' and isinstance(e.get('twin_type'), int): out.append('chtype|%d|%d' % (e['eid'], e['twin_type']))      # c4x-opusyears 118: change_type twin
         else: return ''
     return RS.join(out)
 
@@ -351,7 +353,7 @@ def judge_batch(cases, wd):
                     if newvol and set(newvol) >= set(ids) and volatile_flip_ok(why):      # every differing id is proven volatile on the unedited control AND nothing else failed (no missing, no new element)
                         vf = os.path.join(CAC, 'volatile_%s_%s_%s.txt' % (c['year'], c['osha'][:24], cshash)); open(vf, 'a').write(''.join('VOLATILE %d\n' % k for k in newvol))
                         code, why = 0, 'control and output open clean, readback exact, differing ids %s proven volatile on the unedited control (added to the noise floor)' % newvol
-            strict = os.environ.get('RVT_JUDGE1_TWIN_STRICT', '1') == '1' and code == 0 and any(e.get('kind') in ('move', 'rotate') for e in c['exp'])      # c4x-opusyears 78: move/rotate PASS needs the Revit twin
+            strict = os.environ.get('RVT_JUDGE1_TWIN_STRICT', '1') == '1' and code == 0 and any(e.get('kind') in ('move', 'rotate') or e.get('strict') for e in c['exp'])      # c4x-opusyears 78 (+120: an expectation with strict=true, e.g. a type parameter edit whose instances Revit may regenerate): move/rotate PASS needs the Revit twin
             force_twin = (os.environ.get('RVT_JUDGE1_TWIN_FORCE') == '1' or strict) and code == 0      # FORCE alone is evidence only; STRICT can turn a PASS into a FAIL (see twin_strict_verdict)
             tt = None
             if (force_twin or (code == 1 and why.startswith('untouched') and ', 0 undeclared missing, 0 new' in why)) and os.environ.get('RVT_JUDGE1_TWIN', '1') == '1':

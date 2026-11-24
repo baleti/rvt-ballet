@@ -59,8 +59,9 @@ try {
         else if (q[0] == "delete") { d.Delete(e.Id); }
         else if (q[0] == "param" && q[2] == "Type Name" && e is ElementType) { e.Name = q[3]; }      // c7x-opusyears: the Type Name parameter is read-only in the API; Revit renames a type through Element.Name
         else if (q[0] == "param") { var p0 = e.LookupParameter(q[2]); if (p0 == null || p0.IsReadOnly) throw new Exception("twin parameter unusable " + q[2]);
-          bool okp = p0.StorageType == StorageType.Integer ? p0.Set(int.Parse(q[3])) : p0.StorageType == StorageType.Double ? p0.Set(double.Parse(q[3], System.Globalization.CultureInfo.InvariantCulture)) : p0.StorageType == StorageType.String ? p0.Set(q[3]) : false;
+          bool okp = p0.StorageType == StorageType.Integer ? p0.Set(int.Parse(q[3])) : p0.StorageType == StorageType.Double ? p0.Set(double.Parse(q[3], System.Globalization.CultureInfo.InvariantCulture)) : p0.StorageType == StorageType.String ? p0.Set(q[3]) : p0.StorageType == StorageType.ElementId ? p0.Set(new ElementId((__IDT__)long.Parse(q[3]))) : false;      // c4x-opusyears 120: ElementId (material, element-id type parameters)
           if (!okp) throw new Exception("twin parameter set refused " + q[2]); }
+        else if (q[0] == "chtype") { e.ChangeTypeId(new ElementId((__IDT__)long.Parse(q[2]))); }      // c4x-opusyears 118: Revit-made change_type twin
         else throw new Exception("twin kind unsupported " + q[0]);
       }
       tr.Commit(); }
@@ -113,7 +114,7 @@ try {
     if (e == null) { outp.AppendLine("RBP " + it + " element missing"); continue; }
     var p = e.LookupParameter(parts[1]);
     if (p == null) { outp.AppendLine("RBP " + it + " parameter missing"); continue; }
-    string v = p.StorageType == StorageType.Double ? p.AsDouble().ToString("R") : p.StorageType == StorageType.Integer ? p.AsInteger().ToString() : p.StorageType == StorageType.String ? "(string, see utf16)" : p.AsValueString();
+    string v = p.StorageType == StorageType.Double ? p.AsDouble().ToString("R") : p.StorageType == StorageType.Integer ? p.AsInteger().ToString() : p.StorageType == StorageType.String ? "(string, see utf16)" : p.StorageType == StorageType.ElementId ? "eid:" + p.AsElementId().ToString() : p.AsValueString();      // c4x-opusyears 120: the id itself (shown= keeps the display text)
     string sv = p.StorageType == StorageType.String ? (p.AsString() ?? "") : null; string cps = sv != null ? " len=" + sv.Length + " utf16=" + (sv.Length > 200 ? ("LONG allx=" + sv.All(ch => ch == (char)120) + " sha=" + string.Join("", Sha((Encoding.Unicode.GetBytes(sv))).Select(x => x.ToString("x2")))) : string.Join(",", sv.Select(ch => ((int)ch).ToString("X")))) : "";
     outp.AppendLine("RBP " + it + " storage=" + p.StorageType + " value=" + v + " shown=" + (p.StorageType == StorageType.String ? "-" : p.AsValueString()) + cps);
   }
