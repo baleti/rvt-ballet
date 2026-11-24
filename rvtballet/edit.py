@@ -935,7 +935,7 @@ def _move_roof(ed, o):
 
 def _rvtedit_pass(a, b, ops):
     import rvtedit
-    ed = rvtedit.Edit(a); deleted = []; ed._deleted_ids = deleted
+    ed = rvtedit.Edit(a); deleted = []; ed._deleted_ids = deleted; ed._batch_ops = list(ops)      # c4x-opusyears 139: guards that must see the whole batch (type users)
     _check_batch_names(ops)
     _inplace_refuse(ed, ops)
     for o in ops:
@@ -1144,7 +1144,7 @@ def _type_users(ed, src, eid):
         for r in rows:
             t = r.get('type_id')
             if isinstance(t, int) and t > 0: tids[t] = tids.get(t, 0) + 1
-    n = tids.get(eid, 0)
+    n = tids.get(eid, 0) + sum(1 for o in getattr(ed, '_batch_ops', ()) if o.get('op') == 'change_type' and o.get('type_eid') == eid)      # c4x-opusyears 139: a change_type in the same save makes the type placed
     for t, k in tids.items():
         if t == eid: continue
         try: m = _field64(ed, t, 'FamilySymbol.m_masterId')
