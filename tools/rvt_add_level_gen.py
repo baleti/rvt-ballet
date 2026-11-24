@@ -44,7 +44,7 @@ def _lp(raw):
         except AssertionError as e:
             # c4x-opusadds 2026-11-24 (Revit 2025 Snowdon Site witness, byte-equal): registry counts n, n-2, n-1, n-1, 4 extra first-level-id hits
             # after C, and the name counter 'L3' whose prefix only matches a Level owned by a family ('Level 1'); last fallback, strict grammars first
-            if str(_lg0.year_of(base)) not in ('2025', '2026'): sys.exit('REFUSED: the Latest level registries of this file do not match the known layout (%s); the wide Site grammar is proven (byte-equal to a Revit witness) only for Revit 2025 and 2026; nothing written' % (e,))
+            # byte-equal to Revit's own level add on Snowdon Site 2024 (wit24site), 2025 and 2026, so the year gate above (2024-2026) covers it
             P._WIDE = True
             try:
                 import rvtballet.fastquery as FQ
