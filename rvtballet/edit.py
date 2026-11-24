@@ -1419,6 +1419,7 @@ def _delete(ed, eid):
                                 if _m: _cat = int(_m.group(1)) - (1 << 64) if int(_m.group(1)) >= (1 << 63) else int(_m.group(1))
                             except Exception: _cat = None
                         if hc == 'SWall' and _cat in (-2000014, -2000023): continue      # c4x-rvtdiff 153: Windows/Doors in a straight wall: Revit regenerates the wall on open and its API Area/Volume of both host walls of Facades 2024 593207 equal the Revit-made delete (VM probes wp2_*), 2025/2026 ledger PASS rows
+                        if hc == 'SketchPlane' and os.environ.get('RVTBALLET_DELETE_SKETCHPLANE_HOSTED') == '1': continue      # c4x-opusyears 64 (RESEARCH opt-in until a VM twin shows what Revit does with the work plane): a work-plane-based instance names its SketchPlane as host; a plane has no cutouts or face history, so the regenerated-host reason may not apply
                         if hc != 'Level': raise EditError('element %d is hosted in a %s (%d): Revit regenerates the host geometry when a hosted instance is deleted (wall cutout and face history records are rewritten) and this editor cannot reproduce that; nothing was changed' % (eid, hc, hid))
     if cls == 'FamilyInstance' and os.environ.get('RVTBALLET_DELETE_CURTAIN') != '1' and _fi_category(ed, eid) in CURTAIN_PART_CATS:
         # c5x-opusyears: a curtain mullion / panel belongs to its wall's curtain grid. Autodesk Arch_Link_Model 2021 mullion 235199: Revit's own API Delete refuses it
