@@ -15,6 +15,13 @@ g = lambda x: (x.get('params', x) if isinstance(x, dict) else {})
 
 
 def test_recut_refused_short_saves():
+    # c4x-opusyears: every 2020-2023 year is now in save.PRE2024_RECUT_YEARS; the guard itself is tested with the table emptied in-test
+    _old = set(save.PRE2024_RECUT_YEARS); save.PRE2024_RECUT_YEARS.clear()
+    try: _recut_refused_short_saves()
+    finally: save.PRE2024_RECUT_YEARS.update(_old)
+
+
+def _recut_refused_short_saves():
     fs = glob.glob(os.path.expanduser('~/rvt-research/corpus/%s/*Construction-DefaultMetric.rte' % Y))
     if not fs: print('skip'); return
     try:

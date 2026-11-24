@@ -827,7 +827,8 @@ def _pending(ss, mid, d, new_bytes, manifest, light=False):
 # 2021 rst_basic 2/2 PASS (+ j65 Construction research cascade); third file per year (Residential 2020, Technical_school 2021-2023) pending.
 # c7x-opusyears 2026-11-24: 2020 has 3 files (rst_basic 2/2, Commercial 2/2, Residential 2/2 j68D) -> listed. 2021-2023: 2 files each PASS
 # (rst_basic, Arch_Link; j68A/C, j77), Technical_school pending (j68E).
-PRE2024_RECUT_YEARS = {'2020'}
+# c4x-opusyears 2026-11-24: j68E Technical_school 2021/2022/2023 re-cuts 6/6 PASS -> 3 Autodesk files per year VM-green -> 2021-2023 listed.
+PRE2024_RECUT_YEARS = {'2020', '2021', '2022', '2023'}
 
 
 def member_recuts(src_bytes, out_bytes):
