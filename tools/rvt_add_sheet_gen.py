@@ -12,13 +12,28 @@ rvt_layout_guard.same_year(base, tf); rvt_layout_guard.check(_G.file_geometry_in
 et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
 best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
 ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
+if str(_lg0.year_of(base)) == '2026':
+    # c4x-opusadds 2026-11-24: Revit 2026 silently drops new rows whose f0 != f1 (level ADD b35/b45) or whose f0 is not the partition's newest
+    # creation episode (grid ADD Facades b63); refuse both before any 2026 sheet build
+    if ea != eb: raise SystemExit('REFUSED: 2026 ElemTable pick (%d,%d) has f0 != f1 (Revit 2026 drops such rows); nothing written' % (ea, eb))
+    _cf = g.best_triple(own_partition=True, by_created=True)[0]
+    if ea != _cf: raise SystemExit('REFUSED: 2026 ElemTable pick f0 %d is not the newest creation episode %d (Revit 2026 dropped such rows); nothing written' % (ea, _cf))
 nids = [g.nextid + k for k in range(5)]; g.nextid += 5; m = dict(zip(tids, nids))
 import rvt_idremap
 remap = lambda b: rvt_idremap.remap_ids(b, m)
 import rvt_sheet_latest_patch as SP0, adiff
-_pos, _k = SP0.counter(adiff.graw(base, 'Global/Latest')); _tpos, _tk = SP0.counter(adiff.graw(tf, 'Global/Latest'))   # template file counter is the template's own new number
-import rvt_name_guard; rvt_name_guard.require_free(base, 'sheets', 'S%03d' % (_k + 1))
-OLDN = ('S%03d' % _tk).encode('utf-16-le'); NEWN = ('S%03d' % (_k + 1)).encode('utf-16-le')
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); import rvtballet.fastquery as _FQ
+_used = {x['number'] for x in _FQ.sheets(base)}
+try:
+    _pos, _k = SP0.counter(adiff.graw(base, 'Global/Latest')); _tpos, _tk = SP0.counter(adiff.graw(tf, 'Global/Latest'))   # template file counter is the template's own new number
+    _old, _new = 'S%03d' % _tk, 'S%03d' % (_k + 1)
+except AssertionError:
+    # c4x-opusadds 2026-11-24: Revit 2026 grammar (Snowdon HVAC 2026 witness, byte-equal): counter tagged 0x6a, any letter prefix, the next number
+    # steps past numbers already used; the template's counter holds the template sheet's own number
+    try: _old = SP0.counter2(adiff.graw(tf, 'Global/Latest'))[1]; _new = SP0.next_number(SP0.counter2(adiff.graw(base, 'Global/Latest'))[1], _used)
+    except AssertionError as e: raise SystemExit('REFUSED: sheet number counter of this file matches no known grammar (%s); nothing written' % (e,))
+import rvt_name_guard; rvt_name_guard.require_free(base, 'sheets', _new)
+OLDN = _old.encode('utf-16-le'); NEWN = _new.encode('utf-16-le')
 for t, nn in m.items():
     T = G2.template(t); rec = remap(T['rec']); c = bytes(rec).count(OLDN)
     if c: assert c == 1 and t == first, 'sheet number text occurrence'; rec = bytearray(bytes(rec).replace(OLDN, NEWN))
@@ -27,7 +42,10 @@ for t, nn in m.items():
     g.new.append((bytes(hdr), bytes(rec), bytes(item), nn)); g.rows.append(genlib._row(g, T, nn, 8, tr))
 import rvt_geometry as GEO, rvt_sheet_latest_patch as SP
 ix = GEO.file_geometry_index(base)
-g.latest_edits = [('Latest', lambda raw: SP.patch(raw, ix, nids[0], nids[3]))]
+def _lp(raw):
+    try: return SP.patch(raw, ix, nids[0], nids[3], used=_used)
+    except AssertionError as e: raise SystemExit('REFUSED: Global/Latest sheet registries match no known grammar (%s); nothing written' % (e,))
+g.latest_edits = [('Latest', _lp)]
 g.edits = []
 print('records staged', nids)
 import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote ', out)
