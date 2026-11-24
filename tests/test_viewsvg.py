@@ -108,7 +108,7 @@ def test_line_stroke_and_transform(svg, width, expected):
     assert node.tag == 'path'
     assert node.attrib == {'d': 'M1.000 3.000 L3.000 1.000', 'fill': 'none',
                            'stroke': '#0102ff', 'stroke-width': expected,
-                           'stroke-dasharray': '1.00,0.12', 'stroke-linecap': 'round',
+                           'stroke-dasharray': '1.000,0.125', 'stroke-dashoffset': '0.211', 'stroke-linecap': 'round',   # Revit placement (fit_dash): L 2.828, n 2, end dashes 0.789
                            'stroke-linejoin': 'round', 'data-e': '5'}
 
 

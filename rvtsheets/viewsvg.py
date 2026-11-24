@@ -36,6 +36,30 @@ def _inside(p, box):
     return lo[0] <= u1 and hi[0] >= u0 and lo[1] <= v1 and hi[1] >= v0
 
 
+def fit_dash(dash, L):
+    """Revit's placement of a line pattern on ONE curve of paper length L (mm): the curve starts and ends with the pattern's first dash D,
+    the rest R of the pattern and whole patterns repeat between them, and both end dashes are stretched or shrunk equally; the repeat count
+    n = round((L - D) / T) keeps the ends closest to D. Measured on Revit 2024 PDF exports (Snowdon Structural S103): grids 'Grid Line 1/2"'
+    L 900.67 pt -> ends 27.33 / 27.34 (D 36), joists 'Double Dash 3/8"' L 122.23 pt -> ends 38.61 / 38.61 (D 27, longer than D).
+    -> ('offset', array, offset) | ('array', explicit array) | ('solid',) | None (pattern starting with a dot: unchanged)"""
+    if not dash or len(dash) < 2 or dash[0] <= 0.011: return None
+    D = dash[0]; R = list(dash[1:]); T = sum(dash); r = T - D
+    if T <= 0: return None
+    n = int(round((L - D) / T))
+    while n >= 1 and (L - r - (n - 1) * T) / 2 <= 0: n -= 1
+    if n < 1: return ('solid',)
+    e = (L - r - (n - 1) * T) / 2
+    if e <= D: return ('offset', list(dash), D - e)
+    arr = [e] + R + (list(dash) * (n - 1)) + [e]
+    if len(arr) % 2: arr.append(L + 1.0)
+    return ('array', arr)
+
+
+def _paper_len(pts, tx):
+    P = [tx(*p[:2]) for p in pts]
+    return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(P, P[1:]))
+
+
 def body(prims, scale, tx, layer_order=('underlay', 'room_fill', 'symbolic_fill', 'cut_fill', 'surface_fill', 'projection', 'cut', 'symbolic', 'annotation_fill'), clip=None, mclip=False):
     """svg elements; tx(u, v) -> paper mm (x, y)"""
     out = []
@@ -43,6 +67,19 @@ def body(prims, scale, tx, layer_order=('underlay', 'room_fill', 'symbolic_fill'
     def stroke(st):
         dash = ' stroke-dasharray="%s"' % ','.join('%.2f' % d for d in st['dash']) if st.get('dash') else ''
         return 'fill="none" stroke="%s" stroke-width="%.3f"%s stroke-linecap="round" stroke-linejoin="round"' % (_rgb(st['rgb']), max(st['w'], 0.05), dash)
+    fit_on = os.environ.get('RVT_DASH_FIT', '1') == '1'
+    def fitted(polys, st, e):
+        """one <path> per curve with Revit's pattern placement (fit_dash); None when the style has no pattern or the rule is off"""
+        if not (fit_on and st.get('dash')): return None
+        base = 'fill="none" stroke="%s" stroke-width="%.3f" stroke-linecap="round" stroke-linejoin="round"' % (_rgb(st['rgb']), max(st['w'], 0.05))
+        res = []
+        for pts in polys:
+            f = fit_dash(st['dash'], _paper_len(pts, tx))
+            if f is None: res.append('<path d="%s" %s%s/>' % (D(pts), stroke(st), e))
+            elif f[0] == 'solid': res.append('<path d="%s" %s%s/>' % (D(pts), base, e))
+            elif f[0] == 'offset': res.append('<path d="%s" %s stroke-dasharray="%s" stroke-dashoffset="%.3f"%s/>' % (D(pts), base, ','.join('%.3f' % d for d in f[1]), f[2], e))
+            else: res.append('<path d="%s" %s stroke-dasharray="%s"%s/>' % (D(pts), base, ','.join('%.3f' % d for d in f[1]), e))
+        return res
     order = {k: i for i, k in enumerate(layer_order)}
     order['mask'] = -1
     if any('order' in p for p in prims):
@@ -74,7 +111,10 @@ def body(prims, scale, tx, layer_order=('underlay', 'room_fill', 'symbolic_fill'
                         p = dict(p, segs=keep_)
         e = ' data-e="%s"' % p.get('elem')
         if mclip and (p.get('layer') in MODEL_LAYERS or p.get('layer') == 'mask') and p.get('cat') != -2000150: e += ' clip-path="url(#cropclip)"'      # model content is cut at the crop region (Revit shows nothing of it beyond)
-        if p['t'] == 'line': out.append('<path d="%s" %s%s/>' % (D(p['pts']), stroke(p['style']), e))
+        if p['t'] == 'line':
+            fp_ = fitted([p['pts']], p['style'], e)
+            if fp_ is not None: out.extend(fp_)
+            else: out.append('<path d="%s" %s%s/>' % (D(p['pts']), stroke(p['style']), e))
         elif p['t'] == 'segs':
             segs_ = p['segs']
             if p.get('layer') in ('cut_fill', 'surface_fill', 'symbolic_fill') and abs(p['style'].get('w', 0) - 0.1) < 1e-6 and os.environ.get('RVT_DOTS', '1') == '1' and len(segs_) > 8:
@@ -87,7 +127,9 @@ def body(prims, scale, tx, layer_order=('underlay', 'room_fill', 'symbolic_fill'
                     st_ = dict(p['style'], w=0.34)
                     out.append('<path d="%s" %s%s/>' % (' '.join(D([[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]] * 2) for a, b in ((sg[0], sg[-1]) for sg in dots)), stroke(st_), e))
                 segs_ = rest
-            if segs_: out.append('<path d="%s" %s%s/>' % (' '.join(D(s) for s in segs_), stroke(p['style']), e))
+            fp_ = fitted(segs_, p['style'], e) if segs_ and p.get('layer') not in ('cut_fill', 'surface_fill', 'symbolic_fill', 'room_fill') else None     # fill patterns are explicit geometry, not curves with a line pattern
+            if fp_ is not None: out.extend(fp_)
+            elif segs_: out.append('<path d="%s" %s%s/>' % (' '.join(D(s) for s in segs_), stroke(p['style']), e))
         elif p['t'] == 'cut':
             closed = [l for l in p['loops'] if len(l) > 3 and np.allclose(l[0], l[-1], atol=1e-6)]
             if closed and p.get('fill'): out.append('<path d="%s" fill="%s" fill-rule="evenodd" stroke="none"%s/>' % (' '.join(D(l) + ' Z' for l in closed), _rgb(p['fill']), e))
