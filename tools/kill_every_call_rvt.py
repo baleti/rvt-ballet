@@ -47,7 +47,7 @@ side = tempfile.mkdtemp(); import atexit; atexit.register(shutil.rmtree, side, T
 env = dict(os.environ, PYTHONPATH=os.path.expanduser('~/src/savegate'), SAVEGATE_JOURNAL=side + '/j', SAVEGATE_CACHE=side + '/c', DWG_BALLET_CONFIG=side + '/c.json', SAVEGATE_GATE=side + '/g.json', RVTBALLET_ALLOW_OVERWRITE='1', RVTBALLET_ALLOW_LAYOUT_CHANGE=os.environ.get('RVTBALLET_ALLOW_LAYOUT_CHANGE', ''), RVTBALLET_EDIT_BACKEND=os.environ.get('RVTBALLET_EDIT_BACKEND', 'rvtedit' if os.environ.get('KILL_OP') else ''))
 sha = lambda x: hashlib.sha256(open(x, 'rb').read()).hexdigest()
 def run(stop):
-    w = tempfile.mkdtemp(); p = w + ('/a.rvt' if f.lower().endswith('.rvt') else '/a.rfa'); shutil.copy(f, p)
+    w = tempfile.mkdtemp(); p = w + ('/a' + (os.path.splitext(f)[1].lower() if f.lower().endswith(('.rvt', '.rte')) else '.rfa')); shutil.copy(f, p)
     pr = subprocess.Popen([sys.executable, '-c', CH, HERE, p, str(stop)], env=env, stdout=subprocess.PIPE, stderr=(None if os.environ.get("KILL_DEBUG") else subprocess.DEVNULL), text=True); calls = []
     for line in pr.stdout:
         calls.append(line.split()[1:] if line.startswith('CALL') else line.strip())
