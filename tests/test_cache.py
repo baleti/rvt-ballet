@@ -24,6 +24,7 @@ def isolated_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(cache, "ROOT", str(root))
     monkeypatch.setattr(cache, "HERE", str(code))
     monkeypatch.setattr(cache, "READER_DIR", str(reader))
+    monkeypatch.setenv("RVT_CACHE_FONTKEY", "0")      # the characterisation tests below pin the font-free key; font tests turn it on
 
 
 @pytest.fixture
@@ -255,3 +256,20 @@ def test_mark_ready_merges_and_updates_summary(model, initial):
     assert isinstance(entry["prepared"], str)
     assert not list(Path(cache.ROOT).rglob("*.tmp"))
     assert not Path(str(ready_path) + ".%d" % os.getpid()).exists()
+
+
+def test_installed_fonts_change_the_key(model, monkeypatch):
+    # a cache drawn with fallback fonts (no Trebuchet MS) must not be served once the real fonts are installed
+    monkeypatch.setenv("RVT_CACHE_FONTKEY", "1")
+    monkeypatch.setattr(cache, "font_version", lambda: "fallbacks")
+    first = cache.Cache(model)
+    monkeypatch.setattr(cache, "font_version", lambda: "real-fonts")
+    second = cache.Cache(model)
+    assert first.parts["fonts"] == "fallbacks" and second.parts["fonts"] == "real-fonts"
+    assert first.key != second.key
+
+
+def test_font_version_is_stable_and_short():
+    cache._FONT_VER = None
+    a = cache.font_version(); cache._FONT_VER = None; b = cache.font_version()
+    assert a == b and len(a) == 12

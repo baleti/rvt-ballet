@@ -2,7 +2,7 @@
   doc.json            sheet/view summary (+ which artefacts exist)
   sheet_<id>.svg      full sheets           view_<id>.svg   views
   thumb_<kind>_<id>.png  320 px thumbnails  meta.json       file, key parts, timings
-key = sha1(file content sha1 | rvtsheets drawing-code version | SETTINGS_VERSION): any change of the file or of this package's drawing code
+key = sha1(file content sha1 | rvtsheets drawing-code version | SETTINGS_VERSION | installed font files): any change of the file or of this package's drawing code
 gives a new directory (old ones can be deleted freely; warm prunes them). The reader version (~/rvt-research rvt*.py, g103_get.py, json
 tables) is recorded in meta.json but is NOT part of the key: the reader is edited many times a day by another session and a demo cache must
 survive that; `rvt-sheets warm --refresh` redraws with the current reader.
@@ -36,6 +36,33 @@ def reader_version():
                        + glob.glob(os.path.join(READER_DIR, '*_names.json')))
 
 
+FONT_NAMES = ('Arial', 'Arial Black', 'Trebuchet MS', 'Georgia', 'Verdana', 'Times New Roman', 'Tahoma', 'Calibri', 'Segoe UI')
+_FONT_VER = None
+
+
+def font_version():
+    """which font files the common Revit fonts resolve to on this machine (regular and bold): text widths drive wrapping, leaders and tag
+    layout, so a cache drawn with fallback fonts must not be reused once the real fonts are installed (remote-host without Trebuchet MS: Snowdon
+    Structural S000 words 142 vs 299 of 390 matching Revit's PDF). Memoised per process; RVT_CACHE_FONTKEY=0 leaves fonts out of the key."""
+    global _FONT_VER
+    if _FONT_VER is None:
+        h = hashlib.sha1()
+        for name in FONT_NAMES:
+            for bold in (False, True):
+                path = ''
+                try:
+                    if shutil.which('fc-match'):
+                        path = subprocess.run(['fc-match', '-f', '%{file}', '%s:%s' % (name, 'bold' if bold else 'regular')], capture_output=True, text=True, timeout=5).stdout
+                    else:
+                        from . import _plat; path = _plat.fonts().find(name, bold)[0] or ''
+                except Exception: path = ''
+                try: sz = os.path.getsize(path)
+                except OSError: sz = 0
+                h.update(('%s|%d|%s|%d;' % (name, bold, os.path.basename(path), sz)).encode())
+        _FONT_VER = h.hexdigest()[:12]
+    return _FONT_VER
+
+
 def file_hash(path):
     """content sha1, memoised per (path, size, mtime) in ROOT/filehash.json"""
     os.makedirs(ROOT, exist_ok=True)
@@ -67,6 +94,7 @@ class Cache:
         """key: reuse a known cache directory (warm workers keep their parent's key even if the code changes meanwhile)"""
         self.path = os.path.abspath(path)
         self.parts = {'file': file_hash(self.path), 'code': code_version(), 'settings': SETTINGS_VERSION}
+        if os.environ.get('RVT_CACHE_FONTKEY', '1') == '1': self.parts['fonts'] = font_version()
         self.key = key or hashlib.sha1(json.dumps(self.parts, sort_keys=True).encode()).hexdigest()[:16]
         self.parts['reader'] = reader_version()
         self.dir = os.path.join(ROOT, self.key); os.makedirs(self.dir, exist_ok=True)
