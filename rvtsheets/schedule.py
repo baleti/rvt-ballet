@@ -17,6 +17,7 @@ LEFT_PAD_BIG = float(os.environ.get('RVT_SCHED_LEFTPAD_BIG', '0.0063'))
 LEFT_PAD = float(os.environ.get('RVT_SCHED_LEFTPAD', '0.004'))      # left text margin in a schedule cell (ft): Commercial cover sheet Revit PDF prints the sheet-list text 2.0 pt right of the old 0.004
 
 
+from .filters import ABL_TYPE_PARAM
 ANNOTATION_SYMBOLS = -2000150                                            # Generic Annotations
 
 
@@ -301,6 +302,9 @@ class Schedules:
         if pid in tp and tp[pid] not in (None, ''): return tp[pid]
         v = named.get(fd['pname'])
         if v is None and fd['pname'] in tp: v = tp[fd['pname']]
+        if v is None and pid == ABL_TYPE_PARAM:
+            from .filters import area_based_load_type
+            v = area_based_load_type(self.f, eid)
         if v is None and pid == -1001362:                            # Head Height (not stored): sill elevation + type height
             r = self.f.rec(eid); h = tp.get(-1001300)
             el = (r or {'fields': {}})['fields'].get('m_elevation')

@@ -73,3 +73,13 @@ def test_boundaries_under_fill():
     d._load_boundaries_under(P); assert [p['layer'] for p in P] == ['symbolic', 'symbolic']      # no filled load area in the view: unchanged
     d.stats['load_area_fill'] = 1
     d._load_boundaries_under(P); assert [p['layer'] for p in P] == ['underlay', 'symbolic']
+
+
+def test_schedule_value_area_based_load_type():
+    """the Electrical Analytical Load Schedule groups by Area Based Load Type: the cell value comes from the record cell"""
+    from rvtsheets import schedule
+    from rvtsheets.filters import area_based_load_type, ABL_TYPE_PARAM
+    assert area_based_load_type(_F(), AREA) is None
+    s = schedule.Schedules.__new__(schedule.Schedules); s.f = _F()
+    s._raw = lambda eid: {}; s._type_params = lambda eid: {}
+    assert s.value(LOAD, {'param': ABL_TYPE_PARAM, 'pname': 'Area Based Load Type'}, {}) == TYPE
