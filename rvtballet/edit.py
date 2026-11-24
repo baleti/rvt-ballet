@@ -1508,11 +1508,42 @@ def _delete(ed, eid):
         for v in un: ed.set_field(v, 'DBView.m_sheetViewportElemId', b'\xff' * 8, '8s')
         for i in ivs: ed.set_field(i, 'InitialViewSettings.m_initialViewId', b'\xff' * 8, '8s')
         return ids
+    if cls == 'FamilyInstance' and os.environ.get('RVTBALLET_DELETE_TRACKED') == '1':
+        _t = _delete_tracked_column(ed, eid)
+        if _t is not None: return _t
     ids = ed.owned_set(eid); ed.delete(*ids); return list(ids)
 
 
 MOVE_EXTRA = []      # c7x-opusmoves: sketch + boundary lines that a roof/floor move rewrites with its element (declared modified by the save path)
 ROOM_HOLDERS = []      # c3x-opusjudge 2026-11-22: plan holders (AreaSchemePlanTopologies 2024 / AllPlanTopologies 2026) whose PlanTopology entry _delete_room removed in this apply; the save path declares them modified (Revit 2026 twin opus_delroom26 changes exactly that entry of 441)
+
+
+def _delete_tracked_column(ed, eid):
+    """c4x-rvtdiff 332 (opt-in RVTBALLET_DELETE_TRACKED=1 until VM-judged): Revit-made delete of an API-placed column (twin c4x_cgdel, grids1 2024, column 301601) removes its pair from the
+    GCSTracker m_colGridMap (u32 count -1, the 16-byte entry id + empty array + type), drops the id from the tracker's header parent lists and from the Latest/ElemTable lists. Only the
+    witnessed form is handled: ONE tracker, one entry, EMPTY m_gridIntRefArray (16 B). Returns None when no tracker names the column (caller continues the generic path)."""
+    import struct as _st, rvt_xcache
+    g = ed.g; X = rvt_xcache.get_x(ed.src)['recs']; W = g.W; needle = 'EID(%d)' % int(eid)
+    trk = [int(k[0]) for k, r in X.items() if k[1] == 'GCSTracker' and needle in str(r.get('fields'))]
+    if not trk: return None
+    if len(trk) != 1: raise EditError('column %d is named by %d GCSTracker records; not the witnessed layout, nothing was changed' % (eid, len(trk)))
+    t = trk[0]
+    if g.e.trace(t)[0] != g.pn: raise EditError('GCSTracker %d lives in another partition than this save edits; refused, nothing was changed' % t)
+    T = g.template(t); rec = bytes(T['rec']); log = T['log']
+    fi = [(o, e) for n, o, e, v in log if n == 'std::pair< ElementId, GridsForColumn >.first' and str(v) == needle]
+    mp = [(o, e) for n, o, e, v in log if n == 'GCSTracker.m_colGridMap']
+    nfirst = sum(1 for n, o, e, v in log if n == 'std::pair< ElementId, GridsForColumn >.first')
+    if len(fi) != 1 or len(mp) != 1: raise EditError('GCSTracker %d: no single entry for column %d; refused, nothing was changed' % (t, eid))
+    k = fi[0][0]; ty = [(o, e) for n, o, e, v in log if n == 'GridsForColumn.m_gridIntRefType' and o == k + 12]
+    arr = [v for n, o, e, v in log if n == 'GridsForColumn.m_gridIntRefArray' and o == k + 8]
+    if not ty or ty[0][1] - k != 16 or len(arr) != 1 or str(arr[0]) != '[]': raise EditError('column %d is on a grid intersection (non-empty GridsForColumn entry): Revit rewrites the grid references on delete and this editor does not reproduce that; nothing was changed' % eid)
+    cnt = _st.unpack_from('<I', rec, mp[0][0])[0]
+    if cnt != nfirst or mp[0][0] + 4 != min(o for o, e in [fi[0]] + [(o2, e2) for n2, o2, e2, v2 in log if n2 == 'std::pair< ElementId, GridsForColumn >.first']): raise EditError('GCSTracker %d: map count %d does not match its entries (%d); refused, nothing was changed' % (t, cnt, nfirst))
+    nrec = bytearray(rec[:k] + rec[k + 16:]); _st.pack_into('<I', nrec, mp[0][0], cnt - 1)
+    nh = _hdr_drop_ids(T['hdr'], T['hlog'], [eid], W)
+    ed.delete(int(eid)); g.replace_existing(t, hdr=nh, rec=bytes(nrec))
+    ROOM_HOLDERS.append(int(t))      # the save path declares every rewritten holder record as modified (same list the room cascade uses)
+    return [int(eid)]
 
 
 def _delete_level(ed, lv):
