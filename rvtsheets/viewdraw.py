@@ -935,13 +935,18 @@ class ViewDrawer:
                     occluders = [self._carve_tris(T_, carve_boxes[o_]) if o_ in carve_boxes else T_ for T_, o_ in zip(occluders, occ_owner)]
                     self.stats['carved_hosts'] += len(carve_boxes)
             except Exception: self.stats['carve_error'] += 1
+        from .visibility import MEP_ABOVE_CUT_CATS, MEP_DISCIPLINES
+        r_ = v.get('range') or {}
+        mep_top_w_ = ((r_['top'] - O[2]) if Z[2] > 0 else (O[2] - r_['top'])) if (v['kind'] == 'plan' and v.get('discipline') in MEP_DISCIPLINES and r_.get('top') is not None and r_.get('plan_view_type') != 2 and os.environ.get('RVT_MEP_ABOVE_CUT', '1') == '1') else None
         sbox_ = v.get('section_box') if v['kind'] == '3d' and (v.get('section_box') or {}).get('on') and os.environ.get('RVT_SBOX_CLIP', '1') == '1' else None
         for eid, cid, uvw, fid, gs, ov in solids:
             T = uvw
             idx = np.arange(len(T))
-            if cut_w is not None:
+            if cut_w is not None and not (mep_top_w_ is not None and cid in MEP_ABOVE_CUT_CATS):
                 keep_full = (T[:, :, 2] <= cut_w + 1e-9).all(1)
                 T2 = _clip_tris_halfspace(T, np.array([0, 0, 1.0]), cut_w)
+            elif cut_w is not None:
+                T2 = _clip_tris_halfspace(T, np.array([0, 0, 1.0]), mep_top_w_)      # MEP plans: ducts / pipes above the cut are drawn up to the view range top (visibility.mep_above_cut)
             else: T2 = T
             if wf is not None and wf > -1e8:
                 # plans: floors, stairs and ramps stay visible down to 4 ft below the bottom of the view range (Revit's view range
@@ -1135,6 +1140,13 @@ class ViewDrawer:
                     Es = _silhouette_edges(T2) if len(T2) <= 150000 else np.zeros((0, 2, 3))      # pure-python edge map: skip huge single elements
                     if len(Es): E = np.concatenate([E, Es]) if len(E) else Es
                 except Exception: self.stats['railing_sil_error'] += 1
+            if v['kind'] == 'plan' and cid in MEP_ABOVE_CUT_CATS and os.environ.get('RVT_MEP_SIL', '1') == '1':
+                # round ducts / pipes are faceted cylinders: their only feature edges are the end rings (points in plan); Revit draws the two silhouette
+                # lines (Snowdon HVAC L3: 8 in round ducts, every edge projected to a point before)
+                try:
+                    Es = _silhouette_edges(T2) if len(T2) <= 150000 else np.zeros((0, 2, 3))
+                    if len(Es): E = np.concatenate([E, Es]) if len(E) else Es
+                except Exception: self.stats['mep_sil_error'] += 1
             if cut_w is not None: E = E[~((np.abs(E[:, 0, 2] - cut_w) < 1e-6) & (np.abs(E[:, 1, 2] - cut_w) < 1e-6))]       # edges ON the cut plane belong to the cut outline
             if os.environ.get('RVT_EDGE_DBG') in (str(eid), 'cat%d' % cid): print('EDGES', eid, cid, gs, len(T2), len(E), np.round(T2.reshape(-1, 3).min(0), 2).tolist(), np.round(T2.reshape(-1, 3).max(0), 2).tolist(), file=sys.stderr)       # debug: per-solid edge count before the hidden-line test
             if cid in UNOBSCURED_CATS or (cid == -2001300 and v['kind'] == 'plan' and (v.get('range') or {}).get('bottom') is not None and (self.vis.info.bbox(eid) is not None) and self.vis.info.bbox(eid)[1][2] >= v['range']['bottom'] - 1e-6 and self.vis.info.bbox(eid)[1][2] >= (v['range'].get('cut') or 0) - 12.0):                 # rebar: drawn through its host (Revit 'view unobscured' in the sample views); foundation slabs inside a plan's primary range show through the slab above them (Snowdon Parking pile caps / strip footings)
