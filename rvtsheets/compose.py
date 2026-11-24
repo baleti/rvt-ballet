@@ -9,6 +9,12 @@ from . import shaded3d
 from . import viewsvg
 
 
+def drawn_kinds():
+    """view kinds drawn on sheets; a rendering view shows its own ImageInstance (the saved render: Snowdon Electrical E002 'Parking Garage_Look
+    East / West', Revit PDF P/R .741/.180 -> .937/.949 when drawn). RVT_RENDERING_VIEW=0 keeps the old placeholder."""
+    return ('plan', 'section', 'drafting', 'legend', '3d', 'graphical_column_schedule') + (('rendering',) if os.environ.get('RVT_RENDERING_VIEW', '1') == '1' else ())
+
+
 def crop_rect_uv(v):
     """crop region of a view in view coordinates (u0, v0, u1, v1), None when the crop is off"""
     c = v.get('crop') or {}
@@ -57,7 +63,7 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
     except Exception as ex: log('sheet-owned elements failed: %r' % ex)
     for k, item in enumerate(dr['viewports']):
         vp = item['vp']; v = doc['views'].get(vp['view'])
-        if v['kind'] not in ('plan', 'section', 'drafting', 'legend', '3d', 'graphical_column_schedule'):
+        if v['kind'] not in drawn_kinds():
             o = vp['offset']; s.text({'text': '[%s view not drawn yet: %s]' % (v['kind'], v['name']), 'origin': [o[0], o[1], 0], 'size': 2.5 / FT_MM}); continue
         if v['kind'] == '3d' and (v.get('crop') or {}).get('proj_method') == 2 and not (vp.get('scale') or 0) and (shaded3d.is_shaded(v) or shaded3d.has_sky(vd, v)):
             # perspective 3D: shaded image placed in the viewport (size = crop tangents x D ft, image centre = viewport offset + D x crop centre
