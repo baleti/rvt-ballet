@@ -11,5 +11,7 @@ def test_open_on_outline_dropped_other_kept(monkeypatch):
     touching = [[0.5, 1], [1.5, 1]]                      # a face lying in the plane: on the square's top edge
     tread = [[3, 0], [3, 0.6], [4, 0.6]]                 # a separate tread piece away from it
     assert _open_cut_fragments([touching, tread], [SQ]) == [tread]
+    straight = [[3, 2], [4, 2], [6, 2]]                  # a straight run away from the loop: an edge-on face, dropped (Commercial A-04)
+    assert _open_cut_fragments([straight, tread], [SQ]) == [tread]
     monkeypatch.setenv('RVT_CUT_KEEP_OPEN', '0')
     assert _open_cut_fragments([touching, tread], [SQ]) == []

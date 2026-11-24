@@ -113,13 +113,19 @@ def _open_cut_fragments(open_, closed, tol=1e-3):
     """open chains of a section cut that are NOT lying on a closed loop's outline: real cut edges of a solid stored as separate open pieces
     (2021 Technical school 'Section Through Main Stair': each stair tread is an open sheet, 100 chains; 2 closed after the gap rule and the
     other 98 were dropped as touching faces, so the flight showed riser ticks only). A fragment on a closed outline (a face touching the
-    plane) is still dropped. RVT_CUT_KEEP_OPEN=0 drops all open chains (old behaviour)."""
+    plane) is still dropped, and so is a straight open run. RVT_CUT_KEEP_OPEN=0 drops all open chains (old behaviour)."""
     if not open_ or os.environ.get('RVT_CUT_KEEP_OPEN', '1') != '1': return []
     try:
         from shapely.geometry import LineString
         from shapely.ops import unary_union
         rim = unary_union([LineString([q[:2] for q in c]) for c in closed if len(c) > 1]).buffer(tol)
-        return [l for l in open_ if len(l) > 1 and not rim.covers(LineString([q[:2] for q in l]))]
+        def bent(l):            # a single straight run is a face lying through the plane edge-on (Commercial A-04 canopy / roof: lines Revit does not draw)
+            P = np.asarray([q[:2] for q in l], float)
+            if len(P) < 3: return False
+            d = P[-1] - P[0]; n = float(np.hypot(*d))
+            if n < 1e-9: return True
+            return float(np.abs((P[:, 0] - P[0, 0]) * d[1] - (P[:, 1] - P[0, 1]) * d[0]).max()) / n > tol * 10
+        return [l for l in open_ if len(l) > 1 and bent(l) and not rim.covers(LineString([q[:2] for q in l]))]
     except Exception: return []
 
 
