@@ -8,7 +8,7 @@ class X(unittest.TestCase):
         B_ = os.path.expanduser(B)
         with tempfile.TemporaryDirectory() as d:
             o = os.path.join(d, 'o.rvt')
-            r = subprocess.run([sys.executable, TOOL, B_, o, '0', '0', '10', '0', '10', '2024'], capture_output=True, text=True, env=dict(os.environ, RVTGEN_INPLACE='1', RVT_HDRPAR_2024='1'))
+            r = subprocess.run([sys.executable, TOOL, B_, o, '0', '0', '10', '0', '10', '2024'], capture_output=True, text=True, env=dict(os.environ, RVTGEN_INPLACE='1'))
             self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-400:])
             sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
             import rvt_parents_check as P
