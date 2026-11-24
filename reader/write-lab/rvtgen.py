@@ -49,13 +49,15 @@ class Gen:
                 r=bytes(et[6+RW*k:6+RW*k+RW]); m.setdefault(int.from_bytes(r[:W],'little'),r)
             self._etkey=d; self._etmap=m
         return self._etmap
-    def best_triple(self, own_partition=True):
+    def best_triple(self, own_partition=True, by_created=False):
         """ElemTable increment triple (u32 x3 at row+8) for a NEW element: the max (f1,f0) row. With own_partition, only rows whose
         element header lives in self.pn (the partition the record is inserted into). Revit-saved 2025 Electrical: /31 rows f0<=1249,
         the 641 rows with f0=1252 all live in /33; a record in /31 with the global triple (1252,...) was silently dropped by Revit 2025
         (fp25). Single-partition files: identical to the global rule."""
         import numpy as np, rvt_scan as S
-        rows=self._etrows(); key=lambda t:(t[1],t[0])
+        # by_created (c4x-opusadds 2026-11-24, VM b35/b37): order by the CREATION episode f0 first. Vendor Snowdon Electrical 2026 /39: max f0 1258, max f1 1260;
+        # the (f1,f0) pick (1236,1260) was SILENTLY DROPPED by Revit 2026, (1258,1258,1258) kept. Identical pick whenever the best row has f0==f1==max.
+        rows=self._etrows(); key=(lambda t:(t[0],t[1])) if by_created else (lambda t:(t[1],t[0]))
         trip={i:struct.unpack_from('<3I',r,8) for i,r in rows.items()}
         best_all=max(trip.values(),key=key)
         if not own_partition or len(self.e.m.parts)<2: return best_all

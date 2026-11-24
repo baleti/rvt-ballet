@@ -247,6 +247,13 @@ def main():
             _smax=max((max(t[1],t[2]) for t in tr_s.values() if max(t[1],t[2])<0xffffffff),default=0)
             _rb=[(i,tr_s[i],tr_o[i]) for i in set(tr_o)&set(tr_s) if tuple(tr_o[i])!=tuple(tr_s[i]) and not min(tr_o[i][1],tr_o[i][2])>_smax]
             if _rb: E('%d existing elements have a changed ElemTable row triple without a new episode (seed max %d), e.g. %s: Revit 2025 drops such elements (VM cases53)'%(len(_rb),_smax,sorted(_rb)[:2]))
+            # c4x-opusadds 2026-11-24 (VM b35/b37 single-variable pair, Snowdon Electrical 2026 /39): a NEW row whose creation episode f0 is OLDER
+            # than the partition's newest creation episode while its f1 is a newer modification episode (1236,1260 with max f0 1258) is SILENTLY
+            # DROPPED by Revit; the newest-creation row (1258,1258,1258) is kept. ERROR for exactly that pattern.
+            _f0max={pn:max(v) for pn,v in f0s.items()}
+            # b38 (same pair, (1260,1260,1260): 1260 is a modification episode never used as f0 in /39) was ALSO dropped: f0 must EQUAL the partition max f0.
+            _dr=[(i,wh_o.get(i),tuple(tr_o[i])) for i in sorted(set(tr_o)-set(tr_s)) if wh_o.get(i) in _f0max and tr_o[i][0]!=_f0max[wh_o.get(i)]]
+            if _dr: E('%d new elements have an ElemTable creation episode f0 that is not their partition\'s newest creation episode (%s), e.g. %s: Revit drops such elements silently (VM b35 older f0, b38 unused newer f0)'%(len(_dr),{p_:_f0max[p_] for _,p_,_t in _dr},_dr[:2]))
             for i in sorted(set(tr_o)-set(tr_s)):
                 pn=wh_o.get(i)
                 if pn is None: W('new element %d: no header found in any partition'%i)
