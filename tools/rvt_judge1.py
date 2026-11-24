@@ -159,6 +159,19 @@ def twin_usable(tt):
     used as evidence for 'Revit-derived dependent' or 'transient first-open'. 47 twin logs on disk: only those 2 carried a FAILURE Error line."""
     return bool(tt) and 'TWIN applied' in tt and not any(l.startswith('FAILURE Error') for l in tt.splitlines())
 
+def twin_strict_verdict(tt, pt, ch, oh, allowed, vol):
+    """c4x-opusyears 78 (j86/j87): a move/rotate PASS compares our output with the unedited control only, so elements Revit ALSO changes when it makes the same edit
+    (framing attached to a moved column, analytical nodes, loads) were invisible: our file kept them unchanged, opened clean, PASS. Returns a FAIL reason or ''.
+    (1) the Revit-made twin logged a FAILURE Error: Revit refuses this edit (rolls it back), so our file holds a state Revit will not create;
+    (2) ids whose twin hash differs from the control while our output equals the control (not allowed, not control-volatile): Revit would change them, we did not."""
+    if tt and 'TWIN applied' in tt and any(l.startswith('FAILURE Error') for l in tt.splitlines()):
+        e = next(l for l in tt.splitlines() if l.startswith('FAILURE Error'))
+        return 'Revit refuses the same edit: its twin failed (%s) and was rolled back' % e[len('FAILURE Error '):][:120]
+    if pt is None: return ''
+    miss = sorted(k for k in pt.keys() & ch.keys() & oh.keys() if pt[k] != ch[k] and oh[k] == ch[k] and k not in allowed and k not in vol)
+    if miss: return 'Revit-made twin also changes %d element(s) that our output leaves unchanged: %s' % (len(miss), miss[:10])
+    return ''
+
 def twin_string(exp):
     """expectations -> twin edit list for tools/rvt_judge1.cs, or '' if any kind is unsupported (then no twin is attempted)"""
     out = []
@@ -305,7 +318,9 @@ def judge_batch(cases, wd):
                     if newvol and set(newvol) >= set(ids) and volatile_flip_ok(why):      # every differing id is proven volatile on the unedited control AND nothing else failed (no missing, no new element)
                         vf = os.path.join(CAC, 'volatile_%s_%s_%s.txt' % (c['year'], c['osha'][:24], cshash)); open(vf, 'a').write(''.join('VOLATILE %d\n' % k for k in newvol))
                         code, why = 0, 'control and output open clean, readback exact, differing ids %s proven volatile on the unedited control (added to the noise floor)' % newvol
-            force_twin = os.environ.get('RVT_JUDGE1_TWIN_FORCE') == '1' and code == 0      # evidence only: run the twin on a PASS too, never changes the verdict
+            strict = os.environ.get('RVT_JUDGE1_TWIN_STRICT', '1') == '1' and code == 0 and any(e.get('kind') in ('move', 'rotate') for e in c['exp'])      # c4x-opusyears 78: move/rotate PASS needs the Revit twin
+            force_twin = (os.environ.get('RVT_JUDGE1_TWIN_FORCE') == '1' or strict) and code == 0      # FORCE alone is evidence only; STRICT can turn a PASS into a FAIL (see twin_strict_verdict)
+            tt = None
             if (force_twin or (code == 1 and why.startswith('untouched') and ', 0 undeclared missing, 0 new' in why)) and os.environ.get('RVT_JUDGE1_TWIN', '1') == '1':
                 # c8x-rvtjudge: every id still differing outside the allowed list must be PROVEN, never declared away:
                 #  (a) DEPENDENT: its hash in our output equals its hash in the Revit-made twin (same API edit applied inside Revit to the unedited file), or
@@ -323,6 +338,10 @@ def judge_batch(cases, wd):
                 dep, tra, bad = classify_extra(rest, pc, po, pe, pt, volcls)
                 lines.append('TWIN: %d differing ids: %d Revit-derived dependents %s, %d transient first-open %s, %d unexplained %s; control noise classes %s' % (len(rest), len(dep), dep[:8], len(tra), tra[:8], len(bad), bad[:8], sorted(volcls)))
                 if rest and not bad: code, why = 0, 'control and output open clean, readback exact; extra differing ids all proven: %d Revit-derived dependents (equal the Revit-made twin), %d transient first-open (settled hash equals control and twin, class flaps in the unedited control)' % (len(dep), len(tra))
+                if strict and code == 0:
+                    sv = twin_strict_verdict(tt, pt, pc['eh'], po['eh'], c['allowed'], vol)
+                    if sv: code, why = 1, sv
+                    elif pt is None: lines.append('TWINSTRICT: no usable twin output, PASS kept (infra)')
             pr = parse(txt); why += ' [open %s ms, total %s ms, sec %.0f, sha %s]' % (pr['t_open'], pr['t_total'], time.time() - t0, osha[:12])
             open(os.path.join(wd, c['name'] + '.verdict.txt'), 'w').write('\n'.join(lines + [str(code) + ' ' + why]) + '\n')
             print('CASE', c['name'], ['PASS', 'FAIL', 'NOORACLE', 'INFRA'][code], why, flush=True); res.append((c, code, why))
