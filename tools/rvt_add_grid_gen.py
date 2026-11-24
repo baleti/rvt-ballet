@@ -10,7 +10,10 @@ et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
 best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
 ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8)
 # c4x-opusadds 2026-11-24: Revit 2026 silently drops a NEW row whose f0 != f1 (level ADD VM b35/b45; Revit's own 2026 grid add writes (1062,1062,1062), wit26grid)
-if str(_lg0.year_of(base)) == '2026' and ea != eb: raise SystemExit('REFUSED: 2026 ElemTable pick (%d,%d) has f0 != f1 (Revit 2026 drops such rows); nothing written' % (ea, eb))
+if str(_lg0.year_of(base)) == '2026' and ea != eb:
+    # level ADD uses the newest creation row here (85b3906, VM b54); for grids no 2026 sample both has a mixed pick and a parseable Latest, so that
+    # path is not VM-provable yet: refuse (Snowdon Electrical 2026: creation row (1253,1259) is mixed too; Site 2026: Latest grid layout unparsed)
+    raise SystemExit('REFUSED: 2026 ElemTable pick (%d,%d) has f0 != f1 (Revit 2026 drops such rows); nothing written' % (ea, eb))
 tr = (ea, eb, eb)
 nid = g.nextid; g.nextid += 1; W = 8; idb = nid.to_bytes(W, 'little'); L = {nn: (o, e) for nn, o, e, _ in T['log']}
 rec = bytearray(T['rec']); rec[4:12] = idb; genlib.rep(rec, T['tid'].to_bytes(W, 'little'), idb)
@@ -24,7 +27,7 @@ def _lp(raw):
     # c4x-opusadds 2026-11-24: Snowdon HVAC/Plumbing/Facades 2026 stopped here with a raw AssertionError traceback ('grid name counter not unique');
     # an unknown Latest layout is a clean refusal (nothing written), not a crash
     try: return P.patch_grid(raw, lv, gr, nid, ch)[0]
-    except AssertionError as e: raise SystemExit('REFUSED: the Latest grid registries of this file do not match the known layout (%s); nothing written' % (e,))
+    except (AssertionError, IndexError, KeyError, ValueError, struct.error) as e: raise SystemExit('REFUSED: the Latest grid registries of this file do not match the known layout (%s); nothing written' % (e,))
 g.latest_edits = [('Latest', _lp)]; g.edits = []
 # item 188: Revit also rewrites the existing GridIntersection holder when the new grid crosses others (HVAC 2024 pair: element 379382). Opt-in: RVT_GRID_HOLDER=<id> copies that element's record+header from the TEMPLATE file.
 _hid = os.environ.get('RVT_GRID_HOLDER')
