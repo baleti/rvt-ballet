@@ -35,7 +35,10 @@ _PAPERS = [(1189, 841), (841, 594), (594, 420), (420, 297), (297, 210)]   # ISO 
 
 
 def snap_paper(svg, tol=2.5):
-    """sheet SVG within `tol` mm of an ISO paper size (either orientation) -> same SVG on the exact paper (viewBox widened, content untouched)"""
+    """sheet SVG within `tol` mm of an ISO paper size (either orientation) -> same SVG on the exact paper (viewBox widened, content untouched).
+    OFF by default (RVT_PAPER_SNAP=1 restores it): Revit's own PDF export (2022+ PDFExportOptions) uses the sheet size, e.g. 2022 rme_basic M701
+    page 3367.4 x 2381.0 pt = the 1188 x 840 mm title block, not A0 (3371.0 x 2383.9); the ISO snap matched 2020 PRINTS, not exports."""
+    if os.environ.get('RVT_PAPER_SNAP', '0') != '1': return svg
     m = re.match(r'<svg ([^>]*?)width="([\d.]+)mm" height="([\d.]+)mm" viewBox="0 0 ([\d.]+) ([\d.]+)"', svg)
     if not m: return svg
     w, h = float(m.group(2)), float(m.group(3))
