@@ -23,6 +23,17 @@ class T(unittest.TestCase):
             hd = bytes(rvtgen.Gen(out).template(nid)['hdr'])
             self.assertNotIn(TID.to_bytes(8, 'little'), hd); self.assertEqual(hd.count(nid.to_bytes(8, 'little')), 2)
         self.assertEqual(h(S), h0)
+    def test_new_id_equals_template_id(self):
+        """Snowdon Structural 2026 with its own Revit witness note (wit26structtext, 1037167): the base's next id IS the witness id, so the
+        header already holds the new id twice; the first remap guard counted after the id write and stopped with a raw AssertionError."""
+        B = os.path.join(C, '55_Snowdon_Towers_Sample_Structural.rvt'); BT = os.path.expanduser('~/c1x-opusadds-work/wit26structtext/text.rvt')
+        if not (os.path.exists(B) and os.path.exists(BT)): self.skipTest('no Snowdon Structural 2026 / its Revit text witness')
+        h0 = h(B)
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, 'o.rvt')
+            r = subprocess.run([sys.executable, TOOL, B, BT, '1037167', '2.0', '2.0', 'C4X 26', out], capture_output=True, text=True, timeout=3600)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn('TextNote id 1037167', r.stdout)
+        self.assertEqual(h(B), h0)
     def test_other_file_template_refused_clean(self):
         B = os.path.join(C, '55_Snowdon_Towers_Sample_Structural.rvt')
         if not os.path.exists(B): self.skipTest('no Snowdon Structural 2026')

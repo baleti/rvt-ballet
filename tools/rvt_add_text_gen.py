@@ -25,7 +25,10 @@ def make_textnote(g,T,nid,x,y,text,width_per_char=0.121751968503937/18,z=0.0):
     hdr=bytearray(T['hdr']); hdr[0:W]=idb
     # c4x-opusadds 2026-11-24: Revit 2026 lists the note ITSELF in its header's ElementParents.m_deletion (witness on Snowdon HVAC 2026: [32,
     # 10352, 1545680]); the clone kept the template id there (parents check: 'deletion parent 1545680 does not exist'), so remap every copy
-    _tb=T['tid'].to_bytes(W,'little'); assert bytes(hdr).count(_tb)<=1, 'template id occurs more than twice in its header'; hdr=bytearray(bytes(hdr).replace(_tb,idb))
+    # (count on the template's own header: when the base's next id equals the witness id, e.g. Snowdon Structural 2026 1037167, nid == tid)
+    _tb=T['tid'].to_bytes(W,'little')
+    if bytes(T['hdr']).count(_tb)>2: raise SystemExit('REFUSED: template id occurs %d times in its header (expected id + self deletion parent); nothing written' % bytes(T['hdr']).count(_tb))
+    hdr=bytearray(bytes(hdr).replace(_tb,idb))
     hl={a:(b,c) for a,b,c,_ in T['hlog']}
     item=bytearray(T['item']); rep(item,T['tid'].to_bytes(W,'little'),idb)
     rec=bytearray(g.stamp(bytes(rec))); setphase(hdr); setphase(rec); rec=g.stamp(bytes(rec)); setphase(item); item=restamp(bytes(item),W)
