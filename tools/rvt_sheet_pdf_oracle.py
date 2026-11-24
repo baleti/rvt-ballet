@@ -19,7 +19,7 @@ def sha(f):
 def job_source(year, lst, tag):
     """the .cs for one Revit year: PDF block for 2022+, image block for 2020/2021; ElementId.Value from 2024 (IntegerValue removed in 2026)"""
     cs = open(CSF).read().replace('__LIST__', lst.replace('/', '\\')).replace('__TAG__', tag)
-    pdf = int(year) >= 2022
+    pdf = int(year) >= 2022 and os.environ.get('RVT_SP_FORCE_IMG') != '1'      # RVT_SP_FORCE_IMG=1: 150 dpi PNG on any year (export-path comparisons)
     drop = ('/*IMG*/', '/*ENDIMG*/') if pdf else ('/*PDF*/', '/*ENDPDF*/')
     cs = re.sub(re.escape(drop[0]) + r'.*?' + re.escape(drop[1]), '', cs, flags=re.S)
     cs = cs.replace('__EXPORTER__', 'PDFExportOptions' if pdf else 'ImageExportOptions PNG 150dpi')
