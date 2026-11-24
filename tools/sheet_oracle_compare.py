@@ -53,7 +53,9 @@ def main(argv):
         mine = os.path.join(ours, 'S%d.pdf' % sid)
         if not os.path.exists(mine) and '--no-render' not in argv:
             t0 = time.time()
-            r = subprocess.run([os.path.join(HERE, '..', 'rvt-sheets'), 'pdf', src, mine, num], capture_output=True, text=True, errors='replace', env=dict(os.environ, RVT_BROWSER=os.environ.get('RVT_BROWSER', os.path.expanduser('~/.local/bin/chromium'))))
+            for _try in range(2):          # headless Chromium sometimes produces no PDF when another browser runs at the same time: one retry
+                r = subprocess.run([os.path.join(HERE, '..', 'rvt-sheets'), 'pdf', src, mine, num], capture_output=True, text=True, errors='replace', env=dict(os.environ, RVT_BROWSER=os.environ.get('RVT_BROWSER', os.path.expanduser('~/.local/bin/chromium'))))
+                if r.returncode == 0 and os.path.exists(mine): break
             row['render_s'] = round(time.time() - t0, 1)
             if r.returncode != 0 or not os.path.exists(mine): row['error'] = 'render failed: ' + (r.stderr or r.stdout)[-300:]; print(json.dumps(row), flush=True); open(cmp_log, 'a').write(json.dumps(row) + '\n'); continue
         if '--render-only' in argv: continue
