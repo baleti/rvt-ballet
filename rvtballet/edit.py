@@ -809,6 +809,7 @@ def _move_roof(ed, o):
     import re as _re, struct as _st
     eid = o['eid']; g = ed.g
     if o['dz']: raise EditError('roof/floor %d: only a plan move (dz 0) is witnessed; refused, nothing changed' % eid)
+    if g.W != 8: raise EditError('roof/floor %d: the move rule is Revit-verified on 2024-2026 files only (8-byte ids); refused, nothing changed' % eid)
     if _hosted_on(ed, eid): raise EditError('roof/floor %d hosts elements (skylights, openings): their co-move is not witnessed; refused, nothing changed' % eid)
     ids = lambda e: {int(x) for l in g.e.trace(e)[3] if l[1] == 'ElementId.m_id' for x in _re.findall(r'(\d+)', str(l[4]))[-1:] if int(x) < 2 ** 40}      # leaf ids one per field: a logged list value is cut at 60 chars (rvt_decode), never parse lists
     cls = lambda e: g.e.trace(e)[2].get('class')
@@ -895,8 +896,8 @@ def _rvtedit_pass(a, b, ops):
                     _cls = ed.g.e.trace(o['eid'])[2].get('class')
                     if _cls == 'FamilyInstance' and os.environ.get('RVTBALLET_MOVE_CURTAIN') != '1' and _fi_category(ed, o['eid']) in CURTAIN_PART_CATS: raise EditError('element %d is a %s: its position comes from its host system (curtain grid lines or railing path; Revit rebuilds it from the host), so moving the record alone is refused; nothing was changed' % (o['eid'], CURTAIN_PART_CATS[_fi_category(ed, o['eid'])]))      # c5x-opusyears: same class as the refused curtain delete (Arch_Link_Model 2021 mullion 235199)
                     if _cls == 'Viewport' and os.environ.get('RVTBALLET_ENABLE_VIEWPORTMOVE') == '1': _move_viewport(ed, o); continue
-                    if _cls == 'ProfileRoof' and os.environ.get('RVTBALLET_ENABLE_ROOFMOVE') == '1': _move_roof(ed, o); continue
-                    if _cls == 'Floor' and os.environ.get('RVTBALLET_ENABLE_FLOORMOVE') == '1': _move_roof(ed, o); continue      # c7x-opusmoves: free-sketch floor by the same rule (twin opm_flmv935200), opt-in until VM proof      # c7x-opusmoves: footprint roof by rule (twin opm_romv1248098), opt-in until VM proof
+                    if _cls == 'ProfileRoof' and os.environ.get('RVTBALLET_ENABLE_ROOFMOVE', '1') == '1': _move_roof(ed, o); continue      # default ON 2024-2026 (c7x-opusmoves 2026-11-24: VM PASS 2024/2025/2026, product SAVE AS byte-identical to the VM-PASS file)
+                    if _cls == 'Floor' and os.environ.get('RVTBALLET_ENABLE_FLOORMOVE', '1') == '1': _move_roof(ed, o); continue      # c7x-opusmoves: free-sketch floor by the same rule (twin opm_flmv935200), opt-in until VM proof      # c7x-opusmoves: footprint roof by rule (twin opm_romv1248098), opt-in until VM proof
                     if _cls == 'RvtLinkInstance' and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # Revit VM readback: 2024 HVAC, 2025 Structural and 2026 Structural (origin 1,0,0, other links unchanged); other years not verified
                         import re as _re, cfb as _cfb
                         try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
