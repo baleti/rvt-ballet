@@ -3,6 +3,7 @@
 ONE lane lock, one Revit per year, ONE guest job per chunk (tools/rvt_sheet_pdf_oracle.cs). Per file: sheets.json (id, number, name, title block size,
 viewports with view/scale/box, schedule instances) and one export per sheet: S<id>.pdf (Revit 2022+ PDFExportOptions: paper = sheet size, zoom 100,
 colour, raster high, crop/ref planes/scope boxes hidden) or S<id>.png (Revit 2020/2021: no PDF API; 150 dpi ImageExportOptions).
+Default ONE file per guest job: the guest add-in cancels any script after 280 s (2 Revit 2023 samples per job hit it; 12 Snowdon sheets take 60-75 s).
 MANIFEST: YEAR<TAB>FILE<TAB>NAME (# comments ok). Output: OUT/<year>_<name>/ (default ~/c7x-sheetpub-work/oracle). Result rows appended to OUT/rows.jsonl.
 Autodesk samples / synthetic only (outputs stay local); Revit VM offline. A file already in OUT with sheets.json is skipped (resumable)."""
 import sys, os, re, json, time, hashlib, shutil
@@ -67,7 +68,7 @@ def run_chunk(guest, year, chunk, out, wd, ci):
     return res
 
 def main(argv):
-    chunk_n = 3; out = os.path.expanduser('~/c7x-sheetpub-work/oracle')
+    chunk_n = 1; out = os.path.expanduser('~/c7x-sheetpub-work/oracle')
     if '--chunk' in argv: i = argv.index('--chunk'); chunk_n = int(argv[i + 1]); del argv[i:i + 2]
     if '--out' in argv: i = argv.index('--out'); out = os.path.abspath(argv[i + 1]); del argv[i:i + 2]
     os.makedirs(out, exist_ok=True); wd = os.path.join(out, '_work'); os.makedirs(wd, exist_ok=True)
