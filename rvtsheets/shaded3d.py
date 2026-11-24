@@ -471,8 +471,8 @@ def is_shaded_plan(v):
 
 def is_shaded(v):
     """3D view drawn with a shaded style (ViewDisplayMgr.m_model.m_surfaces: 2 = hidden line, 4 = shading / realistic; 7 as in sections: Revit 2024 PDF
-    Snowdon Site G100 'Cover Sheet View' is filled)"""
-    return v.get('kind') == '3d' and ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces') in ((3, 4, 5, 6, 7) if os.environ.get('RVT_SHADE7_3D', '1') == '1' else (3, 4, 5, 6))
+    Snowdon Site G100 'Cover Sheet View' is filled; 8 = realistic with edges: Revit 2022 PDF rst_basic S202 'Structure 3D box Wall' is filled)"""
+    return v.get('kind') == '3d' and ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces') in ((3, 4, 5, 6, 7) if os.environ.get('RVT_SHADE7_3D', '1') == '1' else (3, 4, 5, 6)) + ((8,) if os.environ.get('RVT_SHADE8_3D', '1') == '1' else ())
 
 
 def view_svg(drawer, vid, width_px=1600):
