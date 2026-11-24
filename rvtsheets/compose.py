@@ -124,8 +124,9 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
             for p in item.get('title') or []: s.prim(p)
             continue
         if v['kind'] == 'graphical_column_schedule' and vp.get('rows') and os.environ.get('RVT_GCS_SEGMENT', '1') == '1':
-            from .gcsched import segment
-            d = dict(d, prims=segment(d['prims'], vp['rows']))
+            from .gcsched import segment, file_year
+            if not hasattr(vd, '_file_year'): vd._file_year = file_year(getattr(vd.f, 'fn', None) or '')
+            d = dict(d, prims=segment(d['prims'], vp['rows'], vd._file_year))
         f = vp['scale'] or 1.0 / (v.get('scale') or 100)
         ox, oy = vp['offset'][0], vp['offset'][1]
         tx = lambda u, w: s.P((ox + u * f, oy + w * f))

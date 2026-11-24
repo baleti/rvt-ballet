@@ -23,6 +23,9 @@ def closeness(r):
     return round(100 * min(v), 1)
 
 
+NOTES = '<!-- notes -->'
+
+
 def main(argv):
     cdir = argv[0]; R = rows(cdir)
     ledger = argv[argv.index('--ledger') + 1] if '--ledger' in argv else None
@@ -45,7 +48,12 @@ def main(argv):
     lines.append('ALL: %d sheets measured, %d identical, mean closeness %.1f percent %s' % (len(tot), sum(r.get('identical', False) for r in R.values()), sum(tot) / max(len(tot), 1), label))
     txt = '\n'.join(lines); print(txt)
     if md:
-        open(md, 'w').write(txt + '\n')
+        # the table replaces only the file's head: everything from a '<!-- notes -->' line on (rules, gaps, history) is kept
+        keep = ''
+        if os.path.exists(md):
+            old = open(md).read(); i = old.find(NOTES)
+            if i >= 0: keep = '\n' + old[i:]
+        open(md, 'w').write(txt + '\n' + keep)
     if ledger:
         with open(ledger, 'a') as fh:
             for (key, num), r in sorted(R.items()):
