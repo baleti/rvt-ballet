@@ -161,6 +161,12 @@ def nurbs_points(o, n=None):
     return out
 
 
+GTEXT_EM = float(os.environ.get('RVT_GTEXT_EM', str(1.15 / 0.72)))      # m_height (Arial line box, 1.15 em) / text size (prims carry size x 0.72: printed = size / 0.72)
+
+GTEXT_ALIGN = {0: 0, 126: 1}
+GTEXT_VALIGN = {0: 0, 126: 1}      # 0: m_point = top-left (table cells within 1 pt); 126: middle (heading box 52 % down from its top)      # m_textAlign: 0 left; 126 centred on m_point (Revit 2022 PDF rst_basic S204 'Continuous footing (1178029)' / 'Position: 1.1.1': shifted half their width)
+
+
 class Collector:
     def __init__(self, f, cond_ok=None):
         self.f = f; self.prims = []; self.unknown = {}
@@ -234,6 +240,19 @@ class Collector:
                                    text_box=[(o.get('m_textWidthHimetric') or 0) / 1e5 / 0.3048, (o.get('m_textHeightHimetric') or 0) / 1e5 / 0.3048],
                                    text_off=[(o.get('m_textHorzOffsetHimetric') or 0) / 1e5 / 0.3048, (o.get('m_textVertOffsetHimetric') or 0) / 1e5 / 0.3048],
                                    model_to_sheet=o.get('m_modelToSheetScale'), opaque=not o.get('m_transparentBackground', 1)))
+        elif cls == 'GText' and os.environ.get('RVT_GTEXT', '1') == '1':
+            # plain text of an imported CAD drawing (MasterImportSymbol graphics: rst_basic S202 / S204 rebar tables, Revit 2022 PDF prints them)
+            txt = ''.join((ob(fr) or {}).get('m_text') or '' for fr in o.get('m_textFragments') or [])
+            if txt.strip():
+                fn = None
+                try:
+                    fr_ = self.f.rec(self.f.eid(o.get('m_fontId')))
+                    fn = ((ob((fr_ or {'fields': {}})['fields'].get('m_pFont')) or {}).get('m_name'))
+                except Exception: fn = None
+                h = float(o.get('m_height') or 0.0)
+                self.prims.append(dict(p, t='text', text=txt, origin=o.get('m_point'), x=o.get('m_baseVec'), y=o.get('m_upVec'), size=h / GTEXT_EM, font=fn or 'Arial',
+                                       halign=GTEXT_ALIGN.get(o.get('m_textAlign') or 0, 0), valign=GTEXT_VALIGN.get(o.get('m_textAlign') or 0, 0), anchor=True, descent=float(o.get('m_descent') or 0.0),
+                                       bold=bool(o.get('m_bBold')), italic=bool(o.get('m_bItalic')), width_scale=o.get('m_widthScale'), gtext=True))
         elif cls == 'GImage':
             ii = ob(o.get('m_imageInfo')) or {}
             t = ii.get('m_Trf') or {}
