@@ -279,7 +279,7 @@ class SheetComposer:
         from .schedule import Schedules
         S = Schedules(self)
         for si in sheet.get('schedules') or []:
-            try: prims += S.prims(si['schedule'], si['origin'] or [0, 0, 0], sheet['id'])
+            try: prims += S.prims(si['schedule'], si['origin'] or [0, 0, 0], sheet['id'], si.get('id'))
             except Exception as ex: prims.append({'t': 'note', 'text': 'schedule %s failed: %r' % (si['schedule'], ex)})
         if os.environ.get('RVT_PANELSCHED', '1') == '1':          # panel schedules (PanelScheduleSheetInstance): grid, static texts, header values (panelsched.py)
             try:

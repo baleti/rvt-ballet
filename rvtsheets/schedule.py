@@ -20,6 +20,18 @@ LEFT_PAD = float(os.environ.get('RVT_SCHED_LEFTPAD', '0.004'))      # left text 
 ANNOTATION_SYMBOLS = -2000150                                            # Generic Annotations
 
 
+def split_segment(segments, inst_id, head_h, row_h):
+    """a schedule split across placements (view m_segmentRecords: height + instance ids per segment): ((first row, end row or None), height)
+    of the placement inst_id; every segment repeats title and headings (head_h) and holds the rows that fit its height, the last one the rest
+    (Snowdon Electrical E010 'Meter Bank Schedule': segments 0.396 / 0.167 ft side by side). None when not split or unknown."""
+    if not segments or len(segments) < 2 or inst_id is None or not row_h: return None
+    k = next((i for i, (h, ids) in enumerate(segments) if inst_id in ids), None)
+    if k is None: return None
+    caps = [max(1, int((h - head_h) / row_h + 1e-6)) for h, _ in segments]
+    a = sum(caps[:k])
+    return (a, None if k == len(segments) - 1 else a + caps[k]), segments[k][0]
+
+
 class Row(list):
     """a generated schedule row (group footer / blank line / grand total): text runs across the columns, never wraps"""
     kind = 'footer'
@@ -127,7 +139,7 @@ class Schedules:
         return {'name': fl.get('m_viewName'), 'title': sch.get('m_altScheduleTitle') or fl.get('m_viewName'), 'fields': fields,
                 'show_title': sch.get('m_showTitle', 1), 'show_headers': sch.get('m_showHeaders', 1), 'initial_spacer': sch.get('m_showInitialSpacer'),
                 'grid_lines': sch.get('m_showGridLines', 1), 'outline': sch.get('m_showOutline', 1), 'fixed': sch.get('m_bFixedHeight'),
-                'height': (segs[0].get('m_height') if segs else None), 'title_h': rowh(0, 1 / 24), 'body_h': rowh(1, 1 / 72),
+                'height': (segs[0].get('m_height') if segs else None), 'segments': [(float(g.get('m_height') or 0), [self.f.eid(x) for x in g.get('m_scheduleInstanceIds') or []]) for g in segs], 'title_h': rowh(0, 1 / 24), 'body_h': rowh(1, 1 / 72),
                 'category': self.f.eid(sch.get('m_categoryId')), 'instance': sch.get('m_bInstanceSchedule', 1),
                 'filters': [(path(x, 'm_fieldId', 'm_id'), (ob(x) or {}).get('m_filterType'), (ob((ob(x) or {}).get('m_value')) or {})) for x in sch.get('m_filterArr') or []],
                 'sort': [(path(s, 'm_fieldId', 'm_id'), (ob(s) or {}).get('m_sortOrder', 0)) for s in sch.get('m_sortFieldArr') or []],
@@ -331,7 +343,7 @@ class Schedules:
             if isinstance(v, str) and v: return v
         return str(eid)
 
-    def prims(self, sched_id, origin, sheet_id=None):
+    def prims(self, sched_id, origin, sheet_id=None, inst_id=None):
         d = self.definition(sched_id)
         if not d or not d['fields']: return []
         x0, y0 = origin[0], origin[1]
@@ -417,6 +429,10 @@ class Schedules:
         gap = None
         if d['show_headers'] and d.get('grid_lines', 1) and d.get('initial_spacer') and os.environ.get('RVT_SCHED_FIT', '1') == '1':
             gap = y; y -= hb; line((x0, y), (x0 + W, y))                  # 'blank row before data': one body-height row without grid between the headings and the first row (Revit Window Schedule export)
+        seg_h = split_segment(d.get('segments'), inst_id, y0 - y, hb)
+        if seg_h is not None and os.environ.get('RVT_SCHED_SPLIT', '1') == '1':
+            (a_, b_), h_ = seg_h; rows = rows[a_:b_]
+            if d['fixed']: d = dict(d, height=h_)
         n = len(rows)
         if d['fixed'] and d['height']:
             n = max(n, int((d['height'] - (y0 - y)) / hb + 1e-6))
