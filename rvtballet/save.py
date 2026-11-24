@@ -1580,12 +1580,16 @@ def _cloud_gate(*paths):
             raise CloudPlaceholder('the file is an online-only cloud placeholder (OneDrive/Dropbox) that is not downloaded yet; make it available offline first, then retry (nothing written): ' + f)
 
 
+CHANGETYPE_DEP_REASONS = ('supports ', 'joined to ', 'connected to ', 'hosts ', 'attached to support ', 'joined family instance ', 'nesting parent of ', 'nested in ')      # c4x-opusyears 140
+
+
 def risky_membership(mem, ops):
     """keep group / design-option reasons always; 'hosted on N' only for move/rotate ops on that element (a parameter edit of a hosted element does not change where it sits)"""
     moved = {o['eid'] for o in ops if o.get('op') in ('move', 'rotate')}; out = {}
+    retyped = {o['eid'] for o in ops if o.get('op') == 'change_type'} if os.environ.get('RVTBALLET_CHANGETYPE_DEPS') != '1' else set()      # c4x-opusyears 140: a type change resizes the element; Revit adjusts attached/joined/connected/hosted-in elements (research bypass RVTBALLET_CHANGETYPE_DEPS=1)
     deleted = {o['eid'] for o in ops if o.get('op') == 'delete'}      # a deleted element still named by a dimension witness leaves 100+ raw mentions (Structural 2024 wall 585072); Revit's own cascade is unrecorded, so refuse until the paired VM run says
     for e, why in mem.items():
-        w = [x for x in why if not x.startswith(('hosted on ', 'hosts ', 'joined to ', 'connected to ', 'supports ', 'dimensioned by ', 'level constrains ', 'grid constrains ', 'referenced by ', 'nested in ', 'nesting parent of ', 'joined family instance ', 'on a grid intersection ', 'associated with sketch curves ', 'attached to support ', 'member of system ')) or (e in moved and not x.startswith('member of system ')) or (e in deleted and x.startswith(('dimensioned by ', 'nested in ', 'joined family instance ', 'member of system ')))]      # Revit 2024 VM: Facades column 593361 (joined to 2) deleted alone = CorruptModelException 'needs to be recovered', gate had accepted it; beams without joins open clean
+        w = [x for x in why if not x.startswith(('hosted on ', 'hosts ', 'joined to ', 'connected to ', 'supports ', 'dimensioned by ', 'level constrains ', 'grid constrains ', 'referenced by ', 'nested in ', 'nesting parent of ', 'joined family instance ', 'on a grid intersection ', 'associated with sketch curves ', 'attached to support ', 'member of system ')) or (e in moved and not x.startswith('member of system ')) or (e in deleted and x.startswith(('dimensioned by ', 'nested in ', 'joined family instance ', 'member of system '))) or (e in retyped and x.startswith(CHANGETYPE_DEP_REASONS))]      # Revit 2024 VM: Facades column 593361 (joined to 2) deleted alone = CorruptModelException 'needs to be recovered', gate had accepted it; beams without joins open clean
         if w: out[e] = w
     return out
 
@@ -1606,7 +1610,11 @@ def group_warning(ss, mid, buf):
     ops = compose(list(ss.edits(mid).ops))      # what is really applied (a move +2 / -2 that cancels is not a move)
     if not ops: return None
     try: mem = risky_membership(membership(buf, {o['eid'] for o in ops}), ops)
-    except Exception as e: return 'could not check whether the edited elements belong to a group or design option (%s): verify the copy in Revit' % e
+    except Exception as e:
+        if any(o.get('op') in ('move', 'rotate', 'delete', 'change_type') for o in ops):      # c4x-opusyears 141: the dependents refusals (connected/joined/attached/group, strict-twin evidence) need membership; a 3 GB scope crashed the worker on 2021 rme_basic and SAVE AS then wrote a move with only this warning
+            from .edit import EditError
+            raise EditError('could not check the dependents of the edited elements (%s): move/rotate/delete/change_type refused, nothing was written (retry with more free memory)' % str(e)[:150])
+        return 'could not check whether the edited elements belong to a group or design option (%s): verify the copy in Revit' % e
     jm = sorted(e for e, why in mem.items() if any(x.startswith('joined to ') for x in why) and e in {o['eid'] for o in ops if o.get('op') in ('move', 'rotate')})
     if jm:      # Revit VM oracle (Snowdon Structural 2024 column 606069, joined to 4): the copy opens clean but the API shows shift 0, the edit is silently ignored/regenerated away
         from .edit import EditError
@@ -1615,6 +1623,10 @@ def group_warning(ss, mid, buf):
     if jd:      # Revit 2024 VM: Facades column 593361 (joined to 2) deleted alone: gate accepted, Revit CorruptModelException 'needs to be recovered'
         from .edit import EditError
         raise EditError('element %d: delete refused, it is a family instance joined to other elements; a copy with only this record removed failed to open in Revit (CorruptModelException, measured). Unjoin it first, or delete a non-joined element' % jd[0])
+    ct = sorted(e for e, why in mem.items() if e in {o['eid'] for o in ops if o.get('op') == 'change_type'} and any(x.startswith(CHANGETYPE_DEP_REASONS) for x in why))
+    if ct and os.environ.get('RVTBALLET_CHANGETYPE_DEPS') != '1':      # c4x-opusyears 140: Revit resizes the element and regenerates what is attached/joined/connected/hosted in it (same class as the strict-twin FAILs j89s attached framing, j93/j100 connected networks); a type-id swap leaves them stale
+        from .edit import EditError
+        raise EditError('element %d: change_type refused, it has dependents Revit would regenerate for the new type (%s); nothing was changed' % (ct[0], '; '.join(x for x in mem[ct[0]] if x.startswith(CHANGETYPE_DEP_REASONS))[:200]))
     rc = rotate_connected_refusal(mem, ops)
     if rc:
         from .edit import EditError
