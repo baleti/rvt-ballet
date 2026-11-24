@@ -22,6 +22,19 @@ UNOBSCURED_CATS = {-2009000, -2009003, -2009009, -2009016, -2009017}     # struc
 NO_SOLID_CLASSES = {'RoomElem', 'AreaElem', 'ZoneElement', 'MassLevelData'}
 
 
+def _clip_section_box_view(T, sb, O, Mv):
+    """cut view-space triangles (uvw = (x - O) @ Mv.T) at a 3D view's section box (model planes: lo <= (x - o).n <= hi per box axis).
+    Revit draws only what lies inside the box (2020 rme_basic 'Typical Make Up Air Isometric Detail' on M601: the main duct runs far past it)."""
+    if not len(T) or not (sb or {}).get('on') or sb.get('basis') is None: return T
+    o = np.asarray(sb['origin'], float); B = np.asarray(sb['basis'], float); O = np.asarray(O, float); M = np.asarray(Mv, float)
+    for i in range(3):
+        hi, lo = sb['bounds'][i]; n = B[i]; nv = M @ n
+        T = _clip_tris_halfspace(T, nv, float(o @ n + hi - n @ O))
+        if len(T): T = _clip_tris_halfspace(T, -nv, float(-(o @ n + lo - n @ O)))
+        if not len(T): break
+    return T
+
+
 def _clip_tris_halfspace(T, n, d):
     """keep the part of triangles T (k,3,3) with x.n <= d"""
     if not len(T): return T
@@ -922,6 +935,7 @@ class ViewDrawer:
                     occluders = [self._carve_tris(T_, carve_boxes[o_]) if o_ in carve_boxes else T_ for T_, o_ in zip(occluders, occ_owner)]
                     self.stats['carved_hosts'] += len(carve_boxes)
             except Exception: self.stats['carve_error'] += 1
+        sbox_ = v.get('section_box') if v['kind'] == '3d' and (v.get('section_box') or {}).get('on') and os.environ.get('RVT_SBOX_CLIP', '1') == '1' else None
         for eid, cid, uvw, fid, gs, ov in solids:
             T = uvw
             idx = np.arange(len(T))
@@ -934,6 +948,7 @@ class ViewDrawer:
                 # exception; writer test file Plan L2 shows the level 2 floor whose top lies on the view's bottom)
                 if not (v['kind'] == 'plan' and not is_rcp and cid in BELOW_RANGE_CATS and T[:, :, 2].max() >= wf - 4.0):
                     T2 = _clip_tris_halfspace(T2, np.array([0, 0, -1.0]), -wf)
+            if sbox_ is not None: T2 = _clip_section_box_view(T2, sbox_, O, Mv)
             if len(T2): clipped.append((eid, cid, T2, uvw, fid, gs, ov)); allp.append(T2.reshape(-1, 3))
         if not allp:
             self._apply_draw_order(v, vid, prims)
@@ -965,6 +980,7 @@ class ViewDrawer:
             self.stats['occluder_cat %s' % c[1]] += 1
             db.add(self._carve_tris(c[2], carve_boxes[c[0]]) if c[0] in carve_boxes else c[2])
         for T in ([] if os.environ.get('RVT_NOOCC2') else occluders):
+            if sbox_ is not None: T = _clip_section_box_view(T, sbox_, O, Mv)
             if cut_w is not None: T = _clip_tris_halfspace(T, np.array([0, 0, 1.0]), cut_w)
             if wf is not None and wf > -1e8: T = _clip_tris_halfspace(T, np.array([0, 0, -1.0]), -wf)
             if len(T): db.add(T)
