@@ -19,6 +19,9 @@ from . import gfx
 FEATURE_ANGLE = math.radians(20)
 SIL_SKIP = set(int(x) for x in os.environ.get('RVT_SILSKIP', '-2001340,-2000120,-2000919,-2000123,-2000035').split(',') if x)      # categories without silhouette edges in sections (topography, stairs, roofs: their tessellation facets are not Revit silhouettes)
 UNOBSCURED_CATS = {-2009000, -2009003, -2009009, -2009016, -2009017}     # structural rebar, area/path reinforcement, fabric (?)
+MEP_SYSTEM_CATS = {-2008044, -2008049, -2008055, -2008050, -2008000, -2008010, -2008016, -2008020}     # pipes / ducts with fittings, accessories, flex: drawn with their system type's graphic overrides
+PIPE_CAT = -2008044
+PIPE_FITTING_CAT = -2008049
 NO_SOLID_CLASSES = {'RoomElem', 'AreaElem', 'ZoneElement', 'MassLevelData'}
 
 
@@ -675,7 +678,7 @@ class ViewDrawer:
             if st_ in PHASE_IDX and self.vis.pfilters.get(ev.get('phase_filter')):
                 if self.vis.pfilters[ev['phase_filter']]['presentation'][PHASE_IDX[st_]] == 2:
                     pov = self.doc.get('phase_overrides', {}).get(PHASE_IDX[st_])
-            ov = res.overrides(eid, cid, fovs, pov)
+            ov = res.overrides(eid, cid, fovs, pov, self.system_override(eid, cid))
             if info['cls'] in ('SiteSurface', 'TopographySurface'): topo.append((eid, cid, ov))
             anno = CAT_TYPES.get(cid) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(cid) or {}).get('parent')) == 'Annotation'
             if anno and info['cls'] == 'FamilyInstance':
@@ -971,8 +974,10 @@ class ViewDrawer:
         db = DepthBuffer(bx[0], bx[1], bx[2], bx[3], px)
         tdb_ = None; tdb_t = 100.0
         noocc_all_ = os.environ.get('RVT_NOOCC') == 'all'; noocc_ = {int(x) for x in os.environ.get('RVT_NOOCC', '').split(',') if x and x != 'all'}
+        single_ = v['kind'] == 'plan' and (ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_PIPE_SINGLELINE', '1') == '1'
         for c in clipped:
             if noocc_all_ or c[1] in noocc_: continue
+            if single_ and c[1] in (PIPE_CAT, PIPE_FITTING_CAT) and (c[6] or {}).get('detail_level') in (None, 1, 2): self.stats['single_line_not_occluder'] += 1; continue      # single-line pipes / fittings are symbols, not bodies: a riser above a main does not break its line (Snowdon Plumbing P100)
             if os.environ.get('RVT_ONLYOCC') and str(c[1]) not in os.environ['RVT_ONLYOCC'].split(','): continue
             if os.environ.get('RVT_TRANSP_OCC', '1') == '1' and (c[6] or {}).get('transparency'):
                 hlr_ = ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces') == 2      # hidden-line display
@@ -1147,6 +1152,15 @@ class ViewDrawer:
                     Es = _silhouette_edges(T2) if len(T2) <= 150000 else np.zeros((0, 2, 3))
                     if len(Es): E = np.concatenate([E, Es]) if len(E) else Es
                 except Exception: self.stats['mep_sil_error'] += 1
+            if cid == PIPE_CAT and v['kind'] == 'plan' and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_PIPE_SINGLELINE', '1') == '1':
+                # pipes at coarse / medium detail are single lines: the centre line along the pipe, on top of its own body so the body does not hide it
+                # (Revit 2024 PDF Snowdon Plumbing P100, medium detail: one green line per sanitary pipe where we drew both sides)
+                cl_ = self.pipe_centerline(eid, T2, Mv)
+                if cl_ is not None: E = cl_
+            elif cid == PIPE_FITTING_CAT and v['kind'] == 'plan' and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_PIPE_SINGLELINE', '1') == '1':
+                # fittings of single-line pipes: their centre curves (PipeFittingCenterLine owned by the fitting), so the line runs through elbows / tees
+                cl_ = self.fitting_centerline(eid, T2, O, Mv)
+                if cl_ is not None: E = cl_
             if cut_w is not None: E = E[~((np.abs(E[:, 0, 2] - cut_w) < 1e-6) & (np.abs(E[:, 1, 2] - cut_w) < 1e-6))]       # edges ON the cut plane belong to the cut outline
             if os.environ.get('RVT_EDGE_DBG') in (str(eid), 'cat%d' % cid): print('EDGES', eid, cid, gs, len(T2), len(E), np.round(T2.reshape(-1, 3).min(0), 2).tolist(), np.round(T2.reshape(-1, 3).max(0), 2).tolist(), file=sys.stderr)       # debug: per-solid edge count before the hidden-line test
             if cid in UNOBSCURED_CATS or (cid == -2001300 and v['kind'] == 'plan' and (v.get('range') or {}).get('bottom') is not None and (self.vis.info.bbox(eid) is not None) and self.vis.info.bbox(eid)[1][2] >= v['range']['bottom'] - 1e-6 and self.vis.info.bbox(eid)[1][2] >= (v['range'].get('cut') or 0) - 12.0):                 # rebar: drawn through its host (Revit 'view unobscured' in the sample views); foundation slabs inside a plan's primary range show through the slab above them (Snowdon Parking pile caps / strip footings)
@@ -1874,6 +1888,70 @@ class ViewDrawer:
     def _rgb(v):
         from .decode import color
         return color(v) if isinstance(v, int) else v
+
+    def pipe_centerline(self, eid, T2, Mv):
+        """single-line pipe: the axis of the (clipped) pipe body as one view-space edge, raised to the body's top surface. Axis direction from the pipe's
+        location line (m_pCurveDriver.m_pCrv.m_dirVec), position from the body vertices (mean of their projections across the axis), extent from the
+        vertices along it -> np.array([[a, b]]) or None"""
+        r = self.f.rec(eid, 'RbsPipeCurve')
+        if r is None or not len(T2): return None
+        crv = ob(ob((r['fields'] or {}).get('m_pCurveDriver') or {}).get('m_pCrv')) or {}
+        d = crv.get('m_dirVec')
+        if not d: return None
+        d = np.asarray(Mv, float) @ np.asarray(d, float); n_ = np.linalg.norm(d)
+        if n_ < 1e-9: return None
+        d = d / n_
+        P = np.asarray(T2, float).reshape(-1, 3); t = P @ d
+        Q = P - np.outer(t, d); c = Q.mean(0)
+        rad = float(np.sqrt(((Q - c) ** 2).sum(1)).max())
+        a, b = c + t.min() * d, c + t.max() * d
+        if np.hypot(*(b[:2] - a[:2])) < 1e-6: return None          # vertical pipe: a point in plan (Revit draws the rise / drop symbol, not this)
+        lift = np.array([0, 0, rad + 1e-4])
+        return np.array([[a + lift, b + lift]])
+
+    def fitting_centerline(self, eid, T2, O, Mv):
+        """single-line pipe fitting: the centre curves of its PipeFittingCenterLine (m_OwnerId = the fitting; lines origin + t dirVec, arcs
+        center + r (cos t xVec + sin t yVec) over m_endParams) as view-space edges, raised to the top of the fitting's body -> np.array or None"""
+        if not hasattr(self, '_fcl'):
+            self._fcl = collections.defaultdict(list)
+            for r in self.f.recs('PipeFittingCenterLine'): self._fcl[self.f.eid((r['fields'] or {}).get('m_OwnerId'))].append(r)
+        pts = []
+        for r in self._fcl.get(eid, []):
+            for c in (r['fields'] or {}).get('m_CenterCurves') or []:
+                c = ob(c) if isinstance(c, dict) and 'obj' in c else c
+                ep = c.get('m_endParams') or [0.0, 1.0]
+                if c.get('m_radius') and c.get('m_center') is not None:
+                    n = max(2, int(abs(ep[1] - ep[0]) / (math.pi / 16)) + 1); ts = np.linspace(ep[0], ep[1], n)
+                    q = np.asarray(c['m_center'], float) + c['m_radius'] * (np.outer(np.cos(ts), c['m_xVec']) + np.outer(np.sin(ts), c['m_yVec']))
+                elif c.get('m_dirVec') is not None and c.get('m_origin') is not None:
+                    q = np.asarray(c['m_origin'], float) + np.outer(ep, c['m_dirVec'])
+                else: continue
+                q = (q - O) @ np.asarray(Mv, float).T
+                pts += [(q[i], q[i + 1]) for i in range(len(q) - 1)]
+        if not pts or not len(T2): return None
+        E = np.array(pts, float)
+        top = float(np.asarray(T2, float)[:, :, 2].max())
+        E[:, :, 2] = np.minimum(E[:, :, 2] + (top - float(E[:, :, 2].mean())), top) + 1e-4      # on the body's top surface
+        return E
+
+    SYSTEM_TYPE_CLASSES = ('RbsPipingSystemType', 'RbsHvacSystemType')
+
+    def system_override(self, eid, cid):
+        """graphic overrides of the MEP system type an element belongs to (parameter 'System Type', RbsPipingSystemType / RbsHvacSystemType
+        m_oSystemOverrides.m_oOverrideGraphicSettings): Snowdon Plumbing sanitary pipes print green (m_color 65280), domestic cold water blue"""
+        if cid not in MEP_SYSTEM_CATS or os.environ.get('RVT_SYSTEM_OV', '1') != '1': return None
+        try: tid = ((self.fe.params().get(eid) or {}).get('params') or {}).get('System Type|ElementId')
+        except Exception: return None
+        if not isinstance(tid, int) or tid < 0: return None
+        memo = self.__dict__.setdefault('_sys_ov', {})
+        if tid not in memo:
+            r = self.f.rec(tid, self.SYSTEM_TYPE_CLASSES); d = None
+            if r:
+                so = ob((r['fields'] or {}).get('m_oSystemOverrides')) or {}
+                try: d = self.dec.ogs(so.get('m_oOverrideGraphicSettings')) or None
+                except Exception: d = None
+            memo[tid] = d
+        return memo[tid]
 
     def topo_boundary(self, eid, cid, ov, O, Mv, res, prims):
         """plan views: the outline of a topography surface (edges used by one triangle of its mesh: outer boundary, sub-region and pad holes) as lines in the
