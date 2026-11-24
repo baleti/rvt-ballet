@@ -9,6 +9,7 @@ import numpy as np, pymupdf
 from scipy.ndimage import binary_dilation
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import pdf_strict
+CODE = subprocess.run(['git', '-C', os.path.dirname(HERE), 'describe', '--always', '--dirty'], capture_output=True, text=True).stdout.strip()      # rvt-sheets commit the row was measured with
 DPI = 150; K = int(round(pdf_strict.TOL / 25.4 * DPI)); ST = np.ones((2 * K + 1, 2 * K + 1), bool)
 
 def png_mask(f):
@@ -48,7 +49,7 @@ def main(argv):
         sid = s['id']; num = s['number']
         if only and num not in only and ('S%d' % sid) not in only: continue
         ref = [os.path.join(od, 'S%d.%s' % (sid, e)) for e in ('pdf', 'png')]; ref = [f for f in ref if os.path.exists(f)]
-        row = {'ts': time.strftime('%Y-%m-%d %H:%M:%S'), 'oracle': os.path.basename(od), 'sheet_id': sid, 'number': num, 'name': s['name'], 'revit': meta.get('revit')}
+        row = {'ts': time.strftime('%Y-%m-%d %H:%M:%S'), 'code': CODE, 'oracle': os.path.basename(od), 'sheet_id': sid, 'number': num, 'name': s['name'], 'revit': meta.get('revit')}
         if not ref: row['error'] = 'no Revit export (%s)' % s.get('export_error'); print(json.dumps(row), flush=True); continue
         mine = os.path.join(ours, 'S%d.pdf' % sid)
         if not os.path.exists(mine) and '--no-render' not in argv:

@@ -52,7 +52,7 @@ def main(argv):
                 if r.get('P') is None: continue
                 fh.write(json.dumps({'ts': time.strftime('%Y-%m-%d %H:%M:%S'), 'set': 'public sample', 'file': key, 'year': int(key[:4]), 'sheet': num, 'name': r.get('name'),
                                      'oracle': 'png150' if r.get('ref') == 'png150' else 'pdf', 'revit': r.get('revit'), 'P': r['P'], 'R': r['R'], 'words_hit': r.get('words_hit'),
-                                     'words_revit': r.get('words_revit'), 'identical': r.get('identical', False), 'closeness': closeness(r), 'label': label}) + '\n')
+                                     'words_revit': r.get('words_revit'), 'identical': r.get('identical', False), 'closeness': closeness(r), 'code': r.get('code'), 'label': label}) + '\n')
 
 
 if __name__ == '__main__': main(sys.argv[1:])
