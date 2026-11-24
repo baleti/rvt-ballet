@@ -281,5 +281,14 @@ class SheetComposer:
         for si in sheet.get('schedules') or []:
             try: prims += S.prims(si['schedule'], si['origin'] or [0, 0, 0], sheet['id'])
             except Exception as ex: prims.append({'t': 'note', 'text': 'schedule %s failed: %r' % (si['schedule'], ex)})
+        if os.environ.get('RVT_PANELSCHED', '1') == '1':          # panel schedules (PanelScheduleSheetInstance): grid, static texts, header values (panelsched.py)
+            try:
+                from . import panelsched
+                pis = [r['id'] for r in self.f.recs('PanelScheduleSheetInstance') if self.f.eid(r['fields'].get('m_ownerDBViewId')) == sheet['id']]
+                if pis:
+                    try: P_ = self.f.params()
+                    except Exception: P_ = {}
+                    for pi in pis: prims += panelsched.prims(self.f, pi, P_)
+            except Exception as ex: prims.append({'t': 'note', 'text': 'panel schedules failed: %r' % (ex,)})
         return {'sheet': {'id': sheet['id'], 'number': sheet.get('sheetNumber'), 'name': sheet.get('name')}, 'extent': size, 'prims': prims,
                 'viewports': self.viewports(sheet, view_drawer)}
