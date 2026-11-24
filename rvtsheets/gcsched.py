@@ -31,6 +31,14 @@ def _xs(p):
     return []
 
 
+def _type_name(f, eid):
+    """the instance's type name (FamilySymbol 'Type Name' via the reader's parameters), '' when unknown"""
+    try:
+        P = f.params(); tid = ((P.get(eid) or {}).get('params') or {}).get('Family and Type')
+        return str(((P.get(tid) or {}).get('params') or {}).get('Type Name') or '') if isinstance(tid, int) else ''
+    except Exception: return ''
+
+
 def split_wide(ps, width):
     """(kept, dropped) column prims: a prim wider than any column (more than max(5 ft, 3 x the column's own width)) is a solid projected in the
     wrong frame (2020 rst_advanced 151662: 'segs' 218 ft wide and flat); it is neither drawn nor used for centring the member in its cell,
@@ -131,8 +139,18 @@ def rebuild(dr_, f, v, prims, vd=None):
                 bb_ = _column_box(f, cid) if vd is not None and os.environ.get('RVT_GCS_FILL', '1') == '1' else None
                 ps, wide = split_wide(ps, bb_[0] if bb_ else 0.0) if os.environ.get('RVT_GCS_WIDEDROP', '1') == '1' else (ps, [])
                 allx = [x for p in ps for x in _xs(p)]
-                if not allx and not (wide and bb_): continue
+                if not allx and not bb_: continue
+                if not allx and os.environ.get('RVT_GCS_BOXONLY', '1') == '1': wide = wide or [None]      # no stored linework (upper storeys' columns): outline from the solid's box, like Revit draws every storey
                 mx = (min(allx) + max(allx)) / 2 if allx else cx / FT
+                if bb_ and os.environ.get('RVT_GCS_TYPELABEL', '1') == '1':
+                    # Revit labels every member (each storey's column) with its type name, reading upward, ENDING at the member's mid-height,
+                    # centred on the member across; size 1.25 x the schedule text size (Revit 2022 PDF of rst_advanced S-2.1: ArialMT 12.0 pt for
+                    # m_textSize 2.4 mm; 30 labels; measured on this one file)
+                    tn_ = _type_name(f, cid)
+                    if tn_:
+                        t = dict(tmpl); t.update({'text': tn_, 'origin': [cx / FT, (bb_[1] + bb_[2]) / 2 + py / FT], 'x': [0.0, 1.0], 'halign': 2, 'valign': 1, 'anchor': True, 'elem': cid, 'cat': None, 'part': 'typelabel',
+                                                  'size': tmpl['size'] * float(os.environ.get('RVT_GCS_LABELK', '1.25'))})
+                        t.pop('layer', None); t['layer'] = 'text'; out.append(t)
                 if wide and bb_:
                     x0_, x1_ = cx / FT - bb_[0] / 2, cx / FT + bb_[0] / 2; y0_, y1_ = bb_[1] + py / FT, bb_[2] + py / FT
                     out.append({'t': 'line', 'pts': [[x0_, y0_], [x1_, y0_], [x1_, y1_], [x0_, y1_], [x0_, y0_]], 'style': dict(line, w=0.18), 'elem': cid, 'cat': COLUMN_CAT, 'layer': 'projection', 'part': 'member'})

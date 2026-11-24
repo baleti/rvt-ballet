@@ -10,6 +10,7 @@ from scipy.ndimage import binary_dilation
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import pdf_strict
 CODE = subprocess.run(['git', '-C', os.path.dirname(HERE), 'describe', '--always', '--dirty'], capture_output=True, text=True).stdout.strip()      # rvt-sheets commit the row was measured with
+VIS = os.environ.get('RVT_WORDS_VISIBLE', '1') == '1'      # count only words with ink under them (Revit's PDF text layer keeps text a viewport clips away)
 DPI = 150; K = int(round(pdf_strict.TOL / 25.4 * DPI)); ST = np.ones((2 * K + 1, 2 * K + 1), bool)
 
 def png_mask(f):
@@ -62,7 +63,8 @@ def main(argv):
         if '--render-only' in argv: continue
         a = pymupdf.open(mine)[0]; A = pdf_strict.mask(a)
         if ref[0].endswith('.pdf'):
-            P, R, hit, nr, no, aw, ah, bw, bh = pdf_strict.meas(mine, ref[0]); B = pdf_strict.mask(pymupdf.open(ref[0])[0])
+            P, R, hit, nr, no, aw, ah, bw, bh = pdf_strict.meas(mine, ref[0], visible_only=VIS); B = pdf_strict.mask(pymupdf.open(ref[0])[0])
+            row['words_rule'] = 'visible' if VIS else 'all'
             row.update(P=P, R=R, words_hit=hit, words_revit=nr, words_ours=no, page_ours=[round(aw, 1), round(ah, 1)], page_revit=[round(bw, 1), round(bh, 1)])
         else:
             B = png_mask(ref[0]); P, R = pr(A, B)
