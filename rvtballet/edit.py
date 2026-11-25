@@ -1084,7 +1084,7 @@ def _set_type_num(ed, src, o):
         import re as _re, cfb as _cfb
         try: fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
         except Exception: raise EditError('type parameter edit refused: cannot read the Revit version of the file')
-        if fy not in (2024, 2026): raise EditError('type parameter edit is only verified on Revit 2024/2026 files (this file is %d): refused' % fy)
+        if fy not in (2024, 2025, 2026): raise EditError('type parameter edit is only verified on Revit 2024/2025/2026 files (this file is %d): refused' % fy)      # 2025: c6x-opusfams VM of_tt25 (HVAC type 1520245 Height, judge1 PASS, 1 of 10191 differs)
     try: _mid = _field64(ed, o['eid'], 'FamilySymbol.m_masterId')
     except (IndexError, KeyError): raise EditError('element %d does not exist in this file: set_type_num refused' % o['eid'])
     if _mid is not None and not _noid(_mid): raise EditError('element %d is a derived symbol of type %d (FamilySymbol.m_masterId set): edit the master type instead; nothing was changed' % (o['eid'], _mid))

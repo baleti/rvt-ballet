@@ -13,4 +13,4 @@ def run(f, eid, nm):
 try: run(F22[0], 984452, 'Depth'); print('FAIL: 2022 accepted'); sys.exit(1)
 except edit.EditError as x:
     assert 'only verified' in str(x), str(x); print('refused 2022:', str(x)[:80])
-run(F24[0], 1379030, 'Slot Width'); print('ok: 2022 refused, 2024 accepted')
+run(F24[0], 1520245, 'Height'); print('ok: 2022 refused, 2024 accepted')      # c6x-opusfams: 1379030 is placed and 28232 is named by a TopRailType, both now refused by later guards; 1520245 (Section Tail, unplaced) as on 2025 of_tt25
