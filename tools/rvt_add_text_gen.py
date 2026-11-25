@@ -51,6 +51,12 @@ if str(_lg0.year_of(base)) == '2026':
     if ea != eb: raise SystemExit('REFUSED: 2026 ElemTable pick (%d,%d) has f0 != f1 (Revit 2026 drops such rows); nothing written' % (ea, eb))
     _cf = g.best_triple(own_partition=True, by_created=True)[0]
     if ea != _cf: raise SystemExit('REFUSED: 2026 ElemTable pick f0 %d is not the newest creation episode %d (Revit 2026 dropped such rows); nothing written' % (ea, _cf))
+if str(_lg0.year_of(base)) == '2025' and len(g.e.m.parts) > 1:
+    # c4x-opusadds 2026-11-25 (VM b72, ESCAPE): vendor Snowdon HVAC/Structural 2025 (2 partitions) with the global pick (1101,1101) inserted into
+    # Partitions/23 whose newest creation episode is 1099: Revit 2025 opened clean and SILENTLY DROPPED the note. Same rule as 2026: refuse unless
+    # the pick equals the target partition's newest creation episode
+    _cf = g.best_triple(own_partition=True, by_created=True)[0]
+    if ea != _cf or ea != eb: raise SystemExit('REFUSED: 2025 ElemTable pick (%d,%d) is not the newest creation episode %d of %s (Revit 2025 dropped such a note, VM b72); nothing written' % (ea, eb, _cf, g.pn))
 nid = g.nextid; g.nextid += 1
 hd, rec, it = make_textnote(g, T, nid, x, y, text)
 g.new.append((hd, rec, it, nid)); g.rows.append(genlib._row(g, T, nid, 8, tr)); g.edits = []
