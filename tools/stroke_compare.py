@@ -6,7 +6,7 @@ Every stroked segment (lines, Bezier chords, rectangles, quads) is sampled every
 first (median offset of direction-free nearest matches). Output, length weighted (pt of Revit stroke):
   matched / missing (Revit only) / extra (ours only), and for matched length: width equal (|dw| <= 0.03 pt), ours thinner, ours thicker, colour equal;
   confusion: Revit width -> our width (top pairs by length).
-Fills (non-stroked paths) are ignored: they are judged by ink P/R."""
+Fills are ignored (judged by ink P/R) except round-capped dash capsules, read back as strokes."""
 import sys, math, json, collections
 import numpy as np, pymupdf
 from scipy.spatial import cKDTree
@@ -15,10 +15,37 @@ STEP = 1.0
 ANG = math.radians(12)
 
 
+def capsules(g):
+    """centre lines of round-capped dashes: Chromium writes a dashed stroke as a FILLED path of capsules (2 long lines + curved caps)"""
+    subs, cur, end = [], [], None
+    for it in g['items']:
+        if it[0] not in 'lc': return []
+        if end is not None and abs(it[1] - end) > 1e-3: subs.append(cur); cur = []
+        cur.append(it); end = it[-1]
+    if cur: subs.append(cur)
+    out = []
+    for sub in subs:
+        ls = [it for it in sub if it[0] == 'l' and abs(it[2] - it[1]) > 1e-3]
+        if not ls or not any(it[0] == 'c' for it in sub): continue
+        a, b = max(((it[1], it[2]) for it in ls), key=lambda q: abs(q[1] - q[0]))
+        L = abs(b - a); dx, dy = (b.x - a.x) / L, (b.y - a.y) / L
+        pts = [q for it in sub for q in it[1:]]
+        t = [(q.x - a.x) * dx + (q.y - a.y) * dy for q in pts]; n = [-(q.x - a.x) * dy + (q.y - a.y) * dx for q in pts]
+        w = max(n) - min(n)
+        if not 0.15 <= w <= 8 or len(sub) > 14: continue
+        m = (max(n) + min(n)) / 2; t0, t1 = min(t) + w / 2, max(t) - w / 2
+        if t1 < t0: continue
+        out.append((a.x + dx * t0 - dy * m, a.y + dy * t0 + dx * m, a.x + dx * t1 - dy * m, a.y + dy * t1 + dx * m, w))
+    return out
+
+
 def segments(path, page=0):
     """[(x0, y0, x1, y1, width_pt, (r, g, b), dashed)] of every stroked path item"""
     out = []
     for g in pymupdf.open(path)[page].get_drawings():
+        if g.get('type') == 'f':
+            fc = tuple(int(round(255 * c)) for c in (g.get('fill') or (0, 0, 0))[:3])
+            out += [(x0, y0, x1, y1, w, fc, False) for x0, y0, x1, y1, w in capsules(g)]
         if 's' not in (g.get('type') or ''): continue
         w = float(g.get('width') or 0.0); col = tuple(int(round(255 * c)) for c in (g.get('color') or (0, 0, 0))[:3])
         da = g.get('dashes') or ''; dashed = bool(da) and da.strip() not in ('[] 0', '[]0', '[ ] 0')

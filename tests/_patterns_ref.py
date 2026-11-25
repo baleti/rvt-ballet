@@ -63,6 +63,7 @@ def hatch(geom, pattern, scale, view_rot=0.0):
         a = g['angle'] + view_rot
         d = np.array([math.cos(a), math.sin(a)]); nrm = np.array([-d[1], d[0]])
         off = abs(g['offset']) * k; shift = g['shift'] * k
+        if g['offset'] < 0 and os.environ.get('RVT_PAT_NEGOFF', '1') == '1': shift = -shift       # line j sits at j * (offset, shift): mirroring the offset mirrors the shift (Revit Concrete triangles close)
         if off <= 1e-12: continue
         o = np.array(g['origin'][:2], float) * k
         if WORLD_UV is not None and pattern.get('target', 0) != 0 and not view_rot: o = o + np.array(WORLD_UV)
