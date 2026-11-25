@@ -2,10 +2,12 @@
 Order (Revit): element override > view filters (first matching in list order, per member) > category override (sub-category falls back to its parent)
 > object style (GStyle of the category: pen, colour, pattern). Halftone / transparency / detail level follow the same order.
 Pens: model pens depend on the view scale (pen table columns per scale), annotation pens do not."""
-import math
+import math, os
 from .decode import FT_MM, SOLID_LINE
 from .reader import INVALID
 
+PDF_MIN_W = float(os.environ.get('RVT_PDF_MIN_W', str(25.4 / 300)))     # Revit's PDF export never prints a stroke thinner than 0.24 pt (1/300 in): pen 1 = 0.0762 mm prints 0.0847 mm;
+                                                                            # every other width equals its pen exactly (195 public oracle sheets 2022-2026: no stroke below 0.240 pt)
 HALFTONE_MIX = 2 / 3          # measured in officeC Revit PDFs: black halftone prints 0xAA (170), 128 -> 212, 192 -> 234, i.e. 2/3 of the way to white
 
 
