@@ -13,6 +13,11 @@ from .reader import ob
 ARC_SEG = math.radians(5)
 
 
+
+import os as _os
+RTF_SYMBOLS = {'endash': '\u2013', 'emdash': '\u2014', 'bullet': '\u2022', 'lquote': '\u2018', 'rquote': '\u2019', 'ldblquote': '\u201c',
+               'rdblquote': '\u201d', 'emspace': '\u2003', 'enspace': '\u2002'}      # RTF symbol control words (Snowdon cover: 'Auto \\endash Internal Origin')
+
 def rtf_text(raw):
     """minimal RTF -> plain text (\\par -> newline, \\'xx, \\uN, groups for font/colour tables dropped)"""
     if raw is None: return ''
@@ -46,12 +51,76 @@ def rtf_text(raw):
                 w = m.group(1)
                 if w in ('par', 'line'): out.append('\n')
                 elif w == 'tab': out.append('\t')
+                elif w in RTF_SYMBOLS and _os.environ.get('RVT_RTF_SYMBOLS', '1') == '1': out.append(RTF_SYMBOLS[w])
                 i += len(m.group(0)); continue
             if i + 1 < n and s[i + 1] in '\\{}': out.append(s[i + 1]); i += 2; continue
             i += 2; continue
         if ch in '\r\n': i += 1; continue
         out.append(ch); i += 1
     return ''.join(out).rstrip('\n ')
+
+
+def rtf_indents(raw):
+    """left indent of each line of rtf_text(raw), in twips: the paragraph's \\liN as it stands at its \\par (paragraph properties hold for the
+    whole paragraph, wherever they appear in it), reset by \\pard; None when every line is at 0. Snowdon cover sheet 'How to use this
+    project': model names at \\li1440 = 1 inch; a numbered list \\fi-360\\li720 prints its numbers at 720 in Revit's PDF, so the first-line
+    indent \\fi is not applied (RVT_RTF_FI=1 applies it)"""
+    import os
+    if raw is None: return None
+    if isinstance(raw, (bytes, bytearray)): s = raw.decode('latin1', 'replace')
+    else:
+        s = str(raw)
+        if s.startswith("b'") or s.startswith('b"'):
+            try:
+                import ast; s = ast.literal_eval(s).decode('latin1', 'replace')
+            except Exception: pass
+    s = s.replace('\x00', '')
+    use_fi = os.environ.get('RVT_RTF_FI', '0') == '1'
+    li = fi = 0; out = []; nl = 0; i = 0; depth = 0; skip = None; n = len(s); stack = []
+    def close(): out.extend([li + (fi if use_fi and k == 0 else 0) for k in range(nl + 1)])
+    while i < n:
+        ch = s[i]
+        if ch == '{':
+            depth += 1; stack.append((li, fi))
+            if re.match(r'\{\\(\*|fonttbl|colortbl|stylesheet|info)', s[i:]) and skip is None: skip = depth
+            i += 1; continue
+        if ch == '}':
+            if skip == depth: skip = None
+            if stack and depth > 1: li, fi = stack.pop()
+            elif stack: stack.pop()
+            depth -= 1; i += 1; continue
+        if skip is not None: i += 1; continue
+        if ch == '\\':
+            m = re.match(r'\\([a-z]+)(-?\d+)? ?', s[i:])
+            if m:
+                w, prm = m.group(1), m.group(2)
+                if w == 'par': close(); nl = 0
+                elif w == 'line': nl += 1
+                elif w == 'pard': li = fi = 0
+                elif w == 'li': li = int(prm or 0)
+                elif w == 'fi': fi = int(prm or 0)
+                i += len(m.group(0)); continue
+            i += 2; continue
+        i += 1
+    close()
+    k = len(rtf_text(raw).split('\n'))
+    out = out[:k]
+    return out if any(out) else None
+
+
+def rtf_list_lines(raw):
+    """True for each line of rtf_text(raw) that belongs to a numbered / bulleted list paragraph (one carrying a {\\pntext ...} group)"""
+    if raw is None: return None
+    s = raw.decode('latin1', 'replace') if isinstance(raw, (bytes, bytearray)) else str(raw)
+    s = s.replace('\x00', '')
+    k = len(rtf_text(raw).split('\n'))
+    out = []; cur = False; nl = 0
+    for m in re.finditer(r'\{\\pntext|\\(par|line)(?![a-z])', s):
+        if m.group(0).startswith('{'): cur = True; continue
+        if m.group(1) == 'line': nl += 1; continue
+        out.extend([cur] * (nl + 1)); cur = False; nl = 0
+    out.extend([cur] * (nl + 1))
+    return out[:k]
 
 
 def rtf_styled(raw):
@@ -92,6 +161,7 @@ def rtf_styled(raw):
                 elif w == 'b': flush(); b = prm != '0'; styled = styled or b
                 elif w == 'i': flush(); i_ = prm != '0'; styled = styled or i_
                 elif w == 'tab': buf.append('\t')
+                elif w in RTF_SYMBOLS and _os.environ.get('RVT_RTF_SYMBOLS', '1') == '1': buf.append(RTF_SYMBOLS[w])
                 k += len(m.group(0)); continue
             if k + 1 < n and s[k + 1] in '\\{}': buf.append(s[k + 1]); k += 2; continue
             k += 2; continue

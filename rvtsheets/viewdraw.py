@@ -1672,7 +1672,30 @@ class ViewDrawer:
         x = (Mv @ np.asarray(fl.get('m_baseVec') or [1, 0, 0], float))[:2].tolist()
         from .sheet import SheetComposer
         wid = (fl.get('m_lineWidth') or 0) * scale
-        if wid and txt and not fl.get('m_bNoWrapping'): txt = wrap_text(txt, wid, size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')))
+        ind = gfx.rtf_indents(raw) if raw is not None and os.environ.get('RVT_RTF_INDENT', '1') == '1' else None
+        if ind is not None and len(ind) != len(txt.split('\n')): ind = None
+        lst = gfx.rtf_list_lines(raw) if ind is not None and os.environ.get('RVT_RTF_LIST', '1') == '1' else None
+        tab_ft = None
+        if lst and any(lst):
+            # list paragraphs: Revit's PDF puts the number one Tab Size (text type parameter -1006326) in and the item text one Tab Size after
+            # the number's start (Snowdon covers, same RTF \fi-360\li720: 1/2" type -> numbers at 36 pt, 1/4" type -> at 18 pt)
+            try: tab_ft = float(self.dec._paramset(self.f.rec(self.f.eid(fl.get('m_attrId')))['fields']).get(-1006326) or 0) or None
+            except Exception: tab_ft = None
+            if tab_ft: ind = [int(round(tab_ft * 12 * 1440)) if l_ else t_ for t_, l_ in zip(ind, lst)]
+            else: lst = None
+        indl = None; lstl = None
+        if ind is not None:
+            # paragraph left indents (\li / \fi, twips) -> per final line offsets in model feet; each paragraph wraps in the width left of its indent
+            tw = lambda t_: t_ / 1440.0 / 12.0 * scale
+            outl, indl, lstl = [], [], []
+            for k_, (para, t_) in enumerate(zip(txt.split('\n'), ind)):
+                l_ = bool(lst and lst[k_])
+                ws = [para]
+                avail = wid - tw(max(t_, 0)) - (tab_ft * scale if l_ else 0.0)          # list item text starts one tab after the number
+                if wid and para and not fl.get('m_bNoWrapping'): ws = wrap_text(para, max(avail, wid * 0.2), size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold'))).split('\n')
+                outl += ws; indl += [tw(t_)] * len(ws); lstl += [l_] * len(ws)
+            txt = '\n'.join(outl)
+        elif wid and txt and not fl.get('m_bNoWrapping'): txt = wrap_text(txt, wid, size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')))
         runs = None
         if raw is not None and os.environ.get('RVT_VIEWTEXT_RUNS', '1') == '1':
             try: runs = _carry_runs(gfx.rtf_text(raw), gfx.rtf_styled(raw), txt)
@@ -1681,6 +1704,8 @@ class ViewDrawer:
                 'bold': tt.get('bold'), 'italic': tt.get('italic'), 'halign': SheetComposer._halign(fl_), 'valign': SheetComposer._valign(fl_), 'anchor': True,
                 'elem': eid, 'layer': 'text', 'width': (fl.get('m_lineWidth') or 0) * scale, 'width_scale': tt.get('width_scale') or 1.0}
         if runs: pr['runs'] = runs
+        if indl and any(indl): pr['indents'] = indl
+        if lstl and any(lstl) and tab_ft: pr['list'] = lstl; pr['tab'] = tab_ft * scale
         return pr
 
     PART_DEFAULT = {'Grid': ('bubble', 'bubble'), 'Level': ('bubble', 'bubble'), 'IndependentTag': ('head', 'head'), 'RoomTag': ('head', 'head'), 'SpaceTag': ('head', 'head'),

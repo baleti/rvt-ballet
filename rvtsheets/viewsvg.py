@@ -227,8 +227,12 @@ def text_svg(p, tx, scale):
             if f_: meas = lambda t_: f_.getlength(t_) / 200.0 * size_mm
         except Exception: meas = None
     rr = p.get('runs') if p.get('runs') and len(p['runs']) == len(lines) else None
-    if rr: tsp = tspans(lines, dx, first, lh, runs=rr, measure=meas) if meas else tspans(lines, dx, first, lh, runs=rr)
-    else: tsp = tspans(lines, dx, first, lh, measure=meas) if meas else tspans(lines, dx, first, lh)
+    ind = [t_ * FT_MM / scale for t_ in p['indents']] if p.get('indents') and len(p['indents']) == len(lines) and (p.get('halign') or 0) == 0 else None
+    kw_ = {'indents': ind} if ind else {}
+    if ind and p.get('list') and p.get('tab') and len(p['list']) == len(lines): kw_['lists'] = p['list']; kw_['list_tab'] = p['tab'] * FT_MM / scale
+    if meas: kw_['measure'] = meas
+    if rr: tsp = tspans(lines, dx, first, lh, runs=rr, **kw_)
+    else: tsp = tspans(lines, dx, first, lh, **kw_)
     wt = ' font-weight="bold"' if p.get('bold') else ''
     c = p.get('color'); fill = ''
     if isinstance(c, int) and 0 < c < 1 << 24: fill = ' fill="#%02x%02x%02x"' % (c & 255, (c >> 8) & 255, (c >> 16) & 255)       # text colour (BGR int): the Help Button '?' is light grey on blue

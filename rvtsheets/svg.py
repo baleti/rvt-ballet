@@ -86,12 +86,36 @@ def _wrap_para(para, width, em, name, bold):
     return wrap_text(para, width, em, name, bold).split('\n')
 
 
-def tspans(lines, dx, first, lh, runs=None, measure=None, tab_mm=12.7):
+def _run_spans(chars):
+    """(char, bold, italic) list -> tspans of equal style"""
+    g = []
+    for ch, b_, i_ in chars:
+        if g and g[-1][1] == b_ and g[-1][2] == i_: g[-1][0] += ch
+        else: g.append([ch, b_, i_])
+    return ''.join('<tspan%s%s>%s</tspan>' % (' font-weight="bold"' if b_ else '', ' font-style="italic"' if i_ else '', html.escape(t_)) for t_, b_, i_ in g)
+
+
+def tspans(lines, dx, first, lh, runs=None, measure=None, tab_mm=12.7, indents=None, lists=None, list_tab=None):
     """one tspan per non-empty line; a blank line only advances the next line by one more pitch (an empty tspan's dy is dropped by SVG renderers)"""
-    out = []; pend = 0
+    out = []; pend = 0; dx0 = dx; list_x = None
     for i, l in enumerate(lines):
         if not l.strip() and i > 0 and i < len(lines) - 1 or (not l.strip() and i == 0):
             pend += 1; continue
+        dx = dx0 + (indents[i] if indents and i < len(indents) else 0.0)          # rich text paragraph left indent (mm)
+        if lists and list_tab and i < len(lists) and lists[i]:
+            # list item: number at the indent, its tab advances one full Tab Size, continuation lines line up with the item text
+            if '\t' in l and measure:
+                num, rest = l.split("\t", 1); item_x = dx + list_tab          # item text one Tab Size after the number start (Snowdon covers, 1/2" and 1/4" types)
+                if runs:
+                    cs = [(ch, b_, i_) for t_, b_, i_ in runs[i] for ch in t_]
+                    k_ = next((q for q, c in enumerate(cs) if c[0] == '\t'), len(cs))
+                    inner = '<tspan x="%.3f">%s</tspan><tspan x="%.3f">%s</tspan>' % (dx, _run_spans(cs[:k_]), item_x, _run_spans(cs[k_ + 1:]))
+                else:
+                    inner = '<tspan x="%.3f">%s</tspan><tspan x="%.3f">%s</tspan>' % (dx, html.escape(num), item_x, html.escape(rest))
+                dy = (first if not out else lh) + pend * lh
+                out.append('<tspan x="%.3f" dy="%.3f">%s</tspan>' % (dx, dy, inner)); pend = 0; list_x = item_x; continue
+            elif list_x is not None and i > 0 and lists[i - 1]:
+                dx = list_x
         dy = (first if not out else lh) + (pend * lh if out else pend * lh)
         if runs and '\t' in l and measure and os.environ.get('RVT_TABSTOPS', '1') == '1':      # bold / italic runs and tab stops together
             x = 0.0; parts = []
