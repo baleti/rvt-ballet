@@ -36,8 +36,9 @@ def refuse_if_chained(src):
     """exit text for the caller, or None"""
     if os.environ.get('RVT_ADD_CHAINED_FORCE') == '1': return None
     d = depth(src)
-    if d == 1 and os.environ.get('RVT_ADD_CHAIN2') == '1':      # c4x-rvtdiff 379: ONE chained add is VM-verified when header AND record go after the first writer add (Revit's own order A,B); opt-in
-        os.environ['HDR_SKIP'] = os.environ['REC_SKIP'] = '1'; return None
+    if 1 <= d <= 2 and os.environ.get('RVT_ADD_CHAIN2') == '1':      # depth 1 (second add, 379) and depth 2 (third add, 381) VM-verified; skips = number of earlier writer adds
+              # c4x-rvtdiff 379: ONE chained add is VM-verified when header AND record go after the first writer add (Revit's own order A,B); opt-in
+        os.environ['HDR_SKIP'] = os.environ['REC_SKIP'] = str(d); return None
     if d > 0:
         return 'REFUSED: the input is itself an output of the add writer; a second add on it was dropped or mis-paired by Revit in the VM (swapped bounding boxes / missing walls); add to a Revit-saved file instead; nothing written'
     return None
