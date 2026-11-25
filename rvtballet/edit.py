@@ -836,7 +836,7 @@ STAIR_BENIGN = frozenset({'StairsPathElement', 'PostedWarningElem', 'RefPlane', 
 
 
 def _move_stair(ed, o):
-    """Stair move by rule (opt-in RVTBALLET_ENABLE_STAIRMOVE=1, Revit 2024 plan moves only), c6x-rvtwrite item 19. Learnt from the Revit twin (synthetic 2024 house scene,
+    """Stair move by rule (opt-in RVTBALLET_ENABLE_STAIRMOVE=1, plan moves only; VM judge1 PASS on 2024 and 2026 synthetic scenes, 2025 not run; 4-byte-id years refused), c6x-rvtwrite item 19. Learnt from the Revit twin (synthetic 2024 house scene,
     stair 301941 +1 x and +1 y): 23 elements change numerically and the partition keeps its size: the stair, its runs, supports, railings (+ their symbols, sketches,
     model lines, top rails, rail paths, profile ref planes). Per element GLine.m_origin, Plane.m_origin, Trf.m_or, ProfileRefPlane.m_attachmentPoint +d, VarParam.m_val +d (odd
     occurrence x, even y), the header Outline.m_minmax and the geometry-cache zone records (GRep bBox/tightbBox, Plane/GLine origins) +d. VM: x, y, (1,1) and (-2.5,1.25) all
@@ -844,7 +844,7 @@ def _move_stair(ed, o):
     import re as _re, struct as _st, zlib as _zl
     eid = o['eid']; g = ed.g; W = g.W
     if o['dz']: raise EditError('stair %d: only a plan move (dz 0) is witnessed; refused, nothing changed' % eid)
-    if W != 8: raise EditError('stair %d: the move rule is Revit-verified on 2024 files only (8-byte ids); refused, nothing changed' % eid)
+    if W != 8: raise EditError('stair %d: the move rule is Revit-verified on Revit 2024 and 2026 files (8-byte ids); this file uses 4-byte ids; refused, nothing changed' % eid)
     cls = lambda e: g.e.trace(e)[2].get('class')
     ids = lambda e: {int(x) for l in g.e.trace(e)[3] if l[1] == 'ElementId.m_id' for x in _re.findall(r'(\d+)', str(l[4]))[-1:] if int(x) < 2 ** 40}
     S = {eid}; todo = [eid]
