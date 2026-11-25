@@ -2441,7 +2441,51 @@ class ViewDrawer:
         if P is None: return []
         W3 = np.column_stack([P, np.zeros(len(P))])
         uv = ((W3 - np.asarray(O, float) * np.array([1, 1, 0])) @ np.asarray(Mv, float).T)[:, :2]
-        return [{'t': 'line', 'pts': uv.tolist(), 'style': res.line(None, -2008039, 'proj', eid, ov=ov), 'elem': eid, 'layer': 'projection'}]
+        st = res.line(None, -2008039, 'proj', eid, ov=ov)
+        out = [{'t': 'line', 'pts': uv.tolist(), 'style': st, 'elem': eid, 'layer': 'projection'}]
+        if os.environ.get('RVT_WIRE_TICKS', '0') == '1' and getattr(self, '_scale', None):
+            try: out += self.wire_marks(r, eid, uv, st)
+            except Exception: self.stats['wire_marks_error'] += 1
+        return out
+
+    def wire_marks(self, r, eid, uv, st):
+        """tick marks (one per hot / neutral / ground conductor, thin lines across the wire, the hot ones 3 pt longer) and the home run arrow
+        (filled, beyond the wire end whose connector is not connected), sizes measured on paper in Revit 2024 PDF Snowdon Electrical E202:
+        ticks 9.2 pt long, 2.1 pt apart, at the middle of the wire or a quarter along a home run; arrow 9.6 x 3 pt. Off by default
+        (RVT_WIRE_TICKS=1): the project's wiring setting that shows ticks is not decoded yet; rme_basic E201 (no ticks in Revit) lost P .007"""
+        pt = self._scale / 72.0 / 12.0                                   # one paper point in model feet
+        fl = r['fields'] or {}
+        cs = (((fl.get('m_pConnectorManager') or {}).get('obj') or {}).get('m_connPtrArray')) or []
+        refs = [len(((c.get('obj') or {}).get('m_arrRefs') or [])) for c in cs]
+        P = (self.f.params().get(eid) or {}).get('params') or {}
+        n = lambda k: int(P.get(k) or 0) if str(P.get(k) or '0').isdigit() else 0
+        cond = ['h'] * n('Hot Conductors') + ['n'] * n('Neutral Conductors') + ['g'] * n('Ground Conductors')
+        uv = np.asarray(uv, float); seg = np.diff(uv, axis=0); L = np.hypot(seg[:, 0], seg[:, 1]); cum = np.concatenate([[0], np.cumsum(L)])
+        if cum[-1] < 1e-9: return []
+        flip = len(refs) == 2 and refs[0] == 1 and refs[1] >= 2               # home run at the start: walk the wire backwards
+        if flip: uv = uv[::-1]; seg = np.diff(uv, axis=0); L = L[::-1]; cum = np.concatenate([[0], np.cumsum(L)])
+        home = len(refs) == 2 and min(refs) == 1
+        def at(s_):
+            i = int(np.clip(np.searchsorted(cum, s_) - 1, 0, len(L) - 1)); t = (s_ - cum[i]) / (L[i] or 1.0)
+            d = seg[i] / (L[i] or 1.0); return uv[i] + t * seg[i], d
+        out = []
+        tst = dict(st, w=float(os.environ.get('RVT_WIRE_TICK_W', '0.1')), dash=None)
+        if cond and not home and not fl.get('m_bDrawCircularArc') and os.environ.get('RVT_WIRE_SPLINE_TICKS', '0') != '1':
+            cond = []; self.stats['wire_spline_no_ticks'] += 1          # spline wires between two devices: no ticks in Revit's E202 (the long runs to the junctions)
+        if cond:
+            c0, d = at(cum[-1] * (0.25 if home else 0.5)); nrm = np.array([-d[1], d[0]])
+            sp = 2.1 * pt; half = 4.6 * pt
+            for k_, ty in enumerate(cond):
+                o = c0 + d * (k_ - (len(cond) - 1) / 2.0) * sp
+                lo = half + (3.0 * pt if ty == 'h' else 0.0)
+                out.append({'t': 'line', 'pts': [(o + nrm * half).tolist(), (o - nrm * lo).tolist()], 'style': tst, 'elem': eid, 'layer': 'projection', 'part': 'tick'})
+            self.stats['wire_ticks'] += len(cond)
+        if home and os.environ.get('RVT_WIRE_ARROW', '1') == '1':
+            d = seg[-1] / (L[-1] or 1.0); nrm = np.array([-d[1], d[0]]); base = uv[-1]; tip = base + d * 9.6 * pt      # the arrow starts at the wire end and points on
+            out.append({'t': 'fill', 'loops': [[(base + nrm * 1.5 * pt).tolist(), tip.tolist(), (base - nrm * 1.5 * pt).tolist()]], 'color': list(st.get('rgb') or [0, 0, 0]),
+                        'elem': eid, 'layer': 'symbolic_fill', 'part': 'arrow'})
+            self.stats['wire_home_arrows'] += 1
+        return out
 
     SYSTEM_TYPE_CLASSES = ('RbsPipingSystemType', 'RbsHvacSystemType')
 
