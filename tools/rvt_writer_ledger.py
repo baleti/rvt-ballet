@@ -15,18 +15,29 @@ def sha(path):
         for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
     return h.hexdigest()
 
-def known(path):
+def depth(path):
+    """number of writer adds the file carries (0 = unknown / Revit-saved). Old ledger lines without a number count as 1."""
     p = _path()
-    if not os.path.exists(p): return False
-    return sha(path) in set(open(p).read().split())
+    if not os.path.exists(p): return 0
+    h = sha(path); d = 0
+    for ln in open(p).read().splitlines():
+        t = ln.split()
+        if t and t[0] == h: d = int(t[1]) if len(t) > 1 else 1
+    return d
 
-def record(path):
+def known(path): return depth(path) > 0
+
+def record(path, src=None):
     p = _path(); os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p, 'a') as f: f.write(sha(path) + '\n')
+    d = (depth(src) if src else 0) + 1
+    with open(p, 'a') as f: f.write('%s %d\n' % (sha(path), d))
 
 def refuse_if_chained(src):
     """exit text for the caller, or None"""
     if os.environ.get('RVT_ADD_CHAINED_FORCE') == '1': return None
-    if known(src):
+    d = depth(src)
+    if d == 1 and os.environ.get('RVT_ADD_CHAIN2') == '1':      # c4x-rvtdiff 379: ONE chained add is VM-verified when header AND record go after the first writer add (Revit's own order A,B); opt-in
+        os.environ['HDR_SKIP'] = os.environ['REC_SKIP'] = '1'; return None
+    if d > 0:
         return 'REFUSED: the input is itself an output of the add writer; a second add on it was dropped or mis-paired by Revit in the VM (swapped bounding boxes / missing walls); add to a Revit-saved file instead; nothing written'
     return None

@@ -108,5 +108,5 @@ if _rc == 0 and os.path.exists(dst) and os.environ.get('RVT_MEMBER_CAP') != '0':
 if _rc == 0 and os.path.exists(dst):      # c3x-opusjudge 2026-11-23: new wall header parents must exist and be sorted (Site 2026: dangling parent 0 = Revit silently dropped the wall)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import rvt_parents_check as _pc
     _pc.gate(src, dst)
-    if os.path.exists(dst): _led.record(dst)
+    if os.path.exists(dst): _led.record(dst, src)
 sys.exit(_rc)
