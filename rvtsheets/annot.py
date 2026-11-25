@@ -1168,7 +1168,9 @@ def _section_visible(P, bs, O, Mv, v, scale):
     if 0 < e1 - hi <= tol: hi = e1
     act = (bs.get('m_boundActive') or [[1, 1]])[0]
     extended = False
-    if len(P) == 2 and all(act) and os.environ.get('RVT_SECTION_EXTEND', '1') == '1':
+    # crop width not active: Revit 2024 still draws the line over the stored width (Snowdon Plumbing P103, 'Sanitary Riser Rear Wall', front cut
+    # 8 ft, inactive crop -116.6 .. 73.1: Revit's line runs -115 .. 69.3); RVT_SECTION_EXTEND_INACTIVE=0 keeps the old 'stored line stays'
+    if len(P) == 2 and (all(act) or os.environ.get('RVT_SECTION_EXTEND_INACTIVE', '1') == '1') and os.environ.get('RVT_SECTION_EXTEND', '1') == '1':
         # a straight section whose stored front cut is shorter than its view's crop width: Revit draws the line over the whole width (Snowdon Plumbing
         # P100: front cut 11.9 ft, crop 76 ft; Revit's line and heads at the crop ends). The end nearer each bound moves out to it.
         P = np.array(P, float)

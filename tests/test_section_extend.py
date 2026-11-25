@@ -21,8 +21,12 @@ def test_extension_switch_and_inactive_crop():
     os.environ['RVT_SECTION_EXTEND'] = '0'
     try: assert np.allclose(_section_visible(P, BS, np.zeros(3), np.eye(3), V, 96), P)
     finally: os.environ.pop('RVT_SECTION_EXTEND')
-    bs = dict(BS, m_boundActive=[[1, 0], [1, 1], [1, 0]])                     # crop width not active: the stored line stays
-    assert np.allclose(_section_visible(P, bs, np.zeros(3), np.eye(3), V, 96), P)
+    bs = dict(BS, m_boundActive=[[0, 0], [0, 0], [1, 0]])
+    # crop width not active: Revit 2024 still spans the stored width (Snowdon P103 'Sanitary Riser Rear Wall'); the old rule behind a switch
+    assert np.allclose(_section_visible(P, bs, np.zeros(3), np.eye(3), V, 96), [[-73.4, 45.26], [-73.4, -30.86]], atol=1e-6)
+    os.environ['RVT_SECTION_EXTEND_INACTIVE'] = '0'
+    try: assert np.allclose(_section_visible(P, bs, np.zeros(3), np.eye(3), V, 96), P)
+    finally: os.environ.pop('RVT_SECTION_EXTEND_INACTIVE')
 
 
 def test_long_front_cut_still_clipped():
