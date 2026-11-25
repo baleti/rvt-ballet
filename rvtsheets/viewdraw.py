@@ -205,6 +205,12 @@ _FONTS = {}
 
 
 
+def blend_rgb(face, transparency, line):
+    """colour of a line seen through a face of the given transparency (percent): truncated, as Revit's PDF prints it"""
+    t = transparency / 100.0
+    return [int((1 - t) * f + t * c + 1e-6) for f, c in zip(face, line)]
+
+
 def _hatch_w(doc, scale):
     """fill-pattern (hatch) line width: Revit draws pattern lines with pen 1 of the model pen table at the view scale (private 1:20/1:50
     sections: 0.18 mm = 0.51 pt for every wall-layer hatch stroke, where pen 1 = 0.18 mm up to 1:50 and 0.1 mm at 1:100); RVT_HATCH_PEN1=0: fixed 0.1 mm"""
@@ -887,6 +893,7 @@ class ViewDrawer:
                     self.stats['framing_hidden_style_skipped'] += 1; continue      # the family's hidden-line geometry (S-BEAM-HDLN in Revit's DXF) is only drawn when the view shows hidden lines (m_showHiddenLinesVal 2: Snowdon Longitudinal); Cross Section P .837 -> .958
                 if v['kind'] == 'plan' and cid == -2000151 and info['cls'] == 'FamilyInstance' and ((c.get('flags') or 0) & 0x1088000) == 0x1088000 and not (c.get('flags') or 0) & 0x8000000 and ((v.get('display') or {}).get('m_model') or {}).get('m_showHiddenLinesVal') != 2: continue      # generic-model families' hidden-line geometry in plans (Snowdon L4 precision .974 -> .998, L2 .959 -> .971, recall -0.2..-0.7)
                 pr = {'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': lay}
+                if v['kind'] == '3d' and not anno and len(pts) > 1: pr['_b'] = np.stack([pts[:-1], pts[1:]], 1)
                 if is_section and not anno and len(pts) > 1 and (cid not in UNOBSCURED_CATS or (v.get('view_type') == -1 and os.environ.get('RVT_REBAR_OCC', '1') == '1')):
                     pr['_w'] = pts             # depth-tested below (elevations/sections)
                     if cid in (-2000023, -2000014): pr['_eps'] = 1.5      # doors/windows sit recessed inside the wall thickness
@@ -1318,7 +1325,7 @@ class ViewDrawer:
                     self.stats['transparent_faint'] += 1
                     vis = front
                     if not vis: continue
-            prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': st, 'elem': eid, 'layer': 'projection'})
+            prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': st, 'elem': eid, 'layer': 'projection', '_b': np.asarray(vis, float)})
         # surface patterns of the visible faces (brick, shingles, block...): face material -> Material.surface_pattern, hatched on the
         # projected front-facing triangles, kept where the depth test says the face is visible (sample points of the hatch lines)
         if v['kind'] in ('section', '3d', 'plan') and scale <= 200:
@@ -1357,6 +1364,10 @@ class ViewDrawer:
                     prims.append({'t': 'image', 'uri': 'data:image/png;base64,' + base64.b64encode(got[0]).decode(), 'center': [(a_ + c_) / 2, (b_ + d_) / 2], 'w': c_ - a_, 'h': d_ - b_, 'angle': 0.0, 'elem': None, 'layer': 'surface_fill'})
                     self.stats['solid_fill_elems'] = len(groups)
             except Exception: self.stats['solid_fill_error'] += 1
+        if v['kind'] == '3d' and ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces') in (3, 4, 5, 6, 7) and os.environ.get('RVT_TRANSP_BLEND', '1') == '1':
+            try: prims = self._blend_behind(prims, clipped, bx, px, eps)
+            except Exception: self.stats['transp_blend_error'] += 1
+        for p_ in prims: p_.pop('_b', None)
         self._load_boundaries_under(prims)
         self._apply_draw_order(v, vid, prims)
         # family symbolic lines in sections/elevations (door swings, window and furniture elevation symbols) are hidden by what is in
@@ -1376,6 +1387,40 @@ class ViewDrawer:
         for k_, v_ in gfx.UNKNOWN_CLASSES.items(): self.stats['unknown_gnode ' + k_] = v_
         self.stats['seconds'] = round(time.time() - t0, 1)
         return {'prims': self._finish(prims, O, Mv), 'stats': dict(self.stats), 'conds_unknown': {str(k): v for k, v in W.unknown_conds.items()}}
+
+    def _blend_behind(self, prims, clipped, bx, px, eps):
+        """shaded 3D views: a line behind a surface made transparent by an override (t percent) is drawn through it, blended with the surface's
+        material colour: (1 - t) x colour + t x line, truncated. rst_basic 2022 S203 'Central Pile - 3D': override 40, material (183, 187, 185):
+        Revit's PDF prints the rebar (109, 112, 111). Each line is blended with ONE covering surface colour (stacked surfaces: not modelled)."""
+        mats = self.materials(); bufs = {}
+        for eid, cid, T2, uvw, fid, gs, ov in clipped:
+            t = (ov or {}).get('transparency'); fr = (ov or {}).get('_frs')
+            if not t or fr is None: continue
+            cnt = collections.Counter(int(m) for m in fr if m is not None and int(m) in mats)
+            if not cnt: continue
+            col = (mats[cnt.most_common(1)[0][0]] or {}).get('color')
+            if not col: continue
+            key = (tuple(col[:3]), float(t))
+            if key not in bufs: bufs[key] = DepthBuffer(bx[0], bx[1], bx[2], bx[3], px)
+            bufs[key].add(uvw)
+        if not bufs: return prims
+        out = []
+        for p in prims:
+            rest = p.pop('_b', None)
+            if rest is None or not len(rest) or p.get('layer') not in ('symbolic', 'projection'): out.append(p); continue
+            L0 = np.linalg.norm(rest[:, 1, :2] - rest[:, 0, :2], axis=1).sum(); back = []
+            for (col, t), db_ in bufs.items():
+                if not len(rest): break
+                front = [(a, b) for a, b in db_.visible_parts(rest, eps)]; Lf = sum(np.hypot(*(b[:2] - a[:2])) for a, b in front)
+                if Lf > 0.98 * np.linalg.norm(rest[:, 1, :2] - rest[:, 0, :2], axis=1).sum(): continue
+                back.append((rest, blend_rgb(col, t, (p.get('style') or {}).get('rgb') or [0, 0, 0])))
+                rest = np.asarray(front, float).reshape(-1, 2, 3)
+            if not back or L0 <= 0: out.append(p); continue
+            q = {k_: x_ for k_, x_ in p.items() if k_ not in ('pts', 'segs')}; q['t'] = 'segs'
+            for sg, rgb in back: out.append(dict(q, segs=[[a[:2].tolist(), b[:2].tolist()] for a, b in sg], style=dict(p['style'], rgb=rgb)))
+            if len(rest): out.append(dict(q, segs=[[a[:2].tolist(), b[:2].tolist()] for a, b in rest], style=p['style']))
+            self.stats['transp_blend'] += 1
+        return out
 
     def image_instance(self, eid, O, Mv):
         """raster image placed in a view (ImageInstance m_pImageInfo: symbol, transform origin, width / height scale) -> image prim in view coordinates (model feet)"""
