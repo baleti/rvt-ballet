@@ -175,9 +175,9 @@ def group_rows(out, d, nf):
         txt = (g[3] if g[1] else '') + ((': ' if g[1] else '') + str(len(out)) if g[2] else '')
         # the grand total carries the 'Calculate totals' columns and follows the last group footer directly (Revit 2024 PDF Snowdon E010:
         # 'Utility: 2' / 'Grand total: 49 ... 1033304 VA', no blank line between)
-        sums = column_totals([r[2] for r in out], tot) if os.environ.get('RVT_SCHED_GRANDSUM', '1') == '1' else []
+        sums = column_totals([r[2] for r in out], [i in tot for i in range(nf)]) if os.environ.get('RVT_SCHED_GRANDSUM', '1') == '1' else []
         if txt or any(sums):
-            if sums and rows and isinstance(rows[-1], Row) and getattr(rows[-1], 'kind', None) == 'blank': rows.pop()
+            if any(sums) and rows and isinstance(rows[-1], Row) and getattr(rows[-1], 'kind', None) == 'blank': rows.pop()
             r_ = Row([txt] + [''] * (nf - 1)); r_.kind = 'grand'
             for k, v in enumerate(sums):
                 if v and k > 0: r_[k] = v
