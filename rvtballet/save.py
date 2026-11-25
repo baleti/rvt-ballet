@@ -1781,7 +1781,9 @@ def save_overwrite(ss, mid, src, force=False, new_bytes=None, manifest=None):
         raise LayoutChanged('overwrite refused: the page layout of %s would change (%s -> %s, %+d bytes) and this is not confirmed to open in Revit. Use SAVE AS and check the copy (override: RVTBALLET_ALLOW_LAYOUT_CHANGE=1).' % (lc[0][0], lc[0][1], lc[0][2], lc[0][3]))
     try: nlink = os.stat(d.path).st_nlink
     except OSError: nlink = 1
+    exp = expectations(ops, [int(k[3:]) for k in manifest.get('deleted', ())]) if ops else []
     r = result_json(_guard(_import().save, d, new_bytes, manifest, force=force))
+    if exp: r['expectations'] = exp      # same as SAVE AS: replayable by tools/rvt_expect_check.py / rvt_judge1 (c4x-rvtmatrix item 261: the in-place response used to carry none)
     _note_derived(ss, mid, r)
     if ops: r.setdefault('warnings', []).extend(noop_numeric_warnings(ops))
     if nlink > 1: r.setdefault('warnings', []).append('the file had %d hard links: the save replaced this name only, the other name(s) still hold the OLD content' % nlink)
