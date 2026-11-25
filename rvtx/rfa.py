@@ -33,10 +33,10 @@ _EMPTY_Z = bytes.fromhex('3f08ffffffffffffffffa69f0e00000000000480080000000000' 
 
 
 def use_empty_z(W, fmt=None):
-    """the 138-byte empty VarSketch cache is verified for Revit 2024 and 2026 files only: other years keep the project Z (2017-2023 4-byte layout and 2025 were refused with it, oracle 2026-10-24); RVTX_EMPTYZ4=1 forces it for other years"""
+    """the 138-byte empty VarSketch cache is verified for Revit 2024 files only (2026 Boundary Condition-Fixed, Sym_Detail Guide, Howe Flat Truss were rejected with it at HEAD, oracle 2026-11-25; project Z opens): other years keep the project Z (2017-2023 4-byte layout and 2025 were refused with it, oracle 2026-10-24); RVTX_EMPTYZ4=1 forces it for other years"""
     if os.environ.get('RVTX_EMPTYZ', '1') == '0': return False
     if os.environ.get('RVTX_EMPTYZ4', '0') == '1': return True
-    return W == 8 and (fmt is None or str(fmt) in ('2024', '2026'))
+    return W == 8 and (fmt is None or str(fmt) == '2024')
 
 
 def empty_varsketch_z(i):
