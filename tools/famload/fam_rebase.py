@@ -36,7 +36,8 @@ _, TGT, WB, WA, TGT2, OUT = sys.argv[:6]
 def gstream(f, n): return rvtfmt.inflate_stream(C2.CFB(open(f, 'rb').read()).streams()[n].data)[1]
 def _gen(f):
     ps = sorted((n for n in C2.CFB(open(f, 'rb').read()).streams() if n.startswith('Partitions/')), key=lambda n: int(n.split('/')[1]))
-    os.environ['PART'] = ps[-1]; return rvtgen.Gen(f)
+    _st = C2.CFB(open(f, 'rb').read()).streams(); _bg = [n for n in ps if len(_st[n].data) > 20000]      # c6x-opusfams 2026-11-25: last BIG partition (rvt_add_link rule): vendor rst 2023 ends with an empty 291-byte Partitions/57 stub that owns no rows (adds there are dropped, rule 3)
+    os.environ['PART'] = (_bg or ps)[-1]; return rvtgen.Gen(f)
 gb = _gen(WB); ga = _gen(WA); g = _gen(TGT)
 new = sorted(set(ga.e.m.ids) - set(gb.e.m.ids)); gone = set(gb.e.m.ids) - set(ga.e.m.ids)
 assert not gone, 'witness is not purely additive'

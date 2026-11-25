@@ -32,10 +32,25 @@ def _hunks(a, b, ctx=64, key=24, look=65536):
             if q >= 0 and (best is None or (q - i) + d < best[0] + best[1]): best = (q - i, d)
             if best is not None and best[0] + best[1] <= d: break
         if best is None and (len(a) - i < look or len(b) - j < look): out.append((i, len(a), b[j:], a[max(0, i - ctx):i], b'', j)); return out
+        if best is None: best = _far_resync(a, b, i, j, key)      # c6x-opusfams 2026-11-25: one insertion larger than `look` (Revit 2021 load family: +910 KB unit JSON in ContentDocuments)
         if best is None: raise ValueError('resync lost at %d/%d' % (i, j))
         di, dj = best; out.append((i, i + di, b[j:j + dj], a[max(0, i - ctx):i], a[i + di:i + di + ctx], j)); i += di; j += dj
     if i < len(a) or j < len(b): out.append((i, len(a), b[j:], a[max(0, i - ctx):i], b'', j))
     return out
+def _far_resync(a, b, i, j, key, confirm=4096):
+    """fallback when no resync lies within `look`: a pure insertion in b (or pure deletion from a) of any length. Accepted only when the
+    unbounded match is UNIQUE and the bytes after it agree for `confirm` bytes (or to the end), so repetitive padding cannot fake a resync."""
+    def solid(x, p, y, q):
+        n = min(confirm, len(x) - p, len(y) - q); return n >= key and x[p:p + n] == y[q:q + n]
+    for d in range(0, 4096, 8):      # the first bytes after the change can be repetitive padding: step until a key is unique in the rest of the other side
+        cand = []
+        k = a[i + d:i + d + key]; p = b.find(k, j) if len(k) == key else -1
+        if p >= 0 and b.find(k, p + 1) < 0 and a.find(k, i + d + 1) < 0 and solid(a, i + d, b, p): cand.append((d, p - j))
+        k = b[j + d:j + d + key]; q = a.find(k, i) if len(k) == key else -1
+        if q >= 0 and a.find(k, q + 1) < 0 and b.find(k, j + d + 1) < 0 and solid(a, q, b, j + d): cand.append((q - i, d))
+        if len(cand) == 1: return cand[0]
+        if cand: return None
+    return None
 def remap_ids(buf, lo, hi, delta, w=8):
     """shift every aligned-or-not u64 value in [lo,hi] by delta (new ids of the witness -> target's free range)"""
     b = bytearray(buf); F = '<Q' if w == 8 else '<I'; n = 0
