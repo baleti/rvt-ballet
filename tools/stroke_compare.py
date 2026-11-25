@@ -5,6 +5,7 @@ Every stroked segment (lines, Bezier chords, rectangles, quads) is sampled every
 --tol pt (default 0.71 pt = 0.25 mm) whose direction is within 12 degrees (dots / very short dashes match any direction). A global shift is estimated
 first (median offset of direction-free nearest matches). Output, length weighted (pt of Revit stroke):
   matched / missing (Revit only) / extra (ours only), and for matched length: width equal (|dw| <= 0.03 pt), ours thinner, ours thicker, colour equal;
+  col_any: colour equal against ANY in-tolerance direction-compatible stroke of ours (overlaps / crossings of two colours);
   confusion: Revit width -> our width (top pairs by length).
 Fills are ignored (judged by ink P/R) except round-capped dash capsules, read back as strokes."""
 import sys, math, json, collections
