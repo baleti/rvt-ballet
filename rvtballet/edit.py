@@ -964,6 +964,11 @@ def _rvtedit_pass(a, b, ops):
                         try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
                         except Exception: _fy = 0
                         if _fy not in (2020, 2021, 2022, 2023, 2024, 2025, 2026): raise EditError('element %d: Revit link instance move is only verified on Revit 2020-2026 files (this file is %s): refused' % (o['eid'], _fy or 'unknown'))      # c6x-opusfams 2026-11-22: 2020-2023 Revit VM judge1 PASS (rst_basic link 1250030 +1 ft, readback exact); 2020-2023 still need RVTBALLET_PRE2024_OPS=1
+                    elif _cls == 'ImportInstance' and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # c6x-opusfams 2026-11-25: Revit 2020 VM, rst_basic CAD import 1382841 +1 ft: our output flaps beam 1176633 between opens while Revit's own move (of_cadmv20_revitself) is stable; 2021-2023 judge1 PASS
+                        import re as _re, cfb as _cfb
+                        try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
+                        except Exception: _fy = 0
+                        if _fy == 2020 or not _fy: raise EditError('element %d: CAD import (ImportInstance) move is refused on Revit %s files: the Revit 2020 VM shows a dependent element changing between opens after our move, so it is not verified; nothing was changed' % (o['eid'], _fy or 'unknown'))
                     elif _cls == 'SWall' and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # isolated straight walls only; rvtedit.move adds the hosted/cutting-dependents and touching-wall (auto-join) refusals
                         import re as _re, cfb as _cfb
                         try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
