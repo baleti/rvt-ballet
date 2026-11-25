@@ -1198,6 +1198,8 @@ def _change_type_nested_refuse(ed, eid):
     if kids: raise EditError('element %d has %d nested sub-instance(s) (%s): Revit replaces them when the type changes, this editor does not; change_type refused, nothing was changed' % (eid, len(kids), kids[:5]))
     m = _re.search(r"'m_superInstanceId': EID\((\d+)\)", mine or '')
     if m and not _noid(int(m.group(1))) and int(m.group(1)) > 0: raise EditError('element %d is a nested sub-instance of %s: its type is driven by the parent family; change_type refused, nothing was changed' % (eid, m.group(1)))
+    hm = _re.search(r"'m_hostId': EID\((\d+)\)", mine or '')      # c6x-rvtwrite 126: Revit judge1 twin 2026 (window 303696 in wall 303689): the twin re-cuts the host, wall Volume/Area change (445.31 -> 443.77); our record-only swap leaves them stale
+    if hm and not _noid(int(hm.group(1))) and int(hm.group(1)) > 0 and os.environ.get('RVTBALLET_CHANGETYPE_HOSTED') != '1': raise EditError('element %d is hosted by element %s: Revit re-cuts the host for the new type and updates its Volume/Area, this editor leaves the host values stale (Revit-twin measured); change_type refused, nothing was changed (RVTBALLET_CHANGETYPE_HOSTED=1 overrides for research)' % (eid, hm.group(1)))
 
 
 def _inplace_refuse(ed, ops):
