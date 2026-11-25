@@ -974,6 +974,9 @@ class ViewDrawer:
                 if is_section and v['kind'] == 'section' and wf is not None and wf > -1e8 and pts[:, 2].max() < wf - 1e-6: self.stats['curves_beyond_far_clip'] += 1; continue
                 if is_section and v['kind'] == 'section' and cut_w is not None and pts[:, 2].min() > cut_w + 1e-6 and not (cid == -2002000 and info['cls'] == 'CurveElem'): self.stats['curves_before_cut'] += 1; continue      # symbol lines wholly in front of the section plane (planting 18 ft before the building section)      # family symbol lines (planting) behind the far clip are not drawn
                 if cut_w is not None and not is_section and (pts[:, 2] > cut_w + 1e-6).all() and False: continue
+                if cid == -2001300 and v['kind'] == 'plan' and not anno and info['cls'] == 'FamilyInstance' and (c.get('flags') or 0) == 0x1088004 \
+                        and os.environ.get('RVT_FND_FLAG1088', '1') == '1':
+                    self.stats['foundation_1088_lines_skipped'] += 1; continue      # pile cap family lines flagged 0x1088004 (no 0x200): the cross lines through the piles are not in Revit's plans (rst_advanced S-1.0 'M_Pile Cap-4 Pile')
                 lay = 'symbolic'
                 if c.get('frame') and v['kind'] == 'plan' and info['cls'] == 'FamilyInstance' and cid not in (-2001330, -2001320, -2001300) and os.environ.get('RVT_PLAN_FACE_FRAMES', '0') != '1':
                     self.stats['plan_face_frames_skipped'] += 1; continue      # per-direction face outlines of non-structural families: not in Revit's plans (Snowdon Site A101 'Union Station')
