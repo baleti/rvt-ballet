@@ -14,16 +14,19 @@ if str(_lg0.year_of(base)) == '2026' and ea != eb:
     # level ADD uses the newest creation row here (85b3906, VM b54); for grids no 2026 sample both has a mixed pick and a parseable Latest, so that
     # path is not VM-provable yet: refuse (Snowdon Electrical 2026: creation row (1253,1259) is mixed too; Site 2026: Latest grid layout unparsed)
     raise SystemExit('REFUSED: 2026 ElemTable pick (%d,%d) has f0 != f1 (Revit 2026 drops such rows); nothing written' % (ea, eb))
-if str(_lg0.year_of(base)) == '2026':
+# 2025 added c4x-opusadds 2026-11-25 (VM b76): vendor Snowdon Structural 2025 grid with the global pick (1059x3 in /22, newest creation 1056)
+# was SILENTLY DROPPED (ESCAPE); the (1056,1056,1056) row PASSED with Name exact. Single-partition (Revit-saved) bases: pick == cf, unchanged
+if str(_lg0.year_of(base)) in ('2025', '2026'):
     # c4x-opusadds 2026-11-24 (VM b63): on Snowdon Facades 2026 the grid row (1121,1121,1121) in /15, whose newest creation episode is 1119, was
     # SILENTLY DROPPED (vcheck WARN predicted it), while Structural/HVAC/Plumbing rows equal to their partition's newest creation episode PASS
     # (b58/b61/b63). (A LEVEL row (1121x3) in the same /15 passed, b36: the rule is class-dependent and not understood, so grids refuse.)
     _ct = g.best_triple(own_partition=True, by_created=True); _cf = _ct[0]
-    if ea != _cf:
+    # 2025: only the NEWER-f0 pattern (pick f0 > cf, the drop of b76); an OLDER pick f0 is VM PASS on Revit-saved 2025 (witness2025g ours.rvt) and stays
+    if ea != _cf and (str(_lg0.year_of(base)) == '2026' or ea > _cf):
         # c4x-opusadds 2026-11-25 (VM b72): the same Facades grid with the row set to the partition's newest CREATION episode (1119,1119,1119)
         # opened clean with the grid present and Name exact; the row is written (cf, cf, cf) even though /15's newest creation row is (1119, 1120)
         # (only 2026 picks with f0 == f1 reach this point: the f0 != f1 global pick refuses above)
-        print('2026: pick f0 %d -> newest creation episode %d of %s' % (ea, _cf, g.pn)); ea = eb = _cf
+        print('%s: pick f0 %d -> newest creation episode %d of %s' % (_lg0.year_of(base), ea, _cf, g.pn)); ea = eb = _cf
 tr = (ea, eb, eb)
 nid = g.nextid; g.nextid += 1; W = 8; idb = nid.to_bytes(W, 'little'); L = {nn: (o, e) for nn, o, e, _ in T['log']}
 rec = bytearray(T['rec']); rec[4:12] = idb; genlib.rep(rec, T['tid'].to_bytes(W, 'little'), idb)
