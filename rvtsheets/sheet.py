@@ -15,6 +15,15 @@ P_SCALE, P_DATESTAMP = -1007402, -1007403
 
 VIEWSCALE_DX = float(os.environ.get('RVT_VIEWSCALE_DX', '0.0042'))      # ft
 
+
+def print_time():
+    """time a sheet's date stamp prints: RVT_SHEETS_NOW ('YYYY-mm-dd HH:MM:SS', e.g. the time a reference PDF was exported), else now"""
+    t = os.environ.get('RVT_SHEETS_NOW')
+    if t:
+        try: return datetime.datetime.strptime(t, '%Y-%m-%d %H:%M:%S')
+        except ValueError: pass
+    return datetime.datetime.now()
+
 class Styler:
     """graphics style id -> stroke (mm), rgb, dash (mm); annotation (paper) pens"""
     def __init__(self, doc):
@@ -62,7 +71,7 @@ class SheetComposer:
         if pid in pi: return str(pi[pid])
         if pid == P_SCALE: return self.sheet_scale_text(sheet)
         if pid == P_DATESTAMP:
-            n = datetime.datetime.now(); return '%d/%d/%d %d:%02d:%02d %s' % (n.month, n.day, n.year, (n.hour % 12) or 12, n.minute, n.second, 'AM' if n.hour < 12 else 'PM')
+            n = print_time(); return '%d/%d/%d %d:%02d:%02d %s' % (n.month, n.day, n.year, (n.hour % 12) or 12, n.minute, n.second, 'AM' if n.hour < 12 else 'PM')
         return None
 
     def sheet_scale_text(self, sheet):

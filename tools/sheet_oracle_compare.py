@@ -11,6 +11,17 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import pdf_strict
 CODE = subprocess.run(['git', '-C', os.path.dirname(HERE), 'describe', '--always', '--dirty'], capture_output=True, text=True).stdout.strip()      # rvt-sheets commit the row was measured with
 VIS = os.environ.get('RVT_WORDS_VISIBLE', '1') == '1'      # count only words with ink under them (Revit's PDF text layer keeps text a viewport clips away)
+
+
+def pdf_time(fn):
+    """local export time of a Revit PDF ('YYYY-mm-dd HH:MM:SS' from its creationDate), so our sheet date stamps print the day and AM / PM
+    Revit's did (a pass rendered after midnight lost the 'PM' word on every stamped sheet); '' for PNG oracles or no date"""
+    if not fn.endswith('.pdf'): return ''
+    try: c = pymupdf.open(fn).metadata.get('creationDate') or ''
+    except Exception: return ''
+    c = c[2:] if c.startswith('D:') else c
+    if len(c) < 14 or not c[:14].isdigit(): return ''
+    return '%s-%s-%s %s:%s:%s' % (c[0:4], c[4:6], c[6:8], c[8:10], c[10:12], c[12:14])
 DPI = 150; K = int(round(pdf_strict.TOL / 25.4 * DPI)); ST = np.ones((2 * K + 1, 2 * K + 1), bool)
 
 def png_mask(f):
@@ -56,7 +67,7 @@ def main(argv):
         if not os.path.exists(mine) and '--no-render' not in argv:
             t0 = time.time()
             for _try in range(2):          # headless Chromium sometimes produces no PDF when another browser runs at the same time: one retry
-                r = subprocess.run([os.path.join(HERE, '..', 'rvt-sheets'), 'pdf', src, mine, num], capture_output=True, text=True, errors='replace', env=dict(os.environ, RVT_BROWSER=os.environ.get('RVT_BROWSER', os.path.expanduser('~/.local/bin/chromium'))))
+                r = subprocess.run([os.path.join(HERE, '..', 'rvt-sheets'), 'pdf', src, mine, num], capture_output=True, text=True, errors='replace', env=dict(os.environ, RVT_SHEETS_NOW=pdf_time(ref[0]), RVT_BROWSER=os.environ.get('RVT_BROWSER', os.path.expanduser('~/.local/bin/chromium'))))
                 if r.returncode == 0 and os.path.exists(mine): break
             row['render_s'] = round(time.time() - t0, 1)
             if r.returncode != 0 or not os.path.exists(mine): row['error'] = 'render failed: ' + (r.stderr or r.stdout)[-300:]; print(json.dumps(row), flush=True); open(cmp_log, 'a').write(json.dumps(row) + '\n'); continue
