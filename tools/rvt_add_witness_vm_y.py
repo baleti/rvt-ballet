@@ -3,6 +3,7 @@ import sys, os
 sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab/campaign'))
 import guest
 YEAR = int(os.environ.get('WIT_YEAR', '2024'))
+EXT = '.rte' if (len(sys.argv) > 1 and sys.argv[1].lower().endswith('.rte')) else '.rvt'
 base = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser('~/c2x-diff/c3xlvl/base.rvt'); out = os.path.expanduser(os.environ.get('WIT_OUT') or '~/c6x-tmp/witness%d' % YEAR)
 cs = r'''using Autodesk.Revit.DB; using Autodesk.Revit.DB.Structure; using System.Linq;
 class MvPre : IFailuresPreprocessor { public FailureProcessingResult PreprocessFailures(FailuresAccessor fa) { fa.DeleteAllWarnings(); if (fa.GetSeverity() >= FailureSeverity.Error) { Console.WriteLine("FAILMSG " + string.Join("|", fa.GetFailureMessages().Select(m => m.GetDescriptionText()))); return FailureProcessingResult.ProceedWithRollBack; } return FailureProcessingResult.Continue; } }
@@ -10,7 +11,7 @@ var app = UIApp.Application;
 app.FailuresProcessing += (s0, e0) => { var fa = e0.GetFailuresAccessor(); fa.DeleteAllWarnings(); if (fa.GetSeverity() >= FailureSeverity.Error) { Console.WriteLine("FAILMSG " + string.Join("|", fa.GetFailureMessages().Select(m => m.GetDescriptionText()))); e0.SetProcessingResult(FailureProcessingResult.ProceedWithRollBack); } else e0.SetProcessingResult(FailureProcessingResult.Continue); };
 Action<string, Action<Document>> job = (tag, act) => {
   try {
-    var d = app.OpenDocumentFile(@"C:\wl\wit_base.rvt");
+    var d = app.OpenDocumentFile(@"C:\wl\wit_base@@EXT@@");
     if (act != null && tag.EndsWith("mv")) act(d); else if (act != null) using (var t = new Transaction(d, "x")) { t.Start(); act(d); t.Commit(); }
     d.SaveAs(@"C:\wl\out\w_" + tag + ".rvt", new SaveAsOptions { OverwriteExistingFile = true });
     d.Close(false); Console.WriteLine("ok " + tag);
@@ -44,7 +45,7 @@ if (Tags.Contains("|rmmv|")) job("rmmv", d => { var all = new FilteredElementCol
 if (Tags.Contains("|tgmv|")) job("tgmv", d => { var all = new FilteredElementCollector(d).OfClass(typeof(IndependentTag)).Cast<Element>().Where(x => !x.Pinned && x.GroupId == ElementId.InvalidElementId).ToList(); Console.WriteLine("tgmv count " + all.Count); foreach (var f in all.Take(8)) { var b0 = f.get_BoundingBox(null); XYZ p0 = (f is IndependentTag it0) ? it0.TagHeadPosition : ((f.Location is LocationPoint lp) ? lp.Point : (b0 != null ? b0.Min : null)); if (p0 == null) continue; try { using (var t1 = new Transaction(d, "mv")) { var fo = t1.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new MvPre()); fo.SetClearAfterRollback(true); t1.SetFailureHandlingOptions(fo); t1.Start(); ElementTransformUtils.MoveElement(d, f.Id, new XYZ(1, 0, 0)); d.Regenerate(); if (t1.Commit() != TransactionStatus.Committed) { Console.WriteLine("tgmv " + f.Id + " rolled back"); continue; } } } catch (Exception ex) { Console.WriteLine("tgmv " + f.Id + " threw " + ex.Message); continue; } var b1 = f.get_BoundingBox(null); XYZ p1 = (f is IndependentTag it1) ? it1.TagHeadPosition : ((f.Location is LocationPoint lq) ? lq.Point : (b1 != null ? b1.Min : null)); bool mv = p1 != null && Math.Abs(p1.X - p0.X - 1) < 1e-6; Console.WriteLine("tgmv " + f.Id + " p0 " + p0 + " p1 " + p1 + " moved=" + mv); if (mv) break; } });
 Console.WriteLine("done");'''
 TAGS = [t for t in os.environ.get('WIT_TAGS', 'A,lvl').split(',') if t]
-cs = cs.replace('@@TAGS@@', '|' + '|'.join(TAGS) + '|')
+cs = cs.replace('@@EXT@@', EXT).replace('@@TAGS@@', '|' + '|'.join(TAGS) + '|')
 _gxy = [float(v) for v in os.environ.get('WIT_GRID', '0,-50,0,50').split(',')]
 for _k, _v in zip(('@@GX0@@', '@@GY0@@', '@@GX1@@', '@@GY1@@'), _gxy): cs = cs.replace(_k, repr(_v))
 # c4x-opusadds 2026-11-23: compile only the requested tags' jobs; an unrequested job naming an API missing in that year
@@ -56,7 +57,7 @@ def _keep(line):
 cs = '\n'.join(l for l in cs.split('\n') if _keep(l))
 os.makedirs(out, exist_ok=True)
 with guest.vmlock():
-    guest.put(base, 'C:/wl/wit_base.rvt'); p = guest.fresh(YEAR)
+    guest.put(base, 'C:/wl/wit_base' + EXT); p = guest.fresh(YEAR)
     o = guest.run_job(YEAR, p, cs, 'witc6x', 5400); print(o[-1500:])
     for n in TAGS:
         for attempt in range(3):      # the first pull of beam.rvt arrived truncated (21.6 of 27.9 MB): retry and validate the CFB
