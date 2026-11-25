@@ -30,3 +30,15 @@ def test_plan_material_solid_gate():
     os.environ['RVT_PLAN_MAT_SOLID'] = '0'
     try: assert not viewdraw.plan_mat_solid(-2001320, False)
     finally: os.environ.pop('RVT_PLAN_MAT_SOLID')
+
+
+def test_struct_silhouette_gate():
+    assert viewdraw.struct_silhouettes('3d', -2001300) and viewdraw.struct_silhouettes('3d', -2001330)
+    assert not viewdraw.struct_silhouettes('plan', -2001300) and not viewdraw.struct_silhouettes('3d', -2000011)
+    # a smooth cylinder seen from the side: its silhouette has the two long lines
+    th = np.linspace(0, 2 * np.pi, 17)[:-1]; T = []
+    for a, b in zip(th, np.roll(th, -1)):
+        p = lambda t, z: [np.cos(t), z, np.sin(t)]
+        T += [[p(a, 0), p(b, 0), p(b, 10)], [p(a, 0), p(b, 10), p(a, 10)]]
+    E = viewdraw._silhouette_edges(np.array(T))
+    assert sum(1 for a, b in E if abs(a[1] - b[1]) > 9) == 2

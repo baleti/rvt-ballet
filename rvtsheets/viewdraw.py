@@ -147,6 +147,12 @@ def mep_silhouettes(kind, cid):
     return kind == 'plan' or (kind == '3d' and os.environ.get('RVT_MEP_SIL_3D', '1') == '1')
 
 
+def struct_silhouettes(kind, cid):
+    """round piles / columns are smooth cylinders too: their silhouette lines in 3D views (Revit 2023 PDF rst_basic S001 'Structure
+    (Complete)': the steel pipe piles under the pile caps). RVT_STRUCT_SIL_3D=0 switches off."""
+    return kind == '3d' and cid in (-2001300, -2001330) and os.environ.get('RVT_STRUCT_SIL_3D', '1') == '1'
+
+
 def _silhouette_edges(T):
     """edges shared by two triangles that face opposite ways along the view depth (T: n x 3 x 3 in view coordinates, w = depth)"""
     T = np.asarray(T, float)
@@ -1258,7 +1264,7 @@ class ViewDrawer:
                     Es = _silhouette_edges(T2) if len(T2) <= 150000 else np.zeros((0, 2, 3))      # pure-python edge map: skip huge single elements
                     if len(Es): E = np.concatenate([E, Es]) if len(E) else Es
                 except Exception: self.stats['railing_sil_error'] += 1
-            if mep_silhouettes(v['kind'], cid):
+            if mep_silhouettes(v['kind'], cid) or struct_silhouettes(v['kind'], cid):
                 # 3D too: Revit 2024 PDF Snowdon HVAC M000 cover (orthographic 3D): every round duct / pipe drawn with its two silhouette lines, we drew end rings only
                 # round ducts / pipes are faceted cylinders: their only feature edges are the end rings (points in plan); Revit draws the two silhouette
                 # lines (Snowdon HVAC L3: 8 in round ducts, every edge projected to a point before)
