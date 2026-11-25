@@ -91,6 +91,16 @@ def _tmpl(sid):
 et=g._et(); RW=g.RW; n_=struct.unpack_from('<I',et,2)[0]
 best=max(range(n_),key=lambda k:(struct.unpack_from('<I',et,6+RW*k+12)[0],struct.unpack_from('<I',et,6+RW*k+8)[0]))
 tr=struct.unpack_from('<3I',et,6+RW*best+8)
+if len(_ps)>1:
+    # c4x-opusadds 2026-11-25 (queue item 84): on vendor (multi-partition) 2025 a global pick NEWER than the target partition's newest creation
+    # episode is the row Revit 2025 silently drops (text b72, grid b76, sheet b77; (cf,cf,cf) kept). The link tool builds in the last big partition,
+    # which on every 2025 sample seen is the newest one (Snowdon HVAC 2025: /24, cf 1101 == pick), so this never fires there; refuse if it does.
+    import rvt_layout_guard as _lgy
+    if str(_lgy.year_of(a.seed))=='2025':
+        import importlib.util as _ilu
+        _sp=_ilu.spec_from_file_location('_wl_rvtgen',os.path.join(os.path.expanduser('~/rvt-research/write-lab'),'rvtgen.py')); _wg=_ilu.module_from_spec(_sp); _sp.loader.exec_module(_wg)
+        _cf=_wg.Gen(a.seed,part=g.pn).best_triple(own_partition=True,by_created=True)[0]
+        if tr[0]>_cf: sys.exit('REFUSED: 2025 ElemTable pick f0 %d is newer than the newest creation episode %d of %s (Revit 2025 drops such rows); nothing written'%(tr[0],_cf,g.pn))
 base=a.base or g.nextid; news=[base,base+1,base+2]; g.nextid=max(g.nextid,base+3)
 mp=dict(zip(trip,news))
 import zlib
@@ -136,11 +146,25 @@ g.commit(a.out)
 if not os.environ.get('RVT_ADD_LAYOUT_FORCE'):
     try:
         import rvtgen as _rg
-        _src = _rg.Gen(a.seed); _dst = _rg.Gen(a.out)
+        _src = _rg.Gen(a.seed); _dst = _rg.Gen(a.out); _splits = []
         for _pn in sorted(n for n in _src.e.m.parts if n.startswith('Partitions/')):
             _o = _src.e.part(_pn).offs(); _n = _dst.e.part(_pn).offs()
             if len(_o) > 2 and len(_n) > 2 and _o[1] > 20000 and not (_n[1] - _n[0] >= _o[1] - _o[0] or _n[2] - _n[1] == _o[1] - _o[0] or (_PROFILE_B and len(_n) > 3 and (_n[1] - _n[0]) + (_n[3] - _n[2]) == _o[1] - _o[0])):      # the original first member must survive whole (grown in place or pushed back intact)
-                os.remove(a.out); sys.exit('REFUSED: %s first member was split (%d B no longer present as one member in the first 8; new first members start %s): Revit rejects this layout (CorruptModelException); output removed. RVT_ADD_LAYOUT_FORCE=1 to keep it for experiments' % (_pn, _o[1], _n[:4]))
+                _splits.append((_pn, _o[1], _n[:4]))
+        del _src, _dst; import gc as _gc; _gc.collect()
+        if _splits:
+            # c6x-opusfams 2026-11-25, same rule as rvt_add_clone (c5x-opusdiag 2026-11-22): the 11-08 rejections of this layout predate the
+            # frame rules and the stored-final finding; with rule-consistent frames the split layout opens clean (VM: 2024 HVAC cases33,
+            # 2025 Plumbing cases32, and for THIS tool Revit 2023 rst_basic of_al2023b_fixedfinal judge1 PASS, 3 new ids present).
+            # Refuse only when the output's frames disagree with the payload model beyond what the seed itself shows, or in strict mode.
+            try:
+                import rvt_frames_regen as _fr
+                _sm = {(x[0], x[1]) for x in _fr.mismatches(a.seed)}; _mm = [x for x in _fr.mismatches(a.out) if (x[0], x[1]) not in _sm]
+            except Exception as _e2: _mm = ['frame model unavailable: %s' % _e2]
+            for _pn, _o1, _n4 in _splits:
+                if _mm or os.environ.get('RVT_ADD_SPLIT_STRICT'):
+                    os.remove(a.out); sys.exit('REFUSED: %s first member was split (%d B no longer present as one member in the first 8; new first members start %s) and %s; output removed. RVT_ADD_LAYOUT_FORCE=1 to keep it for experiments' % (_pn, _o1, _n4, ('frames disagree with the payload model: %s' % (_mm[:2],)) if _mm else 'strict mode (RVT_ADD_SPLIT_STRICT)'))
+                print('layout: first member of %s split (%d B -> %s), frames consistent with the model: kept' % (_pn, _o1, _n4))
     except SystemExit: raise
     except Exception as _e: os.remove(a.out); sys.exit('REFUSED: layout check failed (%s); output removed' % _e)
 try:      # the OUTPUT must itself be free of damaged gzip members / ECC-bad pages (a writer bug would otherwise ship a self-damaged file as ok)
