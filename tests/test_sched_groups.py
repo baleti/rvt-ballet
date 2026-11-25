@@ -36,3 +36,35 @@ def test_group_header_rows_and_blank_group_title(monkeypatch):
     out = group_rows(src, d, 2)
     assert [r[0] for r in out] == ['', 'ELEV1', ': 1', '', 'Commercial Tenant', 'Tenant 105', 'Commercial Tenant: 1', '']
     assert out[0].kind == 'header' and out[4].kind == 'header'
+
+
+def test_group_footer_column_totals(monkeypatch):
+    """'Calculate totals' fields sum per group footer with the cells' unit (Revit 2024 PDF Snowdon E010: '332664 VA' under Apparent Load)"""
+    from rvtsheets.schedule import group_rows, column_totals
+    monkeypatch.delenv('RVT_SCHED_TOTALS', raising=False)
+    assert column_totals([['a', '51676 VA', '2.50'], ['b', '30306 VA', '1.25']], [False, True, True]) == ['', '81982 VA', '3.75']
+    d = {'gflags': [4], 'fields': [{}, {'total': True}], 'grand': (0, 0, 0, '')}
+    out = [(1, [((1, 0, 'A'),)], ['x', '10 VA']), (2, [((1, 0, 'A'),)], ['y', '5 VA']), (3, [((1, 0, 'B'),)], ['z', '7 VA'])]
+    rows = group_rows(out, d, 2)
+    assert [list(r) for r in rows] == [['x', '10 VA'], ['y', '5 VA'], ['', '15 VA'], ['z', '7 VA'], ['', '7 VA']]
+    monkeypatch.setenv('RVT_SCHED_TOTALS', '0')
+    assert [list(r) for r in group_rows(out, d, 2)] == [['x', '10 VA'], ['y', '5 VA'], ['z', '7 VA']]
+
+
+def test_column_totals_use_raw_values():
+    """totals add unrounded values when the cell carries one (Revit 2024 E010: 649811 VA, the rounded cells sum to 649810)"""
+    from rvtsheets.schedule import column_totals
+    from rvtsheets.elecload import Num
+    assert column_totals([[Num('10 VA', 10.4)], [Num('10 VA', 10.4)]], [True]) == ['21 VA']
+
+
+def test_field_alignment_read():
+    """schedule fields carry m_oStyle.m_horizontalAlignment (0 left, 1 centre, 2 right; Snowdon E010 bus schedule: Voltage 2, phases 1)"""
+    import types
+    from rvtsheets import schedule
+    fld = lambda h, a: {'obj': {'m_columnHeading': h, 'm_paramElemId': 1, 'm_oStyle': {'ptr': 1, 'obj': {'m_horizontalAlignment': a}}}, 'ptr': 1}
+    rec = {'fields': {'m_pSchema': {'ptr': 1, 'obj': {'m_pFields': [fld('Name', 0), fld('Voltage', 2), fld('Phases', 1)]}}}}
+    f = types.SimpleNamespace(rec=lambda i, *a: rec, eid=lambda x: x)
+    S = schedule.Schedules(types.SimpleNamespace(f=f, doc={'text_types': {}, 'fonts': {}}, dec=types.SimpleNamespace(param_names={}), cat_gstyle=lambda c: None))
+    d = S.definition(1)
+    assert [x['align'] for x in d['fields']] == [0, 2, 1]

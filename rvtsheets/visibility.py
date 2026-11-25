@@ -19,6 +19,15 @@ MEP_ABOVE_CUT_CATS = {-2008000, -2008010, -2008016, -2008020, -2008013, -2008044
 MEP_DISCIPLINES = {4, 8, 16}     # Mechanical, Electrical, Plumbing view discipline
 
 
+LEVELS_CAT = -2000240
+
+
+def grid_hidden_3d(hidden_cats):
+    """3D views: Revit draws grids on the levels it shows, so a view with the Levels category hidden shows no grid (rst_basic 2020/22/23 S001 / S202 / S203:
+    4 such views, 0 grid heads in Revit's export, we drew up to 16). RVT_3D_GRIDS_NEED_LEVELS=0 disables."""
+    return LEVELS_CAT in hidden_cats and os.environ.get('RVT_3D_GRIDS_NEED_LEVELS', '1') == '1'
+
+
 def mep_above_cut(v, cat, bb):
     """an MEP element above the cut plane that a Mechanical / Electrical / Plumbing plan still shows: it starts below the top of the view range
     (Revit 2024 PDF of Snowdon HVAC 'L3' (discipline Mechanical): 304 ducts, 285 fittings, 142 air terminals above the cut drawn; architectural
@@ -594,6 +603,7 @@ class Visibility:
             if e['cls'] == 'Level' and (v['kind'] == 'plan' or (v['kind'] == '3d' and (os.environ.get('RVT_3D_DATUMS', '1') != '1' or not self._is22()))): why[eid] = 'level_in_plan_or_3d'; continue
             if v['kind'] == '3d' and e['cls'] in ('Grid', 'RefPlane', 'Level'):
                 if e['cls'] == 'RefPlane' or os.environ.get('RVT_3D_DATUMS', '1') != '1' or not self._is22(): why[eid] = 'datum_in_3d'; continue         # 3D views list grids and levels (Snowdon 'Structure Only' 34), never reference planes
+                if e['cls'] == 'Grid' and grid_hidden_3d(hid): why[eid] = 'grid_in_3d_levels_hidden'; continue
                 if e['cls'] == 'Grid' and (v.get('crop') or {}).get('crop_active') and os.environ.get('RVT_CROP3D_GRIDS', '0') != '1': why[eid] = 'grid_in_cropped_3d'; continue       # Snowdon 2026 'CoverSheet' (cropped orthographic 3D): 0 of its 15 grids listed by Revit, like every cropped 3D view of the oracle files (14 views)
                 if e['cls'] == 'Grid' and (v.get('section_box') or {}).get('on') and os.environ.get('RVT_BOX_GRIDS', '0') != '1': why[eid] = 'grid_in_section_box_view'; continue       # Snowdon: the 6 boxed 3D views list their 2-4 levels, never a grid (grids are 2D-extent datums: their 3D line is outside the box)
                 bb_ = self._datum_bbox(eid)

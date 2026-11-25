@@ -66,6 +66,22 @@ def split_segment(segments, inst_id, head_h, row_h):
 ROOM_AREA = -1006902
 
 
+def column_totals(rows, tot):
+    """'Calculate totals' fields (m_displayType 1): the sum of the column's numbers, printed with the unit text of its cells
+    (Revit 2024 PDF Snowdon E010 Electrical Analytical Load Schedule: '332664 VA' under Apparent Load in each group footer). '' elsewhere."""
+    out = []
+    for k, on in enumerate(tot):
+        if not on: out.append(''); continue
+        vals = []; unit = None; dec = 0
+        for r in rows:
+            c0 = r[k] if k < len(r) else ''; c = str(c0).strip()
+            m = re.fullmatch(r'(-?[0-9][0-9,]*(?:\.([0-9]+))?)\s*(.*)', c)
+            if not m: continue
+            vals.append(float(getattr(c0, 'raw', None) if getattr(c0, 'raw', None) is not None else m.group(1).replace(',', ''))); dec = max(dec, len(m.group(2) or '')); unit = m.group(3) if unit is None else unit
+        out.append(('%.*f' % (dec, sum(vals)) + (' ' + unit if unit else '')) if vals else '')
+    return out
+
+
 class Row(list):
     """a generated schedule row (group footer / blank line / grand total): text runs across the columns, never wraps"""
     kind = 'footer'
@@ -114,7 +130,7 @@ def group_rows(out, d, nf):
     cur = None; n = 0; title = ''
     for eid, sk, cells in out:
         key = sk[0][0] if sk else None
-        if gf and cur is not None and key != cur: footer(title, n); n = 0
+        if gf and cur is not None and key != cur: footer(title, n); n = 0; grp.clear()
         if gf and (cur is None or key != cur):
             cur = key
             # blank values group under an empty title (Revit 2024 PDF Snowdon E010: ': 3', not '0: 3'); numbers print as numbers
@@ -178,7 +194,8 @@ class Schedules:
             pid = self.f.eid(o.get('m_paramElemId'))
             x = {'heading': o.get('m_columnHeading') or '', 'width': o.get('m_columnWidth') or 0.08, 'param': pid, 'index': i,
                  'groups': list(o.get('m_headerIds') or []),
-                 'pname': self.dec.param_names.get(str(pid)), 'source': o.get('m_sourceType'), 'total': o.get('m_displayType') == 1}
+                 'pname': self.dec.param_names.get(str(pid)), 'source': o.get('m_sourceType'), 'total': o.get('m_displayType') == 1,
+                 'align': (ob(o.get('m_oStyle')) or {}).get('m_horizontalAlignment') or 0}
             all_fields.append(x)
             if not o.get('m_hidden'): fields.append(x)
         data = ob(fl.get('m_pData')) or {}
@@ -309,6 +326,7 @@ class Schedules:
             raw = self.value(eid, af[k], p); txt = str(self.cell_text(eid, af[k], p) or '')
             sv = str(((val.get('m_str') or {}) if isinstance(val.get('m_str'), dict) else {'m_str': val.get('m_str')}).get('m_str') or '')
             a, b = txt.lower(), sv.lower()
+            if getattr(raw, 'raw', None) is not None: raw = raw.raw          # calculated cell text with its number (elecload.Num: Current Rating 1200 A)
             num = isinstance(raw, (int, float)) and not isinstance(raw, bool); dv = val.get('m_dbl') or 0.0
             ok = {2: a == b, 3: a != b, 8: b in a, 9: b not in a, 10: a.startswith(b), 11: not a.startswith(b), 12: a.endswith(b), 13: not a.endswith(b)}.get(typ)
             if typ in (4, 5, 6, 7) and num: ok = {4: raw > dv, 5: raw >= dv, 6: raw < dv, 7: raw <= dv}[typ]
@@ -332,6 +350,10 @@ class Schedules:
         """cell value by parameter id: the element's stored values, then its type's (derived symbols -> master type, family type
         parameters by caption through rvt_params.symbol_params), then the reader's named parameters"""
         pid = fd['param']
+        if pid == -1153537:
+            from .elecload import node_name
+            nn = node_name(self.f, eid)
+            if nn: return nn
         raw = self._raw(eid)
         if pid in raw and raw[pid] not in (None, ''): return raw[pid]
         tp = self._type_params(eid)
@@ -341,6 +363,9 @@ class Schedules:
         if v is None and pid == ABL_TYPE_PARAM:
             from .filters import area_based_load_type
             v = area_based_load_type(self.f, eid)
+        if v is None:
+            from .elecload import CALC_PARAMS, load_values
+            if pid in CALC_PARAMS: v = load_values(self.f, eid).get(pid)      # area based electrical loads: calculated, not stored (Snowdon E010)
         if v is None and pid == -1001362:                            # Head Height (not stored): sill elevation + type height
             r = self.f.rec(eid); h = tp.get(-1001300)
             el = (r or {'fields': {}})['fields'].get('m_elevation')
@@ -406,6 +431,7 @@ class Schedules:
         """schedule cell text: element ids -> element / type / family names, lengths in project units"""
         from . import units
         if v is None: return ''
+        if isinstance(v, str) and hasattr(v, 'raw'): return v          # preformatted calculated value carrying its raw number (elecload.Num)
         pname = pname or ''
         if isinstance(v, bool): return 'Yes' if v else 'No'
         if isinstance(v, int) and not isinstance(v, bool) and (abs(v) > 1000 or v == -1) and pname not in ('Count',):
@@ -449,7 +475,7 @@ class Schedules:
             size, name, bold = font
             pad = PAD_EM * size if PAD_EM else (LEFT_PAD if size < BIG_TEXT else LEFT_PAD_BIG)
             size *= 0.72 * self.em_k(d)
-            out.append({'t': 'text', 'text': s, 'origin': [x + (w / 2 if halign == 1 else pad), yy - h / 2, 0], 'x': [1, 0, 0], 'size': size, 'font': name, 'bold': bold,
+            out.append({'t': 'text', 'text': s, 'origin': [x + (w / 2 if halign == 1 else w - pad if halign == 2 else pad), yy - h / 2, 0], 'x': [1, 0, 0], 'size': size, 'font': name, 'bold': bold,
                         'halign': halign, 'valign': 1, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
         if d['show_title']:
             h = d['title_h']
@@ -541,7 +567,11 @@ class Schedules:
                     if nl > 1 and c:
                         out.append({'t': 'text', 'text': c, 'origin': [x + LEFT_PAD_B, y - (hb - bem) / 2 - 0.0005, 0], 'x': [1, 0, 0], 'size': bsize * 0.72 * self.em_k(d), 'font': bname,
                                     'bold': bbold, 'halign': 0, 'valign': 0, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
-                    else: text(c, x, y, f['width'], hb, d['fonts']['m_bodyTextTypeId'], halign=0)
+                    else:
+                        # the field's own alignment (m_oStyle.m_horizontalAlignment 0 left, 1 centre, 2 right: Snowdon E010 bus schedule Voltage right,
+                        # phases centred); a footer / header row's title in the first column runs from the left
+                        al_ = (f.get('align') or 0) if os.environ.get('RVT_SCHED_ALIGN', '1') == '1' and not (isinstance(rows[i], Row) and f is d['fields'][0]) else 0
+                        text(c, x, y, f['width'], hb, d['fonts']['m_bodyTextTypeId'], halign=al_)
                     x += f['width']
             y -= rh; line((x0, y), (x0 + W, y))
         x = x0
