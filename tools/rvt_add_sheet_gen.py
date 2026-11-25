@@ -8,7 +8,9 @@ import rvt_layout_guard as _lg0; _lg0.require_year(base, ('2024', '2025', '2026'
 W = 8; tids = list(range(first, first + 5)); G2 = rvtgen.Gen(tf)
 g = rvtgen.Gen(base); T0 = G2.template(first); g.itag = T0['item'][8 + 8:8 + 10]
 import rvt_layout_guard, rvt_geometry as _G
-rvt_layout_guard.same_year(base, tf); rvt_layout_guard.check(_G.file_geometry_index(base), _G.file_geometry_index(tf), first, [G2.template(t)[k] for t in tids for k in ('rec', 'hdr')])
+rvt_layout_guard.same_year(base, tf)
+try: rvt_layout_guard.check(_G.file_geometry_index(base), _G.file_geometry_index(tf), first, [G2.template(t)[k] for t in tids for k in ('rec', 'hdr')])
+except AssertionError as e: raise SystemExit('REFUSED: %s; use a sheet made by Revit in this same file as template; nothing written' % (e.args[0][0] if e.args and isinstance(e.args[0], tuple) else e,))      # c4x-opusadds 2026-11-25: was a raw AssertionError (Snowdon Facades/Site 2026 with the HVAC witness)
 et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
 best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
 ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
