@@ -779,6 +779,16 @@ class Tags:
         if pos is None: return []
         if tag_of_link_room(self.f, tagged):
             self.d.stats['tag_link_room_skipped'] += 1; return []
+        if os.environ.get('RVT_TAG_UNLOADED_LINK', '1') == '1' and tagged not in (None, INVALID, -1):
+            lr_ = self.f.rec(tagged)
+            if lr_ and lr_['class'] == 'RvtLinkInstance':
+                from .vg import links as L_
+                li_ = L_.link_instances(self.f).get(tagged) or {}
+                ls_ = self.f.rec(li_.get('symbol')) if li_.get('symbol') is not None else None
+                if ls_ and ls_['fields'].get('m_relative'):
+                    # the tagged room / element lives in a relative-path link, which is not loaded (vg/linkdraw): Revit hides such tags (Revit 2024
+                    # PDF Snowdon Plumbing P402: no 'Electrical' room tags of the Electrical model link)
+                    self.d.stats['tag_unloaded_link'] += 1; return []
         vs = getattr(self.d, '_vis_elems', None)
         if r['class'] in ('IndependentTag', 'BeamSystemTag') and vs is not None and tagged not in (None, INVALID, -1) and tagged not in vs and self.f.rec(tagged):
             self.d.stats['tag_hidden_host'] += 1; return []           # the tagged element is not shown in this view (outside the range / crop volume, hidden)
