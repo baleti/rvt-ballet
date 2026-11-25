@@ -75,6 +75,20 @@ def mep_top_w(v, O, Z):
     return (r_['top'] - O[2]) if Z[2] > 0 else (O[2] - r_['top'])
 
 
+def _clip_seg_rect(a, b, r):
+    """2D segment a-b clipped to the rectangle r = (u0, v0, u1, v1) (Liang-Barsky) -> (a', b') or None"""
+    a = np.asarray(a, float); d = np.asarray(b, float) - a; t0, t1 = 0.0, 1.0
+    for p, q in ((-d[0], a[0] - r[0]), (d[0], r[2] - a[0]), (-d[1], a[1] - r[1]), (d[1], r[3] - a[1])):
+        if abs(p) < 1e-12:
+            if q < 0: return None
+        else:
+            t = q / p
+            if p < 0: t0 = max(t0, t)
+            else: t1 = min(t1, t)
+            if t0 > t1: return None
+    return a + t0 * d, a + t1 * d
+
+
 def fnd_hidden_dashed(v):
     """structural plans that show hidden lines (m_showHiddenLinesVal 1 by discipline, 2 all): covered foundation edges are dashed
     (RVT_FND_HIDDEN=0: off, every edge solid as before)"""
@@ -2439,10 +2453,19 @@ class ViewDrawer:
             walk({'obj': g['fields'], 'ptr': 0})
             if not segs: continue
             st = res.line(None, -2000193, 'proj', r['id'])
+            from .compose import crop_rect_uv
+            cr = crop_rect_uv(v) if os.environ.get('RVT_MATCHLINE_CROP', '1') == '1' else None
+            n_ = 0
             for a, b in segs:
-                ua, ub = (a - O) @ Mv.T, (b - O) @ Mv.T
-                prims.append({'t': 'line', 'pts': [ua[:2].tolist(), ub[:2].tolist()], 'style': st, 'elem': r['id'], 'layer': 'annotation'})
-            self.stats['matchlines'] += len(segs)
+                ua, ub = ((a - O) @ Mv.T)[:2], ((b - O) @ Mv.T)[:2]
+                if cr is not None:
+                    # matchlines are cut by the view's crop region like model lines (Revit 2023 PDF rme_basic E301: the second sketch line of
+                    # matchline 590089 lies outside the Level 1 plan crop and is not printed; the first stops at the crop edge)
+                    c_ = _clip_seg_rect(ua, ub, cr)
+                    if c_ is None: self.stats['matchline_outside_crop'] += 1; continue
+                    ua, ub = c_
+                prims.append({'t': 'line', 'pts': [np.asarray(ua).tolist(), np.asarray(ub).tolist()], 'style': st, 'elem': r['id'], 'layer': 'annotation'}); n_ += 1
+            self.stats['matchlines'] += n_
 
     def contour_ranges(self):
         """[(start, step, stop or None, subcategory)] of the ContourSpacingElem records in use (Snowdon Site 2024: primary every 10 ft,
