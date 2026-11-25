@@ -400,6 +400,16 @@ def main():
             raw_len=len(inf['pt'].mem[k]['raw'])
             if x2 not in (raw_len-inf['hs']*x1, raw_len-inf['hsh']*x1): out+=1
         return out
+    # c6x-opusfams 2026-11-25 (OPUS-FAMS 26/28): frame size fields over the WHOLE partition, incl. region-2 block frames (the checks above stop at the
+    # first non-32-byte frame). 32-byte frame between members j, j+1: @2 = comp(j)+8, @16 = comp(j+1)+8; 220-byte block frame: @2, @204, and +12..+24 zero
+    # (Autodesk HVAC 2024/2025/2026 + Structural 2025: 0 violations; a block splice with framegen-written or stale fields = Revit CorruptModel, X3/X4b).
+    _pt = info['pt']; _bv = []
+    for _j in range(_pt.n - 1):
+        _g = bytes(_pt.gaps[_j]); _m0 = _pt.mem[_j]; _m1 = _pt.mem[_j + 1]
+        if not (_m0.get('end') and _m1.get('end')) or len(_g) not in (32, 220): continue
+        _o = _m0['end'] - _m0['pos'] + 8; _n = _m1['end'] - _m1['pos'] + 8
+        if struct.unpack_from('<I', _g, 2)[0] != _o or struct.unpack_from('<I', _g, 16 if len(_g) == 32 else 204)[0] != _n or (len(_g) == 220 and struct.unpack_from('<3I', _g, 12) != (0, 0, 0)): _bv.append(_j)
+    if _bv: E('%d partition frames break the size rules (32-byte @2/@16, 220-byte block frame @2/@204 + zero @12-20), first after member %d' % (len(_bv), _bv[0]))
     ux=unexplained(info); us=unexplained(analyse(a.seed)) if a.seed else 0
     if ux>us:
         if a.seed: E('%d members have X2 inconsistent with X1 (seed itself has %d)'%(ux,us))
