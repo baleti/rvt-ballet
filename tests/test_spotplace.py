@@ -19,7 +19,7 @@ def ref(a, off, Mv, ang, dirx, scale, neg_enabled=True):
 
 
 def test_grid_matches_reference(monkeypatch):
-    monkeypatch.setenv('RVT_SPOT_SKEW', '0')          # the base form; the skewed-beam rules have their own tests
+    monkeypatch.setenv('RVT_SPOT_SKEW', '0'); monkeypatch.setenv('RVT_SPOT_ENDH_PDF', '0')          # the base form; the skewed-beam rules have their own tests
     Mvs = [np.eye(3), np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1.0]]), np.diag([1, -1, 1.0])]
     for Mv, ang, dirx, oy, sc, ne in itertools.product(Mvs, (0.0, math.pi / 2, -1.4399, 0.35), (1.0, -1.0, 0.1), (-0.8, 1.92, 0.0), (48, 96, None, 0), (True, False)):
         off = np.array([1.37, oy, 0.0]); a = np.array([3.0, -2.0])
@@ -28,14 +28,15 @@ def test_grid_matches_reference(monkeypatch):
         assert np.allclose(b, rb, atol=1e-12) and h == rh and isinstance(b, np.ndarray) and b.shape == (2,)
 
 
-def test_pinned():
+def test_pinned(monkeypatch):
+    monkeypatch.setenv('RVT_SPOT_SKEW', '1'); monkeypatch.setenv('RVT_SPOT_ENDH_PDF', '1')
     b, h = place(np.zeros(2), np.array([1.0, -0.8, 0.0]), np.eye(3), math.pi / 2, 1.0, 96)
     r_, rh_ = ref(np.zeros(2), np.array([1.0, -0.8, 0.0]), np.eye(3), math.pi / 2, 1.0, 96)
     assert h == 0 and rh_ == 0 and np.allclose(b, r_)
     b, h = place(np.zeros(2), np.array([1.0, 1.92, 0.0]), np.eye(3), 0.0, 1.0, 96)
     assert h == 0 and np.allclose(b, [-1.0 + 0.0115 * 96, 1.92])
     b, h = place(np.zeros(2), np.array([1.0, -0.8, 0.0]), np.eye(3), 0.0, -1.0, 96)
-    assert h == 2 and np.allclose(b, [-1.0 + 0.0197 * 96, -0.8])
+    assert h == 2 and np.allclose(b, [1.0 + (-0.0034 - 2.26 / 304.8) * 96, -0.8])
 
 
 def test_skewed_text_offset_along_text(monkeypatch):
@@ -58,3 +59,11 @@ def test_flat_skewed_text_offset_along_reversed_text(monkeypatch):
     b1, h = place(np.zeros(2), off, np.eye(3), ang, 0.91, 96)
     d_pt = (b1 - b0) / 96 * 72 * 12 * np.array([1, -1])
     assert h == 0 and np.allclose(d_pt, [-6.2, -7.6 * 1.02 + 0.55], atol=0.3)
+
+
+def test_end_aligned_right_end_at_anchor_plus_offset():
+    # Snowdon S107 2024 PDF: three spots on -x beams, Revit's text right end at anchor + offset - 0.33 ft (1:96) after the PDF shift
+    from rvtsheets.spotplace import pdf_shift
+    for o0, want in ((2.48, 2.17), (0.35, 0.02), (0.94, 0.61)):
+        b, h = place(np.zeros(2), np.array([o0, -0.8, 0.0]), np.eye(3), 0.0, -1.0, 96)
+        assert h == 2 and abs(pdf_shift(b, 0.0, h, 96)[0] - want) < 0.05
