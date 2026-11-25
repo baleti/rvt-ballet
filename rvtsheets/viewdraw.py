@@ -23,6 +23,7 @@ MEP_SYSTEM_CATS = {-2008044, -2008049, -2008055, -2008050, -2008000, -2008010, -
 PIPE_CAT = -2008044
 PIPE_FITTING_CAT = -2008049
 CONDUIT_CAT, CONDUIT_FITTING_CAT = -2008132, -2008128
+DUCT_CAT, DUCT_FITTING_CAT = -2008000, -2008010
 NO_SOLID_CLASSES = {'RoomElem', 'AreaElem', 'ZoneElement', 'MassLevelData'}
 
 
@@ -1191,7 +1192,9 @@ class ViewDrawer:
         cw_occ_ = self._curtain_walls() if os.environ.get('RVT_CURTAIN_BODY', '1') == '1' and os.environ.get('RVT_CURTAIN_NOOCC', '1') == '1' else set()
         for c in clipped:
             if noocc_all_ or c[1] in noocc_: continue
-            if single_ and c[1] in (PIPE_CAT, PIPE_FITTING_CAT) and (c[6] or {}).get('detail_level') in (None, 1, 2): self.stats['single_line_not_occluder'] += 1; continue      # single-line pipes / fittings are symbols, not bodies: a riser above a main does not break its line (Snowdon Plumbing P100)
+            if single_ and c[1] in (PIPE_CAT, PIPE_FITTING_CAT) and (c[6] or {}).get('detail_level') in (None, 1, 2): self.stats['single_line_not_occluder'] += 1; continue
+            if c[1] in (DUCT_CAT, DUCT_FITTING_CAT) and v['kind'] in ('plan', 'section', '3d') and ((c[6] or {}).get('detail_level') or ev.get('detail_level') or 2) == 1 \
+                    and os.environ.get('RVT_DUCT_SINGLELINE', '1') == '1': self.stats['duct_singleline_not_occluder'] += 1; continue      # single-line pipes / fittings are symbols, not bodies: a riser above a main does not break its line (Snowdon Plumbing P100)
             if os.environ.get('RVT_ONLYOCC') and str(c[1]) not in os.environ['RVT_ONLYOCC'].split(','): continue
             if os.environ.get('RVT_TRANSP_OCC', '1') == '1' and (c[6] or {}).get('transparency'):
                 hlr_ = ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces') == 2      # hidden-line display
@@ -1218,6 +1221,9 @@ class ViewDrawer:
         if cut_w is not None:
             for eid, cid, T2, uvw, fid, gs, ov in clipped:
                 if cid == -2003500 and v['kind'] in ('section', 'plan') and os.environ.get('RVT_STACKCUT', '0') == '0': continue      # stacked-wall parents duplicate their child walls: their cut outlines are not drawn (Commercial Typ. Parapet precision .688 -> .966, Typ. Wall at Grade .621 -> .804; plans: Level 1 .933 -> .988, plan 36 .757 -> .953, Mezzanine .943 -> .984)
+                if cid in (DUCT_CAT, DUCT_FITTING_CAT) and v['kind'] in ('plan', 'section') and (ov.get('detail_level') or ev.get('detail_level') or 2) == 1 \
+                        and os.environ.get('RVT_DUCT_SINGLELINE', '1') == '1':
+                    self.stats['duct_singleline_cut_skipped'] += 1; continue      # coarse ducts are single lines: no cut region (rme_basic E101)
                 segs = _plane_section(uvw, np.array([0, 0, 1.0]), cut_w)
                 if not segs: continue
                 st = res.line(gs, cid, 'cut', eid, ov=ov)
@@ -1402,6 +1408,11 @@ class ViewDrawer:
             elif cid == CONDUIT_FITTING_CAT and v['kind'] in ('plan', 'section', '3d') and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_CONDUIT_SINGLELINE', '1') == '1':
                 cl_ = self.fitting_centerline(eid, T2, O, Mv)
                 if cl_ is not None: E = cl_
+            elif cid in (DUCT_CAT, DUCT_FITTING_CAT) and v['kind'] in ('plan', 'section', '3d') and (ov.get('detail_level') or ev.get('detail_level') or 2) == 1 and os.environ.get('RVT_DUCT_SINGLELINE', '1') == '1':
+                # ducts and their fittings at coarse detail are single lines (Revit 2020 rme_basic E101 coarse riser sections: the supply duct is
+                # one line through the riser, the box we drew is not there)
+                cl_ = self.pipe_centerline(eid, T2, Mv, cls='RbsDuctCurve') if cid == DUCT_CAT else self.fitting_centerline(eid, T2, O, Mv)
+                if cl_ is not None: E = cl_; self.stats['duct_singleline'] += 1
             elif cid == PIPE_FITTING_CAT and v['kind'] == 'plan' and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_PIPE_SINGLELINE', '1') == '1':
                 # fittings of single-line pipes: their centre curves (PipeFittingCenterLine owned by the fitting), so the line runs through elbows / tees
                 cl_ = self.fitting_centerline(eid, T2, O, Mv)
@@ -2306,7 +2317,7 @@ class ViewDrawer:
         center + r (cos t xVec + sin t yVec) over m_endParams) as view-space edges, raised to the top of the fitting's body -> np.array or None"""
         if not hasattr(self, '_fcl'):
             self._fcl = collections.defaultdict(list)
-            for c_ in ('PipeFittingCenterLine', 'ConduitFittingCenterLine'):          # conduit fittings keep the same centre curves (Snowdon Electrical 2024)
+            for c_ in ('PipeFittingCenterLine', 'ConduitFittingCenterLine', 'DuctFittingCenterLine'):          # conduit fittings keep the same centre curves (Snowdon Electrical 2024)
                 try: rs_ = self.f.recs(c_)
                 except Exception: rs_ = []
                 for r in rs_: self._fcl[self.f.eid((r['fields'] or {}).get('m_OwnerId'))].append(r)
