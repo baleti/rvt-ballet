@@ -17,7 +17,7 @@ def main():
     WA, WB, TGT, OUT = sys.argv[1:5]; delta = int(sys.argv[5])
     def gen(f):
         ps = sorted((n for n in C2.CFB(open(f, 'rb').read()).streams() if n.startswith('Partitions/')), key=lambda n: int(n.split('/')[1])); os.environ['PART'] = ps[-1]; return rvtgen.Gen(f)
-    lo = gen(WB).nextid; hi = gen(WA).nextid - 1; print('witness id block', lo, hi, 'delta', delta, flush=True)
+    lo = gen(WB).nextid; hi = gen(WA).nextid - 1; W = gen(TGT).W; print('witness id block', lo, hi, 'delta', delta, 'id width', W, flush=True)
     cr, pr, Sr, R, mr = load(WA); cb, pb, Sb, Bp, mb = load(WB); cv, pv, Sv, V, mv = load(TGT)
     bidx = {}; [bidx.setdefault(raw, []).append(j) for j, (_, _, raw) in enumerate(mb)]
     vidx = {}; [vidx.setdefault(raw, []).append(j) for j, (_, _, raw) in enumerate(mv)]
@@ -39,7 +39,7 @@ def main():
         fr0 = bytearray(R[mr[a - 1][1]:mr[a][0]]); struct.pack_into('<I', fr0, 2, (mv[k - 1][1] - mv[k - 1][0]) + 8)
         frames = [fr0]; mems = []
         for j in range(a, b):
-            raw, n = RB.remap_ids(bytes(mr[j][2]), lo, hi, delta, 8); mems.append(rvtw.gz_member(raw, R[mr[j][0]:mr[j][0] + 10], None)); frames.append(bytearray(R[mr[j][1]:mr[j + 1][0]]))
+            raw, n = RB.remap_ids(bytes(mr[j][2]), lo, hi, delta, W); mems.append(rvtw.gz_member(raw, R[mr[j][0]:mr[j][0] + 10], None)); frames.append(bytearray(R[mr[j][1]:mr[j + 1][0]]))
         for i, mem in enumerate(mems):
             struct.pack_into('<I', frames[i + 1], 2, len(mem) + 8)
             if len(frames[i]) == 32: struct.pack_into('<I', frames[i], 16, len(mem) + 8)

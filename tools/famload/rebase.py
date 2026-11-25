@@ -50,22 +50,65 @@ def apply(c, hk, lo, hi, delta, w=8, win=1 << 16, a=None):
         for i1, i2, ins, pre, post in hk:
             ins_m, n = remap_ids(ins, lo, hi, delta, w); out += c[pos:i1]; out += ins_m; pos = i2; rep.append(('exact', i1, 0, i2 - i1, len(ins_m), n))
         out += c[pos:]; return bytes(out), rep
+    # c6x-opusfams 2026-11-25: when witness base and target are near-identical, map offsets through the base->target diff first. Context anchoring
+    # alone picked a neighbouring, byte-identical-looking entry 460 B off in Revit 2022's unit-definition JSON list ('prefix:kilo' vs 'prefix:mega').
+    amap = None
+    if a is not None:
+        try:
+            hb = hunks(a, c)
+            if sum(len(h[2]) + (h[1] - h[0]) for h in hb) < 4096: amap = [(h[0], h[1], len(h[2]), h[2]) for h in hb]
+        except ValueError: amap = None
+    def mapped(i1, i2):
+        d = 0
+        for b1, b2, ln, _ in amap:
+            if b2 <= i1: d += ln - (b2 - b1); continue
+            if b1 >= i2: break
+            return None      # the witness hunk overlaps a base->target difference
+        return i1 + d
+    def merged(i1, i2, ins_m):
+        # three-way: base->target differences lying strictly INSIDE the witness hunk are re-applied inside its new bytes at their unique joint context
+        d = 0; inner = []
+        for b1, b2, ln, nb in amap:
+            if b2 <= i1: d += ln - (b2 - b1); continue
+            if b1 >= i2: break
+            if b1 - 48 < i1 or b2 + 48 > i2: return None
+            inner.append((b1, b2, nb))
+        if not inner: return None
+        new = bytes(ins_m); en = i2 + d
+        for b1, b2, nb in reversed(inner):
+            ctx_a = remap_ids(a[b1 - 48:b1], lo, hi, delta, w)[0]; ctx_b = remap_ids(a[b2:b2 + 48], lo, hi, delta, w)[0]
+            if new.count(ctx_a + ctx_b) != 1: return None
+            k = new.index(ctx_a + ctx_b) + 48; new = new[:k] + nb + new[k:]; en += len(nb) - (b2 - b1)
+        st = i1 + d
+        old_t = bytearray(remap_ids(a[i1:i2], lo, hi, delta, w)[0])
+        for b1, b2, nb in reversed(inner): old_t[b1 - i1:b2 - i1] = nb
+        if c[st:en] != bytes(old_t): return None
+        return st, en, new
     for i1, i2, ins, pre, post in hk:
         pre_m = remap_ids(pre, lo, hi, delta, w)[0]; post_m = remap_ids(post, lo, hi, delta, w)[0]; ins_m, n = remap_ids(ins, lo, hi, delta, w)
         guess = i1 + shift; got = None
-        for L in (64, 48, 32, 24, 16, 12, 8, 6):
-            pr, po = pre_m[-L:] if L <= len(pre_m) else pre_m, post_m[:L]
-            if len(pr) < 4 and len(po) < 4: continue
-            cands = []; j = max(pos, guess - win - len(pr))
-            while True:
-                j = c.find(pr, j, guess + win + len(pr))
-                if j < 0: break
-                st = j + len(pr)
-                if c[st + (i2 - i1): st + (i2 - i1) + len(po)] == po: cands.append(st)
-                j += 1
-            if not cands: continue
-            cands.sort(key=lambda x: abs(x - guess))
-            if len(cands) == 1 or abs(cands[1] - guess) > 4 * abs(cands[0] - guess) + 64: got = (cands[0], L); break
+        if amap is not None:
+            st = mapped(i1, i2)
+            if st is not None and st >= pos and c[st:st + (i2 - i1)] == remap_ids(a[i1:i2], lo, hi, delta, w)[0]: got = (st, 'map')
+            elif st is None:
+                m3 = merged(i1, i2, ins_m)
+                if m3 and m3[0] >= pos:
+                    st3, en3, new3 = m3; out += c[pos:st3]; out += new3; pos = en3; shift = st3 - i1
+                    rep.append(('merged3', i1, st3 - i1, i2 - i1, len(new3), n)); continue
+        if got is None:
+          for L in (64, 48, 32, 24, 16, 12, 8, 6):
+              pr, po = pre_m[-L:] if L <= len(pre_m) else pre_m, post_m[:L]
+              if len(pr) < 4 and len(po) < 4: continue
+              cands = []; j = max(pos, guess - win - len(pr))
+              while True:
+                  j = c.find(pr, j, guess + win + len(pr))
+                  if j < 0: break
+                  st = j + len(pr)
+                  if c[st + (i2 - i1): st + (i2 - i1) + len(po)] == po: cands.append(st)
+                  j += 1
+              if not cands: continue
+              cands.sort(key=lambda x: abs(x - guess))
+              if len(cands) == 1 or abs(cands[1] - guess) > 4 * abs(cands[0] - guess) + 64: got = (cands[0], L); break
         if got is None: rep.append(('NOANCHOR', i1, i2 - i1, len(ins))); return None, rep
         st, L = got; out += c[pos:st]; out += ins_m; pos = st + (i2 - i1); shift = st - i1
         same = a is None or c[st:st + (i2 - i1)] == remap_ids(a[i1:i2], lo, hi, delta, w)[0]

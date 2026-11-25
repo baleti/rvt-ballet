@@ -75,7 +75,7 @@ for nm in ('Global/Latest', 'Global/ContentDocuments'):
     if nm == 'Global/ContentDocuments': hk = [(i1, i2, u32swap(ins, wstamp, tr[0])[0], pre, post) for (i1, i2, ins, pre, post) in hk]
     def fn(raw, hk=hk, nm=nm, a=a):
         out, rep = R.apply(raw, hk, lo, hi, delta, W, a=a)
-        bad = [r for r in rep if r[0] not in ('ok', 'exact')]
+        bad = [r for r in rep if r[0] not in ('ok', 'exact', 'merged3')]
         if out is not None:      # c6x-opusfams 2026-11-25: no WITNESS-block id may survive un-remapped (cad25t Latest carried 1544406/07)
             _F = '<Q' if W == 8 else '<I'; _left = [k for k in range(len(out) - W + 1) if lo <= struct.unpack_from(_F, out, k)[0] <= hi and not (lo + delta <= struct.unpack_from(_F, out, k)[0] <= hi + delta)] if delta else []
             if _left: raise SystemExit('REFUSED: %s keeps %d witness ids un-remapped (first at %d); nothing written' % (nm, len(_left), _left[0]))
