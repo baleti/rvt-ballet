@@ -1052,6 +1052,27 @@ def _value_entry(log, kind, id_entry):
     return (before or after) if kind == 'Double' else (after or before)
 
 
+def _refuse_non_type_family_param(src, pid, eid):
+    """c4x-opusyears 156 (Revit VM j117b, Snowdon HVAC 2024 duct fitting symbol 671119): a FamilySymbol also stores NamedParam values for INSTANCE
+    parameters of its family (ParamElemFamily m_pParamDef ... m_instanceParam = 1, e.g. 'Shoulder Length'); a set_type_num on one wrote a value Revit does
+    not show on the type ('parameter missing' on readback). Only a user-visible, writable TYPE parameter (m_instanceParam 0, m_readOnly 0, m_userVisible 1)
+    may be edited as a type value; built-in (negative) ids keep their own checks. An unreadable definition is refused."""
+    if pid is None or pid < 0: return
+    rr = os.path.expanduser('~/rvt-research')
+    if rr not in sys.path: sys.path.insert(0, rr)
+    import rvt_xcache
+    try: recs = rvt_xcache.get_x_ro(src)['recs']
+    except Exception as x: raise EditError('could not read the definition of parameter %d (%s): refused, nothing was changed' % (pid, type(x).__name__))
+    f = None
+    for (e, c), r in recs.items():
+        if int(e) == pid and str(c).startswith('ParamElem'): f = r.get('fields') or {}; break
+    if f is None: raise EditError('parameter %d of type %d has no readable family parameter definition: refused, nothing was changed' % (pid, eid))
+    d = f.get('m_pParamDef'); d = d.get('obj', d) if isinstance(d, dict) else {}
+    inst, ro, vis = f.get('m_instanceParam', d.get('m_instanceParam')), d.get('m_readOnly'), d.get('m_userVisible')
+    if str(inst) != '0': raise EditError('parameter %d (%s) is an INSTANCE parameter of the family (m_instanceParam %r): the value stored on type %d is not a type value Revit shows; refused, nothing was changed' % (pid, d.get('m_caption'), inst, eid))
+    if str(ro) != '0' or str(vis) != '1': raise EditError('parameter %d (%s) is read-only or hidden (m_readOnly %r, m_userVisible %r): refused, nothing was changed' % (pid, d.get('m_caption'), ro, vis))
+
+
 def _set_type_num(ed, src, o):
     """overwrite the Double of ONE NamedParam (type parameter, keyed by the family parameter element id) of a FamilySymbol. Refused unless the element is a type with exactly one such entry and the parameter has no formula."""
     if os.environ.get('RVTBALLET_TYPENUM_ANY_YEAR') != '1':      # Revit-verified on 2024 only (VM probe 1379030 Slot Width); a 2022 file was accepted unchecked
@@ -1077,6 +1098,7 @@ def _set_type_num(ed, src, o):
         hit = [i for i in hit if i in stored]
         if len(hit) != 1: raise EditError('type parameter %r: %d matching entries stored on element %d (need exactly 1; give pid)' % (o['param'], len(hit), o['eid']))
         pid = hit[0]
+    _refuse_non_type_family_param(src, pid, o['eid'])
     log = ed.g.e.trace(o['eid'])[3]; n = [k for k, l in enumerate(log) if l[1] == 'NamedParam.m_paramId' and _eid_val(l[4]) == pid]
     if len(n) != 1: raise EditError('element %d has %d NamedParam entries for parameter %d (need exactly 1; is it a type?)' % (o['eid'], len(n), pid))
     k = n[0]
@@ -1251,6 +1273,7 @@ def _set_type_eid(ed, src, o):
     if _mid is not None and not _noid(_mid): raise EditError('element %d is a derived symbol of type %d (FamilySymbol.m_masterId set): edit the master type instead; nothing was changed' % (o['eid'], _mid))
     _refuse_if_derived_copies(ed, src, o['eid'], 'type element-id parameter edit')
     _refuse_if_symbol_referenced(src, o['eid'], 'type element-id parameter edit')
+    _refuse_non_type_family_param(src, o.get('pid'), o['eid'])
     n = [k for k, l in enumerate(log) if l[1] == 'NamedParam.m_paramId' and _eid_val(l[4]) == o['pid']]
     if len(n) != 1: raise EditError('element %d has %d NamedParam entries for parameter %d (need exactly 1)' % (o['eid'], len(n), o['pid']))
     k = n[0]; ev = [log[j] for j in range(max(k - 12, 0), min(k + 12, len(log))) if log[j][1] == 'NamedParam.m_elemId']
