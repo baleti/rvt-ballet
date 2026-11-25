@@ -3,7 +3,7 @@ import os, sys
 H = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 B = os.path.expanduser('~/c2x-diff/c1xeid/base.rvt'); A = os.path.expanduser('~/c2x-diff/c1xeid/after.rvt')
 if not (os.path.exists(B) and os.path.exists(A)): print('skip: pair absent'); sys.exit(0)
-os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; os.environ['RVTBALLET_ENABLE_TYPEEID'] = '1'; os.environ['RVT_GEOM'] = '1'
+os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; os.environ['RVTBALLET_ENABLE_TYPEEID'] = '1'; os.environ['RVT_GEOM'] = '1'; os.environ['RVTBALLET_TYPEPARAM_REFS'] = '1'      # c4x-opusyears 149: symbol 579392 is named by InteriorElevAttr (view-type referrer): the product refuses it; this test checks the record against the Revit pair
 sys.path[:0] = [H, os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]
 from rvtballet import edit
 import rvtgen
