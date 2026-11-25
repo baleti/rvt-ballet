@@ -56,7 +56,9 @@ if str(_lg0.year_of(base)) == '2025' and len(g.e.m.parts) > 1:
     # Partitions/23 whose newest creation episode is 1099: Revit 2025 opened clean and SILENTLY DROPPED the note. Same rule as 2026: refuse unless
     # the pick equals the target partition's newest creation episode
     _cf = g.best_triple(own_partition=True, by_created=True)[0]
-    if ea != _cf or ea != eb: raise SystemExit('REFUSED: 2025 ElemTable pick (%d,%d) is not the newest creation episode %d of %s (Revit 2025 dropped such a note, VM b72); nothing written' % (ea, eb, _cf, g.pn))
+    # VM b75: the same notes with the row (cf, cf, cf), cf = that partition's newest creation episode, open clean with the note present and
+    # its position exact (HVAC 1099, Structural 1056, Plumbing 1207): use that row
+    if ea != _cf or ea != eb: print('2025: pick (%d,%d) -> newest creation episode %d of %s' % (ea, eb, _cf, g.pn)); ea = eb = _cf; tr = (_cf, _cf, _cf)
 nid = g.nextid; g.nextid += 1
 hd, rec, it = make_textnote(g, T, nid, x, y, text)
 g.new.append((hd, rec, it, nid)); g.rows.append(genlib._row(g, T, nid, 8, tr)); g.edits = []
