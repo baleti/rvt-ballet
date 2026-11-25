@@ -32,3 +32,20 @@ def test_duct_axis_from_its_curve():
     E = _d().pipe_centerline(5, T, np.eye(3), cls='RbsDuctCurve')
     assert E is not None and np.allclose(sorted(E[0][:, 0]), [0, 4])
     assert viewdraw.DUCT_CAT == -2008000 and viewdraw.DUCT_FITTING_CAT == -2008010
+
+
+def test_flex_duct_hermite_centre_line():
+    """a quarter bend as a two-node Hermite spline: the samples start / end on the nodes and bow outwards"""
+    class _FF(_F):
+        def rec(self, i, cls=None):
+            if cls == 'RbsFlexDuctCurve':
+                return {'fields': {'m_pCurveDriver': {'ptr': 1, 'obj': {'m_pCrv': {'ptr': 1, 'obj': {'m_NodeArray': [
+                    {'m_iParametr': 0.0, 'm_iPoint': [0, 0, 0], 'm_iTangent': [1, 0, 0]}, {'m_iParametr': 1.57, 'm_iPoint': [1, 1, 0], 'm_iTangent': [0, 1, 0]}]}}}}}}
+            return None
+    d = _d(); d.f = _FF()
+    T = np.array([[[0, 0, 0], [1, 1, 0], [1, 0, 0.5]]], float)
+    E = d.flex_centerline(3, T, np.zeros(3), np.eye(3))
+    assert E is not None and len(E) == 12
+    assert np.allclose(E[0][0][:2], [0, 0]) and np.allclose(E[-1][1][:2], [1, 1])
+    mid = E[6][0][:2]; assert mid[0] > 0.6 and mid[1] < 0.4          # bows towards (1, 0) like the bend
+    assert viewdraw.FLEX_DUCT_CAT == -2008020
