@@ -510,6 +510,7 @@ class ViewDrawer:
         ev = self.vis.effective(v); self._cur_disc = v.get("discipline")
         scale = v.get('scale') or 100
         if v.get('kind') == 'sheet': scale = 1
+        self._scale = scale
         O, X, Y, Z = self.frame(v)
         is_rcp = v.get('kind') == 'plan' and (v.get('range') or {}).get('plan_view_type') == 2
         if is_rcp and Z[2] > 0: Z = -Z                                # looking up: depth axis flipped, plan x/y unchanged
@@ -1247,11 +1248,12 @@ class ViewDrawer:
                     Es = _silhouette_edges(T2) if len(T2) <= 150000 else np.zeros((0, 2, 3))
                     if len(Es): E = np.concatenate([E, Es]) if len(E) else Es
                 except Exception: self.stats['mep_sil_error'] += 1
+            rd_ = False
             if cid == PIPE_CAT and v['kind'] == 'plan' and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_PIPE_SINGLELINE', '1') == '1':
                 # pipes at coarse / medium detail are single lines: the centre line along the pipe, on top of its own body so the body does not hide it
                 # (Revit 2024 PDF Snowdon Plumbing P100, medium detail: one green line per sanitary pipe where we drew both sides)
                 cl_ = self.pipe_centerline(eid, T2, Mv)
-                if cl_ is not None: E = cl_
+                if cl_ is not None: E = cl_; rd_ = len(cl_) > 1          # several edges: the rise / drop ring
             elif cid == CONDUIT_CAT and v['kind'] in ('plan', 'section', '3d') and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_CONDUIT_SINGLELINE', '1') == '1':
                 # conduits at coarse / medium detail are single lines in every view (Revit 2024 PDF Snowdon Electrical E000 coarse 3D: 530 conduit runs drawn as
                 # lines; the body is a smooth cylinder whose only edges are its end rings, so we drew nothing)
@@ -1273,6 +1275,7 @@ class ViewDrawer:
             if os.environ.get('RVT_EDGE_DBG') in (str(eid), 'cat%d' % cid): print('VIS', eid, len(vis), file=sys.stderr)
             if not vis: continue
             st = res.line(gs, cid, 'proj', eid, ov=ov)
+            if rd_: st = res.line(gs, cid, 'proj', eid, ov=dict(ov or {}, proj_weight=int(os.environ.get('RVT_RISEDROP_PEN', '4'))))      # Snowdon P100: rings 0.86 pt (pen 4), pipes 1.8 pt (pen 6)
             if tdb_ is not None and not wire_ and cid not in UNOBSCURED_CATS:
                 front = [(a, b) for a, b in tdb_.visible_parts(np.asarray(vis, float), eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
                 if sum(np.hypot(*(b[:2] - a[:2])) for a, b in front) < 0.98 * sum(np.hypot(*(b[:2] - a[:2])) for a, b in vis):
@@ -2020,7 +2023,16 @@ class ViewDrawer:
         Q = P - np.outer(t, d); c = Q.mean(0)
         rad = float(np.sqrt(((Q - c) ** 2).sum(1)).max())
         a, b = c + t.min() * d, c + t.max() * d
-        if np.hypot(*(b[:2] - a[:2])) < 1e-6: return None          # vertical pipe: a point in plan (Revit draws the rise / drop symbol, not this)
+        if np.hypot(*(b[:2] - a[:2])) < 1e-6:
+            # vertical pipe: a point in plan. Revit draws the single-line rise / drop symbol, a circle 1/8" across on paper (Revit 2024 PDF Snowdon
+            # Plumbing P100 at 1/8" = 1'-0": 9 pt circles on every riser)
+            if cls != 'RbsPipeCurve' or not getattr(self, '_scale', None) or os.environ.get('RVT_PIPE_RISEDROP', '1') != '1': return None
+            r_ = float(os.environ.get('RVT_RISEDROP_IN', '0.125')) / 2 / 12 * self._scale
+            top = float(max(a[2], b[2])) + rad + 1e-4
+            th = np.linspace(0, 2 * np.pi, 25)
+            ring = np.stack([c[0] + r_ * np.cos(th), c[1] + r_ * np.sin(th), np.full_like(th, top)], 1)
+            self.stats['pipe_risedrop'] += 1
+            return np.stack([ring[:-1], ring[1:]], 1)
         lift = np.array([0, 0, rad + 1e-4])
         return np.array([[a + lift, b + lift]])
 
