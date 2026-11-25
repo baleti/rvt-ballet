@@ -262,6 +262,12 @@ def main():
             except Exception: _yr=None
             _d26=[(i,wh_o.get(i),tuple(tr_o[i])) for i in sorted(set(tr_o)-set(tr_s)) if _yr=='2026' and tr_o[i][0]!=tr_o[i][1]]
             if _d26: E('%d new elements on Revit 2026 have an ElemTable row with creation episode f0 != modification episode f1, e.g. %s: Revit 2026 drops such elements silently (VM b35, b45)'%(len(_d26),_d26[:2]))
+            # c4x-opusadds 2026-11-25: ERROR on multi-partition 2025/2026 seeds (drops: 2026 Electrical/Site level b35/b45, Facades grid b63, 2025 vendor
+            # Snowdon HVAC/Structural/Plumbing text b72 = 6 VM drops; the cure row = partition's newest creation episode PASSes, b54/b72). WARN elsewhere.
+            # only the NEWER-than-partition f0 pattern (an episode never used as f0 in that partition): the older-f0 pattern has a 2025 VM PASS
+            # (vendor Structural 2025 wall (882,1059,882) in /24, b12, presence-checked). Known false FAIL: lab level build g35 Facades 2026 (b36 PASS).
+            _dre=[x for x in _dr if x[2][0]>_f0max[x[1]]] if (_yr in ('2025','2026') and len(f0s)>1) else []; _dr=[x for x in _dr if x not in _dre]
+            if _dre: E('%d new elements on a multi-partition %s base have an ElemTable creation episode f0 that is not their partition\'s newest creation episode, e.g. %s: Revit drops such elements silently (VM b38, b63, b72)'%(len(_dre),_yr,_dre[:2]))
             if _dr: W('%d new elements have an ElemTable creation episode f0 that is not their partition\'s newest creation episode (%s), e.g. %s: Revit drops such elements silently (VM b35 older f0, b38 unused newer f0)'%(len(_dr),{p_:_f0max[p_] for _,p_,_t in _dr},_dr[:2]))
             for i in sorted(set(tr_o)-set(tr_s)):
                 pn=wh_o.get(i)
