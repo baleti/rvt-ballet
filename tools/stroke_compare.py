@@ -81,8 +81,8 @@ def sample(segs):
                 d=np.concatenate(D), cols=inv)
 
 
-def _match(S, T, tol, shift=(0.0, 0.0), k=6):
-    """for every sample of S: index of a matching sample of T (direction-compatible, within tol) or -1"""
+def _match(S, T, tol, shift=(0.0, 0.0), k=6, same=None):
+    """for every sample of S: index of a matching sample of T (direction-compatible, within tol) or -1; same(ii, tj) -> bool narrows candidates"""
     tree = cKDTree(T['p']); dist, idx = tree.query(S['p'] + np.asarray(shift), k=k, distance_upper_bound=tol)
     out = np.full(len(S['p']), -1)
     for j in range(k):
@@ -91,6 +91,7 @@ def _match(S, T, tol, shift=(0.0, 0.0), k=6):
         ii = np.where(ok)[0]; tj = idx[ii, j]
         da = np.abs(S['a'][ii] - T['a'][tj]); da = np.minimum(da, math.pi - da)
         good = np.isnan(da) | (da <= ANG)
+        if same is not None: good &= same(ii, tj)
         out[ii[good]] = tj[good]
     return out
 
@@ -115,6 +116,9 @@ def _compare(revit_pdf, ours_pdf, tol):
     d, i = cKDTree(O['p']).query(R['p'], distance_upper_bound=3.0); ok = np.isfinite(d)
     shift = tuple(np.median(O['p'][i[ok]] - R['p'][ok], axis=0)) if ok.sum() > 50 else (0.0, 0.0)
     m = _match(R, O, tol, shift)
+    # colour judged apart: a line counts as colour-equal when ANY direction-compatible stroke of ours within tol has its colour (overlaps, crossings)
+    rc = np.array([R['cols'][i] for i in range(len(R['cols']))]); oc = np.array([O['cols'][i] for i in range(len(O['cols']))])
+    mc = _match(R, O, tol, shift, k=24, same=lambda ii, tj: (rc[R['c'][ii]] == oc[O['c'][tj]]).all(axis=1))
     back = _match(O, R, tol, (-shift[0], -shift[1]))
     hit = m >= 0; tot = R['wt'].sum()
     wr = R['w'][hit]; wo = O['w'][m[hit]]; wt = R['wt'][hit]
@@ -131,7 +135,7 @@ def _compare(revit_pdf, ours_pdf, tol):
             'matched': round(float(ml / max(tot, 1e-9)), 4), 'extra': round(float(O['wt'][back < 0].sum() / max(O['wt'].sum(), 1e-9)), 4),
             'w_equal': round(float(wt[eq].sum() / max(ml, 1e-9)), 4), 'w_thinner': round(float(wt[wo < wr - 0.03].sum() / max(ml, 1e-9)), 4),
             'w_thicker': round(float(wt[wo > wr + 0.03].sum() / max(ml, 1e-9)), 4),
-            'col_equal': round(float(wt[ceq].sum() / max(ml, 1e-9)), 4) if len(ceq) else None,
+            'col_any': round(float(R['wt'][hit & (mc >= 0)].sum() / max(ml, 1e-9)), 4), 'col_equal': round(float(wt[ceq].sum() / max(ml, 1e-9)), 4) if len(ceq) else None,
             'confusion': [[a, b, round(100 * v / max(ml, 1e-9), 2)] for (a, b), v in conf.most_common(14)],
             'missing_by_w': [[a, round(100 * v / max(tot, 1e-9), 2)] for a, v in miss.most_common(8)],
             'extra_by_w': [[a, round(100 * v / max(O['wt'].sum(), 1e-9), 2)] for a, v in extra.most_common(8)]}
