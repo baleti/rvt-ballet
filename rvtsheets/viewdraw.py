@@ -64,6 +64,16 @@ def plan_mat_solid(cid, is_rcp):
     return not is_rcp and cid in (-2001320, -2001330, -2001300) and os.environ.get('RVT_PLAN_MAT_SOLID', '1') == '1'
 
 
+def mep_top_w(v, O, Z):
+    """MEP plans (discipline mechanical / electrical / plumbing, not a ceiling plan): view depth of the view range top; ducts, pipes and
+    their fittings between the cut plane and it are drawn (Revit 2024 PDF Snowdon Plumbing P100) -> float or None"""
+    from .visibility import MEP_DISCIPLINES
+    r_ = v.get('range') or {}
+    if not (v['kind'] == 'plan' and v.get('discipline') in MEP_DISCIPLINES and r_.get('top') is not None and r_.get('plan_view_type') != 2
+            and os.environ.get('RVT_MEP_ABOVE_CUT', '1') == '1'): return None
+    return (r_['top'] - O[2]) if Z[2] > 0 else (O[2] - r_['top'])
+
+
 def fnd_hidden_dashed(v):
     """structural plans that show hidden lines (m_showHiddenLinesVal 1 by discipline, 2 all): covered foundation edges are dashed
     (RVT_FND_HIDDEN=0: off, every edge solid as before)"""
@@ -643,6 +653,7 @@ class ViewDrawer:
         res = Resolver(self.doc, ev, scale)
         rcp_under = self.underlay_range(v, O, Z) if is_rcp else None
         elems, self._vis_why = self.vis.elements(vid, explain=True)
+        mep_top0_ = mep_top_w(v, O, Z) if os.environ.get('RVT_MEP_FAMLINES_ABOVE', '1') == '1' else None
         self._vis_elems = set(elems)                 # tags of elements that are not in this view are not drawn (rst basic cross section: CHS / foundation tags)
         prims = []; solids = []      # per element: (eid, cat, tris_uvw, gs)
         meshfixed_ = set()
@@ -946,7 +957,8 @@ class ViewDrawer:
                     self.stats['plan_face_frames_skipped'] += 1; continue      # per-direction face outlines of non-structural families: not in Revit's plans (Snowdon Site A101 'Union Station')
                 if os.environ.get('RVT_NOFLAG200', '1') == '1' and cid not in (-2001330, -2001320, -2001300) and v['kind'] == 'section' and not anno and info['cls'] == 'FamilyInstance' and (c.get('flags') or 0) == 0x1088004 and len(pts) == 2:
                     self.stats['family_frame_lines'] += 1; continue      # experiment: straight family lines flagged 0x1088004 (no 0x200) in elevations (Commercial Restroom Elevation A: the toilet's 8 frame lines Revit does not draw)
-                if v['kind'] == 'plan' and not anno and info['cls'] == 'FamilyInstance' and cid not in (-2001330, -2001320, -2001300) and not (cid == -2001360 and os.environ.get('RVT_PLANT_ABOVE', '1') == '1') and cut_w is not None and (c.get('flags') or 0) & 0x80000 and not (c.get('flags') or 0) & 0x2a0 and (pts[:, 2] > cut_w + 1e-6).all():
+                if v['kind'] == 'plan' and not anno and info['cls'] == 'FamilyInstance' and cid not in (-2001330, -2001320, -2001300) and not (cid == -2001360 and os.environ.get('RVT_PLANT_ABOVE', '1') == '1') and cut_w is not None and (c.get('flags') or 0) & 0x80000 and not (c.get('flags') or 0) & 0x2a0 and (pts[:, 2] > cut_w + 1e-6).all() \
+                        and not (mep_top0_ is not None and cid in MEP_ABOVE_CUT_CATS and (pts[:, 2] <= mep_top0_ + 1e-6).all()):
                     self.stats['family_lines_above_cut'] += 1; continue      # (planting is exempt: an RPC tree taller than the cut height still shows its plan ring, Residential attic 9948; RVT_PLANT_ABOVE=0 off) family curves flagged 0x80000 (not 0x20/0x80/0x200) lying above the cut plane (door head / overhead track lines) are not in Revit's plan (Residential 32/36/basement: P +1.4..6 pts, R -0.3..1)
                 if cid == -2000014 and v['kind'] == 'section' and info['cls'] == 'FamilyInstance' and (c.get('flags') or 0) == 0x1088004 and os.environ.get('RVT_WIN_SYM', '1') == '1':
                     self.stats['window_elev_symbol_skipped'] += 1; continue      # window family lines flagged 0x1088004 (opening bottom / sides + a vertical centre line) are not in Revit's elevations: the sash edges come from the solids (Residential north: the centre line crosses every double-hung window)
@@ -1128,9 +1140,9 @@ class ViewDrawer:
                     occluders = [self._carve_tris(T_, carve_boxes[o_]) if o_ in carve_boxes else T_ for T_, o_ in zip(occluders, occ_owner)]
                     self.stats['carved_hosts'] += len(carve_boxes)
             except Exception: self.stats['carve_error'] += 1
-        from .visibility import MEP_ABOVE_CUT_CATS, MEP_DISCIPLINES
+        from .visibility import MEP_DISCIPLINES
         r_ = v.get('range') or {}
-        mep_top_w_ = ((r_['top'] - O[2]) if Z[2] > 0 else (O[2] - r_['top'])) if (v['kind'] == 'plan' and v.get('discipline') in MEP_DISCIPLINES and r_.get('top') is not None and r_.get('plan_view_type') != 2 and os.environ.get('RVT_MEP_ABOVE_CUT', '1') == '1') else None
+        mep_top_w_ = mep_top_w(v, O, Z)
         sbox_ = v.get('section_box') if v['kind'] == '3d' and (v.get('section_box') or {}).get('on') and os.environ.get('RVT_SBOX_CLIP', '1') == '1' else None
         for eid, cid, uvw, fid, gs, ov in solids:
             T = uvw
