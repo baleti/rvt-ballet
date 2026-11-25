@@ -126,6 +126,11 @@ class Walker:
         g = gi.get('m_categoryId'); g = self.f.eid(g) if g is not None else -1
         if g == -1: g = gs
         conds = x.get('m_oConditions') or []
+        if cls == 'GGroup' and self._ref_plane_group(x) and os.environ.get('RVT_FAM_REFPLANES', '1') == '1':
+            # a family reference plane (GGroup of four GFilter(dir comp 10) -> GLine): never drawn in a project (Revit 2024 PDF Snowdon Site A101:
+            # the 'Union Station' site family's reference planes ran far past the site as a fan of lines)
+            self.stats_ref_planes = getattr(self, 'stats_ref_planes', 0) + 1
+            return
         if conds and self.is_2d(eid) and any(self.f.tagname(c.get('ptr')) == 'GConditionDir' and (c.get('obj') or {}).get('m_comp') == 0 for c in conds):
             # 2D families: GFilter(dir comp 0) -> GGroup -> 4 x GFilter(comp 10) -> GLine is a reference plane / line, never drawn in a project
             # (2020 Residential section head, break lines, lumber; the visible outlines are filled-region boundaries)
@@ -292,6 +297,20 @@ class Walker:
             pl = gf.get('m_placer') or {}
             out['fills'].append({'t': 'fill', 'loops': T, 'edge_gs': self.f.eid((fo.get('m_GInfo') or {}).get('m_categoryId')), 'pattern': self.f.eid(gf.get('m_patternId')), 'color': gf.get('m_fillColor'),
                                  'placer': pl, 'R': R.tolist(), 'gs': g, 'elem': eid, 'fill_flags': gf.get('m_flags')})
+
+    def _ref_plane_group(self, x):
+        """GGroup whose children are all GFilter nodes with one direction condition of comparison 10 over a single GLine (the 2D picture of
+        a family reference plane)"""
+        subs = x.get('m_subNodes') or []
+        if len(subs) < 2: return False
+        for s_ in subs:
+            n_ = self._col.deref(s_)
+            if not isinstance(n_, dict) or self.f.tagname(n_.get('ptr')) != 'GFilter': return False
+            o_ = n_.get('obj') or {}; cs_ = o_.get('m_oConditions') or []
+            if len(cs_) != 1 or self.f.tagname(cs_[0].get('ptr')) != 'GConditionDir' or (cs_[0].get('obj') or {}).get('m_comp') != 10: return False
+            leaves = [self._col.deref(q) for q in o_.get('m_subNodes') or []]
+            if len(leaves) != 1 or not isinstance(leaves[0], dict) or self.f.tagname(leaves[0].get('ptr')) != 'GLine': return False
+        return True
 
     def _pretagging(self, sid, R, o, out, eid):
         """plan symbol of a model family: the nested generic annotation stored on the FamilySymbol as m_pretaggingGNodes (paper feet, scaled by
