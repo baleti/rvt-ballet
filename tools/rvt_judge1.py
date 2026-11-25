@@ -79,6 +79,19 @@ def verdict(c, o, exp, allowed, emit=print):
         for k in extra:
             if k == nxt and b[k] == gen_h and len(ok) < 2 * len(shifted): ok.append(k); nxt += 1
         if ok: emit('load-time generated block shifted by %d (ids %s), tolerated' % (len(ok), ok)); only_b = only_b - set(ok)
+    # c6x-opusfams 2026-11-25: the control's top generic block RELOCATED as a whole past an id range the output reserves (a transplanted load .rfa
+    # reserves ~800 ids; Revit 2025 vendor HVAC: control block 1544330..1544396 (67, 9 of them taken by declared adds, 58 gone) reappears as 67
+    # generic ids 1545150..1545216 at the output top). Tolerated only when the two runs have the same length, every control id of the run is
+    # gone or declared, and the output run lies above every control and declared id.
+    _k = top
+    while a.get(_k - 1) == gen_h: _k -= 1
+    _cg = list(range(_k, top + 1)); _ot = max(b) if b else 0; _j = _ot
+    while b.get(_j - 1) == gen_h and (_j - 1) not in a: _j -= 1
+    _og = list(range(_j, _ot + 1)) if b.get(_ot) == gen_h and _ot not in a else []
+    _decl = {i for i in allowed if isinstance(i, int)}
+    if len(_cg) >= 3 and len(_og) == len(_cg) and _og[0] > max(set(a) | _decl) and all(k not in b or k in _decl for k in _cg) and any(k not in b for k in _cg):
+        _gone = {k for k in _cg if k not in b}
+        emit('load-time generated block of %d relocated to %d..%d (above a reserved id range), tolerated' % (len(_cg), _og[0], _og[-1])); only_b = only_b - set(_og); only_a = only_a - _gone; bad_a = only_a - allowed
     pre = {k[0] if isinstance(k, tuple) else k for src in (c.get('par') or {}, c.get('loc') or {}) for k in src}      # c5x-opusyears: ids the CONTROL's own readback found existed before the edit (types are not in the EH dump: a Width Factor edit on a text type read as a dropped ADD)
     delete_only = bool(exp) and all(isinstance(x, dict) and x.get('kind') == 'absent' for x in exp)      # c3x-opusjudge 2026-11-22: a pure DELETE case's allowed list holds every id removed from the ElemTable, incl. internal rows Revit never lists (2026 sheet/schedule/view deletes failed as 'ADD ... silently dropped' with a clean file): no ADD inference there
     added_exp = set() if delete_only else {i for i in allowed - set(a) - pre if isinstance(i, int) and i > 0}; missing_new = added_exp - set(b); only_b = only_b - allowed      # (id 0 = a case-file slip, '0' written for an empty allowed field: 8 rows on 11-22 incl. of_fl2_v2/v3; never a new element) ADD: an allowed id absent from the control is an expected new element and must be present in the output
