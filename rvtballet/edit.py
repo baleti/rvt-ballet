@@ -832,7 +832,7 @@ def _move_viewport(ed, o):
 
 
 STAIR_CLASSES = frozenset({'StairsElement', 'StairsRun', 'StairsTriserSymbol', 'StairsSupport', 'BaseRailing', 'BaseRailingSym', 'VarSketch', 'CurveElem', 'TopRail', 'ContinuousRailSymbol', 'Path3d', 'ProfileRefPlane'})
-STAIR_BENIGN = frozenset({'StairsPathElement', 'PostedWarningElem'})      # dependents Revit leaves untouched in the stair move twin
+STAIR_BENIGN = frozenset({'StairsPathElement', 'PostedWarningElem', 'RefPlane', 'SketchPlane'})      # unchanged in the Revit twin (stair sketch planes keep their level plane)      # dependents Revit leaves untouched in the stair move twin
 
 
 def _move_stair(ed, o):
@@ -855,7 +855,7 @@ def _move_stair(ed, o):
             except Exception: continue
             if c in STAIR_CLASSES:
                 if n not in S: S.add(n); todo.append(n)
-            elif n in set(ed.dependents(e)) and c not in STAIR_BENIGN: raise EditError('stair %d: element %d (class %s) depends on the stair; its update is not witnessed; refused, nothing changed' % (eid, n, c))
+            elif n in set(ed.dependents(e)) and c not in STAIR_BENIGN and not (c == 'FamilyInstance' and _fi_category(ed, n) == -2000127): raise EditError('stair %d: element %d (class %s) depends on the stair; its update is not witnessed; refused, nothing changed' % (eid, n, c))
     for e in S:
         if g.e.trace(e)[0] != g.pn: raise EditError('stair %d: element %d lives in another partition; refused, nothing changed' % (eid, e))
         if e in getattr(ed, 'ex_hdr', {}): raise EditError('stair %d: element %d header already rewritten in this save; refused, nothing changed' % (eid, e))
