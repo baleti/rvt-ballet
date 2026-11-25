@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rvt_move_sweep.py FILE CLASS [N] [STRIDE-mode: spread]: move N evenly spaced elements of CLASS by (0.5,0.25,0) in memory, run the product readback (save._readback) on each accepted result.
+"""rvt_move_sweep.py FILE CLASS [N] [OFFSET: start index within the spread; one candidate per process bounds memory]: move N evenly spaced elements of CLASS by (0.5,0.25,0) in memory, run the product readback (save._readback) on each accepted result.
 Prints accepted / refused (reasons grouped) / READBACK-FAIL counts. Autodesk samples only, nothing written."""
 import os, sys, collections, gc
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; os.environ['RVTBALLET_ENABLE_LEVELMOVE'] = '1'
@@ -10,7 +10,7 @@ sys.path.insert(0, E.WL); sys.path.insert(0, os.path.expanduser('~/rvt-research'
 import rvt_geometry as G
 F, CLS = sys.argv[1], sys.argv[2]; N = int(sys.argv[3]) if len(sys.argv) > 3 else 20
 buf = open(F, 'rb').read(); ix = G.file_geometry_index(F)
-ids = sorted(e for e, v in ix.items() if str(v) == CLS); step = max(1, len(ids) // N); ids = ids[::step][:N]
+ids = sorted(e for e, v in ix.items() if str(v) == CLS); step = max(1, len(ids) // N); OFF = int(sys.argv[4]) if len(sys.argv) > 4 else 0; ids = ids[OFF::step][:N]
 acc = 0; ref = collections.Counter(); bad = []
 for e in ids:
     try:
