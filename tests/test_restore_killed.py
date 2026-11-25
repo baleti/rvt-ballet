@@ -1,7 +1,8 @@
 """RESTORE killed (SIGKILL / SIGTERM) at several moments: the target is then the saved state or the original, never partial; if the target is still the saved state the ORIGINAL bytes must remain recoverable (target or a backup copy); which backup index holds them after a killed restore is reported, not asserted. Synthetic cols2 .rte; scratch under ~/c3x-tmp-c4x (skips without the sample)."""
 import os, sys, shutil, hashlib, subprocess, signal, time, tempfile
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-RTE = os.path.expanduser('~/c2x-cols2.rte')
+RTE = os.path.expanduser(os.environ.get('RESTORE_RTE') or '~/c2x-cols2.rte')      # RESTORE_RTE + RESTORE_OP (json op) run the same kill test on another year's template
+OP = os.environ.get('RESTORE_OP') or "{'op': 'move', 'eid': 301595, 'dx': 1.0}"
 if not os.path.exists(RTE): print('skip'); sys.exit(0)
 PRE = r'''
 import os, sys, hashlib
@@ -17,8 +18,8 @@ ss = save.SaveSessions(sg.Config(allow_overwrite=True, require_gate=False, verif
 SETUP = PRE + r'''
 import shutil
 shutil.copy(%r, src); h0 = sha(src); dd = ss.doc('m', src)
-nb, _ = edit.apply_full(dd.buf, [edit.validate_op({'op': 'move', 'eid': 301595, 'dx': 1.0})])
-save.save_overwrite(ss, 'm', src, new_bytes=nb, manifest={'modified': ['el:301595']}); print('H0', h0, 'HS', sha(src))
+op = %s; nb, _ = edit.apply_full(dd.buf, [edit.validate_op(op)])
+save.save_overwrite(ss, 'm', src, new_bytes=nb, manifest={'modified': ['el:%%d' %% op['eid']]}); print('H0', h0, 'HS', sha(src))
 '''
 REST = PRE + r'''
 save.restore_backup(ss, 'm', src, 0); print('RESTORED', sha(src))
@@ -26,7 +27,7 @@ save.restore_backup(ss, 'm', src, 0); print('RESTORED', sha(src))
 base = os.path.expanduser('~/c3x-tmp-c4x'); os.makedirs(base, exist_ok=True); T = tempfile.mkdtemp(dir=base); fails = []
 try:
     S0 = T + '/snap'; os.makedirs(S0)
-    code = (PRE % (os.path.abspath(HERE), S0 + '/j', S0 + '/c')) + (SETUP[len(PRE):] % (RTE,))
+    code = (PRE % (os.path.abspath(HERE), S0 + '/j', S0 + '/c')) + (SETUP[len(PRE):] % (RTE, OP))
     r = subprocess.run([sys.executable, '-c', code, S0], capture_output=True, text=True, timeout=1200); out = r.stdout + r.stderr
     assert r.returncode == 0 and 'H0' in out, out[-300:]
     h0, hs = out.split('H0')[1].split()[:1][0], out.split('HS')[1].split()[0]
