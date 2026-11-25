@@ -66,6 +66,35 @@ def split_segment(segments, inst_id, head_h, row_h):
 ROOM_AREA = -1006902
 
 
+def heading_pitch(font):
+    """line pitch (em) of a wrapped column heading: Trebuchet 1.26 (Snowdon Sheet Index PDF), Arial 1.124 (Revit 2024 PDF Snowdon E010
+    meter bank 'Total' / 'Connected' / 'Current': 14.05 pt at 12.5 pt; 1.26 put the rows 3.5 pt low)"""
+    if 'arial' in (font or 'arial').lower() and os.environ.get('RVT_SCHED_HDR_PITCH', '1') == '1': return 1.124
+    return 1.26
+
+
+def wrap_words(text, too_wide):
+    """greedy word wrap of a heading: as many words per line as fit (too_wide(line) is False)"""
+    out, cur = [], ''
+    for w in text.split(' '):
+        if cur and too_wide(cur + ' ' + w): out.append(cur); cur = w
+        else: cur = (cur + ' ' + w) if cur else w
+    return out + [cur]
+
+
+def grid_runs(spans, top):
+    """vertical extents of a column line: from the top of the body (or the first data row after bare rows) down to the last data row before a
+    bare (group header / footer / blank / grand total) row. spans: [(y top, y bottom, bare)] top to bottom."""
+    out = []; cur = top
+    for ya, yb, bare in spans:
+        if bare:
+            if cur is not None and cur > ya + 1e-9: out.append((cur, ya))
+            cur = None
+        elif cur is None: cur = ya
+    if cur is not None and spans and cur > spans[-1][1] + 1e-9: out.append((cur, spans[-1][1]))
+    return out
+
+
 def column_totals(rows, tot):
     """'Calculate totals' fields (m_displayType 1): the sum of the column's numbers, printed with the unit text of its cells
     (Revit 2024 PDF Snowdon E010 Electrical Analytical Load Schedule: '332664 VA' under Apparent Load in each group footer). '' elsewhere."""
@@ -144,7 +173,15 @@ def group_rows(out, d, nf):
     g = d.get('grand') or (0, 0, 0, '')
     if g[0] and out:
         txt = (g[3] if g[1] else '') + ((': ' if g[1] else '') + str(len(out)) if g[2] else '')
-        if txt: rows.append(Row([txt] + [''] * (nf - 1)))
+        # the grand total carries the 'Calculate totals' columns and follows the last group footer directly (Revit 2024 PDF Snowdon E010:
+        # 'Utility: 2' / 'Grand total: 49 ... 1033304 VA', no blank line between)
+        sums = column_totals([r[2] for r in out], tot) if os.environ.get('RVT_SCHED_GRANDSUM', '1') == '1' else []
+        if txt or any(sums):
+            if sums and rows and isinstance(rows[-1], Row) and getattr(rows[-1], 'kind', None) == 'blank': rows.pop()
+            r_ = Row([txt] + [''] * (nf - 1)); r_.kind = 'grand'
+            for k, v in enumerate(sums):
+                if v and k > 0: r_[k] = v
+            rows.append(r_)
     return rows
 
 
@@ -532,9 +569,13 @@ class Schedules:
             y -= 2 * h; line((x0, y), (x0 + W, y), 'mid'); header_top = y + 2 * h
         elif d['show_headers']:
             h = hh; x = x0; hf = d['fonts']['m_headerTextTypeId']; wrap = os.environ.get('RVT_SCHED_WRAP', '1') == '1'
-            lp = hf[0] * self.em_k(d) * 1.26 if wrap else 0.0          # headings wider than their column wrap at the space (Snowdon Sheet Index PDF: 'Sheet' / 'Number'); the row grows by a text line and the lines sit at its bottom
+            lp = hf[0] * self.em_k(d) * heading_pitch(hf[1] if len(hf) > 1 else 'Arial') if wrap else 0.0          # headings wider than their column wrap at the space (Snowdon Sheet Index PDF: 'Sheet' / 'Number'); the row grows by a text line and the lines sit at its bottom
             def lines_of(f):
                 hd = f['heading']
+                hw_ = lambda t_: heading_wider(t_, f['width'], hf[0] * self.em_k(d), hf[1] if len(hf) > 1 else 'Arial', bool(hf[2]) if len(hf) > 2 else False)
+                if wrap and ' ' in hd and hw_(hd) and os.environ.get('RVT_SCHED_HDR_GREEDY', '1') == '1':
+                    # greedy word wrap: as many words per line as fit the column (Revit 2024 PDF Snowdon E010 meter bank: 'Total' / 'Connected' / 'Current')
+                    return wrap_words(hd, hw_)
                 if wrap and ' ' in hd and heading_wider(hd, f['width'], hf[0] * self.em_k(d), hf[1] if len(hf) > 1 else 'Arial', bool(hf[2]) if len(hf) > 2 else False): return hd.split(' ', 1) if hd.count(' ') == 1 else [hd[:hd.rfind(' ')], hd[hd.rfind(' ') + 1:]]
                 cb = char_break(hd, f['width'], hf[0] * self.em_k(d), hf[1] if len(hf) > 1 else 'Arial', bool(hf[2]) if len(hf) > 2 else False) if wrap else None
                 return cb or [hd]
@@ -547,7 +588,9 @@ class Schedules:
         gap = None
         if d['show_headers'] and d.get('grid_lines', 1) and d.get('initial_spacer') and os.environ.get('RVT_SCHED_FIT', '1') == '1':
             gap = y; y -= hb; line((x0, y), (x0 + W, y))                  # 'blank row before data': one body-height row without grid between the headings and the first row (Revit Window Schedule export)
-        seg_h = split_segment(d.get('segments'), inst_id, y0 - y, hb)
+        # a segment's m_height holds its headings and rows, not the title (Revit 2024 PDF Snowdon E010 meter bank: 17 rows in the 0.396 ft segment)
+        head_ = (y0 - y) - (d['title_h'] if d['show_title'] and os.environ.get('RVT_SCHED_SEG_NOTITLE', '1') == '1' else 0.0)
+        seg_h = split_segment(d.get('segments'), inst_id, head_, hb)
         if seg_h is not None and os.environ.get('RVT_SCHED_SPLIT', '1') == '1':
             (a_, b_), h_ = seg_h; rows = rows[a_:b_]
             if d['fixed']: d = dict(d, height=h_)
@@ -555,30 +598,42 @@ class Schedules:
         if d['fixed'] and d['height']:
             n = max(n, int((d['height'] - (y0 - y)) / hb + 1e-6))
         bsize, bname, bbold = d['fonts']['m_bodyTextTypeId']; bem = bsize * self.em_k(d)
+        # Revit draws no grid through group header / footer / blank rows and the grand total: each group's rows form their own gridded
+        # block (Revit 2024 PDF Snowdon E010 load schedule: 'Commercial Tenant' header, '332664 VA' footer and the blank line are bare text)
+        breaks_ = gap is None and os.environ.get('RVT_SCHED_ROWGRID', '1') == '1'
+        bare = lambda j: j < len(rows) and isinstance(rows[j], Row)
+        spans_ = []
         for i in range(n):
             rh = hb
             if i < len(rows):
                 x = x0
-                if isinstance(rows[i], Row): cells = list(rows[i])      # group footer / grand total: one line running across the columns
+                if isinstance(rows[i], Row):                                # group footer / grand total: the title runs across the columns; a total wraps in its column
+                    cells = list(rows[i])
+                    if getattr(rows[i], 'kind', None) == 'grand' and os.environ.get('RVT_SCHED_GRANDSUM', '1') == '1':
+                        cells = [c if k == 0 or not c else wrap_text(c, f['width'] - 0.008, bem, bname, bool(bbold)) for k, (f, c) in enumerate(zip(d['fields'], cells))]
                 else: cells = [v if (isinstance(v, str) and re.fullmatch(r"[0-9 '\"/.-]+", v)) else wrap_text(v, f['width'] - 0.008, bem, bname, bool(bbold)) for f, v in zip(d['fields'], rows[i])]      # lengths and numbers never wrap: Revit lets them run into the next column
                 nl = max((c.count('\n') + 1 for c in cells), default=1)
                 if nl > 1: rh = hb + (nl - 1) * bem * LINE_K                      # a long value wraps inside its column and the row grows (Revit 'How Do I': two-line rows)
                 for f, v, c in zip(d['fields'], rows[i], cells):
-                    if nl > 1 and c:
+                    if nl > 1 and c and not (getattr(rows[i], 'kind', None) == 'grand' and '\n' not in c):
                         out.append({'t': 'text', 'text': c, 'origin': [x + LEFT_PAD_B, y - (hb - bem) / 2 - 0.0005, 0], 'x': [1, 0, 0], 'size': bsize * 0.72 * self.em_k(d), 'font': bname,
                                     'bold': bbold, 'halign': 0, 'valign': 0, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
                     else:
                         # the field's own alignment (m_oStyle.m_horizontalAlignment 0 left, 1 centre, 2 right: Snowdon E010 bus schedule Voltage right,
                         # phases centred); a footer / header row's title in the first column runs from the left
                         al_ = (f.get('align') or 0) if os.environ.get('RVT_SCHED_ALIGN', '1') == '1' and not (isinstance(rows[i], Row) and f is d['fields'][0]) else 0
-                        text(c, x, y, f['width'], hb, d['fonts']['m_bodyTextTypeId'], halign=al_)
+                        text(c, x, y, f['width'], rh if getattr(rows[i], 'kind', None) == 'grand' else hb, d['fonts']['m_bodyTextTypeId'], halign=al_)      # a two-line grand total row centres its title (E010)
                     x += f['width']
-            y -= rh; line((x0, y), (x0 + W, y))
+            spans_.append((y, y - rh, bare(i)))
+            y -= rh
+            if not breaks_ or not bare(i) or (i + 1 < n and not bare(i + 1)): line((x0, y), (x0 + W, y))
         x = x0
         for f in d['fields'] + [None]:
             # inside a header group the column line starts below the group caption
             hv = f is None or x == x0
-            if gap is None: line((x, top_grid - (hh if round(x, 9) in inner else 0)), (x, y), hv)
+            if gap is None and breaks_ and any(b_ for _, _, b_ in spans_):
+                for ya, yb in grid_runs(spans_, top_grid - (hh if round(x, 9) in inner else 0)): line((x, ya), (x, yb), hv)
+            elif gap is None: line((x, top_grid - (hh if round(x, 9) in inner else 0)), (x, y), hv)
             else: line((x, top_grid - (hh if round(x, 9) in inner else 0)), (x, gap), hv); line((x, gap), (x, gap - hb), hv); line((x, gap - hb), (x, y), hv)
             if f: x += f['width']
         return out

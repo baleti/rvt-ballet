@@ -68,3 +68,46 @@ def test_field_alignment_read():
     S = schedule.Schedules(types.SimpleNamespace(f=f, doc={'text_types': {}, 'fonts': {}}, dec=types.SimpleNamespace(param_names={}), cat_gstyle=lambda c: None))
     d = S.definition(1)
     assert [x['align'] for x in d['fields']] == [0, 2, 1]
+
+
+def test_grid_runs_skip_bare_rows():
+    """column lines stop at group header / footer / blank rows and restart at the next data row (Revit 2024 PDF Snowdon E010)"""
+    from rvtsheets.schedule import grid_runs
+    spans = [(10, 9, False), (9, 8, False), (8, 7, True), (7, 6, True), (6, 5, False), (5, 4, True)]
+    assert grid_runs(spans, 11) == [(11, 8), (6, 5)]
+    assert grid_runs([(10, 9, False)], 11) == [(11, 9)]
+
+
+def test_heading_greedy_wrap():
+    """Revit 2024 PDF Snowdon E010 meter bank: 'Total Connected Current' in a narrow column wraps to three lines"""
+    from rvtsheets.schedule import wrap_words
+    wide = lambda t: len(t) > 10
+    assert wrap_words('Total Connected Current', wide) == ['Total', 'Connected', 'Current']
+    assert wrap_words('Current Rating', lambda t: len(t) > 8) == ['Current', 'Rating']
+    assert wrap_words('Number of Phases', lambda t: len(t) > 9) == ['Number of', 'Phases']
+
+
+def test_split_segment_rows():
+    """E010 meter bank: the segment height holds headings + rows (the title excluded by the caller); 17 rows fit segment 0"""
+    from rvtsheets.schedule import split_segment
+    segs = [(0.396, [7]), (0.167, [8])]
+    (a, b), h = split_segment(segs, 7, 0.0396, 0.0208)
+    assert (a, b) == (0, 17) and h == 0.396
+    assert split_segment(segs, 8, 0.0396, 0.0208)[0] == (17, None)
+
+
+def test_grand_total_carries_column_totals(monkeypatch):
+    """Revit 2024 PDF Snowdon E010 load schedule: 'Utility: 2' then 'Grand total: 49 ... 1033304 VA' (no blank line between)"""
+    for k in ('RVT_SCHED_GROUPS', 'RVT_SCHED_TOTALS', 'RVT_SCHED_GRANDSUM'): monkeypatch.delenv(k, raising=False)
+    out_ = [(i, [((1, 0.0, lv), 0)], [lv, va]) for i, (lv, va) in enumerate([('A', '10 VA'), ('A', '5 VA'), ('B', '7 VA')])]
+    d = {'gflags': [116], 'grand': (1, 1, 1, 'Grand total'), 'fields': [{}, {'total': True}]}
+    out = group_rows(out_, d, 2)
+    assert list(out[-2]) == ['B: 1', '7 VA'] and list(out[-1]) == ['Grand total: 3', '22 VA'] and out[-1].kind == 'grand'
+    monkeypatch.setenv('RVT_SCHED_GRANDSUM', '0')
+    out = group_rows(out_, d, 2); assert list(out[-1]) == ['Grand total: 3', ''] and out[-2].kind == 'blank'
+
+
+def test_heading_pitch_by_font(monkeypatch):
+    from rvtsheets.schedule import heading_pitch
+    monkeypatch.delenv('RVT_SCHED_HDR_PITCH', raising=False)
+    assert heading_pitch('Arial') == 1.124 and heading_pitch('Trebuchet MS') == 1.26

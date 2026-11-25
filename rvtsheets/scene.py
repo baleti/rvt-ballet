@@ -27,6 +27,21 @@ def _par(a, b, tol=1e-3):
     return abs(abs(float(np.dot(a, b))) - 1.0) < tol
 
 
+def annotation_frame(R, view_dir):
+    """frame of a nested annotation in a plan: Revit keeps it flat in the view plane (maintain annotation orientation). A face hosted fixture on
+    a wall (family z horizontal, Snowdon E010 devices) puts the symbol's x along the family x and its y along the face normal, both projected
+    into the view plane; a family already facing the view keeps its own frame."""
+    R = np.asarray(R, float); d = np.asarray(view_dir, float); d = d / (np.linalg.norm(d) or 1.0)
+    cols = [R[:, i] / (np.linalg.norm(R[:, i]) or 1.0) for i in range(3)]
+    if abs(float(cols[2] @ d)) > 1 - 1e-3: return R
+    pr = lambda v: v - (v @ d) * d
+    x = pr(cols[0]); y = pr(cols[2])
+    if np.linalg.norm(x) < 1e-6: x = np.cross(y, d)
+    if np.linalg.norm(y) < 1e-6: y = np.cross(d, x)
+    x = x / np.linalg.norm(x); y = y - (y @ x) * x; y = y / (np.linalg.norm(y) or 1.0)
+    return np.column_stack([x, y, np.cross(x, y)])
+
+
 class Walker:
     def __init__(self, f, ctx, max_depth=4):
         self.f = f; self.ctx = ctx; self.max_depth = max_depth
@@ -111,6 +126,15 @@ class Walker:
         g = gi.get('m_categoryId'); g = self.f.eid(g) if g is not None else -1
         if g == -1: g = gs
         conds = x.get('m_oConditions') or []
+        if cls == 'GGroup' and not getattr(self, '_in_frame', False) and self._face_frame_group(x):
+            # per-view-direction face outline (GGroup of four GFilter(dir comp 10) -> GLine): its curves are marked 'frame' so callers can
+            # tell them from symbolic lines (Snowdon Site A101: Revit draws none for the 'Union Station' site family; rst framing keeps them)
+            self._in_frame = True
+            try:
+                k0 = len(out['curves']); self.node(n, R, o, depth, out, gs, eid)
+                for c_ in out['curves'][k0:]: c_['frame'] = True
+            finally: self._in_frame = False
+            return
         if conds and self.is_2d(eid) and any(self.f.tagname(c.get('ptr')) == 'GConditionDir' and (c.get('obj') or {}).get('m_comp') == 0 for c in conds):
             # 2D families: GFilter(dir comp 0) -> GGroup -> 4 x GFilter(comp 10) -> GLine is a reference plane / line, never drawn in a project
             # (2020 Residential section head, break lines, lumber; the visible outlines are filled-region boundaries)
@@ -151,6 +175,7 @@ class Walker:
             out['instances'].append(sid)
             if self.f.rec(sid, 'FamilyInstance'): return               # nested hosted instances are separate elements
             self.walk_record(sid, R @ M, R @ oo + o, depth + 1, out, g)
+            if depth == 0: self._pretagging(sid, R @ M, R @ oo + o, out, eid)
             self._col = self._colstack_restore(eid)
             return
         if cls == 'GArray':
@@ -276,6 +301,37 @@ class Walker:
             pl = gf.get('m_placer') or {}
             out['fills'].append({'t': 'fill', 'loops': T, 'edge_gs': self.f.eid((fo.get('m_GInfo') or {}).get('m_categoryId')), 'pattern': self.f.eid(gf.get('m_patternId')), 'color': gf.get('m_fillColor'),
                                  'placer': pl, 'R': R.tolist(), 'gs': g, 'elem': eid, 'fill_flags': gf.get('m_flags')})
+
+    def _face_frame_group(self, x):
+        """GGroup whose children are all GFilter nodes with one direction condition of comparison 10 over a single GLine"""
+        subs = x.get('m_subNodes') or []
+        if len(subs) < 2: return False
+        for s_ in subs:
+            n_ = self._col.deref(s_)
+            if not isinstance(n_, dict) or self.f.tagname(n_.get('ptr')) != 'GFilter': return False
+            o_ = n_.get('obj') or {}; cs_ = o_.get('m_oConditions') or []
+            if len(cs_) != 1 or self.f.tagname(cs_[0].get('ptr')) != 'GConditionDir' or (cs_[0].get('obj') or {}).get('m_comp') != 10: return False
+            leaves = [self._col.deref(q) for q in o_.get('m_subNodes') or []]
+            if len(leaves) != 1 or not isinstance(leaves[0], dict) or self.f.tagname(leaves[0].get('ptr')) != 'GLine': return False
+        return True
+
+    def _pretagging(self, sid, R, o, out, eid):
+        """plan symbol of a model family: the nested generic annotation stored on the FamilySymbol as m_pretaggingGNodes (paper feet, scaled by
+        the view scale, rotating with the instance). Revit 2024 PDF Snowdon E010 plans: the device triangles. Its lines are drawn, its
+        label text ('?') and the nested family's reference lines are not. RVT_PRETAG=0 switches it off."""
+        if self.ctx.kind != 'plan' or os.environ.get('RVT_PRETAG', '1') != '1' or not self.ctx.scale: return
+        r = self.f.rec(sid, 'FamilySymbol')
+        nodes = ((r or {}).get('fields') or {}).get('m_pretaggingGNodes') if r else None
+        if not nodes: return
+        col = gfx.Collector(self.f); col.handles = {}; col._index(nodes)
+        old_col, old_2d = self._col, self.is_2d
+        self._col = col; self.is_2d = lambda e: True
+        tmp = {'curves': [], 'solids': [], 'texts': [], 'fills': [], 'instances': []}
+        Ra = annotation_frame(R, self.ctx.dir) if os.environ.get('RVT_PRETAG_FLAT', '1') == '1' else np.asarray(R, float)
+        try:
+            for n in nodes: self.node(n, Ra * float(self.ctx.scale), o, 1, tmp, None, eid)
+        finally: self._col, self.is_2d = old_col, old_2d
+        for p in tmp['curves']: p['pretag'] = True; out['curves'].append(p)
 
     def _colstack_restore(self, eid):
         rec = self.f.graphics(eid)

@@ -210,6 +210,59 @@ def class_cells(heads, classes, row0=2):
     return out
 
 
+def circuit_row_heights(hs, tail, ncirc):
+    """heights of the ncirc circuit rows: the template's own rows hs[2:tail] where it has them, then its first circuit row's height
+    (Revit 2024 PDF Snowdon E304: the 20th circuit row is 15 pt, the others 13.5; one height for all put every row below it 1.5 pt low)"""
+    own = os.environ.get('RVT_PANEL_ROWH', '1') == '1'
+    return [hs[2 + i] if own and 2 + i < tail and hs[2 + i] > 0 else hs[2] for i in range(ncirc)]
+
+
+def cell_borders(f, rows):
+    """{(row, column): (top, bottom, left, right) booleans} from the cells' m_oTableCellStyle border line styles (-1: none, a line style:
+    drawn). A cell without a style continues its left neighbour: that cell's top / bottom and its right border on both sides (Snowdon E304:
+    header value cells unstyled next to '--L-' labels -> no rules; body Circuit Description / Trip unstyled next to 'LLLL' -> full grid)."""
+    out = {}
+    for ri, rw in enumerate(rows):
+        prev = None
+        for c in sorted(((_u(c) or {}) for c in rw), key=lambda c: int(c.get('m_column') or 0)):
+            ci = int(c.get('m_column') or 0)
+            cs = _u(c.get('m_oTableCellStyle')) or {}
+            ks = ('m_borderTopLineStyle', 'm_borderBottomLineStyle', 'm_borderLeftLineStyle', 'm_borderRightLineStyle')
+            if all(cs.get(k) is None for k in ks):
+                b = (prev[0], prev[1], prev[3], prev[3]) if prev else None
+            else:
+                b = tuple(cs.get(k) is not None and f.eid(cs.get(k)) not in (-1, None) for k in ks)
+            if b is not None: out[(ri, ci)] = b
+            prev = b
+            for j in range(1, _cover(c) + 1):
+                if b is not None: out.setdefault((ri, ci + j), (b[0], b[1], False, b[3]))
+    return out
+
+
+def phase_shading(cells, hs, xs, y0, ncirc, bg, eid):
+    """inactive phase load cells: circuit row r (0-based) is on phase r mod n of the heading phases (A, B, C); the other phase columns of that
+    row (each spanning its sub-columns) get the template's m_oInactivePhaseloadStyle background (Revit 2024 PDF Snowdon E304: 756 grey 216
+    cells, 9 panels x 21 rows x 2 phases x 2 sub-columns)"""
+    ph = []
+    for rw in cells[:2]:
+        for c in rw:
+            c = _u(c) or {}
+            if (c.get('m_text') or '').strip() in ('A', 'B', 'C'):
+                ci = int(c.get('m_column') or 0); ph.append(((c['m_text'].strip()), ci, ci + 1 + _cover(c)))
+    ph.sort()
+    if len(ph) < 2: return []
+    rgb = [bg & 255, (bg >> 8) & 255, (bg >> 16) & 255]
+    out = []; yt = y0 - hs[0] - hs[1]
+    for r in range(ncirc):
+        if 2 + r >= len(hs): break
+        yb = yt - hs[2 + r]
+        for j, (_, a, b) in enumerate(ph):
+            if j == r % len(ph) or b >= len(xs): continue
+            out.append({'t': 'fill', 'loops': [[[xs[a], yt, 0], [xs[b], yt, 0], [xs[b], yb, 0], [xs[a], yb, 0]]], 'color': rgb, 'elem': eid, 'cond': [], 'layer': 'surface_fill'})
+        yt = yb
+    return out
+
+
 def prims(f, inst_id, params=None):
     """sheet prims (feet) of one PanelScheduleSheetInstance"""
     ir = f.rec(inst_id)
@@ -232,6 +285,9 @@ def prims(f, inst_id, params=None):
     if ncirc and isinstance(slots, int) and slots > 0 and os.environ.get('RVT_PANEL_SLOTROWS', '1') == '1':
         ncirc = min(ncirc, slots if sw else (slots + 1) // 2)      # a two-column panel has slots / 2 circuit rows (E301: 42 slots -> 21 rows; the segment says 22, Revit draws 21); a switchboard (m_scheduleType 1) one row per slot (E307: 12)
     out = []; x0, y = float(org[0]), float(org[1])
+    fills = []
+    ina = _u(td.get('m_oInactivePhaseloadStyle')) or {}
+    ina_bg = ina.get('m_backgroundColor')
     line = {'w': 0.085, 'rgb': [0, 0, 0], 'dash': None, 'pen': 1, 'halftone': False}
     for k, sec in enumerate(td.get('m_SectionData') or []):
         sec = _u(sec)
@@ -242,6 +298,7 @@ def prims(f, inst_id, params=None):
         cells = [(_u(rw) or {}).get('m_arrCells') or [] for rw in sec.get('m_tableCells') or []]
         sst = _u(sec.get('m_oStyle')) or {}
         ckt_cols = []; circ_rows = None
+        bcells = None                       # rows whose cell styles give the borders (circuit rows: the template's first circuit row)
         sec_heads = {}
         for rw in cells:
             for c in rw:
@@ -255,7 +312,9 @@ def prims(f, inst_id, params=None):
         if k == 1 and ncirc and len(hs) > 2:          # body: header row(s) as stored, then one row per circuit row of this placement (circuit texts not generated yet)
             def _has(rw): return any((_u(c) or {}).get('m_text') or str((_u(c) or {}).get('m_cellType')) == '2' for c in rw)
             tail = next((i for i in range(2, len(cells)) if _has(cells[i])), len(hs))      # rows after the circuit block (Total Load / Total Amps) are kept as stored
-            body = hs[:2] + [hs[2]] * ncirc + hs[tail:]; cells = cells[:2] + [[] for _ in range(ncirc)] + cells[tail:]; hs = body
+            # the template's own circuit row heights where it has them (Revit 2024 PDF Snowdon E304: the 20th circuit row is 15 pt, the rest 13.5)
+            body = hs[:2] + circuit_row_heights(hs, tail, ncirc) + hs[tail:]; bcells = cells[:2] + [cells[2] if len(cells) > 2 else []] * ncirc + cells[tail:]
+            cells = cells[:2] + [[] for _ in range(ncirc)] + cells[tail:]; hs = body
             ckt_cols = sorted(int((_u(c) or {}).get('m_column') or 0) for rw in cells for c in rw if (_u(c) or {}).get('m_text') == 'CKT')
             if os.environ.get('RVT_PANEL_CIRCUITS', '1') == '1' and (len(ckt_cols) == 2 or (sw and len(ckt_cols) == 1)):
                 heads = {}
@@ -269,17 +328,31 @@ def prims(f, inst_id, params=None):
                 for (rr, cc_, val_, ha_) in cf(circuits_by_slot(params, pv.get('Panel Name')), ncirc, heads): circ_rows.setdefault(rr, []).append((rr, cc_, val_, ha_))
         xs = [x0]
         for w in ws: xs.append(xs[-1] + w)
+        if k == 1 and ncirc and isinstance(ina_bg, int) and ina_bg != 16777215 and os.environ.get('RVT_PANEL_PHASE_SHADE', '1') == '1':
+            fills += phase_shading(cells, hs, xs, y, ncirc, ina_bg, inst_id)
         yt = y
+        bmap = cell_borders(f, bcells if bcells is not None else cells) if os.environ.get('RVT_PANEL_BORDERS', '1') == '1' else None
+        vis = [j for j in range(len(hs)) if hs[j] > 0]
         for ri, h in enumerate(hs):
             if h <= 0: continue
             yb = yt - h
-            out.append({'t': 'line', 'pts': [[xs[0], yb, 0], [xs[-1], yb, 0]], 'style': dict(line), 'elem': inst_id, 'cond': []})
+            if bmap is not None:
+                # per-cell borders (Revit 2024 PDF Snowdon E304: the header block has no inner rules, the body a full grid)
+                nxt = next((j for j in vis if j > ri), None)
+                for ci in range(1, len(ws)):
+                    a_ = bmap.get((ri, ci)); b_ = bmap.get((nxt, ci)) if nxt is not None else None
+                    if (a_ and a_[1]) or (b_ and b_[0]) or nxt is None:
+                        out.append({'t': 'line', 'pts': [[xs[ci], yb, 0], [xs[ci + 1], yb, 0]], 'style': dict(line), 'elem': inst_id, 'cond': []})
+            else: out.append({'t': 'line', 'pts': [[xs[0], yb, 0], [xs[-1], yb, 0]], 'style': dict(line), 'elem': inst_id, 'cond': []})
             covered = set()           # column boundaries inside merged cells of this row (m_coverRight: the cell spans that many more columns)
             for c in (cells[ri] if ri < len(cells) else []):
                 c = _u(c) or {}; n_ = _cover(c)
                 for j in range(1, n_ + 1): covered.add(int(c.get('m_column') or 0) + j)
             for ci in range(1, len(ws) + 1):
                 if ci in covered: continue
+                if bmap is not None and ci < len(ws):
+                    l_ = bmap.get((ri, ci - 1)); r_ = bmap.get((ri, ci))
+                    if not ((l_ and l_[3]) or (r_ and r_[2])): continue
                 out.append({'t': 'line', 'pts': [[xs[ci], yt, 0], [xs[ci], yb, 0]], 'style': dict(line), 'elem': inst_id, 'cond': []})
             for c in (cells[ri] if ri < len(cells) else []):
                 c = _u(c) or {}
@@ -328,4 +401,4 @@ def prims(f, inst_id, params=None):
         out.append({'t': 'line', 'pts': [[xs[0], y, 0], [xs[0], yt, 0]], 'style': dict(line), 'elem': inst_id, 'cond': []})
         out.append({'t': 'line', 'pts': [[xs[0], y, 0], [xs[-1], y, 0]], 'style': dict(line), 'elem': inst_id, 'cond': []})
         y = yt
-    return out
+    return fills + out

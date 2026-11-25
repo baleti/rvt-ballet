@@ -507,9 +507,10 @@ class ViewDrawer:
         t0 = time.time()
         self._cur_vid = vid; self._rep_region = None; self._rep_ids = set()
         v = self.doc['views'].get(vid) or self.doc['views'].get(str(vid))
-        ev = self.vis.effective(v)
+        ev = self.vis.effective(v); self._cur_disc = v.get("discipline")
         scale = v.get('scale') or 100
         if v.get('kind') == 'sheet': scale = 1
+        self._scale = scale
         O, X, Y, Z = self.frame(v)
         is_rcp = v.get('kind') == 'plan' and (v.get('range') or {}).get('plan_view_type') == 2
         if is_rcp and Z[2] > 0: Z = -Z                                # looking up: depth axis flipped, plan x/y unchanged
@@ -541,6 +542,7 @@ class ViewDrawer:
         meshfixed_ = set()
         occ_owner = []; carve_boxes = {}
         topo = []                    # topography surfaces (meshes, no solids): poche in sections
+        toposolids = []              # Revit 2024+ toposolids: contour lines in plans
         occluders = []               # bodies that only hide (internal graphics styles), view coordinates
         datum_ids = []
         stair_skip = set()
@@ -746,6 +748,7 @@ class ViewDrawer:
                     if wp_: prims += wp_; self.stats['wires'] += 1; continue
                 except Exception: self.stats['wire_error'] += 1
             if info['cls'] in ('SiteSurface', 'TopographySurface'): topo.append((eid, cid, ov))
+            if info['cls'] == 'Toposolid': toposolids.append((eid, cid, ov))
             anno = CAT_TYPES.get(cid) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(cid) or {}).get('parent')) == 'Annotation'
             if anno and info['cls'] == 'FamilyInstance':
                 try: prims += self.tags.instance_labels(eid, O, Mv)
@@ -827,6 +830,8 @@ class ViewDrawer:
                 if is_section and v['kind'] == 'section' and cut_w is not None and pts[:, 2].min() > cut_w + 1e-6 and not (cid == -2002000 and info['cls'] == 'CurveElem'): self.stats['curves_before_cut'] += 1; continue      # symbol lines wholly in front of the section plane (planting 18 ft before the building section)      # family symbol lines (planting) behind the far clip are not drawn
                 if cut_w is not None and not is_section and (pts[:, 2] > cut_w + 1e-6).all() and False: continue
                 lay = 'symbolic'
+                if c.get('frame') and v['kind'] == 'plan' and info['cls'] == 'FamilyInstance' and cid not in (-2001330, -2001320, -2001300) and os.environ.get('RVT_PLAN_FACE_FRAMES', '0') != '1':
+                    self.stats['plan_face_frames_skipped'] += 1; continue      # per-direction face outlines of non-structural families: not in Revit's plans (Snowdon Site A101 'Union Station')
                 if os.environ.get('RVT_NOFLAG200', '1') == '1' and cid not in (-2001330, -2001320, -2001300) and v['kind'] == 'section' and not anno and info['cls'] == 'FamilyInstance' and (c.get('flags') or 0) == 0x1088004 and len(pts) == 2:
                     self.stats['family_frame_lines'] += 1; continue      # experiment: straight family lines flagged 0x1088004 (no 0x200) in elevations (Commercial Restroom Elevation A: the toilet's 8 frame lines Revit does not draw)
                 if v['kind'] == 'plan' and not anno and info['cls'] == 'FamilyInstance' and cid not in (-2001330, -2001320, -2001300) and not (cid == -2001360 and os.environ.get('RVT_PLANT_ABOVE', '1') == '1') and cut_w is not None and (c.get('flags') or 0) & 0x80000 and not (c.get('flags') or 0) & 0x2a0 and (pts[:, 2] > cut_w + 1e-6).all():
@@ -839,7 +844,9 @@ class ViewDrawer:
                     zc = -pts[:, 2]
                     if zc.max() < rcp_under[0] - 1e-6 or zc.min() > rcp_under[1] + 1e-6: continue
                     lay = 'underlay'
-                st = res.line(c.get('gs'), cid, 'proj', eid, ov=dict(ov, halftone=True) if lay == 'underlay' else ov, annotation=anno)
+                # a model family's nested plan annotation (FamilySymbol m_pretaggingGNodes) prints with annotation pens (Revit 2024 PDF Snowdon E010
+                # device triangles 0.58 pt; the model pen at 1:384 gave 0.22 pt)
+                st = res.line(c.get('gs'), cid, 'proj', eid, ov=dict(ov, halftone=True) if lay == 'underlay' else ov, annotation=anno or (bool(c.get('pretag')) and os.environ.get('RVT_PRETAG_PEN', '1') == '1'))
                 if under_occ is not None and len(pts) > 1:
                     # plan symbols of elements in the underlay range are hidden by floors/roofs/ceilings between them and the view (looking down)
                     from shapely.geometry import LineString
@@ -1147,6 +1154,9 @@ class ViewDrawer:
                         prim.pop('fill', None)
                 prims.append(prim)
                 self.stats['cut_elements'] += 1
+        if v['kind'] == 'plan' and os.environ.get('RVT_MATCHLINES', '1') == '1':
+            try: self.matchlines(v, O, Mv, res, prims)
+            except Exception: self.stats['matchline_error'] += 1
         if topo and v['kind'] == 'plan' and not is_rcp and os.environ.get('RVT_TOPO_OUTLINE', '1') == '1':
             for eid, cid, ov in topo:
                 try: self.topo_boundary(eid, cid, ov, O, Mv, res, prims)
@@ -1218,6 +1228,10 @@ class ViewDrawer:
             except Exception as ex: self.stats['cap_error'] += 1
         # projected edges with hidden-line removal
         eps = px * 2.0
+        if toposolids and v['kind'] == 'plan' and not is_rcp and os.environ.get('RVT_TOPO_CONTOURS', '1') == '1':
+            for eid, cid, ov in toposolids:
+                try: self.toposolid_contours(eid, ov, O, Mv, db, eps, res, prims)
+                except Exception: self.stats['topo_contour_error'] += 1
         for eid, cid, T2, uvw, fid, gs, ov in clipped:
             E = _feature_edges(T2, None)
             if (cid == -2000126 or (os.environ.get('RVT_ALLSIL', '1') == '1' and cid not in SIL_SKIP)) and v['kind'] == 'section' and os.environ.get('RVT_RAILSIL', '1') == '1':
@@ -1234,11 +1248,12 @@ class ViewDrawer:
                     Es = _silhouette_edges(T2) if len(T2) <= 150000 else np.zeros((0, 2, 3))
                     if len(Es): E = np.concatenate([E, Es]) if len(E) else Es
                 except Exception: self.stats['mep_sil_error'] += 1
+            rd_ = False
             if cid == PIPE_CAT and v['kind'] == 'plan' and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_PIPE_SINGLELINE', '1') == '1':
                 # pipes at coarse / medium detail are single lines: the centre line along the pipe, on top of its own body so the body does not hide it
                 # (Revit 2024 PDF Snowdon Plumbing P100, medium detail: one green line per sanitary pipe where we drew both sides)
                 cl_ = self.pipe_centerline(eid, T2, Mv)
-                if cl_ is not None: E = cl_
+                if cl_ is not None: E = cl_; rd_ = len(cl_) > 1          # several edges: the rise / drop ring
             elif cid == CONDUIT_CAT and v['kind'] in ('plan', 'section', '3d') and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_CONDUIT_SINGLELINE', '1') == '1':
                 # conduits at coarse / medium detail are single lines in every view (Revit 2024 PDF Snowdon Electrical E000 coarse 3D: 530 conduit runs drawn as
                 # lines; the body is a smooth cylinder whose only edges are its end rings, so we drew nothing)
@@ -1260,6 +1275,7 @@ class ViewDrawer:
             if os.environ.get('RVT_EDGE_DBG') in (str(eid), 'cat%d' % cid): print('VIS', eid, len(vis), file=sys.stderr)
             if not vis: continue
             st = res.line(gs, cid, 'proj', eid, ov=ov)
+            if rd_: st = res.line(gs, cid, 'proj', eid, ov=dict(ov or {}, proj_weight=int(os.environ.get('RVT_RISEDROP_PEN', '4'))))      # Snowdon P100: rings 0.86 pt (pen 4), pipes 1.8 pt (pen 6)
             if tdb_ is not None and not wire_ and cid not in UNOBSCURED_CATS:
                 front = [(a, b) for a, b in tdb_.visible_parts(np.asarray(vis, float), eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
                 if sum(np.hypot(*(b[:2] - a[:2])) for a, b in front) < 0.98 * sum(np.hypot(*(b[:2] - a[:2])) for a, b in vis):
@@ -1957,6 +1973,10 @@ class ViewDrawer:
         if ov.get('cut_fg_pattern') is not None: return {'pattern': ov['cut_fg_pattern'], 'color': ov.get('cut_fg_color') or [0, 0, 0]}
         info = self.vis.info.info.get(eid) or {}
         if detail == 1 and cid in self.HOST_CATS:            # coarse: host objects show their type's coarse fill (or nothing); families keep material patterns
+            if getattr(self, '_cur_disc', None) in (4, 8, 16) and cid in (-2000032, -2000038, -2000035) and os.environ.get('RVT_MEP_NO_COARSE', '1') == '1':
+                # MEP discipline views do not show the coarse scale fill of floors / ceilings / roofs (Revit 2023 PDF rme_basic E101 / E301 Electrical
+                # coarse sections: the floor types' coarse 'Solid fill' black is not drawn, only the cut outline; walls keep their solid fill)
+                self.stats['mep_no_coarse_fill'] += 1; return None
             cs_ = self._compound_of(eid)
             if cs_ is not None:                              # the coarse fill lives in the type's compound structure (basement concrete walls)
                 pid_ = self.f.eid(cs_.get('m_coarseScaleFillPatternElemId'))
@@ -2003,7 +2023,16 @@ class ViewDrawer:
         Q = P - np.outer(t, d); c = Q.mean(0)
         rad = float(np.sqrt(((Q - c) ** 2).sum(1)).max())
         a, b = c + t.min() * d, c + t.max() * d
-        if np.hypot(*(b[:2] - a[:2])) < 1e-6: return None          # vertical pipe: a point in plan (Revit draws the rise / drop symbol, not this)
+        if np.hypot(*(b[:2] - a[:2])) < 1e-6:
+            # vertical pipe: a point in plan. Revit draws the single-line rise / drop symbol, a circle 1/8" across on paper (Revit 2024 PDF Snowdon
+            # Plumbing P100 at 1/8" = 1'-0": 9 pt circles on every riser)
+            if cls != 'RbsPipeCurve' or not getattr(self, '_scale', None) or os.environ.get('RVT_PIPE_RISEDROP', '1') != '1': return None
+            r_ = float(os.environ.get('RVT_RISEDROP_IN', '0.125')) / 2 / 12 * self._scale
+            top = float(max(a[2], b[2])) + rad + 1e-4
+            th = np.linspace(0, 2 * np.pi, 25)
+            ring = np.stack([c[0] + r_ * np.cos(th), c[1] + r_ * np.sin(th), np.full_like(th, top)], 1)
+            self.stats['pipe_risedrop'] += 1
+            return np.stack([ring[:-1], ring[1:]], 1)
         lift = np.array([0, 0, rad + 1e-4])
         return np.array([[a + lift, b + lift]])
 
@@ -2089,6 +2118,87 @@ class ViewDrawer:
                 except Exception: d = None
             memo[tid] = d
         return memo[tid]
+
+    def matchlines(self, v, O, Mv, res, prims):
+        """matchlines (category Matchline -2000193) in plan views: the lines of the matchline's sketch (its own record keeps no graphics) in
+        the Matchline object style (Revit 2023 PDF rme_basic E201: two heavy dashed lines across the Level 2 lighting plan)"""
+        if -2000193 in self.vis.hidden_categories(self.vis.effective(v))[0]: return
+        for r in self.f.recs('Matchline') or []:
+            fl = r.get('fields') or {}
+            if str(fl.get('m_isHidden', '0')) == '1': continue
+            sk = self.f.eid(fl.get('m_sketchId'))
+            g = self.f.graphics(sk) if sk not in (None, -1) else None
+            if not g: continue
+            segs = []
+            def walk(n):
+                o = n.get('obj') if isinstance(n, dict) and 'obj' in n else n
+                if not isinstance(o, dict): return
+                if self.f.tagname(n.get('ptr')) == 'GLine' and 'm_origin' in o:
+                    a, b = (o.get('m_endParams') or [0, 0])[:2]; P0 = np.asarray(o['m_origin'], float); d = np.asarray(o['m_dirVec'], float)
+                    segs.append((P0 + a * d, P0 + b * d))
+                for s_ in o.get('m_subNodes') or []: walk(s_)
+            walk({'obj': g['fields'], 'ptr': 0})
+            if not segs: continue
+            st = res.line(None, -2000193, 'proj', r['id'])
+            for a, b in segs:
+                ua, ub = (a - O) @ Mv.T, (b - O) @ Mv.T
+                prims.append({'t': 'line', 'pts': [ua[:2].tolist(), ub[:2].tolist()], 'style': st, 'elem': r['id'], 'layer': 'annotation'})
+            self.stats['matchlines'] += len(segs)
+
+    def contour_ranges(self):
+        """[(start, step, stop or None, subcategory)] of the ContourSpacingElem records in use (Snowdon Site 2024: primary every 10 ft,
+        subcategory -2001342; secondary every 1 ft, -2001343)"""
+        if getattr(self, '_contour_ranges', None) is None:
+            out = []
+            for r in self.f.recs('ContourSpacingElem') or []:
+                fl = r.get('fields') or {}
+                if str(fl.get('m_useThisRange')) not in ('1', 'True'): continue
+                o = ob(fl.get('m_oRange')) or {}
+                st = float(o.get('m_step') or 0)
+                if st <= 0: continue
+                stop = float(o.get('m_stop') or 0)
+                out.append((float(o.get('m_start') or 0), st, stop if stop > (o.get('m_start') or 0) else None, self.f.eid(o.get('m_subcategoryId'))))
+            out.sort(key=lambda t: -t[1])               # coarser (primary) first: a level on both draws as primary
+            self._contour_ranges = out
+        return self._contour_ranges
+
+    def toposolid_contours(self, eid, ov, O, Mv, db, eps, res, prims):
+        """plan contour lines of a Revit 2024 toposolid: its upward faces cut by horizontal planes at the contour ranges' elevations, hidden
+        by what covers them (Revit 2024 PDF Snowdon Site A101; the toposolid's saved graphics hold no contour curves)"""
+        import rvt_elemmesh as E
+        T = np.asarray(E.element_mesh(self.f.g, eid).get('tris') or [], float).reshape(-1, 3, 3)
+        if not len(T): return
+        n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); nn = np.linalg.norm(n, axis=1)
+        T = T[(nn > 1e-12) & (n[:, 2] > 0.05 * np.maximum(nn, 1e-12))]
+        if not len(T): return
+        # sliver fans (a non-planar face triangulated from one vertex by the mesh reader) span the whole site: contour lines from them fan out
+        # across it (A101); surveyed topo triangles are small, so drop triangles far longer than the median
+        L = np.max([np.linalg.norm(T[:, i] - T[:, (i + 1) % 3], axis=1) for i in range(3)], axis=0)
+        k_ = float(os.environ.get('RVT_TOPO_MAXEDGE_K', '20'))
+        cap_ = float(os.environ.get('RVT_TOPO_MAXEDGE_FT', '60'))
+        if k_ > 0 and len(L) > 20: lim_ = k_ * float(np.median(L)); T, L = T[L <= lim_], L[L <= lim_]
+        if cap_ > 0: T = T[L <= cap_]
+        if not len(T): return
+        zlo, zhi = T[:, :, 2].min(), T[:, :, 2].max()
+        done = set()
+        for start, step, stop, sub in self.contour_ranges():
+            k0 = int(np.ceil((zlo - start) / step - 1e-9)); k1 = int(np.floor((zhi - start) / step + 1e-9))
+            if k1 - k0 > 2000: continue
+            st = res.line(None, sub if sub not in (None, -1) else -2001079, 'proj', eid, ov=ov)
+            segs = []
+            for k in range(k0, k1 + 1):
+                z = start + k * step
+                if stop is not None and z > stop + 1e-9: break
+                if round(z, 6) in done: continue
+                done.add(round(z, 6))
+                m_ = (T[:, :, 2].min(1) <= z) & (T[:, :, 2].max(1) >= z)
+                if m_.any(): segs += _plane_section(T[m_], np.array([0, 0, 1.0]), z)
+            if not segs: continue
+            S3 = np.asarray([[a, b] for a, b in segs], float).reshape(-1, 2, 3)
+            uvw = (S3 - O) @ Mv.T
+            vis = [(a, b) for a, b in db.visible_parts(uvw, eps) if np.hypot(*(b[:2] - a[:2])) > 1e-6]
+            if vis: prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': st, 'elem': eid, 'layer': 'projection'})
+            self.stats['topo_contours'] += len(vis)
 
     def topo_boundary(self, eid, cid, ov, O, Mv, res, prims):
         """plan views: the outline of a topography surface (edges used by one triangle of its mesh: outer boundary, sub-region and pad holes) as lines in the
