@@ -25,6 +25,24 @@ def depth(path):
         if t and t[0] == h: d = int(t[1]) if len(t) > 1 else 1
     return d
 
+def leading_new(path):
+    """c4x-rvtdiff 385: number of leading element headers whose ids all exceed every other id (the elements a Revit save or our add put at the FRONT of the chain). A new header+record must be placed AFTER them (Revit's own order): VM-verified skips 0 (Revit no-edit bases), 2 (Revit-made 2-wall base, 2026), 1 and 2 (writer chains, 2024). Skip 0 there mispairs bounding boxes silently."""
+    import sys
+    for d in (os.path.expanduser('~/rvt-research/edit-lab'), os.path.expanduser('~/rvt-research/write-lab')):
+        if d not in sys.path: sys.path.insert(0, d)
+    import recwalk
+    w, _ = recwalk.walk(path); ids = [i for i in w if i < (1 << 48)]
+    return _lead(ids)
+
+def _lead(ids):
+    suf = [0] * (len(ids) + 1)
+    for k in range(len(ids) - 1, -1, -1): suf[k] = max(suf[k + 1], ids[k])
+    mn = 1 << 60
+    for n in range(1, len(ids)):
+        mn = min(mn, ids[n - 1])
+        if mn > suf[n]: return n      # smallest prefix that sits above everything after it
+    return 0
+
 def known(path): return depth(path) > 0
 
 def record(path, src=None):
@@ -36,6 +54,9 @@ def refuse_if_chained(src):
     """exit text for the caller, or None"""
     if os.environ.get('RVT_ADD_CHAINED_FORCE') == '1': return None
     d = depth(src)
+    if d == 0:      # a Revit-made file can carry its own new elements at the front (Revit-made 2-wall base: skip 0 mispaired every bounding box in the VM, 384)
+        try: d = leading_new(src)
+        except Exception: d = 0
     if 1 <= d <= 2 and os.environ.get('RVT_ADD_CHAIN2') == '1':      # depth 1 (second add, 379) and depth 2 (third add, 381) VM-verified; skips = number of earlier writer adds
               # c4x-rvtdiff 379: ONE chained add is VM-verified when header AND record go after the first writer add (Revit's own order A,B); opt-in
         os.environ['HDR_SKIP'] = os.environ['REC_SKIP'] = str(d); return None

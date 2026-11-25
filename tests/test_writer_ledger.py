@@ -31,3 +31,8 @@ def test_chain2_opt_in_sets_skips(tmp_path, monkeypatch):
     assert L.refuse_if_chained(str(b)) is None and os.environ['HDR_SKIP'] == '2' and os.environ['REC_SKIP'] == '2'   # third add VM-verified (381)
     monkeypatch.delenv('HDR_SKIP'); monkeypatch.delenv('REC_SKIP')
     assert 'REFUSED' in L.refuse_if_chained(str(c))                  # depth 3 (fourth add) unverified: refused
+
+def test_lead_rule():
+    assert L._lead([10, 11, 3, 5, 2]) == 2          # two new ids in front, all above the rest
+    assert L._lead([3, 5, 2, 4]) == 0               # nothing above everything after it
+    assert L._lead([11, 12, 13, 3, 5]) == 3
