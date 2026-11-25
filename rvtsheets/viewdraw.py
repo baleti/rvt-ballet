@@ -64,6 +64,13 @@ def plan_mat_solid(cid, is_rcp):
     return not is_rcp and cid in (-2001320, -2001330, -2001300) and os.environ.get('RVT_PLAN_MAT_SOLID', '1') == '1'
 
 
+def fnd_hidden_dashed(v):
+    """structural plans that show hidden lines (m_showHiddenLinesVal 1 by discipline, 2 all): covered foundation edges are dashed
+    (RVT_FND_HIDDEN=0: off, every edge solid as before)"""
+    return (v.get('kind') == 'plan' and v.get('discipline') == 2 and ((v.get('display') or {}).get('m_model') or {}).get('m_showHiddenLinesVal') in (1, 2)
+            and os.environ.get('RVT_FND_HIDDEN', '1') == '1')
+
+
 def struct_frame_nofloor(v, is_rcp):
     """structural-discipline plans judge framing edges against a depth buffer without floors (RVT_STRUCT_FRAME_NOFLOOR=0: off)"""
     return v.get('kind') == 'plan' and not is_rcp and v.get('discipline') == 2 and os.environ.get('RVT_STRUCT_FRAME_NOFLOOR', '1') == '1'
@@ -967,6 +974,7 @@ class ViewDrawer:
                 if v['kind'] == 'plan' and cid == -2000151 and info['cls'] == 'FamilyInstance' and ((c.get('flags') or 0) & 0x1088000) == 0x1088000 and not (c.get('flags') or 0) & 0x8000000 and ((v.get('display') or {}).get('m_model') or {}).get('m_showHiddenLinesVal') != 2: continue      # generic-model families' hidden-line geometry in plans (Snowdon L4 precision .974 -> .998, L2 .959 -> .971, recall -0.2..-0.7)
                 pr = {'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': lay}
                 if v['kind'] == '3d' and not anno and len(pts) > 1: pr['_b'] = np.stack([pts[:-1], pts[1:]], 1)
+                if cid == -2001300 and fnd_hidden_dashed(v): pr['_fz'] = pts[:, 2].tolist()      # judged against the foundation buffer after the edges
                 if is_section and not anno and len(pts) > 1 and (cid not in UNOBSCURED_CATS or (v.get('view_type') == -1 and os.environ.get('RVT_REBAR_OCC', '1') == '1')):
                     pr['_w'] = pts             # depth-tested below (elevations/sections)
                     if cid in (-2000023, -2000014): pr['_eps'] = 1.5      # doors/windows sit recessed inside the wall thickness
@@ -1383,6 +1391,24 @@ class ViewDrawer:
             if os.environ.get('RVT_EDGE_DBG') in (str(eid), 'cat%d' % cid): print('EDGES', eid, cid, gs, len(T2), len(E), np.round(T2.reshape(-1, 3).min(0), 2).tolist(), np.round(T2.reshape(-1, 3).max(0), 2).tolist(), file=sys.stderr)       # debug: per-solid edge count before the hidden-line test
             if cid in UNOBSCURED_CATS or (cid == -2001300 and v['kind'] == 'plan' and (v.get('range') or {}).get('bottom') is not None and (self.vis.info.bbox(eid) is not None) and self.vis.info.bbox(eid)[1][2] >= v['range']['bottom'] - 1e-6 and self.vis.info.bbox(eid)[1][2] >= (v['range'].get('cut') or 0) - 12.0):                 # rebar: drawn through its host (Revit 'view unobscured' in the sample views); foundation slabs inside a plan's primary range show through the slab above them (Snowdon Parking pile caps / strip footings)
                 vis = [(a, b) for a, b in E if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
+                if cid == -2001300 and fnd_hidden_dashed(v):
+                    # structural plans showing hidden lines by discipline: the parts of a foundation that something covers (piles under
+                    # their cap) are drawn in the hidden style, only what the depth test sees stays solid (Revit 2023 PDF rst_advanced S-1.0
+                    # '01 - Entry Level': dashed pile circles inside the caps, 0.28 pt)
+                    hst_ = res.line(gs, cid, 'proj', eid, ov=dict(ov or {}, proj_weight=1, proj_pattern=self._hidden_pattern()))
+                    if vis: prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': hst_, 'elem': eid, 'layer': 'projection'})
+                    # foundations are not occluders of the view buffer: the element's own body (the cap over its piles) decides
+                    try:
+                        if getattr(self, '_fnd_db_vid', None) is not vid:
+                            # all foundation solids of the view (piles are separate nested instances under their cap)
+                            self._fnd_db_vid = vid; self._fnd_db = None
+                            Us_ = [np.asarray(T_, float).reshape(-1, 3, 3) for e_, c_, T_, *_ in clipped if c_ == -2001300]
+                            if Us_:
+                                U_ = np.concatenate(Us_); lo_ = U_.reshape(-1, 3).min(0); hi_ = U_.reshape(-1, 3).max(0)
+                                self._fnd_db = DepthBuffer(lo_[0] - px, lo_[1] - px, hi_[0] + px, hi_[1] + px, px); self._fnd_db.add(U_)
+                        if self._fnd_db is not None: vis = [(a, b) for a, b in self._fnd_db.visible_parts(E, eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
+                    except Exception: self.stats['foundation_self_hlr_error'] += 1
+                    self.stats['foundation_hidden_dashed'] += 1
             elif wire_: vis = [(a, b) for a, b in E if np.hypot(*(b[:2] - a[:2])) > px * 0.5]      # wireframe display: nothing hides an edge
             elif dbnf_ is not None and cid == -2001320: vis = [(a, b) for a, b in dbnf_.visible_parts(E, eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
             else: vis = [(a, b) for a, b in db.visible_parts(E, eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]      # end-on edges collapse to points
@@ -1399,6 +1425,20 @@ class ViewDrawer:
                     vis = front
                     if not vis: continue
             prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': st, 'elem': eid, 'layer': 'projection', '_b': np.asarray(vis, float)})
+        if getattr(self, '_fnd_db_vid', None) is vid and getattr(self, '_fnd_db', None) is not None:
+            # foundation symbolic lines under another foundation (pile centre crosses under the cap): not drawn (rst_advanced S-1.0)
+            keep_ = []
+            for p_ in prims:
+                fz_ = p_.pop('_fz', None)
+                if fz_ is None: keep_.append(p_); continue
+                P3_ = np.column_stack([np.asarray(p_['pts'], float), np.asarray(fz_, float)])
+                segs_ = np.stack([P3_[:-1], P3_[1:]], 1)
+                vis_ = [(a, b) for a, b in self._fnd_db.visible_parts(segs_, eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
+                if not vis_: self.stats['foundation_lines_covered'] += 1; continue
+                keep_.append(dict(p_, t='segs', segs=[[a[:2].tolist(), b[:2].tolist()] for a, b in vis_]) if len(vis_) != len(segs_) else p_)
+            prims[:] = keep_
+        else:
+            for p_ in prims: p_.pop('_fz', None)
         # surface patterns of the visible faces (brick, shingles, block...): face material -> Material.surface_pattern, hatched on the
         # projected front-facing triangles, kept where the depth test says the face is visible (sample points of the hatch lines)
         if v['kind'] in ('section', '3d', 'plan') and scale <= 200:
@@ -1948,6 +1988,12 @@ class ViewDrawer:
             for k in range(3): seg(zig[k], zig[k + 1], st_solid, 'cutmark')
             seg(zig[3], (xor_, cy + (xor_ - cx) * K), st_solid, 'cutmark')
         return out, set(runs) | set(sups) | {eid}
+
+    def _hidden_pattern(self):
+        for want in ('Hidden', 'Hidden 3/32"', 'Hidden 1/8"', 'Hidden 3mm'):
+            for k, lp in self.doc['line_patterns'].items():
+                if str(lp.get('name')) == want: return k
+        return None
 
     def _overhead_pattern(self):
         for k, lp in self.doc['line_patterns'].items():
