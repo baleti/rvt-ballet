@@ -7,7 +7,7 @@ here, p, stop = sys.argv[1], sys.argv[2], int(sys.argv[3]); sys.path.insert(0, h
 os.environ.setdefault('RVTBALLET_EDIT_BACKEND', 'rvtedit')
 from rvtballet import save
 if os.environ.get("KILL_WIDEN_YEAR"):      # research only: year gate widened in this child process (shipped gate unchanged)
-    from savegate import adapters; adapters.RVT_WRITABLE = adapters.RVT_WRITABLE + (os.environ["KILL_WIDEN_YEAR"],)
+    from savegate import adapters; adapters.RVT_WRITABLE = adapters.RVT_WRITABLE + (os.environ["KILL_WIDEN_YEAR"],); adapters.RVT_CONTENTS_LAYOUT.setdefault(os.environ["KILL_WIDEN_YEAR"], 26); adapters.RVT_RECORD_SIZES.setdefault(os.environ["KILL_WIDEN_YEAR"], {12})      # 2017-2019 samples: Contents byte 4 = 26 (15/15 corpus files)
 if os.environ.get("KILL_LEGACY_LAYOUT"):      # research only: bypass the pre-2024 record-layout refusal in this child
     from savegate import adapters; adapters._first_member_record_sizes = lambda s: {16}
 ss = save.SaveSessions(); ss.doc("m1", p)
