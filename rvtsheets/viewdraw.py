@@ -58,6 +58,11 @@ def _clip_tris_halfspace(T, n, d):
     return np.concatenate([o for o in out if len(o)]) if any(len(o) for o in out) else T[:0]
 
 
+def struct_frame_nofloor(v, is_rcp):
+    """structural-discipline plans judge framing edges against a depth buffer without floors (RVT_STRUCT_FRAME_NOFLOOR=0: off)"""
+    return v.get('kind') == 'plan' and not is_rcp and v.get('discipline') == 2 and os.environ.get('RVT_STRUCT_FRAME_NOFLOOR', '1') == '1'
+
+
 def _plane_section(T, n, d):
     """segments where triangles T cross the plane x.n = d"""
     s = T @ n - d
@@ -1049,6 +1054,9 @@ class ViewDrawer:
             bx = [max(bx[0], cr[0] - mg), max(bx[1], cr[1] - mg), min(bx[2], cr[2] + mg), min(bx[3], cr[3] + mg)]
             if bx[0] >= bx[2] or bx[1] >= bx[3]: bx = [P[:, 0].min(), P[:, 1].min(), P[:, 0].max(), P[:, 1].max()]
         db = DepthBuffer(bx[0], bx[1], bx[2], bx[3], px)
+        # structural plans: floors do not hide framing (rst_basic 2023 S101 Level 1: Revit draws the joists of a joist system under the 0.33 ft
+        # slab, as it draws framing symbolic lines there); a second buffer without floors judges framing edges
+        dbnf_ = DepthBuffer(bx[0], bx[1], bx[2], bx[3], px) if struct_frame_nofloor(v, is_rcp) else None
         tdb_ = None; tdb_t = 100.0
         noocc_all_ = os.environ.get('RVT_NOOCC') == 'all'; noocc_ = {int(x) for x in os.environ.get('RVT_NOOCC', '').split(',') if x and x != 'all'}
         single_ = v['kind'] == 'plan' and (ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_PIPE_SINGLELINE', '1') == '1'
@@ -1067,12 +1075,16 @@ class ViewDrawer:
             if c[1] == -2000011 and c[0] in cw_occ_: self.stats['curtain_wall_not_occluder'] += 1; continue      # curtain wall host sheet: no body in Revit, its panels / mullions hide (2021 Technical school stair section: three curtain walls hid the stairs, railings, furniture beyond)
             if c[1] == -2003500 and v['kind'] == 'section': continue        # stacked-wall parents duplicate their child walls (and cover curtain-wall storefronts): not occluders (Commercial east/south elevation DXF R 0.66/0.69 -> 0.80/0.85)
             self.stats['occluder_cat %s' % c[1]] += 1
-            db.add(self._carve_tris(c[2], carve_boxes[c[0]]) if c[0] in carve_boxes else c[2])
+            T_ = self._carve_tris(c[2], carve_boxes[c[0]]) if c[0] in carve_boxes else c[2]
+            db.add(T_)
+            if dbnf_ is not None and c[1] != -2000032: dbnf_.add(T_)
         for T in ([] if os.environ.get('RVT_NOOCC2') else occluders):
             if sbox_ is not None: T = _clip_section_box_view(T, sbox_, O, Mv)
             if cut_w is not None: T = _clip_tris_halfspace(T, np.array([0, 0, 1.0]), cut_w)
             if wf is not None and wf > -1e8: T = _clip_tris_halfspace(T, np.array([0, 0, -1.0]), -wf)
-            if len(T): db.add(T)
+            if len(T):
+                db.add(T)
+                if dbnf_ is not None: dbnf_.add(T)
         caps = []; cap_eids_ = []
         # cut regions
         if cut_w is not None:
@@ -1271,6 +1283,7 @@ class ViewDrawer:
             if cid in UNOBSCURED_CATS or (cid == -2001300 and v['kind'] == 'plan' and (v.get('range') or {}).get('bottom') is not None and (self.vis.info.bbox(eid) is not None) and self.vis.info.bbox(eid)[1][2] >= v['range']['bottom'] - 1e-6 and self.vis.info.bbox(eid)[1][2] >= (v['range'].get('cut') or 0) - 12.0):                 # rebar: drawn through its host (Revit 'view unobscured' in the sample views); foundation slabs inside a plan's primary range show through the slab above them (Snowdon Parking pile caps / strip footings)
                 vis = [(a, b) for a, b in E if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
             elif wire_: vis = [(a, b) for a, b in E if np.hypot(*(b[:2] - a[:2])) > px * 0.5]      # wireframe display: nothing hides an edge
+            elif dbnf_ is not None and cid == -2001320: vis = [(a, b) for a, b in dbnf_.visible_parts(E, eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
             else: vis = [(a, b) for a, b in db.visible_parts(E, eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]      # end-on edges collapse to points
             if os.environ.get('RVT_EDGE_DBG') in (str(eid), 'cat%d' % cid): print('VIS', eid, len(vis), file=sys.stderr)
             if not vis: continue
