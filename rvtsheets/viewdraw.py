@@ -1238,6 +1238,11 @@ class ViewDrawer:
                 if cid in (DUCT_CAT, DUCT_FITTING_CAT, FLEX_DUCT_CAT) and v['kind'] in ('plan', 'section') and (ov.get('detail_level') or ev.get('detail_level') or 2) == 1 \
                         and os.environ.get('RVT_DUCT_SINGLELINE', '1') == '1':
                     self.stats['duct_singleline_cut_skipped'] += 1; continue      # coarse ducts are single lines: no cut region (rme_basic E101)
+                if cid in (PIPE_CAT, PIPE_FITTING_CAT) and v['kind'] == 'plan' and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 \
+                        and os.environ.get('RVT_PIPE_SINGLELINE', '1') == '1' and os.environ.get('RVT_PIPE_SINGLELINE_NOCUT', '1') == '1':
+                    # single-line pipes (coarse / medium plans) are drawn as centre lines only: no cut region. A sloped sanitary pipe crossing the
+                    # cut plane otherwise prints a long tapered sliver outline (Revit 2024 PDF Snowdon Plumbing P100 L0 sanitary: none)
+                    self.stats['pipe_singleline_cut_skipped'] += 1; continue
                 segs = _plane_section(uvw, np.array([0, 0, 1.0]), cut_w)
                 if not segs: continue
                 st = res.line(gs, cid, 'cut', eid, ov=ov)
