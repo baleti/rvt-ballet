@@ -855,9 +855,22 @@ def _dependents_refusal(path, ops, where):
     return True
 
 
-def apply_ops(path, dest, ops, mode='auto', workers=None):
+def _edit_layer_refusal(path, ops):
+    """c4x-opusyears 151: trial-replay the ops through the product edit layer (edit.apply_full, the same replay save.add_edit runs before an edit is
+    recorded). The segment writer's own set_num only had the wall-height pid check, so a direct apply_ops / save_in_place (segedit CLI) wrote what
+    edit.py refuses: floor/wall/ceiling/roof offsets (stale Floor.m_bottom/m_top: Revit VM, Structural 2024 floor 621720), Level Int parameters, and
+    numbers on a TYPE that placed elements use (stale instances). The product hook passes prechecked=True (its ops were replayed at add time)."""
+    from rvtballet import edit
+    try: edit.apply_full(open(path, 'rb').read(), [edit.validate_op(dict(o, **({'dz': o.get('dz', 0.0)} if o.get('op') == 'move' else {}))) for o in ops])
+    except edit.EditError as e: raise Refused('refused by the edit layer: %s; nothing was written' % e)
+    except Exception as e: raise Refused('the edit layer could not replay these edits on the file (%s: %s); nothing was written' % (type(e).__name__, str(e)[:160]))
+
+
+def apply_ops(path, dest, ops, mode='auto', workers=None, prechecked=False):
     """ops: dicts like edit.py's ({'op': 'set_string', 'eid', 'pid' | 'param', 'value', 'expect'?}, {'op': 'move', 'eid', 'dx', 'dy', 'dz'}, {'op': 'rotate', 'eid', 'deg'})"""
-    ops = _validated(ops); _dependents_refusal(path, ops, 'in a SAVE AS copy'); t0 = time.time(); s = Session(path, part=partition_of(path, sorted({o['eid'] for o in ops}), workers), workers=workers)
+    ops = _validated(ops); _dependents_refusal(path, ops, 'in a SAVE AS copy')
+    if not prechecked: _edit_layer_refusal(path, ops)
+    t0 = time.time(); s = Session(path, part=partition_of(path, sorted({o['eid'] for o in ops}), workers), workers=workers)
     _apply(s, ops)
     info = s.write(dest, mode=mode)
     info['total_seconds'] = round(time.time() - t0, 3); info['members_inflated'] = len(s.J.touched); info['members_total'] = len(s.sp.mem)
@@ -953,7 +966,7 @@ def clean_mark(sha, why):
     os.replace(t, os.path.join(d, sha))
 
 
-def save_in_place(path, ops, mode='auto', workers=None, force=False, keep=20, expect_sha=None):
+def save_in_place(path, ops, mode='auto', workers=None, force=False, keep=20, expect_sha=None, prechecked=False):
     """SAVE! through the segment writer: gate (savegate gate file, per format/version), lock, conflict checks, backup (hash-verified copy), atomic rename,
     post-commit hash check. The output is built as a temp file next to the source (clone + rewritten sectors) and verified before anything is replaced.
     Needs RVTBALLET_ALLOW_OVERWRITE=1 and an open gate (SAVEGATE_GATE for tests). Move/rotate in place are refused here: their dependents check
@@ -985,6 +998,7 @@ def save_in_place(path, ops, mode='auto', workers=None, force=False, keep=20, ex
     if os.environ.get('RVTBALLET_ALLOW_GROUP_EDIT') != '1':
         mem = group_and_option(s, sorted({o['eid'] for o in ops}))
         if mem: e0 = sorted(mem)[0]; raise Refused('element %d is part of a group or design option (%s)' % (e0, '; '.join(mem[e0])))
+    if not prechecked: _edit_layer_refusal(path, ops); tm['edit_layer'] = round(time.time() - t0, 3)      # after the damage and group checks (their refusals name the real reason), before anything is written
     _apply(s, ops)
     tm['edit'] = round(time.time() - t0, 3)
     patches, delta, info = s.build(mode); pages = list(s.new_stream_pages(patches, delta))
@@ -1045,11 +1059,11 @@ def product_save(ss, mid, src, dest=None, force=False):
         if dest is None:
             _save._cloud_gate(src); _save._network_gate(src)
             d = ss.doc(mid, src); path = os.path.realpath(d.path)
-            info = save_in_place(path, ops, force=force, expect_sha=d.fingerprint.sha256)
+            info = save_in_place(path, ops, force=force, expect_sha=d.fingerprint.sha256, prechecked=True)
             out_path, out_sha, bk = path, info['sha256'], info['backup']
         else:
             _save._cloud_gate(src, dest); _save.check_dest(dest, src)
-            info = apply_ops(src, dest, ops); out_path, bk = dest, None; out_sha = _sha256_file(dest)
+            info = apply_ops(src, dest, ops, prechecked=True); out_path, bk = dest, None; out_sha = _sha256_file(dest)
     except Refused as e:
         fb[mid] = str(e); return None
     r = {'ok': True, 'dest': out_path, 'size': os.path.getsize(out_path), 'sha256': out_sha[:12], 'backup': bk, 'version': info.get('version') or file_version(out_path),

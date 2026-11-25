@@ -225,7 +225,7 @@ def test_regression_untouched_member_tail_on_rewritten_page(tmp_path, monkeypatc
         return real(data, N)
     monkeypatch.setattr(ecc, "parity", bad)
     with pytest.raises(segedit.Refused, match="outside the edited members|untouched member"):
-        segedit.apply_ops(SRC, str(tmp_path / "o.rvt"), [dict(op="set_string", eid=EID, param="Mark", value="x")], mode="fit")
+        segedit.apply_ops(SRC, str(tmp_path / "o.rvt"), [dict(op="set_string", eid=EID, param="Mark", value="x")], mode="fit", prechecked=True)      # c4x 151: the injected fault must hit the segment writer, not the edit-layer trial replay (which also computes page ECC)
     assert st["done"] and not os.path.exists(tmp_path / "o.rvt")
 
 
