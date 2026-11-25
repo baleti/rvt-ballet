@@ -215,6 +215,15 @@ def _hatch_w(doc, scale):
     except Exception:
         return 0.1
 
+
+def datum_cat(ie):
+    """category of an element's prims: its own, or for an uncategorised Level / Grid without a type (rst_basic 'Level 1', id 311: cat -1) the
+    class category, as Visibility.elements treats it (Revit's 2022 PDF of the column schedule S205 draws that level); RVT_DATUM_NOCAT=0: as stored"""
+    c = ie.get('cat')
+    if c in (None, -1) and ie.get('cls') in ('Level', 'Grid') and not ie.get('type') and os.environ.get('RVT_DATUM_NOCAT', '1') == '1':
+        c = {'Level': -2000240, 'Grid': -2000220}[ie['cls']]
+    return c
+
 class _ScaledFont:
     """a substitute font whose advances are scaled to the missing font's (measured mean width ratio on typical Revit label strings)"""
     def __init__(self, f, k): self.f, self.k = f, k
@@ -1708,7 +1717,7 @@ class ViewDrawer:
             e = p.get('elem')
             if e is None: continue
             if 'cat' not in p:
-                c = (info.get(e) or {}).get('cat')
+                c = datum_cat(info.get(e) or {})
                 if c is not None and c != INVALID: p['cat'] = c
             p.setdefault('paper', p.get('layer') in self.PAPER_LAYERS)
             if 'part' not in p:

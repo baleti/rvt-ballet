@@ -569,7 +569,9 @@ class Visibility:
         _hide = {int(x) for x in os.environ.get('RVT_DBG_HIDE', '').split(',') if x.strip()}      # debug: element ids left out of every view
         for eid, e in self.info.info.items():
             if _hide and eid in _hide: why[eid] = 'dbg_hide'; continue
-            if not e['has_header'] and e['cls'] in ('Level', 'Grid') and not e['type']:
+            # ... and datums with a header but no category (rst_basic 'Level 1', id 311: cat -1, vflags 0xffff8000) the same way: Revit's 2022 PDF
+            # of the graphical column schedule S205 draws Level 1 / 0 in every segment (RVT_DATUM_NOCAT=0: left uncategorised)
+            if e['cls'] in ('Level', 'Grid') and not e['type'] and (not e['has_header'] or (e.get('cat') in (-1, None) and os.environ.get('RVT_DATUM_NOCAT', '1') == '1')):
                 # some datums (2020 Residential level 'first floor') have no element header: category from the class, shown by default
                 e = dict(e, cat={'Level': -2000240, 'Grid': -2000220}[e['cls']], vflags=1, has_header=True)
             prim_ = v.get('primary') if os.environ.get('RVT_DEPENDENT', '1') == '1' else None

@@ -224,8 +224,11 @@ def rebuild(dr_, f, v, prims, vd=None):
             if fn0: t['font'] = fn0
             t['bold'] = bool(at0.get('m_bBold')); t['italic'] = bool(at0.get('m_bItalic'))
             t.pop('layer', None); t['layer'] = 'text'; out.append(t)
+        # Revit's 2022 PDF of rst_basic S205 writes each strip's level texts from the LOWEST level up (Foundation, Level Lower, Level 1 ...): the
+        # same order keeps an elevation and the next level's name, which overlap on paper, separate words (RVT_GCS_TEXTUP=0: top down)
+        order_ = list(reversed(shown)) if os.environ.get('RVT_GCS_TEXTUP', '1') == '1' else shown
         for x0 in (xl, xr + xrr):
-            for lv in shown:
+            for lv in order_:
                 names_ = lv['texts']
                 if len(names_) >= 2:
                     for rep_ in range(2 if dbl else 1):
