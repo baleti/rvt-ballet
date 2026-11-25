@@ -161,7 +161,7 @@ def _save_as(doc, new_bytes, dest, manifest, overwrite, verify):
         if dm: rep.setdefault('warnings', []).append('the SOURCE file is damaged (%d problem(s), first: %s); the copy carries the same damage and is not confirmed to open in the application' % (len(dm), dm[0]))
     backup = None
     try:
-        if os.path.exists(long_path(dest)):
+        if overwrite and os.path.exists(long_path(dest)):      # c6x-rvtwrite 117: without overwrite a file that appeared during the (long) verify must not be replaced: link_new refuses it
             backup = make_backup(dest, doc.cfg.backup_keep, doc.cfg.backup_max_bytes)
             atomic.commit_temp(tmp, dest)
         else:
