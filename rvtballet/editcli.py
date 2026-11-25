@@ -98,7 +98,7 @@ def check_paths(src, out, in_place, overwrite_output):
     return None
 
 
-async def _run(src, ops, out, in_place, say):
+async def _run(src, ops, out, in_place, say, overwrite_output=False):
     os.environ.setdefault('RVTBALLET_EDIT_BACKEND', 'rvtedit')
     from aiohttp.test_utils import TestClient, TestServer
     import aiohttp
@@ -117,7 +117,7 @@ async def _run(src, ops, out, in_place, say):
                 if r.status != 200: say('refused [%s]: %s %s: %s' % (st, kind, ' '.join(v), j.get('error', j))); return 3
                 say('accepted [%s]: %s %s' % (st, kind, ' '.join(v)))
             if in_place: r = await c.post('/api/m/m/save', json={})
-            else: r = await c.post('/api/m/m/saveas', json={'dest': out, 'overwrite': True} if os.path.exists(out) else {'dest': out})
+            else: r = await c.post('/api/m/m/saveas', json={'dest': out, 'overwrite': True} if overwrite_output else {'dest': out})      # c6x-rvtwrite 117: a file that appears after check_paths must not be replaced without --overwrite-output
             j = await r.json()
             if r.status != 200: say('refused by the gate (%s): %s\nthe %s was not changed' % (j.get('code'), j.get('error'), 'original' if in_place else 'input')); return 3
             say('%s: %s (%s bytes, verified: %s unexpected differences)' % ('saved in place' if in_place else 'wrote', j.get('dest', out), j.get('size'), (j.get('verify') or {}).get('n_unexpected')))
@@ -145,7 +145,7 @@ def edit_main(argv, say=print):
     try:
         for kind, v in a.ops: build_op(kind, v)
     except ValueError as ex: say('rvt-ballet: ' + str(ex)); return 2
-    return asyncio.run(_run(os.path.abspath(a.file), a.ops, os.path.abspath(a.output) if a.output else None, a.in_place, say))
+    return asyncio.run(_run(os.path.abspath(a.file), a.ops, os.path.abspath(a.output) if a.output else None, a.in_place, say, a.overwrite_output))
 
 
 def info_main(argv, say=print):
