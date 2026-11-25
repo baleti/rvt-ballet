@@ -288,7 +288,7 @@ def _carry_runs(plain, styled, final):
     return lines
 
 
-def wrap_text(txt, width, em, name, bold=False):
+def wrap_text(txt, width, em, name, bold=False, break_words=False):
     """word-wrap a text note to its width (model feet; em = rendered font size in model feet); measured with the system font of the same name
     (Liberation Sans is metric-compatible with Arial), 0.5 em per character when no font is found"""
     f = _font(name, bold)
@@ -300,6 +300,12 @@ def wrap_text(txt, width, em, name, bold=False):
             t = (line + ' ' + w) if line else w
             if line and wd(t) > width: out.append(line); line = w
             else: line = t
+            if break_words and wd(line) > width and os.environ.get("RVT_WRAP_BREAKWORD", "1") == "1":
+                # a word wider than the label by itself: Revit breaks it between characters (2022 rme_basic M601 duct tags: Retu / rn)
+                while len(line) > 1 and wd(line) > width:
+                    k = len(line) - 1
+                    while k > 1 and wd(line[:k]) > width: k -= 1
+                    out.append(line[:k]); line = line[k:]
         out.append(line)
     return '\n'.join(out)
 
