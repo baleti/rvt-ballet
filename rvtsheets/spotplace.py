@@ -25,10 +25,14 @@ def place(a, off, Mv, ang, dirx, scale, neg_enabled=True):
     # in x (10 spots at 65 degrees: our error -7.5 pt per ft of offset in x, constant -0.65 / -1.8 pt): RVT_SPOT_SKEW=0 keeps the mirrored form
     skew = rot and 0.2 < abs(ca) < 0.98 and os.environ.get('RVT_SPOT_SKEW', '1') == '1'
     mx = -1.0 if skew else 1.0
+    # skewed beam with near-horizontal text (0.2 < |sin| < 0.9, Snowdon S107 beams at -25 degrees): Revit 2024 PDF puts the along-text offset
+    # along the reversed text direction too, so the y term flips (our error -7.5 pt per ft of offset in y, constant -6.2 / +0.55 pt)
+    fskew = (not rot) and 0.2 < abs(sa) < 0.9 and os.environ.get('RVT_SPOT_SKEW', '1') == '1'
+    my = -1.0 if fskew else 1.0
     b = np.asarray(a, dtype=float) + (
         Mv @ np.array([
             -(mx * ca * o0 - sa * off[1]),
-            sa * o0 + ca * off[1],
+            my * sa * o0 + ca * off[1],
             off[2],
         ])
     )[:2]
@@ -41,6 +45,7 @@ def place(a, off, Mv, ang, dirx, scale, neg_enabled=True):
         b += np.array([ca, sa]) * (0.0197 * sc)
     else:
         b += np.array([ca, sa]) * (0.0115 * sc)
+        if fskew: b += np.array([-6.2, -0.55]) / 72 / 12 * sc
     halign = 0 if ((abs(ang) < 0.5 and not endh) or neg) else 2
     return b, halign
 

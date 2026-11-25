@@ -269,7 +269,7 @@ class Annotations:
                 try:
                     dv_ = (Mv @ np.asarray(path(ob(self.f.rec(self.f.eid((ob(pk) or {}).get('m_elemId')))['fields'].get('m_pCurveDriver')) or {}, 'm_pCrv', 'm_dirVec'), float))[:2]
                     dirx_ = float(dv_[0])
-                    if os.environ.get('RVT_SPOT_ALONG', '1') == '1' and abs(dv_[1]) > 0.02 and abs(dv_[0]) > 0.02 and ang > 0.5:       # skewed beam: the text runs along it (Revit rot 277.5 for dir (0.13, -0.99)), folded into (-90, 90]
+                    if os.environ.get('RVT_SPOT_ALONG', '1') == '1' and abs(dv_[1]) > 0.02 and abs(dv_[0]) > 0.02 and (ang > 0.5 or os.environ.get('RVT_SPOT_ALONG_FLAT', '1') == '1'):       # skewed beam: the text runs along it (Revit rot 277.5 for dir (0.13, -0.99)), folded into (-90, 90]
                         ang = math.atan2(dv_[1], dv_[0])
                         if ang > math.pi / 2 + 1e-9: ang -= math.pi
                         elif ang <= -math.pi / 2 + 1e-9: ang += math.pi

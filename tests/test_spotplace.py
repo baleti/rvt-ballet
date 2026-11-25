@@ -18,7 +18,8 @@ def ref(a, off, Mv, ang, dirx, scale, neg_enabled=True):
     return b, (0 if ((abs(ang) < 0.5 and not endh) or neg) else 2)
 
 
-def test_grid_matches_reference():
+def test_grid_matches_reference(monkeypatch):
+    monkeypatch.setenv('RVT_SPOT_SKEW', '0')          # the base form; the skewed-beam rules have their own tests
     Mvs = [np.eye(3), np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1.0]]), np.diag([1, -1, 1.0])]
     for Mv, ang, dirx, oy, sc, ne in itertools.product(Mvs, (0.0, math.pi / 2, -1.4399, 0.35), (1.0, -1.0, 0.1), (-0.8, 1.92, 0.0), (48, 96, None, 0), (True, False)):
         off = np.array([1.37, oy, 0.0]); a = np.array([3.0, -2.0])
@@ -46,3 +47,14 @@ def test_skewed_text_offset_along_text(monkeypatch):
     b1, h = place(np.zeros(2), off, np.eye(3), ang, 0.4, 96)
     d_pt = (b1 - b0) / 96 * 72 * 12 * np.array([1, -1])           # view feet -> page pt (y down)
     assert h == 0 and np.allclose(d_pt, [-7.6 * 1.02 - 0.65, -1.8], atol=0.6)
+
+
+def test_flat_skewed_text_offset_along_reversed_text(monkeypatch):
+    # Snowdon Structural S107 2024 PDF: spots on -25 degree beams, text along the beam, offset along the reversed text direction
+    ang = math.radians(-25); off = np.array([1.02, -0.8, 0.0])
+    monkeypatch.setenv('RVT_SPOT_SKEW', '0')
+    b0, _ = place(np.zeros(2), off, np.eye(3), ang, 0.91, 96)
+    monkeypatch.setenv('RVT_SPOT_SKEW', '1')
+    b1, h = place(np.zeros(2), off, np.eye(3), ang, 0.91, 96)
+    d_pt = (b1 - b0) / 96 * 72 * 12 * np.array([1, -1])
+    assert h == 0 and np.allclose(d_pt, [-6.2, -7.6 * 1.02 + 0.55], atol=0.3)
