@@ -864,6 +864,13 @@ class ViewDrawer:
             ov = res.overrides(eid, cid, fovs, pov, self.system_override(eid, cid))
             if not (ov or {}).get('halftone') and discipline_halftone(v, cid, self.doc['categories']):
                 ov = dict(ov or {}, halftone=True); self.stats['discipline_halftone'] += 1
+            if cid == PIPE_FITTING_CAT and mep_top0_ is not None and (ov.get('detail_level') or ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_FITTING_RISEDROP', '1') == '1':
+                try:
+                    for ring_ in self.fitting_rings(eid, O, Mv):
+                        prims.append({'t': 'line', 'pts': ring_, 'elem': eid, 'layer': 'projection',
+                                      'style': res.line(None, cid, 'proj', eid, ov=dict(ov or {}, proj_weight=int(os.environ.get('RVT_RISEDROP_PEN', '4'))))})
+                        self.stats['fitting_risedrop'] += 1
+                except Exception: self.stats['fitting_risedrop_error'] += 1
             if info['cls'] == 'RbsWireCurve' and v['kind'] == 'plan' and os.environ.get('RVT_WIRES', '1') == '1':
                 try:
                     wp_ = self.wire_prims(eid, O, Mv, res, ov)
@@ -2275,6 +2282,24 @@ class ViewDrawer:
             return np.stack([ring[:-1], ring[1:]], 1)
         lift = np.array([0, 0, rad + 1e-4])
         return np.array([[a + lift, b + lift]])
+
+    def fitting_rings(self, eid, O, Mv):
+        """single-line pipe fittings whose centre curves have a vertical leg (tees / elbows that change level): the rise / drop circle,
+        1/8" across on paper, at the leg in plan (Revit 2024 PDF Snowdon Plumbing P100: open rings at the tees where branches drop)
+        -> list of closed 2D point lists in view coordinates"""
+        if not getattr(self, '_scale', None): return []
+        if not hasattr(self, '_fcl'): self.fitting_centerline(None, np.zeros((0, 3, 3)), O, Mv)
+        r_ = float(os.environ.get('RVT_RISEDROP_IN', '0.125')) / 2 / 12 * self._scale
+        th = np.linspace(0, 2 * np.pi, 25); out = []; seen = []
+        for r in self._fcl.get(eid, []):
+            for c in (r['fields'] or {}).get('m_CenterCurves') or []:
+                c = c.get('obj', c) if isinstance(c, dict) else {}
+                d = c.get('m_dirVec'); o = c.get('m_origin')
+                if d is None or o is None or abs(d[2]) < 0.9: continue
+                q = ((np.asarray(o, float) - O) @ np.asarray(Mv, float).T)[:2]
+                if any(np.hypot(*(q - s_)) < 1e-3 for s_ in seen): continue
+                seen.append(q); out.append(np.stack([q[0] + r_ * np.cos(th), q[1] + r_ * np.sin(th)], 1).tolist())
+        return out
 
     def fitting_centerline(self, eid, T2, O, Mv):
         """single-line pipe fitting: the centre curves of its PipeFittingCenterLine (m_OwnerId = the fitting; lines origin + t dirVec, arcs

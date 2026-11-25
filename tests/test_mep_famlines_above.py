@@ -23,3 +23,15 @@ def test_mep_top_depth():
 
 def test_fitting_category_exempt():
     assert -2008049 in viewdraw.MEP_ABOVE_CUT_CATS
+
+
+def test_fitting_ring_at_vertical_leg():
+    """a tee whose branch drops: one 1/8" ring (paper) at the vertical leg; horizontal legs and repeated legs add nothing"""
+    d = viewdraw.ViewDrawer.__new__(viewdraw.ViewDrawer); d._scale = 96
+    leg = lambda o, v: {'obj': {'m_origin': o, 'm_dirVec': v, 'm_endParams': [0, 1]}}
+    d._fcl = {7: [{'fields': {'m_CenterCurves': [leg([1, 2, 0], [1, 0, 0]), leg([3, 2, 0], [0, 0, -1]), leg([3, 2, -1], [0, 0, 1])]}}]}
+    R = d.fitting_rings(7, np.zeros(3), np.eye(3))
+    assert len(R) == 1
+    P = np.asarray(R[0]); r = 0.125 / 2 / 12 * 96
+    assert np.allclose(np.hypot(P[:, 0] - 3, P[:, 1] - 2), r)
+    assert d.fitting_rings(8, np.zeros(3), np.eye(3)) == []
