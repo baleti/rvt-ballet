@@ -48,7 +48,9 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
     X = rel @ right; Y = rel @ up; D = rel @ fwd                                  # camera coordinates
     n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
     ln = np.linalg.norm(n, axis=1); ln[ln == 0] = 1; n = n / ln[:, None]
-    to_eye = -(rel.mean(1)); facing = (n * to_eye).sum(1)
+    to_eye = -(rel.mean(1))
+    if not perspective and os.environ.get('RVT_ORTHO_FLIP', '1') == '1': to_eye = np.broadcast_to(-np.asarray(fwd, float), to_eye.shape)      # parallel projection: every view ray runs along fwd (a finite eye point flipped faces far from the view axis)
+    facing = (n * to_eye).sum(1)
     n[facing < 0] *= -1                                                          # two-sided shading
     L = np.asarray(sun, float); L = L / np.linalg.norm(L)
     shade = 0.45 + 0.55 * np.clip((n * L).sum(1), 0, 1) ** 0.8                  # ambient + diffuse
