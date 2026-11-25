@@ -12,6 +12,8 @@ def check_input(path):
     """-> None when `path` looks like a readable Revit file, else a one-line human reason (no traceback in a demo)"""
     if not os.path.exists(path): return 'file not found: %s' % path
     if os.path.isdir(path): return 'this is a folder, not a .rvt/.rte/.rfa file: %s' % path
+    import stat
+    if not stat.S_ISREG(os.stat(path).st_mode): return 'not a regular file (pipe, device or socket): %s' % path      # c6x-rvtwrite: open() on a FIFO blocks forever
     try:
         with open(path, 'rb') as f: head = f.read(8)
     except OSError as ex: return 'cannot read %s: %s' % (path, ex.strerror)
