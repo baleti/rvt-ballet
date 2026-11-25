@@ -1177,6 +1177,38 @@ class RvtAdapter:
             if a is not None and a == b: bad.append(('restored_unchanged', '%s re-stored with unchanged content (stored bytes differ, decompressed bytes equal); a writer must keep the source stored bytes' % n))
         return bad
 
+    def _latest_future_ids(self, bufs):
+        """c6x-opusfams 2026-11-25 (OPUS-FAMS 16): Global/Latest may not GAIN a value just above the output's own ElemTable id counter
+        (counter+1 .. counter+2^16, at any byte offset; a 2^20 window hit a coincidental 2490337 in 6 VM-PASS 4-byte-id adds): no element can have that id, so it is a dangling registration. Found in research
+        transplants whose byte-minimal hunks left witness ids un-remapped, inside records the count-prefixed list scan (latest_ids) does not
+        parse (lf25: 1545202 x3, missed by latest_ids). Multiset difference vs the source, so ids the source already carries never count."""
+        import zlib as _z, struct as _s, collections as _c, cfb, rvtw
+        try:
+            import numpy as np
+            def gz(S, n):
+                P = bytes(rvtw.Stream(S[n].data).payload); i = P.find(rvtw.GZ); return _z.decompressobj(-15).decompress(P[i + 10:])
+            sa, sb = (cfb.CFB(x).streams() for x in bufs)
+            if 'Global/Latest' not in sb or 'Global/Latest' not in sa or 'Global/ElemTable' not in sb: return []
+            if bytes(sa['Global/Latest'].data) == bytes(sb['Global/Latest'].data): return []
+            et = gz(sb, 'Global/ElemTable'); n = _s.unpack_from('<I', et, 2)[0]
+            RW = 40 if len(et) - 6 - 40 * n == 24 else 28 if len(et) - 6 - 28 * n == 19 else None
+            if RW is None: return []
+            W = 8 if RW == 40 else 4; ctr = _et_counter(et, n, RW, W)
+            if not ctr: return []
+            lo, hi = ctr + 1, ctr + (1 << 16); dt = '<u8' if W == 8 else '<u4'
+            def vals(raw):
+                c = _c.Counter()
+                for k in range(W):
+                    m = (len(raw) - k) // W
+                    if m <= 0: continue
+                    v = np.frombuffer(raw, dtype=dt, count=m, offset=k); v = v[(v >= lo) & (v <= hi)]
+                    c.update(int(x) for x in v)
+                return c
+            new = vals(gz(sb, 'Global/Latest')) - vals(gz(sa, 'Global/Latest'))
+        except Exception: return []      # unreadable framing is judged by source_damage / verify
+        if not new: return []
+        return [('latest_future_ids', 'Global/Latest gained %d reference(s) to ids above the ElemTable id counter %d (no such element can exist), e.g. %s' % (sum(new.values()), ctr, sorted(new)[:3]))]
+
     def _frozen_streams(self, bufs, allow):
         """c1x-rvtread 2026-11-08: the DECOMPRESSED Global/PartitionTable, Global/History, Global/DocumentIncrementTable, Formats/Latest (schema; 5 of 6 restamped flips accepted before) and Global/ContentDocuments must be identical in source and output (38/38, 33/33, 33/33 and, for Formats/Latest and ContentDocuments, 38/38 all 2024 scenes incl. Revit-resaved writer scenes vs the 2024 seed; a single-bit flip with a restamped gzip CRC was accepted 7/7 and 11/11 before). A writer op that needs to change one declares it in manifest['allow_changed_streams']."""
         import zlib as _z, cfb, rvtw
@@ -1280,6 +1312,7 @@ class RvtAdapter:
         pre = (self._elemtable_mismatch(bufs) + self._latest_unknown_ids(bufs)) if len(bufs) == 2 and len(getattr(self, '_idsets', ())) == 2 else []
         if len(bufs) == 2: pre = pre + self._frozen_streams(bufs, manifest.get('allow_changed_streams', ()))
         if len(bufs) == 2: pre = pre + self._restored_unchanged(bufs)
+        if len(bufs) == 2: pre = pre + self._latest_future_ids(bufs)
         if len(bufs) == 2 and manifest.get('modified') and not manifest.get('added') and not manifest.get('deleted') and 'Global/Latest' not in manifest.get('allow_changed_streams', ()):      # c7x-fam2020 11-14: modify-only edit never changes Global/Latest (byte-identical in 10 of 10 same-source real modify pairs); closes the +16 zero append that ECC and the gzip check cannot see (Revit 2021/2024 refuse it)
             try:
                 import cfb as _c
