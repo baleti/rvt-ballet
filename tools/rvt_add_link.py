@@ -29,10 +29,10 @@ import genlib
 import rvt_idlist as idlist
 ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True)
 ap.add_argument('--dx',type=float,default=3.0); ap.add_argument('--dy',type=float,default=4.0); ap.add_argument('--dz',type=float,default=0.0); ap.add_argument('--nolatest',action='store_true'); ap.add_argument('--force',action='store_true',help='skip the dependents screen (instances that own children corrupt the model when copied)')
-ap.add_argument('--base',type=int,default=0,help='first new id (internal, multi-partition passes)'); ap.add_argument('--members',default='012',help='which of symbol(0)/instance(1)/detail(2) this pass clones (internal)')
+ap.add_argument('--instance-only',action='store_true',help='add only a new INSTANCE (+ its detail record) of the EXISTING link type src (Revit 2021 VM twin of_li21L: RevitLinkInstance.Create adds exactly these 2 elements, 0 changed; the type is not cloned, so no second type on the same linked file)'); ap.add_argument('--base',type=int,default=0,help='first new id (internal, multi-partition passes)'); ap.add_argument('--members',default='012',help='which of symbol(0)/instance(1)/detail(2) this pass clones (internal)')
 ap.add_argument('--same-file',action='store_true',help='allow the new link type to keep pointing at the SAME linked file as the source (Revit 2024 VM 2026-11-13: with the target beside the host BOTH link types then read not loaded; a clone with its own path loads fine). Edit the new link type path afterwards (rvtedit set_link_path) instead of using this')
 a=ap.parse_args()
-if not a.same_file and '--members' not in sys.argv and not os.environ.get('RVT_ADD_SAME_FILE'):
+if not a.same_file and not a.instance_only and '--members' not in sys.argv and not os.environ.get('RVT_ADD_SAME_FILE'):
     sys.exit('REFUSED: the clone would point at the same linked file as the source link; Revit 2024 then fails to load BOTH link types when the file is present (VM-verified 2026-11-13). Re-run with --same-file only if you set a new path on the new link type afterwards')
 if not os.environ.get('RVT_ADD_DAMAGED_FORCE'):      # a damaged input (bad gzip member / ECC page) was silently cloned into an 'ok' output (64 flipped bytes, 3 of 3 positions); refuse before building
     import rvt_scan as _S, rvt2text as _T, rvt_entities as _E
@@ -66,7 +66,7 @@ if not a.force:
 g=rvtgen.Gen(a.seed)
 if a.src not in g.e.m.ids or a.src<=0: sys.exit('REFUSED: no element with id %d in %s'%(a.src,a.seed))
 if g.nextid<=g.maxid and not a.force: raise SystemExit('refuse: ElemTable counter %d <= max element id %d (new id would collide); --force to override'%(g.counter,g.maxid))
-W=g.W; S0=a.src; MEM=[int(c) for c in a.members]; S=S0+MEM[0]
+W=g.W; S0=a.src; MEM=[1,2] if a.instance_only else [int(c) for c in a.members]; S=S0+MEM[0]
 try: T=g.template(S)
 except IndexError:
     T=None
@@ -101,8 +101,10 @@ if len(_ps)>1:
         _sp=_ilu.spec_from_file_location('_wl_rvtgen',os.path.join(os.path.expanduser('~/rvt-research/write-lab'),'rvtgen.py')); _wg=_ilu.module_from_spec(_sp); _sp.loader.exec_module(_wg)
         _cf=_wg.Gen(a.seed,part=g.pn).best_triple(own_partition=True,by_created=True)[0]
         if tr[0]>_cf: sys.exit('REFUSED: 2025 ElemTable pick f0 %d is newer than the newest creation episode %d of %s (Revit 2025 drops such rows); nothing written'%(tr[0],_cf,g.pn))
-base=a.base or g.nextid; news=[base,base+1,base+2]; g.nextid=max(g.nextid,base+3)
+_nid0=g.nextid; base=a.base or g.nextid; news=[base,base+1,base+2]; g.nextid=max(g.nextid,base+3)
 mp=dict(zip(trip,news))
+if a.instance_only:      # the type keeps its id (the new instance names the existing type); new ids = instance, detail
+    news=[None,base,base+1]; g.nextid=max(_nid0,base+2); mp={S0+1:base,S0+2:base+1}
 import zlib
 for k,sid in enumerate(trip):
     if k not in MEM: continue
@@ -125,13 +127,24 @@ for k,sid in enumerate(trip):
     struct.pack_into('<3I',row,8,*tr)
     g.new.append((bytes(hdr),rec,bytes(item),news[k])); g.rows.append(bytes(row))
     print('cloned',sid,'->',news[k],len(rec),'B')
-nid=news[0]
+nid=news[1] if a.instance_only else news[0]
 if not a.nolatest:
     def reg(raw):
         hit=0
         for o,n in mp.items():
             if trip.index(o) not in MEM: continue
             raw,Ls=idlist.add_to_lists(raw,o,n,W); hit+=len(Ls); print('latest lists for',o,[(l[2]) for l in Ls])
+            if a.instance_only:      # c6x-opusfams: Revit 2021 twin of_li21L extends every SINGLE-entry list [src] -> [src, new] (3 for the instance, 1 for the detail; rvt_idlist skips n=1 lists as ambiguous)
+                _F='<I' if W==4 else '<Q'; _p=struct.pack(_F,o); _ls=idlist.find_lists(raw,o,w=W); _occ=[]; _j=-1
+                while True:
+                    _j=raw.find(_p,_j+1)
+                    if _j<0: break
+                    if any(l[1]<=_j<l[1]+W*l[2] for l in _ls): continue
+                    if _j<4 or struct.unpack_from('<I',raw,_j-4)[0]!=1: sys.exit('REFUSED: id %d occurs in Global/Latest at %d outside any id-list the writer understands (not a count-1 list); nothing written'%(o,_j))
+                    _occ.append(_j)
+                _b=bytearray(raw)
+                for _j in sorted(_occ,reverse=True): _b[_j+W:_j+W]=struct.pack(_F,n); struct.pack_into('<I',_b,_j-4,2)
+                raw=bytes(_b); hit+=len(_occ); print('single-entry lists extended for',o,len(_occ))
         if not hit: sys.exit('REFUSED: the link symbol appears in no Global/Latest id-list; nothing written')
         return raw
     g.latest_edits=[('Latest',reg)]
