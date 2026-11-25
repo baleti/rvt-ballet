@@ -507,7 +507,7 @@ class ViewDrawer:
         t0 = time.time()
         self._cur_vid = vid; self._rep_region = None; self._rep_ids = set()
         v = self.doc['views'].get(vid) or self.doc['views'].get(str(vid))
-        ev = self.vis.effective(v)
+        ev = self.vis.effective(v); self._cur_disc = v.get("discipline")
         scale = v.get('scale') or 100
         if v.get('kind') == 'sheet': scale = 1
         O, X, Y, Z = self.frame(v)
@@ -1957,6 +1957,10 @@ class ViewDrawer:
         if ov.get('cut_fg_pattern') is not None: return {'pattern': ov['cut_fg_pattern'], 'color': ov.get('cut_fg_color') or [0, 0, 0]}
         info = self.vis.info.info.get(eid) or {}
         if detail == 1 and cid in self.HOST_CATS:            # coarse: host objects show their type's coarse fill (or nothing); families keep material patterns
+            if getattr(self, '_cur_disc', None) in (4, 8, 16) and cid in (-2000032, -2000038, -2000035) and os.environ.get('RVT_MEP_NO_COARSE', '1') == '1':
+                # MEP discipline views do not show the coarse scale fill of floors / ceilings / roofs (Revit 2023 PDF rme_basic E101 / E301 Electrical
+                # coarse sections: the floor types' coarse 'Solid fill' black is not drawn, only the cut outline; walls keep their solid fill)
+                self.stats['mep_no_coarse_fill'] += 1; return None
             cs_ = self._compound_of(eid)
             if cs_ is not None:                              # the coarse fill lives in the type's compound structure (basement concrete walls)
                 pid_ = self.f.eid(cs_.get('m_coarseScaleFillPatternElemId'))
