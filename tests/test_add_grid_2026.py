@@ -45,15 +45,19 @@ class T(unittest.TestCase):
             self.assertNotEqual(r.returncode, 0); self.assertIn('REFUSED', r.stdout + r.stderr); self.assertNotIn('Traceback', r.stderr)
             self.assertEqual(os.listdir(d), [])
         self.assertEqual(h(H), h0)
-    def test_facades_non_creation_episode_refused(self):
-        """Snowdon Facades 2026 (VM b63): the grid row (1121,1121,1121) in Partitions/15, whose newest creation episode is 1119, opened clean but
-        Revit 2026 SILENTLY DROPPED the grid (readback 0/1). Such a pick must refuse, nothing written, original byte-identical."""
+    def test_facades_creation_episode_row(self):
+        """Snowdon Facades 2026: the global pick (1121,1121,1121) in Partitions/15 (newest creation episode 1119) was SILENTLY DROPPED by Revit
+        2026 (VM b63); the row (1119,1119,1119) opened clean with the grid present and Name exact (VM b72, c4x-opusadds 2026-11-25). The tool
+        must write that row, byte-equal to the VM-passed build when it is on disk, original byte-identical."""
         F = os.path.expanduser('~/rvt-research/corpus/2026/58_Snowdon_Towers_Sample_Facades.rvt'); FT = os.path.expanduser('~/c1x-opusadds-work/wit26facgrid/grid.rvt')
         if not (os.path.exists(F) and os.path.exists(FT)): self.skipTest('no Snowdon Facades 2026 / its Revit grid witness')
-        h0 = h(F)
+        h0 = h(F); ref = os.path.expanduser('~/c1x-opusadds-work/g66/fac1119.rvt')
         with tempfile.TemporaryDirectory() as d:
             out = os.path.join(d, 'o.rvt')
             r = subprocess.run([sys.executable, TOOL, F, FT, '1412801', out], capture_output=True, text=True, timeout=3600)
-            self.assertNotEqual(r.returncode, 0, r.stdout); self.assertIn('not the newest creation episode', r.stdout + r.stderr); self.assertEqual(os.listdir(d), [])
+            self.assertEqual(r.returncode, 0, r.stdout[-400:] + r.stderr[-400:]); self.assertIn('newest creation episode 1119', r.stdout)
+            sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]; import rvtgen, struct
+            row = rvtgen.Gen(out)._etrows()[1412801]; self.assertEqual(struct.unpack_from('<3I', row, 8), (1119, 1119, 1119))
+            if os.path.exists(ref): self.assertEqual(h(out), h(ref))
         self.assertEqual(h(F), h0)
 if __name__ == '__main__': unittest.main()
