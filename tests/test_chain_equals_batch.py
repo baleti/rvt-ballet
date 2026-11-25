@@ -1,0 +1,29 @@
+"""c6x-rvtread 395: chained saves (set_string Mark, then move, each applied to the previous output) equal one batch of both ops, byte for byte. Snowdon HVAC 2024 instance 1379181."""
+import atexit, shutil as _sh, tempfile as _tf
+_made = []
+_mk0 = _tf.mkdtemp
+def _mk(*a, **k):
+    d = _mk0(*a, **k); _made.append(d); return d
+_tf.mkdtemp = _mk; atexit.register(lambda: [_sh.rmtree(d, ignore_errors=True) for d in _made])
+import os, sys, tempfile
+os.environ['RVTBALLET_TEST_ALLOW_DERIVED_TYPE'] = '1'      # these tests exercise save/readback machinery with derived sibling 1530089; Revit itself rejects that swap (see test_changetype_derived_symbol.py)
+os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+sys.path[:0] = [os.path.expanduser(p) for p in ('~/rvt-research', '~/rvt-research/write-lab')]
+F = [os.path.join(os.path.expanduser('~/rvt-research/corpus/2024'), n) for n in os.listdir(os.path.expanduser('~/rvt-research/corpus/2024')) if n.endswith('HVAC.rvt')]
+if not F: print('skip: sample absent'); sys.exit(0)
+F = F[0]
+import rvt_params
+from rvtballet import edit
+INST, T_OLD, T_SIB, T_OTHER = 1379181, 1379030, 1530089, 1365172      # instance, its type, a sibling type of the same family, a type of another family
+buf = open(F, 'rb').read()
+ops = [{'op': 'set_string', 'eid': INST, 'param': 'Mark', 'value': 'CH1'}, {'op': 'move', 'eid': INST, 'dx': 0.5}]
+mk = lambda o: [edit.validate_op(dict(o))]
+a, _ = edit.apply_full(buf, mk(ops[0])); a, _ = edit.apply_full(a, mk(ops[1]))
+b, _ = edit.apply_full(buf, [edit.validate_op(dict(o)) for o in ops])
+print('chain', len(a), 'batch', len(b), 'equal', a == b)
+assert len(a) == len(b)
+if a != b:
+    d = [i for i in range(len(a)) if a[i] != b[i]]; print('differing bytes', len(d), 'first', d[:5])
+assert a == b, 'chain != batch'
+print('OK')
