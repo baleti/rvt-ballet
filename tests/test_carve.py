@@ -53,7 +53,7 @@ def planes(tris, up=(0, 1, 0), monkeypatch=None):
         pass
     d = D(); d._up_view = np.asarray(up, float)
     n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
-    return ViewDrawer._face_planes(d, tris, np.arange(len(tris)), n)
+    return [r[:2] for r in ViewDrawer._face_planes(d, tris, np.arange(len(tris)), n)]      # (indices, M); the face axes are checked in test_surface_pattern_origin
 
 
 def test_vertical_face_is_unprojected():

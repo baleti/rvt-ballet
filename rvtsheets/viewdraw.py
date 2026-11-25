@@ -211,6 +211,14 @@ def blend_rgb(face, transparency, line):
     return [int((1 - t) * f + t * c + 1e-6) for f, c in zip(face, line)]
 
 
+def face_origin(Mi, axes, xp, x0):
+    """model patterns on a face not parallel to the view (sloped roof in an elevation) are laid in face coordinates (s, t) = (a1 . (x - x0), a2 . (x - x0)),
+    x0 = world origin: its position in the hatch's coordinates (Mi @ (u, v)) from one point xp of the face. Adding the world origin's (u, v) unchanged
+    (as for faces parallel to the view) put Residential 2020 A-4 north roof shingles 22 px (150 dpi) down the slope from Revit's"""
+    a1, a2 = axes; xp = np.asarray(xp, float); d = xp - np.asarray(x0, float)
+    return Mi @ xp[:2] - np.array([float(a1 @ d), float(a2 @ d)])
+
+
 def _hatch_w(doc, scale):
     """fill-pattern (hatch) line width: Revit draws pattern lines with pen 1 of the model pen table at the view scale (private 1:20/1:50
     sections: 0.18 mm = 0.51 pt for every wall-layer hatch stroke, where pen 1 = 0.18 mm up to 1:50 and 0.1 mm at 1:100); RVT_HATCH_PEN1=0: fixed 0.1 mm"""
@@ -547,7 +555,7 @@ class ViewDrawer:
         is_rcp = v.get('kind') == 'plan' and (v.get('range') or {}).get('plan_view_type') == 2
         if is_rcp and Z[2] > 0: Z = -Z                                # looking up: depth axis flipped, plan x/y unchanged
         Mv = np.stack([X, Y, Z])                                     # world -> view rows
-        self._up_view = Mv @ np.array([0.0, 0.0, 1.0])
+        self._up_view = Mv @ np.array([0.0, 0.0, 1.0]); self._world_uvw = -O @ Mv.T       # world origin in view coordinates (uvw = (x - O) @ Mv.T)
         wc, wf, _ = self.planes(v, O, Z)
         is_section = v['kind'] == 'section' and v.get('class') == 'DBViewSection'
         cut_w = wc
@@ -2875,18 +2883,20 @@ class ViewDrawer:
             if not pat or pat.get('solid'): continue
             from shapely.ops import unary_union
             segs = []
-            for jdx, M_ in self._face_planes(uvw, idx, n):
+            for jdx, M_, ax_ in self._face_planes(uvw, idx, n):
                 polys = [patterns.region([uvw[i][:, :2].tolist() + [uvw[i][0, :2].tolist()]]) for i in jdx]
                 reg = unary_union([p for p in polys if p is not None and p.area > 1e-6])
                 if reg.is_empty: continue
                 if M_ is None: segs += patterns.hatch(reg, pat, scale)
                 else:
                     from shapely.affinity import affine_transform
-                    Mi = np.linalg.inv(M_); co_ = [Mi[0, 0], Mi[0, 1], Mi[1, 0], Mi[1, 1], 0.0, 0.0]; clip0_ = patterns.CLIP
+                    Mi = np.linalg.inv(M_); co_ = [Mi[0, 0], Mi[0, 1], Mi[1, 0], Mi[1, 1], 0.0, 0.0]; clip0_ = patterns.CLIP; wuv0_ = patterns.WORLD_UV
                     try:
                         if clip0_ is not None: patterns.CLIP = affine_transform(clip0_, co_)         # the view clip lives in view coordinates, the hatch in face coordinates
+                        if wuv0_ is not None and ax_ is not None and getattr(self, '_world_uvw', None) is not None and os.environ.get('RVT_SURF_ORIGIN', '1') == '1':
+                            patterns.WORLD_UV = tuple(face_origin(Mi, ax_, uvw[jdx[0]][0], self._world_uvw))
                         sg = patterns.hatch(affine_transform(reg, co_), pat, scale)
-                    finally: patterns.CLIP = clip0_
+                    finally: patterns.CLIP = clip0_; patterns.WORLD_UV = wuv0_
                     if sg: segs += (np.asarray(sg, float) @ M_.T).tolist()
             if not segs: continue
             if not segs or len(segs) > 80000: continue
@@ -2910,21 +2920,21 @@ class ViewDrawer:
         and projected, so a sloped roof's courses are foreshortened by sin(pitch) (Residential north elevation: Revit's shingle rows 0.229 ft vs 0.504 ft unprojected = sin 26.6 deg);
         M None = face parallel to the view plane (or horizontal / edge-on: identity)"""
         up = getattr(self, '_up_view', None)
-        if up is None or os.environ.get('RVT_SURF_SLOPE', '1') != '1': return [(idx, None)]
+        if up is None or os.environ.get('RVT_SURF_SLOPE', '1') != '1': return [(idx, None, None)]
         nn = n[idx] / np.maximum(np.linalg.norm(n[idx], axis=1), 1e-12)[:, None]
         groups = collections.defaultdict(list)
         for k_, (i, nu) in enumerate(zip(idx, nn)): groups[tuple(np.round(nu, 2))].append(k_)
-        if len(groups) > 12: return [(idx, None)]
+        if len(groups) > 12: return [(idx, None, None)]
         out = []
         for key, ks in groups.items():
             jdx = [idx[k_] for k_ in ks]
             nu = nn[ks].mean(0); nu /= max(np.linalg.norm(nu), 1e-12)
             a1 = np.cross(up, nu); ln = np.linalg.norm(a1)
-            if ln < 0.2: out.append((jdx, None)); continue
+            if ln < 0.2: out.append((jdx, None, None)); continue
             a1 /= ln; a2 = np.cross(nu, a1)
             M = np.array([[a1[0], a2[0]], [a1[1], a2[1]]])
-            if abs(np.linalg.det(M)) < 0.12 or np.allclose(M, np.eye(2), atol=1e-3): out.append((jdx, None)); continue
-            out.append((jdx, M))
+            if abs(np.linalg.det(M)) < 0.12 or np.allclose(M, np.eye(2), atol=1e-3): out.append((jdx, None, None)); continue
+            out.append((jdx, M, (a1, a2)))
         return out
 
     @staticmethod
