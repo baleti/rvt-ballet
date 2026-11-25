@@ -1065,6 +1065,7 @@ def _set_type_num(ed, src, o):
     if os.environ.get('RVTBALLET_TYPENUM_PLACED') != '1':
         n_used = _type_users(ed, src, o['eid'])
         if n_used: raise EditError('type %d is used by %d placed element(s): Revit regenerates their geometry from a type value, a bare type write leaves them at the old size (Revit VM, Snowdon Structural 2024 column type 605926 h 2 -> 3: instance 606069 volume and element hash unchanged); refused, nothing was changed' % (o['eid'], n_used))
+    _refuse_if_derived_copies(ed, src, o['eid'], 'type parameter edit')
     pid = o.get('pid')
     if pid is None:
         rr = os.path.expanduser('~/rvt-research')
@@ -1130,6 +1131,29 @@ def _inplace_refuse(ed, ops):
         if e in own: raise EditError('element %d is %s: Revit edits or deletes it together with its owner, a record-only edit would leave the owner orphaned or stale; refused, nothing was changed. Edit it in Revit.' % (e, own[e]))
 
 
+def _derived_of(ed, src, eid):
+    """ids of FamilySymbols derived from `eid` (FamilySymbol.m_masterId == eid). c4x-opusyears 147: a derived symbol stores a full COPY of the master's
+    NamedParam values (2020 Residential, 4/4 master/derived pairs: 9-15 params each, all identical), so a record-only type parameter write on the master
+    leaves every derived copy at the old value even when nothing is placed. An unreadable listing counts as derived (refuse)."""
+    from . import fastquery as _fq
+    try: rows = _fq.collect(src, cls='FamilySymbol', names=False)
+    except Exception as x: raise EditError('could not list the symbols derived from type %d (%s): refused, nothing was changed' % (eid, type(x).__name__))
+    out = []
+    for r in rows:
+        t = r.get('id')
+        if not isinstance(t, int) or t == eid: continue
+        try: m = _field64(ed, t, 'FamilySymbol.m_masterId')
+        except (IndexError, KeyError): continue
+        if m == eid: out.append(t)
+    return out
+
+
+def _refuse_if_derived_copies(ed, src, eid, what):
+    if os.environ.get('RVTBALLET_TYPEPARAM_DERIVED') == '1': return      # research: measure what Revit does with the copies (strict twin)
+    d = _derived_of(ed, src, eid)
+    if d: raise EditError('type %d has %d derived symbol(s) (e.g. %d) that keep their own copy of its parameters: a %s on the master alone would leave them stale; refused, nothing was changed' % (eid, len(d), d[0], what))
+
+
 def _type_users(ed, src, eid):
     """number of placed elements (family instances, tags, annotation symbols) whose type is `eid` or a symbol derived from it (FamilySymbol.m_masterId == eid).
     c4x-opusyears 120: set_type_num on a placed type was accepted (opt-in) and left every instance stale; an unreadable census counts as used (refuse)."""
@@ -1188,6 +1212,7 @@ def _set_type_eid(ed, src, o):
     if tr[2].get('class') != 'FamilySymbol': raise EditError('element %d is not a FamilySymbol (type); nothing was changed' % o['eid'])
     _mid = _field64(ed, o['eid'], 'FamilySymbol.m_masterId')
     if _mid is not None and not _noid(_mid): raise EditError('element %d is a derived symbol of type %d (FamilySymbol.m_masterId set): edit the master type instead; nothing was changed' % (o['eid'], _mid))
+    _refuse_if_derived_copies(ed, src, o['eid'], 'type element-id parameter edit')
     n = [k for k, l in enumerate(log) if l[1] == 'NamedParam.m_paramId' and _eid_val(l[4]) == o['pid']]
     if len(n) != 1: raise EditError('element %d has %d NamedParam entries for parameter %d (need exactly 1)' % (o['eid'], len(n), o['pid']))
     k = n[0]; ev = [log[j] for j in range(max(k - 12, 0), min(k + 12, len(log))) if log[j][1] == 'NamedParam.m_elemId']
