@@ -58,6 +58,17 @@ def _clip_tris_halfspace(T, n, d):
     return np.concatenate([o for o in out if len(o)]) if any(len(o) for o in out) else T[:0]
 
 
+def plan_mat_solid(cid, is_rcp):
+    """plans (not reflected ceiling): structural columns, framing and foundations show their face material's solid surface pattern
+    (Revit 2023 PDF rst_basic S101: maroon 'Metal - Steel' girders); other categories unverified (RVT_PLAN_MAT_SOLID=0: off)"""
+    return not is_rcp and cid in (-2001320, -2001330, -2001300) and os.environ.get('RVT_PLAN_MAT_SOLID', '1') == '1'
+
+
+def struct_frame_nofloor(v, is_rcp):
+    """structural-discipline plans judge framing edges against a depth buffer without floors (RVT_STRUCT_FRAME_NOFLOOR=0: off)"""
+    return v.get('kind') == 'plan' and not is_rcp and v.get('discipline') == 2 and os.environ.get('RVT_STRUCT_FRAME_NOFLOOR', '1') == '1'
+
+
 def _plane_section(T, n, d):
     """segments where triangles T cross the plane x.n = d"""
     s = T @ n - d
@@ -134,6 +145,12 @@ def mep_silhouettes(kind, cid):
     orthographic 3D views (Snowdon HVAC M000 cover: we drew end rings only). RVT_MEP_SIL=0 / RVT_MEP_SIL_3D=0 switch off."""
     if cid not in MEP_ABOVE_CUT_CATS or os.environ.get('RVT_MEP_SIL', '1') != '1': return False
     return kind == 'plan' or (kind == '3d' and os.environ.get('RVT_MEP_SIL_3D', '1') == '1')
+
+
+def struct_silhouettes(kind, cid):
+    """round piles / columns are smooth cylinders too: their silhouette lines in 3D views (Revit 2023 PDF rst_basic S001 'Structure
+    (Complete)': the steel pipe piles under the pile caps). RVT_STRUCT_SIL_3D=0 switches off."""
+    return kind == '3d' and cid in (-2001300, -2001330) and os.environ.get('RVT_STRUCT_SIL_3D', '1') == '1'
 
 
 def _silhouette_edges(T):
@@ -949,7 +966,7 @@ class ViewDrawer:
                     if not (z0_ <= cut_w <= z1_): uvw[:, :, 2] += cut_w - (z0_ + z1_) / 2      # the family's cut-profile extrusion follows the cut plane (Snowdon steel columns in L4: base-level slab moved to the cut)
                 m = self.solid_material(T[2] if len(T) > 2 else None)
                 ov2 = dict(ov, _mat=m) if m is not None else ov
-                if (v['kind'] in ('section', '3d') or (v['kind'] == 'plan' and ((cid == -2000032 and not is_rcp) or (cid == -2000035 and os.environ.get('RVT_PLAN_ROOFPAT', '0') == '1')))) and len(T) > 2 and T[2] is not None: ov2 = dict(ov2, _frs=T[2])   # plans: floor top surface pattern (Commercial 'Sand' dots under the room colours)
+                if (v['kind'] in ('section', '3d') or (v['kind'] == 'plan' and ((cid == -2000032 and not is_rcp) or (cid == -2000035 and os.environ.get('RVT_PLAN_ROOFPAT', '0') == '1') or plan_mat_solid(cid, is_rcp)))) and len(T) > 2 and T[2] is not None: ov2 = dict(ov2, _frs=T[2])   # plans: floor top surface pattern (Commercial 'Sand' dots under the room colours)
                 solids.append((eid, cid, uvw, fid, s.get('gs'), ov2))
             if info['cls'] == 'BaseRailing' and v['kind'] in ('section', 'plan') and os.environ.get('RVT_RAILMESH', '1') == '1':
                 # railings: the balusters / rails live in symbol instances that the walker leaves without solids; the reader's element mesh has them (Commercial Building Section A-FLOR-HRAL: the mezzanine railing rails)
@@ -1049,6 +1066,9 @@ class ViewDrawer:
             bx = [max(bx[0], cr[0] - mg), max(bx[1], cr[1] - mg), min(bx[2], cr[2] + mg), min(bx[3], cr[3] + mg)]
             if bx[0] >= bx[2] or bx[1] >= bx[3]: bx = [P[:, 0].min(), P[:, 1].min(), P[:, 0].max(), P[:, 1].max()]
         db = DepthBuffer(bx[0], bx[1], bx[2], bx[3], px)
+        # structural plans: floors do not hide framing (rst_basic 2023 S101 Level 1: Revit draws the joists of a joist system under the 0.33 ft
+        # slab, as it draws framing symbolic lines there); a second buffer without floors judges framing edges
+        dbnf_ = DepthBuffer(bx[0], bx[1], bx[2], bx[3], px) if struct_frame_nofloor(v, is_rcp) else None
         tdb_ = None; tdb_t = 100.0
         noocc_all_ = os.environ.get('RVT_NOOCC') == 'all'; noocc_ = {int(x) for x in os.environ.get('RVT_NOOCC', '').split(',') if x and x != 'all'}
         single_ = v['kind'] == 'plan' and (ev.get('detail_level') or 2) <= 2 and os.environ.get('RVT_PIPE_SINGLELINE', '1') == '1'
@@ -1067,12 +1087,16 @@ class ViewDrawer:
             if c[1] == -2000011 and c[0] in cw_occ_: self.stats['curtain_wall_not_occluder'] += 1; continue      # curtain wall host sheet: no body in Revit, its panels / mullions hide (2021 Technical school stair section: three curtain walls hid the stairs, railings, furniture beyond)
             if c[1] == -2003500 and v['kind'] == 'section': continue        # stacked-wall parents duplicate their child walls (and cover curtain-wall storefronts): not occluders (Commercial east/south elevation DXF R 0.66/0.69 -> 0.80/0.85)
             self.stats['occluder_cat %s' % c[1]] += 1
-            db.add(self._carve_tris(c[2], carve_boxes[c[0]]) if c[0] in carve_boxes else c[2])
+            T_ = self._carve_tris(c[2], carve_boxes[c[0]]) if c[0] in carve_boxes else c[2]
+            db.add(T_)
+            if dbnf_ is not None and c[1] != -2000032: dbnf_.add(T_)
         for T in ([] if os.environ.get('RVT_NOOCC2') else occluders):
             if sbox_ is not None: T = _clip_section_box_view(T, sbox_, O, Mv)
             if cut_w is not None: T = _clip_tris_halfspace(T, np.array([0, 0, 1.0]), cut_w)
             if wf is not None and wf > -1e8: T = _clip_tris_halfspace(T, np.array([0, 0, -1.0]), -wf)
-            if len(T): db.add(T)
+            if len(T):
+                db.add(T)
+                if dbnf_ is not None: dbnf_.add(T)
         caps = []; cap_eids_ = []
         # cut regions
         if cut_w is not None:
@@ -1240,7 +1264,7 @@ class ViewDrawer:
                     Es = _silhouette_edges(T2) if len(T2) <= 150000 else np.zeros((0, 2, 3))      # pure-python edge map: skip huge single elements
                     if len(Es): E = np.concatenate([E, Es]) if len(E) else Es
                 except Exception: self.stats['railing_sil_error'] += 1
-            if mep_silhouettes(v['kind'], cid):
+            if mep_silhouettes(v['kind'], cid) or struct_silhouettes(v['kind'], cid):
                 # 3D too: Revit 2024 PDF Snowdon HVAC M000 cover (orthographic 3D): every round duct / pipe drawn with its two silhouette lines, we drew end rings only
                 # round ducts / pipes are faceted cylinders: their only feature edges are the end rings (points in plan); Revit draws the two silhouette
                 # lines (Snowdon HVAC L3: 8 in round ducts, every edge projected to a point before)
@@ -1271,6 +1295,7 @@ class ViewDrawer:
             if cid in UNOBSCURED_CATS or (cid == -2001300 and v['kind'] == 'plan' and (v.get('range') or {}).get('bottom') is not None and (self.vis.info.bbox(eid) is not None) and self.vis.info.bbox(eid)[1][2] >= v['range']['bottom'] - 1e-6 and self.vis.info.bbox(eid)[1][2] >= (v['range'].get('cut') or 0) - 12.0):                 # rebar: drawn through its host (Revit 'view unobscured' in the sample views); foundation slabs inside a plan's primary range show through the slab above them (Snowdon Parking pile caps / strip footings)
                 vis = [(a, b) for a, b in E if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
             elif wire_: vis = [(a, b) for a, b in E if np.hypot(*(b[:2] - a[:2])) > px * 0.5]      # wireframe display: nothing hides an edge
+            elif dbnf_ is not None and cid == -2001320: vis = [(a, b) for a, b in dbnf_.visible_parts(E, eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
             else: vis = [(a, b) for a, b in db.visible_parts(E, eps) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]      # end-on edges collapse to points
             if os.environ.get('RVT_EDGE_DBG') in (str(eid), 'cat%d' % cid): print('VIS', eid, len(vis), file=sys.stderr)
             if not vis: continue
@@ -1294,10 +1319,11 @@ class ViewDrawer:
             except Exception:
                 self.stats['surface_error'] += 1
                 if os.environ.get('RVT_DBG_SURF'): import traceback; traceback.print_exc()
-        if v['kind'] in ('section', '3d') and os.environ.get('RVT_SOLID_FILL', '1') == '1':
+        if (v['kind'] in ('section', '3d') or (v['kind'] == 'plan' and not is_rcp and os.environ.get('RVT_PLAN_MAT_SOLID', '1') == '1')) and os.environ.get('RVT_SOLID_FILL', '1') == '1':
             try:                                                        # solid surface fills of view / filter overrides (Snowdon 'Structure Only': columns by level, framing by z offset): flat colour on the visible front faces, under the linework
-                groups = []
+                groups = []; groups_nf = []
                 for eid, cid, T2, uvw, fid, gs, ov in clipped:
+                    if v['kind'] == 'plan' and not plan_mat_solid(cid, is_rcp): continue      # plans: structural members only (rst_basic S101 girders, maroon 'Metal - Steel'); other categories unverified
                     pat_ = self.doc['fill_patterns'].get(ov.get('surf_fg_pattern')) if ov.get('surf_fg_pattern') not in (None, -1) else None
                     if ov.get('surf_fg_visible') is False: continue
                     if (not pat_ or not pat_.get('solid') or not isinstance(ov.get('surf_fg_color'), list)) and ov.get('surf_fg_pattern') in (None, -1) and ov.get('_frs') is not None and os.environ.get('RVT_MAT_SOLID', '1') == '1':
@@ -1309,13 +1335,14 @@ class ViewDrawer:
                             sp_ = (mats_.get(mid_) or {}).get('surface_pattern') or {}
                             pm_ = self.doc['fill_patterns'].get(sp_.get('id')) if sp_.get('id') is not None else None
                             if pm_ and pm_.get('solid') and isinstance(sp_.get('color'), list): bycol_[tuple(sp_['color'][:3])].append(i_)
-                        for col_, ix_ in bycol_.items(): groups.append((uvw[ix_], list(col_) + [int(round(255 * (1 - (ov.get('transparency') or 0) / 100.0)))]))
+                        for col_, ix_ in bycol_.items(): (groups_nf if (dbnf_ is not None and cid == -2001320) else groups).append((uvw[ix_], list(col_) + [int(round(255 * (1 - (ov.get('transparency') or 0) / 100.0)))]))
                         continue
                     if not pat_ or not pat_.get('solid') or not isinstance(ov.get('surf_fg_color'), list): continue
                     n_ = np.cross(uvw[:, 1] - uvw[:, 0], uvw[:, 2] - uvw[:, 0]); fr_ = uvw[n_[:, 2] > 1e-9]
                     if len(fr_): groups.append((fr_, list(ov['surf_fg_color'])[:3] + [int(round(255 * (1 - (ov.get('transparency') or 0) / 100.0)))]))
-                got = db.paint(groups, eps * 1.5) if groups else None
-                if got:
+                gots_ = [db.paint(groups, eps * 1.5) if groups else None, dbnf_.paint(groups_nf, eps * 1.5) if groups_nf else None]
+                for got in gots_:
+                  if got:
                     import base64
                     a_, b_, c_, d_ = got[1]
                     prims.append({'t': 'image', 'uri': 'data:image/png;base64,' + base64.b64encode(got[0]).decode(), 'center': [(a_ + c_) / 2, (b_ + d_) / 2], 'w': c_ - a_, 'h': d_ - b_, 'angle': 0.0, 'elem': None, 'layer': 'surface_fill'})
