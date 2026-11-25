@@ -44,7 +44,7 @@ _gn = list(_FQ.levels_grids(base)['grids'])
 def _lp(raw):
     # c4x-opusadds 2026-11-24: Snowdon HVAC/Plumbing/Facades 2026 stopped here with a raw AssertionError traceback ('grid name counter not unique');
     # an unknown Latest layout is a clean refusal (nothing written), not a crash
-    try: return P.patch_grid(raw, lv, gr, nid, ch, grid_names=_gn, counter_fallback=str(_lg0.year_of(base)) == '2026')[0]
+    try: return P.patch_grid(raw, lv, gr, nid, ch, grid_names=_gn, counter_fallback=str(_lg0.year_of(base)) in ('2025', '2026'))[0]      # 2025 fallback: wit25hvacsg byte-equal ('10', c4x-opusadds 2026-11-25)
     except (AssertionError, IndexError, KeyError, ValueError, struct.error) as e: raise SystemExit('REFUSED: the Latest grid registries of this file do not match the known layout (%s); nothing written' % (e,))
 g.latest_edits = [('Latest', _lp)]; g.edits = []
 # item 188: Revit also rewrites the existing GridIntersection holder when the new grid crosses others (HVAC 2024 pair: element 379382). Opt-in: RVT_GRID_HOLDER=<id> copies that element's record+header from the TEMPLATE file.

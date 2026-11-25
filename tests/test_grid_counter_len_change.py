@@ -2,13 +2,13 @@
 Autodesk Snowdon HVAC 2026 (grids 1-9, A-E, B.1): the counter held '0', Revit named the new grid '10' and rewrote count + UTF-16 text (+2 bytes).
 patch_grid with grid_names must reproduce Revit's Latest BYTE-EQUAL (it raised 'grid name counter not unique' before). Rule: Revit names the
 new grid the counter's successor stepped past used names; also checked on the Plumbing 2026 ('0' -> '10') and Facades 2026 (word-named
-grids, counter '5' -> '6') witnesses. Local-only witnesses.
+grids, counter '5' -> '6') witnesses, and on Revit 2025 Snowdon HVAC (wit25hvacsg, '10', c4x-opusadds 2026-11-25). Local-only witnesses.
 
 A name that is NOT Revit's choice must be refused (the counter would hold a value Revit never writes)."""
 import os, struct, sys, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, '..', 'tools'), os.path.join(HERE, '..'), os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]
-WS = [w for w in (os.path.expanduser('~/c1x-opusadds-work/wit26%sgrid' % k) for k in ('hvac', 'plumb', 'fac')) if all(os.path.exists(os.path.join(w, n)) for n in ('A.rvt', 'grid.rvt'))]
+WS = [w for w in [os.path.expanduser('~/c1x-opusadds-work/wit26%sgrid' % k) for k in ('hvac', 'plumb', 'fac')] + [os.path.expanduser('~/c1x-opusadds-work/wit25hvacsg')] if all(os.path.exists(os.path.join(w, n)) for n in ('A.rvt', 'grid.rvt'))]
 @unittest.skipUnless(WS, 'no Revit 2026 grid witness pair')
 class T(unittest.TestCase):
     def test_byte_equal(self):

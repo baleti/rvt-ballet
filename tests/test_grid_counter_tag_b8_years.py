@@ -10,7 +10,9 @@ W = os.path.expanduser('~/c1x-opusadds-work')
 PAIRS = [(os.path.join(W, 'wit21rme', 'A.rvt'), os.path.join(W, 'wit21rme', 'gridxy.rvt')),
          (os.path.join(W, 'wit23', 'A.rvt'), os.path.join(W, 'wit23', 'grid.rvt')),
          (os.path.expanduser('~/c6x-tmp/witness2025g/A.rvt'), os.path.expanduser('~/c6x-tmp/witness2025g/grid.rvt')),
-         (os.path.join(W, 'wit26hvacgrid', 'A.rvt'), os.path.join(W, 'wit26hvacgrid', 'grid.rvt'))]
+         (os.path.join(W, 'wit26hvacgrid', 'A.rvt'), os.path.join(W, 'wit26hvacgrid', 'grid.rvt')),
+         (os.path.join(W, 'wit25hvacsg', 'A.rvt'), os.path.join(W, 'wit25hvacsg', 'grid.rvt')),
+         (os.path.join(W, 'wit25structsg', 'A.rvt'), os.path.join(W, 'wit25structsg', 'grid.rvt'))]
 PAIRS = [p for p in PAIRS if all(os.path.exists(f) for f in p)]
 def ctr(raw):
     return collections.Counter((x.group(3)[0], x.group(2).decode('utf-16-le')) for x in
