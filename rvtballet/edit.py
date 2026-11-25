@@ -1286,6 +1286,8 @@ def _set_type_eid(ed, src, o):
     old = _eid_val(ev[0][4])
     if old is None or old <= 0: raise EditError('the current value of parameter %d is not a valid element id (%r); nothing was changed' % (o['pid'], ev[0][4]))
     if old == o['target']: raise EditError('parameter %d of element %d already points at %d' % (o['pid'], o['eid'], old))
+    _other = [l for l in log if l[1] == 'NamedParam.m_elemId' and l[2] != ev[0][2] and _eid_val(l[4]) == old]
+    if _other: raise EditError('another element-id parameter of element %d also points at %d: the writer rewrites every copy of that id in the record, so it would change that parameter too; refused, nothing was changed' % (o['eid'], old))      # c4x-opusyears 159
     try: t_new, t_old = ed.g.e.trace(o['target'])[2].get('class'), ed.g.e.trace(old)[2].get('class')
     except Exception: raise EditError('target element %d does not exist (or the old one is not in this file); nothing was changed' % o['target'])
     if t_new != t_old: raise EditError('target %d is a %s but the parameter currently points at a %s: refused' % (o['target'], t_new, t_old))
