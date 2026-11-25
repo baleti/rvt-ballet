@@ -22,3 +22,11 @@ def test_floor_free_buffer_keeps_joist():
     db = DepthBuffer(0, 0, 10, 10, 0.1); db.add(floor)
     nf = DepthBuffer(0, 0, 10, 10, 0.1)
     assert db.visible_parts(joist, 0.2) == [] and len(nf.visible_parts(joist, 0.2)) == 1
+
+
+def test_plan_material_solid_gate():
+    assert viewdraw.plan_mat_solid(-2001320, False) and viewdraw.plan_mat_solid(-2001330, False)
+    assert not viewdraw.plan_mat_solid(-2001320, True) and not viewdraw.plan_mat_solid(-2000011, False)
+    os.environ['RVT_PLAN_MAT_SOLID'] = '0'
+    try: assert not viewdraw.plan_mat_solid(-2001320, False)
+    finally: os.environ.pop('RVT_PLAN_MAT_SOLID')
