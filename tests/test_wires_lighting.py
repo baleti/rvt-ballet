@@ -16,8 +16,11 @@ def test_wire_arc_passes_halfway_to_control_vertex():
     assert np.allclose(r, r[0])                                 # a circular arc
 
 
-def test_wire_polyline_when_not_arc():
+def test_wire_polyline_when_not_arc(monkeypatch):
     fl = {'m_rgPoints': [[0, 0, 0], [5, 4, 0], [10, 0, 0]], 'm_bDrawCircularArc': 0}
+    P = ViewDrawer.wire_points(fl)                     # spline wire: quadratic through the ends, control vertex off the curve (test_wire_spline)
+    assert np.allclose(P[0], [0, 0]) and np.allclose(P[-1], [10, 0]) and np.allclose(P[len(P) // 2], [5, 2])
+    monkeypatch.setenv('RVT_WIRE_SPLINE_DEG', '0')
     assert np.allclose(ViewDrawer.wire_points(fl), [[0, 0], [5, 4], [10, 0]])
     assert ViewDrawer.wire_points({'m_rgPoints': [[1, 2, 3]]}) is None
 

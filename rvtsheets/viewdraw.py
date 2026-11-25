@@ -75,6 +75,23 @@ def mep_top_w(v, O, Z):
     return (r_['top'] - O[2]) if Z[2] > 0 else (O[2] - r_['top'])
 
 
+def _bspline(P, k, n):
+    """n+1 points of the clamped uniform B-spline of degree k with control points P (de Boor)"""
+    P = np.asarray(P, float); m = len(P)
+    kn = np.concatenate([np.zeros(k), np.linspace(0, 1, m - k + 1), np.ones(k)])
+    out = []
+    for t in np.linspace(0, 1, n + 1):
+        j = min(max(int(np.searchsorted(kn, t, side='right')) - 1, k), m - 1)
+        d = [P[j - k + i].copy() for i in range(k + 1)]
+        for r in range(1, k + 1):
+            for i in range(k, r - 1, -1):
+                den = kn[i + 1 + j - r] - kn[i + j - k]
+                al = 0.0 if den == 0 else (t - kn[i + j - k]) / den
+                d[i] = (1 - al) * d[i - 1] + al * d[i]
+        out.append(d[k])
+    return np.asarray(out)
+
+
 def _clip_seg_rect(a, b, r):
     """2D segment a-b clipped to the rectangle r = (u0, v0, u1, v1) (Liang-Barsky) -> (a', b') or None"""
     a = np.asarray(a, float); d = np.asarray(b, float) - a; t0, t1 = 0.0, 1.0
@@ -2409,6 +2426,11 @@ class ViewDrawer:
                 sweep = ccw(ta, tc) if ccw(ta, tb) <= ccw(ta, tc) else -ccw(tc, ta)        # the arc from a to c passing through b
                 ts = ta + np.linspace(0, sweep, seg + 1)
                 return np.stack([o[0] + r * np.cos(ts), o[1] + r * np.sin(ts)], 1)
+        deg = int(os.environ.get('RVT_WIRE_SPLINE_DEG', '3'))
+        if len(P) >= 3 and not fl.get('m_bDrawCircularArc') and deg > 0:
+            # spline wires: the stored points are the control polygon of a clamped B-spline (Revit 2024 PDF Snowdon Electrical E202: the home
+            # runs are smooth curves that pass through the ends only, not through the inner vertices)
+            return _bspline(P, min(deg, len(P) - 1), seg * (len(P) - 1))
         return P
 
     def wire_prims(self, eid, O, Mv, res, ov):
