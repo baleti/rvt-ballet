@@ -839,7 +839,9 @@ class ViewDrawer:
                     zc = -pts[:, 2]
                     if zc.max() < rcp_under[0] - 1e-6 or zc.min() > rcp_under[1] + 1e-6: continue
                     lay = 'underlay'
-                st = res.line(c.get('gs'), cid, 'proj', eid, ov=dict(ov, halftone=True) if lay == 'underlay' else ov, annotation=anno)
+                # a model family's nested plan annotation (FamilySymbol m_pretaggingGNodes) prints with annotation pens (Revit 2024 PDF Snowdon E010
+                # device triangles 0.58 pt; the model pen at 1:384 gave 0.22 pt)
+                st = res.line(c.get('gs'), cid, 'proj', eid, ov=dict(ov, halftone=True) if lay == 'underlay' else ov, annotation=anno or (bool(c.get('pretag')) and os.environ.get('RVT_PRETAG_PEN', '1') == '1'))
                 if under_occ is not None and len(pts) > 1:
                     # plan symbols of elements in the underlay range are hidden by floors/roofs/ceilings between them and the view (looking down)
                     from shapely.geometry import LineString
