@@ -1,7 +1,6 @@
 """drawing dict (sheet feet coordinates, y up) -> SVG in paper millimetres (y down)."""
 import html, math, os
 from .decode import FT_MM, color
-from .style import PDF_MIN_W
 
 def line_pitch(font=None):
     """baseline-to-baseline in em: Arial 1.22, Trebuchet 1.26 (Snowdon cover sheet PDF: 3/32in notes 12 pt over 9.5 pt, titleblock addresses 8.4 mm over 6.7 mm)"""
@@ -10,6 +9,7 @@ def line_pitch(font=None):
 
 
 LINE_PITCH = float(os.environ.get('RVT_LINE_PITCH', '1.15'))      # baseline-to-baseline distance in em (measured on the 2026 rosetta sheet export)
+PDF_MIN_W = float(os.environ.get("RVT_PDF_MIN_W", str(25.4 / 300)))      # mm: Revit PDF export prints nothing thinner than 0.24 pt
 SHEET_MIN_W = float(os.environ.get('RVT_SHEET_MIN_W', str(PDF_MIN_W)))      # sheet-level hairlines: Revit's PDF floor 1/300 in (was 0.13 mm, fitted to the 2020/21 150 dpi PNG export where 0.076 mm pens anti-alias to light grey)
 EM = 1 / 0.72          # Revit 'Text Size' -> font em size (RTF \fs of 229 notes = 1.388 x type size)
 FONT_MAP = {'Arial': "Arial, 'Liberation Sans', Arimo, Helvetica, sans-serif", 'Arial Narrow': "'Arial Narrow', 'Liberation Sans Narrow', 'Nimbus Sans Narrow', sans-serif",
