@@ -20,6 +20,12 @@ if str(_lg0.year_of(base)) == '2026':
     if ea != eb: raise SystemExit('REFUSED: 2026 ElemTable pick (%d,%d) has f0 != f1 (Revit 2026 drops such rows); nothing written' % (ea, eb))
     _cf = g.best_triple(own_partition=True, by_created=True)[0]
     if ea != _cf: raise SystemExit('REFUSED: 2026 ElemTable pick f0 %d is not the newest creation episode %d (Revit 2026 dropped such rows); nothing written' % (ea, _cf))
+if str(_lg0.year_of(base)) == '2025' and len(g.e.m.parts) > 1:
+    # c4x-opusadds 2026-11-25: on vendor (multi-partition) 2025 the global pick can be NEWER than the target partition's newest creation episode
+    # (Snowdon HVAC 2025: 1101 into /23, cf 1099), the pattern Revit 2025 silently drops for text (b72) and grids (b76) and keeps with (cf,cf,cf)
+    # (b75, b76); vcheck b3a55b3 = ERROR. Same rule here (sheet VM proof: b77)
+    _cf = g.best_triple(own_partition=True, by_created=True)[0]
+    if ea > _cf: print('2025: pick f0 %d -> newest creation episode %d of %s' % (ea, _cf, g.pn)); ea = eb = _cf; tr = (_cf, _cf, _cf)
 nids = [g.nextid + k for k in range(5)]; g.nextid += 5; m = dict(zip(tids, nids))
 import rvt_idremap
 remap = lambda b: rvt_idremap.remap_ids(b, m)
