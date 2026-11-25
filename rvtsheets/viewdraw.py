@@ -1151,6 +1151,9 @@ class ViewDrawer:
                         prim.pop('fill', None)
                 prims.append(prim)
                 self.stats['cut_elements'] += 1
+        if v['kind'] == 'plan' and os.environ.get('RVT_MATCHLINES', '1') == '1':
+            try: self.matchlines(v, O, Mv, res, prims)
+            except Exception: self.stats['matchline_error'] += 1
         if topo and v['kind'] == 'plan' and not is_rcp and os.environ.get('RVT_TOPO_OUTLINE', '1') == '1':
             for eid, cid, ov in topo:
                 try: self.topo_boundary(eid, cid, ov, O, Mv, res, prims)
@@ -2101,6 +2104,32 @@ class ViewDrawer:
                 except Exception: d = None
             memo[tid] = d
         return memo[tid]
+
+    def matchlines(self, v, O, Mv, res, prims):
+        """matchlines (category Matchline -2000193) in plan views: the lines of the matchline's sketch (its own record keeps no graphics) in
+        the Matchline object style (Revit 2023 PDF rme_basic E201: two heavy dashed lines across the Level 2 lighting plan)"""
+        if -2000193 in self.vis.hidden_categories(self.vis.effective(v))[0]: return
+        for r in self.f.recs('Matchline') or []:
+            fl = r.get('fields') or {}
+            if str(fl.get('m_isHidden', '0')) == '1': continue
+            sk = self.f.eid(fl.get('m_sketchId'))
+            g = self.f.graphics(sk) if sk not in (None, -1) else None
+            if not g: continue
+            segs = []
+            def walk(n):
+                o = n.get('obj') if isinstance(n, dict) and 'obj' in n else n
+                if not isinstance(o, dict): return
+                if self.f.tagname(n.get('ptr')) == 'GLine' and 'm_origin' in o:
+                    a, b = (o.get('m_endParams') or [0, 0])[:2]; P0 = np.asarray(o['m_origin'], float); d = np.asarray(o['m_dirVec'], float)
+                    segs.append((P0 + a * d, P0 + b * d))
+                for s_ in o.get('m_subNodes') or []: walk(s_)
+            walk({'obj': g['fields'], 'ptr': 0})
+            if not segs: continue
+            st = res.line(None, -2000193, 'proj', r['id'])
+            for a, b in segs:
+                ua, ub = (a - O) @ Mv.T, (b - O) @ Mv.T
+                prims.append({'t': 'line', 'pts': [ua[:2].tolist(), ub[:2].tolist()], 'style': st, 'elem': r['id'], 'layer': 'annotation'})
+            self.stats['matchlines'] += len(segs)
 
     def contour_ranges(self):
         """[(start, step, stop or None, subcategory)] of the ContourSpacingElem records in use (Snowdon Site 2024: primary every 10 ft,
