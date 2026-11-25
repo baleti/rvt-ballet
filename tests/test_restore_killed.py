@@ -18,8 +18,10 @@ ss = save.SaveSessions(sg.Config(allow_overwrite=True, require_gate=False, verif
 SETUP = PRE + r'''
 import shutil
 shutil.copy(%r, src); h0 = sha(src); dd = ss.doc('m', src)
-op = %s; nb, _ = edit.apply_full(dd.buf, [edit.validate_op(op)])
-save.save_overwrite(ss, 'm', src, new_bytes=nb, manifest={'modified': ['el:%%d' %% op['eid']]}); print('H0', h0, 'HS', sha(src))
+op = %s
+if os.environ.get('RESTORE_QUEUED') == '1': ss.edits('m').ops.append(edit.validate_op(op)); save.save_overwrite(ss, 'm', src)      # pre-2024 years only save queued edits (gate: raw new_bytes counts as another op)
+else: nb, _ = edit.apply_full(dd.buf, [edit.validate_op(op)]); save.save_overwrite(ss, 'm', src, new_bytes=nb, manifest={'modified': ['el:%%d' %% op['eid']]})
+print('H0', h0, 'HS', sha(src))
 '''
 REST = PRE + r'''
 save.restore_backup(ss, 'm', src, 0); print('RESTORED', sha(src))
