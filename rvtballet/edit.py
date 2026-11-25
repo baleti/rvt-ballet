@@ -831,6 +831,73 @@ def _move_viewport(ed, o):
     ed._rec_edit(o['eid'], edits)
 
 
+STAIR_CLASSES = frozenset({'StairsElement', 'StairsRun', 'StairsTriserSymbol', 'StairsSupport', 'BaseRailing', 'BaseRailingSym', 'VarSketch', 'CurveElem', 'TopRail', 'ContinuousRailSymbol', 'Path3d', 'ProfileRefPlane'})
+STAIR_BENIGN = frozenset({'StairsPathElement', 'PostedWarningElem'})      # dependents Revit leaves untouched in the stair move twin
+
+
+def _move_stair(ed, o):
+    """Stair move by rule (opt-in RVTBALLET_ENABLE_STAIRMOVE=1, Revit 2024 plan moves only), c6x-rvtwrite item 19. Learnt from the Revit twin (synthetic 2024 house scene,
+    stair 301941 +1 x and +1 y): 23 elements change numerically and the partition keeps its size: the stair, its runs, supports, railings (+ their symbols, sketches,
+    model lines, top rails, rail paths, profile ref planes). Per element GLine.m_origin, Plane.m_origin, Trf.m_or, ProfileRefPlane.m_attachmentPoint +d, VarParam.m_val +d (odd
+    occurrence x, even y), the header Outline.m_minmax and the geometry-cache zone records (GRep bBox/tightbBox, Plane/GLine origins) +d. VM: x, y, (1,1) and (-2.5,1.25) all
+    judge1 PASS with the strict Revit twin identical. Refused for dz, other years, anything outside the witnessed classes or with dependents of an unwitnessed class."""
+    import re as _re, struct as _st, zlib as _zl
+    eid = o['eid']; g = ed.g; W = g.W
+    if o['dz']: raise EditError('stair %d: only a plan move (dz 0) is witnessed; refused, nothing changed' % eid)
+    if W != 8: raise EditError('stair %d: the move rule is Revit-verified on 2024 files only (8-byte ids); refused, nothing changed' % eid)
+    cls = lambda e: g.e.trace(e)[2].get('class')
+    ids = lambda e: {int(x) for l in g.e.trace(e)[3] if l[1] == 'ElementId.m_id' for x in _re.findall(r'(\d+)', str(l[4]))[-1:] if int(x) < 2 ** 40}
+    S = {eid}; todo = [eid]
+    while todo:
+        e = todo.pop()
+        for n in set(ids(e)) | set(ed.dependents(e)):
+            try: c = cls(n)
+            except Exception: continue
+            if c in STAIR_CLASSES:
+                if n not in S: S.add(n); todo.append(n)
+            elif n in set(ed.dependents(e)) and c not in STAIR_BENIGN: raise EditError('stair %d: element %d (class %s) depends on the stair; its update is not witnessed; refused, nothing changed' % (eid, n, c))
+    for e in S:
+        if g.e.trace(e)[0] != g.pn: raise EditError('stair %d: element %d lives in another partition; refused, nothing changed' % (eid, e))
+        if e in getattr(ed, 'ex_hdr', {}): raise EditError('stair %d: element %d header already rewritten in this save; refused, nothing changed' % (eid, e))
+    d = (o['dx'], o['dy'], 0.0); plan = []; hdrs = []
+    for e in sorted(S):
+        B = _body(ed, e); runs = []; vp = 0
+        for l in g.e.trace(e)[3]:
+            if l[1] in ('GLine.m_origin', 'Plane.m_origin', 'Trf.m_or', 'ProfileRefPlane.m_attachmentPoint') and l[3] - l[2] == 24:
+                runs.append((l[2], 24, _st.pack('<3d', *[a + b for a, b in zip(_st.unpack_from('<3d', B, l[2]), d)])))
+            elif l[1] == 'VarParam.m_val' and l[3] - l[2] == 8:
+                vp += 1; ax = 0 if vp % 2 == 1 else 1
+                if d[ax]: runs.append((l[2], 8, _st.pack('<d', _st.unpack_from('<d', B, l[2])[0] + d[ax])))
+        plan.append((e, runs))
+        T = g.template(e); h = bytearray(T['hdr']); f = [(a, b) for n, a, b, v in T['hlog'] if n == 'Outline.m_minmax' and b - a == 48]
+        if len(f) == 1:
+            v = _st.unpack_from('<6d', h, f[0][0]); _st.pack_into('<6d', h, f[0][0], *[x + d[i % 3] for i, x in enumerate(v)]); hdrs.append((e, bytes(h)))
+    zones = []; hs = 12 + W
+    for e in sorted(S):
+        for st, ln in g.locate(e)['zone']:
+            z = bytearray(g.bj[st:st + ln])
+            if _st.unpack_from('<I', z, 4 + W + 4)[0] != ln - hs or _st.unpack_from('<I', z, 4 + W)[0] != _zl.adler32(bytes(z[4 + W + 8:])) & 0xffffffff: raise EditError('stair %d: zone record of %d is not the witnessed layout; refused, nothing changed' % (eid, e))
+            dec = g.e.m.dec; dec.log = []; dec.trace = True
+            try: dec.record(g.bj, st, False)
+            except Exception as x: raise EditError('stair %d: zone record of %d does not decode (%s); refused, nothing changed' % (eid, e, str(x)[:80]))
+            n = 0
+            for l in dec.log:
+                q = l[2] - st
+                if l[1] in ('GRep.m_bBox', 'GRep.m_tightbBox') and l[3] - l[2] == 48:
+                    v = _st.unpack_from('<6d', z, q); _st.pack_into('<6d', z, q, *[x + d[i % 3] for i, x in enumerate(v)]); n += 1
+                elif l[1] in ('Plane.m_origin', 'GLine.m_origin') and l[3] - l[2] == 24:
+                    v = _st.unpack_from('<3d', z, q); _st.pack_into('<3d', z, q, *[x + d[i] for i, x in enumerate(v)]); n += 1
+            if n:
+                _st.pack_into('<I', z, 4 + W, _zl.adler32(bytes(z[4 + W + 8:])) & 0xffffffff); zones.append((st, ln, bytes(z)))
+    if not any(r for _, r in plan): raise EditError('stair %d: no placement fields found; refused, nothing changed' % eid)
+    for e, r in plan:
+        if r: ed._rec_edit(e, r)
+    for e, h in hdrs: g.replace_existing(e, hdr=h)
+    pt = g.pt
+    MOVE_EXTRA.extend(sorted(S - {eid}))
+    for st, ln, z in zones: g.edits = getattr(g, 'edits', []) + [(st + ln + 0.25, lambda st=st, ln=ln, z=z: pt.replace(st, ln, z))]
+
+
 def _move_roof(ed, o):
     """Footprint roof move by rule (opt-in RVTBALLET_ENABLE_ROOFMOVE=1), learnt from Revit twin opm_romv1248098 (Facades 2024, MoveElement +1 ft x):
     exactly 6 elements change, numerically: the roof (footprint GLine.m_origin +d), its VarSketch (every Plane.m_origin and GLine.m_origin +d, its one
@@ -956,6 +1023,7 @@ def _rvtedit_pass(a, b, ops):
                     _cls = ed.g.e.trace(o['eid'])[2].get('class')
                     if _cls == 'FamilyInstance' and os.environ.get('RVTBALLET_MOVE_CURTAIN') != '1' and _fi_category(ed, o['eid']) in CURTAIN_PART_CATS: raise EditError('element %d is a %s: its position comes from its host system (curtain grid lines or railing path; Revit rebuilds it from the host), so moving the record alone is refused; nothing was changed' % (o['eid'], CURTAIN_PART_CATS[_fi_category(ed, o['eid'])]))      # c5x-opusyears: same class as the refused curtain delete (Arch_Link_Model 2021 mullion 235199)
                     if _cls == 'Viewport' and os.environ.get('RVTBALLET_ENABLE_VIEWPORTMOVE') == '1': _move_viewport(ed, o); continue
+                    if _cls == 'StairsElement' and os.environ.get('RVTBALLET_ENABLE_STAIRMOVE') == '1': _move_stair(ed, o); continue      # c6x-rvtwrite item 19: opt-in, 2024 plan moves, VM judge1 PASS with strict twin
                     if _cls == 'ProfileRoof' and os.environ.get('RVTBALLET_ENABLE_ROOFMOVE', '1') == '1': _move_roof(ed, o); continue      # default ON 2024-2026 (c7x-opusmoves 2026-11-24: VM PASS 2024/2025/2026, product SAVE AS byte-identical to the VM-PASS file)
                     if _cls == 'Floor' and os.environ.get('RVTBALLET_ENABLE_FLOORMOVE', '1') == '1': _move_roof(ed, o); continue
                     if _cls == 'Ceiling' and os.environ.get('RVTBALLET_ENABLE_CEILINGMOVE') == '1': _move_roof(ed, o); continue      # c7x-opusmoves: same rule, opt-in until VM proof      # c7x-opusmoves: free-sketch floor by the same rule (twin opm_flmv935200), opt-in until VM proof      # c7x-opusmoves: footprint roof by rule (twin opm_romv1248098), opt-in until VM proof
