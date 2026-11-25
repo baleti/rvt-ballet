@@ -541,6 +541,7 @@ class ViewDrawer:
         meshfixed_ = set()
         occ_owner = []; carve_boxes = {}
         topo = []                    # topography surfaces (meshes, no solids): poche in sections
+        toposolids = []              # Revit 2024+ toposolids: contour lines in plans
         occluders = []               # bodies that only hide (internal graphics styles), view coordinates
         datum_ids = []
         stair_skip = set()
@@ -746,6 +747,7 @@ class ViewDrawer:
                     if wp_: prims += wp_; self.stats['wires'] += 1; continue
                 except Exception: self.stats['wire_error'] += 1
             if info['cls'] in ('SiteSurface', 'TopographySurface'): topo.append((eid, cid, ov))
+            if info['cls'] == 'Toposolid': toposolids.append((eid, cid, ov))
             anno = CAT_TYPES.get(cid) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(cid) or {}).get('parent')) == 'Annotation'
             if anno and info['cls'] == 'FamilyInstance':
                 try: prims += self.tags.instance_labels(eid, O, Mv)
@@ -1220,6 +1222,10 @@ class ViewDrawer:
             except Exception as ex: self.stats['cap_error'] += 1
         # projected edges with hidden-line removal
         eps = px * 2.0
+        if toposolids and v['kind'] == 'plan' and not is_rcp and os.environ.get('RVT_TOPO_CONTOURS', '1') == '1':
+            for eid, cid, ov in toposolids:
+                try: self.toposolid_contours(eid, ov, O, Mv, db, eps, res, prims)
+                except Exception: self.stats['topo_contour_error'] += 1
         for eid, cid, T2, uvw, fid, gs, ov in clipped:
             E = _feature_edges(T2, None)
             if (cid == -2000126 or (os.environ.get('RVT_ALLSIL', '1') == '1' and cid not in SIL_SKIP)) and v['kind'] == 'section' and os.environ.get('RVT_RAILSIL', '1') == '1':
@@ -2095,6 +2101,61 @@ class ViewDrawer:
                 except Exception: d = None
             memo[tid] = d
         return memo[tid]
+
+    def contour_ranges(self):
+        """[(start, step, stop or None, subcategory)] of the ContourSpacingElem records in use (Snowdon Site 2024: primary every 10 ft,
+        subcategory -2001342; secondary every 1 ft, -2001343)"""
+        if getattr(self, '_contour_ranges', None) is None:
+            out = []
+            for r in self.f.recs('ContourSpacingElem') or []:
+                fl = r.get('fields') or {}
+                if str(fl.get('m_useThisRange')) not in ('1', 'True'): continue
+                o = ob(fl.get('m_oRange')) or {}
+                st = float(o.get('m_step') or 0)
+                if st <= 0: continue
+                stop = float(o.get('m_stop') or 0)
+                out.append((float(o.get('m_start') or 0), st, stop if stop > (o.get('m_start') or 0) else None, self.f.eid(o.get('m_subcategoryId'))))
+            out.sort(key=lambda t: -t[1])               # coarser (primary) first: a level on both draws as primary
+            self._contour_ranges = out
+        return self._contour_ranges
+
+    def toposolid_contours(self, eid, ov, O, Mv, db, eps, res, prims):
+        """plan contour lines of a Revit 2024 toposolid: its upward faces cut by horizontal planes at the contour ranges' elevations, hidden
+        by what covers them (Revit 2024 PDF Snowdon Site A101; the toposolid's saved graphics hold no contour curves)"""
+        import rvt_elemmesh as E
+        T = np.asarray(E.element_mesh(self.f.g, eid).get('tris') or [], float).reshape(-1, 3, 3)
+        if not len(T): return
+        n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); nn = np.linalg.norm(n, axis=1)
+        T = T[(nn > 1e-12) & (n[:, 2] > 0.05 * np.maximum(nn, 1e-12))]
+        if not len(T): return
+        # sliver fans (a non-planar face triangulated from one vertex by the mesh reader) span the whole site: contour lines from them fan out
+        # across it (A101); surveyed topo triangles are small, so drop triangles far longer than the median
+        L = np.max([np.linalg.norm(T[:, i] - T[:, (i + 1) % 3], axis=1) for i in range(3)], axis=0)
+        k_ = float(os.environ.get('RVT_TOPO_MAXEDGE_K', '20'))
+        cap_ = float(os.environ.get('RVT_TOPO_MAXEDGE_FT', '60'))
+        if k_ > 0 and len(L) > 20: lim_ = k_ * float(np.median(L)); T, L = T[L <= lim_], L[L <= lim_]
+        if cap_ > 0: T = T[L <= cap_]
+        if not len(T): return
+        zlo, zhi = T[:, :, 2].min(), T[:, :, 2].max()
+        done = set()
+        for start, step, stop, sub in self.contour_ranges():
+            k0 = int(np.ceil((zlo - start) / step - 1e-9)); k1 = int(np.floor((zhi - start) / step + 1e-9))
+            if k1 - k0 > 2000: continue
+            st = res.line(None, sub if sub not in (None, -1) else -2001079, 'proj', eid, ov=ov)
+            segs = []
+            for k in range(k0, k1 + 1):
+                z = start + k * step
+                if stop is not None and z > stop + 1e-9: break
+                if round(z, 6) in done: continue
+                done.add(round(z, 6))
+                m_ = (T[:, :, 2].min(1) <= z) & (T[:, :, 2].max(1) >= z)
+                if m_.any(): segs += _plane_section(T[m_], np.array([0, 0, 1.0]), z)
+            if not segs: continue
+            S3 = np.asarray([[a, b] for a, b in segs], float).reshape(-1, 2, 3)
+            uvw = (S3 - O) @ Mv.T
+            vis = [(a, b) for a, b in db.visible_parts(uvw, eps) if np.hypot(*(b[:2] - a[:2])) > 1e-6]
+            if vis: prims.append({'t': 'segs', 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in vis], 'style': st, 'elem': eid, 'layer': 'projection'})
+            self.stats['topo_contours'] += len(vis)
 
     def topo_boundary(self, eid, cid, ov, O, Mv, res, prims):
         """plan views: the outline of a topography surface (edges used by one triangle of its mesh: outer boundary, sub-region and pad holes) as lines in the
