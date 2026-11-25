@@ -102,7 +102,7 @@ def test_inside(svg, prim, expected):
     assert bool(svg._inside(prim, ((0, 0), (1, 1)))) is expected
 
 
-@pytest.mark.parametrize(('width', 'expected'), [(0, '0.050'), (-1, '0.050'), (0.18, '0.180')])
+@pytest.mark.parametrize(('width', 'expected'), [(0, '0.085'), (-1, '0.085'), (0.18, '0.180')])
 def test_line_stroke_and_transform(svg, width, expected):
     node, = elements(svg, [line(pts=[[0, 0, 8], [1, 1, 9]], style={'w': width, 'rgb': [1, 2, 255], 'dash': [1, 0.125]})])
     assert node.tag == 'path'

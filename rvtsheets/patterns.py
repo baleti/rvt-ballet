@@ -34,7 +34,7 @@ CLIP = None         # shapely geometry set by ViewDrawer.draw while drawing a cr
 
 
 MAX_DASHES = 600000
-DOT_MM = 0.15          # a zero-length dash (stipple dot) is drawn as a 0.15 mm paper dash: with the round cap of the 0.1 mm pen Revit's dots (~0.3 mm) are matched; 1e-4 model ft made faint 0.1 mm specks
+DOT_MM = float(os.environ.get('RVT_DOT_MM', str(0.95 * 25.4 / 72)))      # a zero-length dash (stipple dot) is a 0.95 pt (0.335 mm) paper dash along the pattern line, round caps, hatch pen width: Revit 2022-2026 PDFs (Snowdon S600 1234 dots mean 0.950 pt, rst_basic 5929 dots 0.946 pt, at every scale); was 0.15 mm + 0.34 mm blobs fitted to the PNG export
 SKIPPED = __import__('collections').Counter()
 
 

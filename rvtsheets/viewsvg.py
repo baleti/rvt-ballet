@@ -5,6 +5,9 @@ from .decode import FT_MM, color
 from .svg import font_stack
 
 
+VIEW_MIN_W = float(os.environ.get("RVT_VIEW_MIN_W", str(25.4 / 300)))      # mm; Revit PDF floor is 25.4 / 300 (svg.SHEET_MIN_W)
+
+
 def _rgb(c): return '#%02x%02x%02x' % tuple(int(a) for a in (c or [0, 0, 0])[:3])
 
 
@@ -66,12 +69,12 @@ def body(prims, scale, tx, layer_order=('underlay', 'room_fill', 'symbolic_fill'
     def D(pts): return ' '.join(('M' if i == 0 else 'L') + '%.3f %.3f' % tx(*p[:2]) for i, p in enumerate(pts))
     def stroke(st):
         dash = ' stroke-dasharray="%s"' % ','.join('%.2f' % d for d in st['dash']) if st.get('dash') else ''
-        return 'fill="none" stroke="%s" stroke-width="%.3f"%s stroke-linecap="round" stroke-linejoin="round"' % (_rgb(st['rgb']), max(st['w'], 0.05), dash)
+        return 'fill="none" stroke="%s" stroke-width="%.3f"%s stroke-linecap="round" stroke-linejoin="round"' % (_rgb(st['rgb']), max(st['w'], VIEW_MIN_W), dash)
     fit_on = os.environ.get('RVT_DASH_FIT', '1') == '1'
     def fitted(polys, st, e):
         """one <path> per curve with Revit's pattern placement (fit_dash); None when the style has no pattern or the rule is off"""
         if not (fit_on and st.get('dash')): return None
-        base = 'fill="none" stroke="%s" stroke-width="%.3f" stroke-linecap="round" stroke-linejoin="round"' % (_rgb(st['rgb']), max(st['w'], 0.05))
+        base = 'fill="none" stroke="%s" stroke-width="%.3f" stroke-linecap="round" stroke-linejoin="round"' % (_rgb(st['rgb']), max(st['w'], VIEW_MIN_W))
         res = []
         for pts in polys:
             f = fit_dash(st['dash'], _paper_len(pts, tx))
@@ -118,7 +121,7 @@ def body(prims, scale, tx, layer_order=('underlay', 'room_fill', 'symbolic_fill'
             else: out.append('<path d="%s" %s%s/>' % (D(p['pts']), stroke(p['style']), e))
         elif p['t'] == 'segs':
             segs_ = p['segs']
-            if p.get('layer') in ('cut_fill', 'surface_fill', 'symbolic_fill') and p['style'].get('w', 0) <= 0.18 + 1e-6 and os.environ.get('RVT_DOTS', '1') == '1' and len(segs_) > 8:
+            if p.get('layer') in ('cut_fill', 'surface_fill', 'symbolic_fill') and p['style'].get('w', 0) <= 0.18 + 1e-6 and os.environ.get('RVT_DOTS', '0') == '1' and len(segs_) > 8:
                 # stipple dots (dashes shorter than 0.5 mm on paper: Sand, Concrete specks) are drawn as 0.3 mm black dots like Revit's export (1 px at 3000 px sheets), not as 0.1 mm slivers
                 dots, rest = [], []
                 for sg in segs_:

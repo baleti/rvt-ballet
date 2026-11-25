@@ -208,7 +208,7 @@ _FONTS = {}
 def _hatch_w(doc, scale):
     """fill-pattern (hatch) line width: Revit draws pattern lines with pen 1 of the model pen table at the view scale (private 1:20/1:50
     sections: 0.18 mm = 0.51 pt for every wall-layer hatch stroke, where pen 1 = 0.18 mm up to 1:50 and 0.1 mm at 1:100); RVT_HATCH_PEN1=0: fixed 0.1 mm"""
-    if os.environ.get('RVT_HATCH_PEN1', '0') != '1': return 0.1
+    if os.environ.get('RVT_HATCH_PEN1', '1') != '1': return 0.1
     try:
         from .style import pen_mm
         return pen_mm(doc, 1, scale or 100)
