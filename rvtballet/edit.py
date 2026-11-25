@@ -1066,6 +1066,7 @@ def _set_type_num(ed, src, o):
         n_used = _type_users(ed, src, o['eid'])
         if n_used: raise EditError('type %d is used by %d placed element(s): Revit regenerates their geometry from a type value, a bare type write leaves them at the old size (Revit VM, Snowdon Structural 2024 column type 605926 h 2 -> 3: instance 606069 volume and element hash unchanged); refused, nothing was changed' % (o['eid'], n_used))
     _refuse_if_derived_copies(ed, src, o['eid'], 'type parameter edit')
+    _refuse_if_symbol_referenced(src, o['eid'], 'type parameter edit')
     pid = o.get('pid')
     if pid is None:
         rr = os.path.expanduser('~/rvt-research')
@@ -1148,6 +1149,42 @@ def _derived_of(ed, src, eid):
     return out
 
 
+SYMBOL_REF_BOOKKEEPING = {('FamSymSurrogate', 'm_elemId'), ('Family', 'first'), ('Family', 'm_elemId')}      # records that list every symbol (no geometry depends on the value)
+
+
+def _symbol_referrers(src, eid):
+    """{(class, field): n} of records naming FamilySymbol `eid` by id, outside bookkeeping. c4x-opusyears 149: the type_id census misses symbols used
+    through other fields: profile symbols (WallSweep/BasicWallType/FloorAttributes/HandRailType/FasciaAttr... m_profileId), stair nosing profiles,
+    room tags (RoomTag.m_symbolId: 221 refs on Snowdon HVAC 2024), view-type tags (Section/Grid/Level/ViewportAttributes), structural connection and
+    duct/pipe routing fittings. Autodesk samples: every 'unused' symbol (2020 Residential 27, 2024 Structural 387, 2024 HVAC 70) is named by another record."""
+    rr = os.path.expanduser('~/rvt-research')
+    if rr not in sys.path: sys.path.insert(0, rr)
+    import re as _re, rvt_xcache
+    try: recs = rvt_xcache.get_x_ro(src)['recs']
+    except Exception as x: raise EditError('could not list the records referring to type %d (%s): refused, nothing was changed' % (eid, type(x).__name__))
+    needle = 'EID(%d)' % eid; pat = _re.compile(r'EID\((\d+)\)'); out = {}
+    def walk(o, key, cls, e):
+        if isinstance(o, dict):
+            for k, v in o.items(): walk(v, k, cls, e)
+        elif isinstance(o, (list, tuple)):
+            for v in o: walk(v, key, cls, e)
+        elif needle in str(o) and any(int(m) == eid for m in pat.findall(str(o))) and (cls, key) not in SYMBOL_REF_BOOKKEEPING:
+            out[(cls, key)] = out.get((cls, key), 0) + 1
+    for (e, c), r in recs.items():
+        f = r.get('fields')
+        if int(e) == eid or needle not in str(f): continue
+        walk(f, None, str(c), int(e))
+    return out
+
+
+def _refuse_if_symbol_referenced(src, eid, what):
+    if os.environ.get('RVTBALLET_TYPEPARAM_REFS') == '1': return      # research: measure with a strict twin
+    refs = _symbol_referrers(src, eid)
+    if refs:
+        (c, k), n = max(refs.items(), key=lambda kv: kv[1])
+        raise EditError('type %d is referred to by %d other record(s) (e.g. %s.%s): elements built from it (profiles, tags, stair nosings, routing fittings) would keep the old value after a %s; refused, nothing was changed' % (eid, sum(refs.values()), c, k, what))
+
+
 def _refuse_if_derived_copies(ed, src, eid, what):
     if os.environ.get('RVTBALLET_TYPEPARAM_DERIVED') == '1': return      # research: measure what Revit does with the copies (strict twin)
     d = _derived_of(ed, src, eid)
@@ -1213,6 +1250,7 @@ def _set_type_eid(ed, src, o):
     _mid = _field64(ed, o['eid'], 'FamilySymbol.m_masterId')
     if _mid is not None and not _noid(_mid): raise EditError('element %d is a derived symbol of type %d (FamilySymbol.m_masterId set): edit the master type instead; nothing was changed' % (o['eid'], _mid))
     _refuse_if_derived_copies(ed, src, o['eid'], 'type element-id parameter edit')
+    _refuse_if_symbol_referenced(src, o['eid'], 'type element-id parameter edit')
     n = [k for k, l in enumerate(log) if l[1] == 'NamedParam.m_paramId' and _eid_val(l[4]) == o['pid']]
     if len(n) != 1: raise EditError('element %d has %d NamedParam entries for parameter %d (need exactly 1)' % (o['eid'], len(n), o['pid']))
     k = n[0]; ev = [log[j] for j in range(max(k - 12, 0), min(k + 12, len(log))) if log[j][1] == 'NamedParam.m_elemId']
@@ -1297,7 +1335,7 @@ def _set_num_by_pid(ed, o):
     if o.get('kind') == 'Int' and (ed.g.e.trace(o['eid'])[2].get('class') or '') == 'Level':      # c1x-rvttype 2026-11-16 (Revit 2024 pair c1xlvl3, Structural Level 329 Building Story Yes -> No: the Level record is unchanged, element 13 grows by 20 bytes and 2 id tables change): not an in-place int patch
         raise EditError('element %d is a Level: its integer parameters (e.g. Building Story) are stored outside the level record (Revit grows element 13 and updates id tables), a bare write would not match; refused, nothing was changed' % o['eid'])
     _cls0 = ed.g.e.trace(o['eid'])[2].get('class') or ''
-    if _cls0.endswith(('Sym', 'Type', 'Attributes', 'Attr')) and os.environ.get('RVTBALLET_TYPENUM_PLACED') != '1':      # c4x-opusyears 142: a number on a TYPE drives every placed element of that type (mullion width, text width factor); same rule as set_type_num (3b4a79f)
+    if _cls0.endswith(('Sym', 'Symbol', 'Type', 'Attributes', 'Attr')) and os.environ.get('RVTBALLET_TYPENUM_PLACED') != '1':      # c4x-opusyears 142: a number on a TYPE drives every placed element of that type (mullion width, text width factor); same rule as set_type_num (3b4a79f)
         n_used = _type_users(ed, ed.src, o['eid'])
         if n_used: raise EditError('element %d is a type (%s) used by %d placed element(s): Revit rebuilds them from this value, a bare write leaves them at the old geometry; refused, nothing was changed' % (o['eid'], _cls0, n_used))
     if o.get('kind') == 'Double' and os.environ.get('RVTBALLET_SETNUM_GEOM') != '1' and _setnum_geom_class(ed.g.e.trace(o['eid'])[2].get('class') or ''):      # c4x-rvtdiff 2026-11-16 (walls: Revit VM elemhash, Structural 2024 wall 585072 Top Offset 0 -> 2: Unconnected Height reads 78.75 but Area 780.29 and Volume 645.19 are unchanged) (Revit VM, Snowdon Structural 2024 floor 621720 Height Offset From Level 0 -> 1.5): the saved file reads Height Offset 1.5 but Elevation at Bottom/Top stay 5.0/5.5 (a Revit-made change gives 6.5/7.0: Floor.m_bottom/m_top and 5 Plane.m_origin shift with the parameter); a bare parameter write leaves stale geometry

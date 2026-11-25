@@ -13,8 +13,8 @@ ENV = {'RVTBALLET_EDIT_BACKEND': 'rvtedit', 'RVTBALLET_ENABLE_TYPEPARAM': '1', '
 
 class T(unittest.TestCase):
     def setUp(self):
-        self._old = {k: os.environ.get(k) for k in list(ENV) + ['RVTBALLET_TYPEPARAM_DERIVED']}
-        os.environ.update(ENV); os.environ.pop('RVTBALLET_TYPEPARAM_DERIVED', None)
+        self._old = {k: os.environ.get(k) for k in list(ENV) + ['RVTBALLET_TYPEPARAM_DERIVED', 'RVTBALLET_TYPEPARAM_REFS']}
+        os.environ.update(ENV); os.environ.pop('RVTBALLET_TYPEPARAM_DERIVED', None); os.environ.pop('RVTBALLET_TYPEPARAM_REFS', None)
 
     def tearDown(self):
         for k, v in self._old.items():
@@ -31,7 +31,7 @@ class T(unittest.TestCase):
         r = self._apply()      # 1379030 has derived symbol 1530089 (empty name, same NamedParam copies)
         self.assertIn('derived symbol', r)
         self.assertIn('1530089', r)
-        os.environ['RVTBALLET_TYPEPARAM_DERIVED'] = '1'
+        os.environ.update(RVTBALLET_TYPEPARAM_DERIVED='1', RVTBALLET_TYPEPARAM_REFS='1')      # 149 referrer guard measured separately
         self.assertEqual(self._apply(), 'ACCEPTED')
 
 
