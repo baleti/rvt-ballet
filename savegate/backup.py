@@ -209,6 +209,7 @@ def restore(path, which=None):
     bl = list_backups(path)
     if not bl: raise SaveError('no backup exists for %s' % path)
     which = which or 0
+    if isinstance(which, bool) or not isinstance(which, int) or which < 0: raise SaveError('backup number must be an integer >= 0 (0 = newest), got %r; nothing restored' % (which,))      # c6x-rvtwrite 123: -1 used to pick the OLDEST backup silently, a str raised TypeError
     if which >= len(bl): raise SaveError('backup %d does not exist (%d available)' % (which, len(bl)))
     use = bl[which][1]
     if not verify_backup(use): raise SaveError('backup %s is damaged (hash differs from its recorded hash); not restored, %s untouched' % (use, path))
