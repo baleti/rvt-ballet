@@ -19,7 +19,7 @@ def ref(a, off, Mv, ang, dirx, scale, neg_enabled=True):
 
 
 def test_grid_matches_reference(monkeypatch):
-    monkeypatch.setenv('RVT_SPOT_SKEW', '0'); monkeypatch.setenv('RVT_SPOT_ENDH_PDF', '0')          # the base form; the skewed-beam rules have their own tests
+    monkeypatch.setenv('RVT_SPOT_SKEW', '0'); monkeypatch.setenv('RVT_SPOT_ENDH_PDF', '0'); monkeypatch.setenv('RVT_SPOT_VSKEW', '0')          # the base form; the skewed-beam rules have their own tests
     Mvs = [np.eye(3), np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1.0]]), np.diag([1, -1, 1.0])]
     for Mv, ang, dirx, oy, sc, ne in itertools.product(Mvs, (0.0, math.pi / 2, -1.4399, 0.35), (1.0, -1.0, 0.1), (-0.8, 1.92, 0.0), (48, 96, None, 0), (True, False)):
         off = np.array([1.37, oy, 0.0]); a = np.array([3.0, -2.0])
@@ -67,3 +67,14 @@ def test_end_aligned_right_end_at_anchor_plus_offset():
     for o0, want in ((2.48, 2.17), (0.35, 0.02), (0.94, 0.61)):
         b, h = place(np.zeros(2), np.array([o0, -0.8, 0.0]), np.eye(3), 0.0, -1.0, 96)
         assert h == 2 and abs(pdf_shift(b, 0.0, h, 96)[0] - want) < 0.05
+
+
+def test_near_vertical_skew_offsets(monkeypatch):
+    # Snowdon S107 2024 PDF, 3 spots at -82 degrees: Revit - ours along the text 18 pt per ft of offset - 34.1 pt, across -22 pt (1:96)
+    ang = math.atan2(-0.991, 0.131)
+    for o0, al in ((1.16, -13.2), (1.03, -15.7), (0.94, -17.1)):
+        off = np.array([o0, -0.8, 0.0])
+        monkeypatch.setenv('RVT_SPOT_VSKEW', '0'); b0, _ = place(np.zeros(2), off, np.eye(3), ang, 0.13, 96)
+        monkeypatch.setenv('RVT_SPOT_VSKEW', '1'); b1, _ = place(np.zeros(2), off, np.eye(3), ang, 0.13, 96)
+        d = (b1 - b0) * 864 / 96
+        assert abs(d @ [math.cos(ang), math.sin(ang)] - al) < 0.6 and abs(d @ [-math.sin(ang), math.cos(ang)] + 22.0) < 0.6

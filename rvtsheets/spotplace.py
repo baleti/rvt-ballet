@@ -25,6 +25,7 @@ def place(a, off, Mv, ang, dirx, scale, neg_enabled=True):
     # in x (10 spots at 65 degrees: our error -7.5 pt per ft of offset in x, constant -0.65 / -1.8 pt): RVT_SPOT_SKEW=0 keeps the mirrored form
     skew = rot and 0.2 < abs(ca) < 0.98 and os.environ.get('RVT_SPOT_SKEW', '1') == '1'
     mx = -1.0 if skew else 1.0
+    vskew = neg and 0.02 < abs(ca) <= 0.2 and os.environ.get('RVT_SPOT_VSKEW', '1') == '1'
     # skewed beam with near-horizontal text (0.2 < |sin| < 0.9, Snowdon S107 beams at -25 degrees): Revit 2024 PDF puts the along-text offset
     # along the reversed text direction too, so the y term flips (our error -7.5 pt per ft of offset in y, constant -6.2 / +0.55 pt)
     fskew = (not rot) and 0.2 < abs(sa) < 0.9 and os.environ.get('RVT_SPOT_SKEW', '1') == '1'
@@ -39,6 +40,10 @@ def place(a, off, Mv, ang, dirx, scale, neg_enabled=True):
     if neg:
         b += np.array([1, 0]) * (0.0115 * sc) + np.array([ca, sa]) * (-0.0034 * sc)
         if skew: b += np.array([-0.65, 1.8]) / 72 / 12 * sc        # page pt (x right, y down) -> view feet (y up)
+        if vskew:
+            # near-vertical skewed text (0.02 < |cos| <= 0.2, S107 beams at -82 deg): Revit 2024 PDF error along the text 2 x offset - 34.1 pt and
+            # -22 pt across it (3 spots, offsets 0.94-1.16 ft): the along-text offset is not mirrored, constants fitted on that sheet
+            b += np.array([ca, sa]) * (2.0 * off[0] - 34.1 / 864.0 * sc) + np.array([-sa, ca]) * (-22.0 / 864.0 * sc)
     elif rot:
         b += np.array([-0.003, -0.0085]) * sc
     elif endh and os.environ.get('RVT_SPOT_ENDH_PDF', '1') == '1':
