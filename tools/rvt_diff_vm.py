@@ -113,6 +113,7 @@ def one(year, port, src, tag, ops):
     guest.put(src, rem)
     if 'loadfam' in ops: guest.put(os.environ['RVTDIFF_RFA'], 'C:/wl/fam.rfa')
     if 'linkrvt' in ops: guest.put(os.environ['RVTDIFF_RVT'], 'C:/wl/link.rvt')
+    if 'linkinst' in ops and os.environ.get('RVTDIFF_LINKTGT'): guest.put(os.environ['RVTDIFF_LINKTGT'], 'C:/wl/linktgt.rvt')      # c6x-opusfams: RevitLinkInstance.Create needs a LOADED type; with a TransmissionData-redirected base (path C:\wl\linktgt.rvt, DesiredLoadState Loaded) Revit loads it at open
     if 'linkdwg' in ops or 'linkdwgat' in ops or 'linkdwgpin' in ops or 'linkdwgunpin' in ops: guest.put(os.environ['RVTDIFF_DWG'], 'C:/wl/link.dwg')
     cs = cs_for(ops, tag, rem)
     if year < 2024: cs = re.sub(r'new ElementId\((\d+)L\)', r'new ElementId(\1)', cs)  # ElementId(long) only exists from Revit 2024
