@@ -4,7 +4,7 @@ WL = os.path.expanduser('~/rvt-research/write-lab'); sys.path[:0] = [WL, os.path
 import rvtgen, genlib
 from genlib2 import rep, setphase, restamp
 base, tf, first, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
-import rvt_layout_guard as _lg0; _lg0.require_year(base, ('2024', '2025'), 'sheet ADD')
+import rvt_layout_guard as _lg0; _lg0.require_year(base, ('2024', '2025', '2026'), 'sheet ADD')      # 2026 opened c4x-opusadds 2026-11-25: VM b71 PASS on vendor Snowdon HVAC 2026, readback equal to Revit's own ViewSheet.Create twin
 W = 8; tids = list(range(first, first + 5)); G2 = rvtgen.Gen(tf)
 g = rvtgen.Gen(base); T0 = G2.template(first); g.itag = T0['item'][8 + 8:8 + 10]
 import rvt_layout_guard, rvt_geometry as _G
