@@ -55,12 +55,16 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
     dr = sc.compose(sheet_id)
     s = SVG(dr['extent'], sc.sty)
     for p in dr['prims']: s.prim(p)
-    # elements owned by the sheet itself (text notes, detail lines, symbols); title blocks, viewports and schedules are drawn above
-    try:
-        own = vd.draw(sheet_id, skip_classes={'Viewport', 'GCSViewport', 'ScheduleInstance'}, skip_cats={-2000280})
-        f = 1.0
-        for e in viewsvg.body(own['prims'], 1, lambda u, w: s.P((u, w))): s.raw(e)
-    except Exception as ex: log('sheet-owned elements failed: %r' % ex)
+    # elements owned by the sheet itself (text notes, detail lines, symbols, masking regions): Revit prints them OVER the viewports
+    # (2020 rme_basic E101: the 1.4 mm sheet detail lines of the power riser diagram run across the riser views; drawn first they
+    # vanished under the views' fills). RVT_SHEET_OWN_ON_TOP=0: the old order (before the viewports)
+    def _own():
+        try:
+            own = vd.draw(sheet_id, skip_classes={'Viewport', 'GCSViewport', 'ScheduleInstance'}, skip_cats={-2000280})
+            for e in viewsvg.body(own['prims'], 1, lambda u, w: s.P((u, w))): s.raw(e)
+        except Exception as ex: log('sheet-owned elements failed: %r' % ex)
+    own_top = os.environ.get('RVT_SHEET_OWN_ON_TOP', '1') == '1'
+    if not own_top: _own()
     for k, item in enumerate(dr['viewports']):
         vp = item['vp']; v = doc['views'].get(vp['view'])
         if v['kind'] not in drawn_kinds():
@@ -211,4 +215,5 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
             s.raw('</g>')
         for p in item.get('title') or []: s.prim(p)         # viewport titles are drawn over the view's own (white) masks (Residential A-2 detail 5)
         log('  %s %-30s %d prims %s' % (v['id'], v['name'], len(d['prims']), d['stats'].get('seconds')))
+    if own_top: _own()
     return s.tostring()
