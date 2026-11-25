@@ -13,7 +13,7 @@ SLOTS = (72, 120, 837, 869, 1063, 1095, 1160, 1176, 1402, 1434, 1499, 1515, 1741
 NSLOTS = len(SLOTS)
 
 
-YEARS = {'2021', '2022', '2023', '2024', '2025', '2026'}      # c6x-opusfams 2026-11-22: Z item byte-equal to a Revit-made a/b pair (solid + void) for 2021/2022/2023/2025 and 2026 solid; 2020 has no Revit-made pair
+YEARS = {'2020', '2021', '2022', '2023', '2024', '2025', '2026'}      # c6x-opusfams 2026-11-22: Z item byte-equal to a Revit-made a/b pair (solid + void) for 2021/2022/2023/2025 and 2026 solid; 2020 added 2026-11-25 (Revit 2020 pair made from the Autodesk 2020 sample family: same 31 slots as 2021, solid and void)
 
 
 def patch_body(body, new):
