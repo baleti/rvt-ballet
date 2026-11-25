@@ -1,6 +1,7 @@
 """Text placement for a leaderless spot elevation in the view frame."""
 
 import math
+import os
 
 import numpy as np
 
@@ -20,15 +21,20 @@ def place(a, off, Mv, ang, dirx, scale, neg_enabled=True):
     neg = off[1] < 0 and rot and neg_enabled
     endh = off[1] < 0 and not rot and dirx < -0.5 and neg_enabled
     o0 = -off[0] if neg else off[0]
+    # clearly skewed rotated text (0.2 < |cos| < 0.98; near-vertical -82.5 deg keeps the DXF-fitted form): Revit 2024 PDF of Snowdon Structural S107 puts the along-text offset along the text, not mirrored
+    # in x (10 spots at 65 degrees: our error -7.5 pt per ft of offset in x, constant -0.65 / -1.8 pt): RVT_SPOT_SKEW=0 keeps the mirrored form
+    skew = rot and 0.2 < abs(ca) < 0.98 and os.environ.get('RVT_SPOT_SKEW', '1') == '1'
+    mx = -1.0 if skew else 1.0
     b = np.asarray(a, dtype=float) + (
         Mv @ np.array([
-            -(ca * o0 - sa * off[1]),
+            -(mx * ca * o0 - sa * off[1]),
             sa * o0 + ca * off[1],
             off[2],
         ])
     )[:2]
     if neg:
         b += np.array([1, 0]) * (0.0115 * sc) + np.array([ca, sa]) * (-0.0034 * sc)
+        if skew: b += np.array([-0.65, 1.8]) / 72 / 12 * sc        # page pt (x right, y down) -> view feet (y up)
     elif rot:
         b += np.array([-0.003, -0.0085]) * sc
     elif endh:

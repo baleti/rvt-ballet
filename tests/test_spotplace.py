@@ -35,3 +35,14 @@ def test_pinned():
     assert h == 0 and np.allclose(b, [-1.0 + 0.0115 * 96, 1.92])
     b, h = place(np.zeros(2), np.array([1.0, -0.8, 0.0]), np.eye(3), 0.0, -1.0, 96)
     assert h == 2 and np.allclose(b, [-1.0 + 0.0197 * 96, -0.8])
+
+
+def test_skewed_text_offset_along_text(monkeypatch):
+    # Snowdon Structural S107 2024 PDF: spots on 65 degree beams sit along the text by the stored offset, not mirrored in x
+    ang = math.radians(65); off = np.array([1.02, -0.8, 0.0])
+    monkeypatch.setenv('RVT_SPOT_SKEW', '0')
+    b0, _ = place(np.zeros(2), off, np.eye(3), ang, 0.4, 96)
+    monkeypatch.setenv('RVT_SPOT_SKEW', '1')
+    b1, h = place(np.zeros(2), off, np.eye(3), ang, 0.4, 96)
+    d_pt = (b1 - b0) / 96 * 72 * 12 * np.array([1, -1])           # view feet -> page pt (y down)
+    assert h == 0 and np.allclose(d_pt, [-7.6 * 1.02 - 0.65, -1.8], atol=0.6)
