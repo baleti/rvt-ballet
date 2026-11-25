@@ -25,6 +25,8 @@ def isolated_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(cache, "HERE", str(code))
     monkeypatch.setattr(cache, "READER_DIR", str(reader))
     monkeypatch.setenv("RVT_CACHE_FONTKEY", "0")      # the characterisation tests below pin the font-free key; font tests turn it on
+    for k in list(os.environ):                         # drawing switches leaked by other tests would enter the key (cache.env_switches)
+        if k.startswith("RVT_") and k not in cache.ENV_NOT_DRAWING: monkeypatch.delenv(k)
 
 
 @pytest.fixture
@@ -273,3 +275,20 @@ def test_font_version_is_stable_and_short():
     cache._FONT_VER = None
     a = cache.font_version(); cache._FONT_VER = None; b = cache.font_version()
     assert a == b and len(a) == 12
+
+
+def test_env_switches_change_key_only_when_set(model, monkeypatch):
+    """RVT_* drawing switches are part of the key when set (an A/B run with a switch off must not reuse the 'on' drawings); with none set
+    the key is the historical one; cache/browser/reader paths never count"""
+    for k in list(os.environ):
+        if k.startswith("RVT_") and k not in cache.ENV_NOT_DRAWING: monkeypatch.delenv(k)
+    base = cache.Cache(model).key
+    monkeypatch.setenv("RVT_BROWSER", "/somewhere/chromium")
+    assert cache.Cache(model).key == base
+    monkeypatch.setenv("RVT_PIPE_SINGLELINE_NOCUT", "0")
+    off = cache.Cache(model).key
+    assert off != base
+    monkeypatch.setenv("RVT_PIPE_SINGLELINE_NOCUT", "1")
+    assert cache.Cache(model).key not in (base, off)
+    monkeypatch.setenv("RVT_CACHE_ENVKEY", "0")
+    assert cache.Cache(model).key == base

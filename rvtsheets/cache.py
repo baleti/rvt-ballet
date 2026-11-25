@@ -2,7 +2,7 @@
   doc.json            sheet/view summary (+ which artefacts exist)
   sheet_<id>.svg      full sheets           view_<id>.svg   views
   thumb_<kind>_<id>.png  320 px thumbnails  meta.json       file, key parts, timings
-key = sha1(file content sha1 | rvtsheets drawing-code version | SETTINGS_VERSION | installed font files): any change of the file or of this package's drawing code
+key = sha1(file content sha1 | rvtsheets drawing-code version | SETTINGS_VERSION | installed font files | RVT_* drawing switches if any set): any change of the file or of this package's drawing code
 gives a new directory (old ones can be deleted freely; warm prunes them). The reader version (~/rvt-research rvt*.py, g103_get.py, json
 tables) is recorded in meta.json but is NOT part of the key: the reader is edited many times a day by another session and a demo cache must
 survive that; `rvt-sheets warm --refresh` redraws with the current reader.
@@ -63,6 +63,16 @@ def font_version():
     return _FONT_VER
 
 
+ENV_NOT_DRAWING = {'RVT_SHEETS_CACHE', 'RVT_BROWSER', 'RVT_READER_DIR', 'RVT_CACHE_FONTKEY', 'RVT_DEBUG', 'RVT_SHADE_DEBUG'}
+
+
+def env_switches():
+    """the RVT_* environment switches that can change a drawing (RVT_PIPE_SINGLELINE_NOCUT=0, RVT_TOPO_OUTLINE=0...): part of the key when
+    any is set, so an A/B measurement with a switch off does not reuse the drawings made with it on. RVT_CACHE_ENVKEY=0 leaves them out."""
+    if os.environ.get('RVT_CACHE_ENVKEY', '1') != '1': return {}
+    return {k: v for k, v in sorted(os.environ.items()) if k.startswith('RVT_') and k not in ENV_NOT_DRAWING and k != 'RVT_CACHE_ENVKEY'}
+
+
 def file_hash(path):
     """content sha1, memoised per (path, size, mtime) in ROOT/filehash.json"""
     os.makedirs(ROOT, exist_ok=True)
@@ -95,6 +105,8 @@ class Cache:
         self.path = os.path.abspath(path)
         self.parts = {'file': file_hash(self.path), 'code': code_version(), 'settings': SETTINGS_VERSION}
         if os.environ.get('RVT_CACHE_FONTKEY', '1') == '1': self.parts['fonts'] = font_version()
+        sw = env_switches()
+        if sw: self.parts['env'] = sw           # only when a drawing switch is set: the default key (no switches) is unchanged
         self.key = key or hashlib.sha1(json.dumps(self.parts, sort_keys=True).encode()).hexdigest()[:16]
         self.parts['reader'] = reader_version()
         self.dir = os.path.join(ROOT, self.key); os.makedirs(self.dir, exist_ok=True)
