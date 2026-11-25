@@ -325,6 +325,34 @@ def main():
                 if nme in S and nme in si['S']:
                     x=S[nme].data if nme in rvtw.PLAIN else graw(S,nme)[1]; y=si['S'][nme].data if nme in rvtw.PLAIN else graw(si['S'],nme)[1]
                     if x!=y: W('stream %s differs from the seed (%d vs %d bytes)'%(nme,len(x),len(y)))
+            # c6x-opusfams 2026-11-25 (OPUS-FAMS 16): a Global/Latest id-list member with no ElemTable row that the seed does not
+            # also have is an ERROR (transplant hunks left witness ids 1544406/07 un-remapped in cad25t; lf24/25/26 likewise).
+            try:
+                def _lat_unknown(SS, known, w):
+                    raw = graw(SS, 'Global/Latest')[1]; ch = 'Q' if w == 8 else 'I'; out = set(); k = 0; n_ = len(raw)
+                    while k + 4 + 3 * w <= n_:
+                        c = struct.unpack_from('<I', raw, k)[0]
+                        if 3 <= c <= 60000 and k + 4 + w * c <= n_ and struct.unpack_from('<' + ch, raw, k + 4)[0] in known:
+                            ids_ = struct.unpack_from('<%d%s' % (c, ch), raw, k + 4)
+                            if ids_[-1] < 1 << 40 and all(x < y for x, y in zip(ids_, ids_[1:])): out.update(i for i in ids_ if i not in known); k += 4 + w * c; continue
+                        k += 1
+                    return out
+                _srows = {int.from_bytes(si['et'][6 + si['RW'] * k:6 + si['RW'] * k + si['W']], 'little') for k in range(si['n'])}
+                if 'Global/Latest' in S and 'Global/Latest' in si['S']:
+                    _nu = _lat_unknown(S, set(rows), Wd) - _lat_unknown(si['S'], _srows, Wd)
+                    if _nu: E('%d id(s) in Global/Latest id-lists have no ElemTable row and are not in the seed (dangling registration, OPUS-FAMS 16), e.g. %s' % (len(_nu), sorted(_nu)[:4]))
+                # same scan as savegate latest_future_ids: values just above the output's id counter, at any byte offset (records the list scan does not parse; lf25 1545202)
+                import numpy as _np, collections as _cl
+                def _fut(raw):
+                    c = _cl.Counter(); dt = '<u8' if Wd == 8 else '<u4'
+                    for k in range(Wd):
+                        m = (len(raw) - k) // Wd
+                        if m > 0: v = _np.frombuffer(raw, dtype=dt, count=m, offset=k); c.update(int(x) for x in v[(v > ctr) & (v <= ctr + (1 << 16))])
+                    return c
+                if 'Global/Latest' in S and 'Global/Latest' in si['S']:
+                    _fn = _fut(graw(S, 'Global/Latest')[1]) - _fut(graw(si['S'], 'Global/Latest')[1])
+                    if _fn: E('Global/Latest gained %d reference(s) to ids above the ElemTable id counter %d (no such element can exist; OPUS-FAMS 16), e.g. %s' % (sum(_fn.values()), ctr, sorted(_fn)[:3]))
+            except Exception as _ex: W('Latest id-list existence rule skipped: %s' % type(_ex).__name__)
             # c1x-opusadds 2026-11-23, WRITER-GOAL layer 1 PROVEN RULE: never re-store a Global stream whose decompressed content is unchanged
             # (Revit 2020 CorruptModel, 2022 ArchiveException 105 on lab ADDs built before wledit fix 6069c45; 2021 tolerated it, still an error here).
             for nme in sorted(n for n in S if n.startswith('Global/') and n in si['S'] and n not in rvtw.PLAIN):
