@@ -20,6 +20,12 @@ while todo:
         except Exception: continue
         if c in WL and n not in S: S.add(n); todo.append(n)
 print('set', len(S), sorted(S))
+BAD = {'Group', 'GroupType', 'IndependentTag', 'Floor', 'Roof', 'Ceiling', 'DesignOption'}   # refuse: moving these needs more than the witnessed stair set
+for e in sorted(S):
+    for n in set(ea.dependents(e)) | ids(e):
+        try: c = cls(n)
+        except Exception: continue
+        if n not in S and c in BAD: sys.exit('REFUSED: stair element %d is tied to a %s (%d); the stair rule only moves a free stair set (no group, no host floor/roof/ceiling), file untouched' % (e, c, n))
 FIELDS = {'GLine.m_origin': 'v', 'Plane.m_origin': 'v', 'Trf.m_or': 'v', 'ProfileRefPlane.m_attachmentPoint': 'v'}
 for e in sorted(S):
     B = E._body(ea, e); tr = g.e.trace(e)[3]; runs = []; vp = 0
