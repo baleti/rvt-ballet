@@ -758,8 +758,10 @@ class Tags:
                     if t_ not in (None, INVALID, -1): tagged = t_; break
         else:
             pos = fl.get('m_point'); tagged = self.f.eid(path(fl, 'm_taggedRoomElemId', 'm_linkInstOrHostId'))
+            headloc = pos is None
             if pos is None: pos = (ob(fl.get('m_oTagOrientationCell')) or {}).get('m_headLocation')      # 2024 layout (Snowdon area tags)
             off = fl.get('m_tagOffset')
+            if headloc and os.environ.get('RVT_TAG_HEADLOC_NOOFF', '1') == '1': off = None      # the 2024 head location already includes the offset (Snowdon Plumbing P402 room tag 109: m_tagOffset 5.25 ft, Revit prints the tag at the head location)
             if off and pos: pos = (np.asarray(pos, float) + np.asarray(off, float)).tolist()
         if pos is None: return []
         vs = getattr(self.d, '_vis_elems', None)
