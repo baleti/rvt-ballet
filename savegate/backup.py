@@ -219,8 +219,14 @@ def restore(path, which=None):
     if not hashlib.sha256(data).hexdigest().startswith(os.path.basename(use).rsplit('-', 1)[-1]): raise SaveError('backup %s changed while it was being read (hash differs from its recorded hash); not restored, %s untouched' % (use, path))      # the bytes that are written are the bytes that were verified, not a second read of a file that may have changed
     if os.path.exists(long_path(path)):
         make_backup(path)
+    tmp = None
     try:
         tmp = write_temp(path, data)
         commit_temp(tmp, path, copy_mode_from=path)
-    except OSError as e: raise DiskError('restore of %s failed (%s); the current file was backed up first and the chosen backup is unchanged' % (path, e))      # keep mode, group and xattrs of the file being replaced (a plain rename made a 0600 file without its tags)
+    except BaseException as e:
+        if tmp:
+            try: os.remove(long_path(tmp))      # a failed commit left a model-sized temp file next to the user's file
+            except OSError: pass
+        if not isinstance(e, OSError): raise
+        raise DiskError('restore of %s failed (%s); the current file was backed up first and the chosen backup is unchanged' % (path, e))      # keep mode, group and xattrs of the file being replaced (a plain rename made a 0600 file without its tags)
     return use
