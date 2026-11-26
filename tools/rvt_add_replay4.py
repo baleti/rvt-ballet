@@ -82,7 +82,7 @@ if __name__ == '__main__':
     eb = struct.unpack_from('<3I', et, 6 + RW * best + 8)[1]
     if len(g.e.m.parts) > 1:
         _cf = g.best_triple(own_partition=True, by_created=True)[0]
-        if eb != _cf: raise SystemExit('REFUSED: newest episode %d is not the newest creation episode %d of %s (pattern Revit drops); nothing written' % (eb, _cf, g.pn))
+        if eb != _cf and not os.environ.get('RVT_REPLAY4_CF'): raise SystemExit('REFUSED: newest episode %d is not the newest creation episode %d of %s (pattern Revit drops); nothing written' % (eb, _cf, g.pn))
     if os.environ.get('RVT_REPLAY4_CF'): eb = g.best_triple(own_partition=True, by_created=True)[0]; print('lab: creation-episode triple', eb)
     nids = [g.nextid + gap + k for k in range(cnt)]; gids = [g.nextid + k for k in range(gap)]; g.nextid += gap + cnt
     if nids[0] <= g.maxid: raise SystemExit('REFUSED: ElemTable counter would collide with an existing id; nothing written')
