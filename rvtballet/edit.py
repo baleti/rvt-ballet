@@ -486,6 +486,7 @@ def _trf_or(ed, eid):
 
 WALL_ISO_EMPTY = ('Element.m_constrInfo', 'VWall.m_embeddedTo', 'CurveDriver.m_sideJoins', 'CurveDriver.m_controlJoinsSet', 'VWallDriver.m_noJoinAtMidEnds',
                   'WallJoinTweakGStep.m_affectedEdgesTags', 'WallJoinTweakGStep.m_idGeomJoined', 'WallJoinTweakGStep.m_healingParents')
+WALL_COMOVE_YEARS = (2025,)      # c6x-rvtread 413/414: Revit 2025 VM witness for wall + hosted dependents ONLY (Facades 2025 802674 +1 ft, window 802675 follows, dump differs in the wall line only); needs RVTBALLET_ENABLE_WALL_COMOVE=1; isolated 2025 walls stay refused
 WALL_MOVE_YEARS = (2024, 2026)      # isolated SWall move, Revit VM full readback: 2024 Facades vendor sample 802667 (location +1, bbox +1, 5619 elements, only the wall differs) and writer-added isolated walls 2024/2026
 
 
@@ -1041,7 +1042,7 @@ def _rvtedit_pass(a, b, ops):
                         import re as _re, cfb as _cfb
                         try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
                         except Exception: _fy = 0
-                        if _fy not in WALL_MOVE_YEARS: raise EditError('element %d is a wall: wall move is only Revit-verified on %s files (this file is %s): refused, nothing changed' % (o['eid'], '/'.join(map(str, WALL_MOVE_YEARS)), _fy or 'unknown'))
+                        if _fy not in WALL_MOVE_YEARS and not (_fy in WALL_COMOVE_YEARS and os.environ.get('RVTBALLET_ENABLE_WALL_COMOVE') == '1' and (_w0 := _wall_not_isolated(ed, o['eid'])) and all(r.startswith('hosts ') for r in _w0)): raise EditError('element %d is a wall: wall move is only Revit-verified on %s files (this file is %s): refused, nothing changed' % (o['eid'], '/'.join(map(str, WALL_MOVE_YEARS)), _fy or 'unknown'))
                         if o['dz'] and os.environ.get('RVTBALLET_WALL_MOVE_DZ') != '1': raise EditError('element %d is a wall: a vertical move is refused (only horizontal wall moves are Revit-verified; a vertical move would shift the location line and faces while the Base Offset parameter keeps its old value); nothing changed' % o['eid'])      # c1x-opusmoves 2026-11-23: dz was accepted with no VM evidence (Facades 2024 802696: GLine/planes z +1, base offset untouched); twin opm_wdz802696 queued
                         _wb = _wall_not_isolated(ed, o['eid'])
                         if _wb and all(r.startswith('hosts ') for r in _wb) and os.environ.get('RVTBALLET_ENABLE_WALL_COMOVE') == '1':
