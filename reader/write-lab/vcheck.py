@@ -215,6 +215,25 @@ def family_foreign_refs(path,new_ids,exists,seed_max,W):
                     if gd[0] not in _global_raw(path,gn): out.append('family %d content GUID %s missing from %s (VM: families become unusable, OPUS-FAMS 31z10)'%(n,gd[0].hex(),gn))
         del g; _gc.collect()
     return out
+_CM=b'\x31\x03\xff\xff\xff\xff\x30\x03\xff\xff\xff\xff'
+def content_docs_sorted(path):
+    """c6x-opusfams 2026-11-26 (OPUS-FAMS 31z24): Global/ContentDocuments holds one embedded document per family, sorted by its
+    content GUID in byte order; a GUID out of order -> Revit 2022 CorruptModel 105 (VM g_cd/g_lat/gu_guid4/g_v4). The ContentMarker /
+    ContentKey tags (0x331/0x330 here) are per-file class tags: the pattern is looked up from Formats/Latest when possible."""
+    raw=_global_raw(path,'Global/ContentDocuments')
+    if not raw: return []
+    pat=_CM
+    try:
+        import fmt_parser, cfb as _cfb
+        s=_cfb.CFB(open(path,'rb').read()).streams()['Formats/Latest']; P=rvtw.Stream(s.data).payload; g=P.find(rvtw.GZ)
+        names=[c['name'] for c in fmt_parser.parse(rvtw.read_member(P,g)[0])[0]]
+        if 'ContentMarker' in names and 'ContentKey' in names:
+            pat=struct.pack('<H',names.index('ContentMarker')+12)+b'\xff'*4+struct.pack('<H',names.index('ContentKey')+12)+b'\xff'*4
+    except Exception: pass
+    G=[]; k=raw.find(pat)
+    while k>=0: G.append(raw[k+len(pat):k+len(pat)+16]); k=raw.find(pat,k+1)
+    bad=[(i,G[i-1].hex(),G[i].hex()) for i in range(1,len(G)) if not G[i-1]<G[i]]
+    return ['ContentDocuments: content document GUIDs not strictly increasing at #%d (%s >= %s): Revit CorruptModel (OPUS-FAMS 31z24)'%b for b in bad[:3]]
 _GRAW={}
 def _global_raw(path,name):
     if (path,name) not in _GRAW:
@@ -268,6 +287,7 @@ def main():
         print('UNSUPPORTED family file (PartAtom stream): vcheck covers project files only, no verdict'); print('RESULT UNSUPPORTED'); sys.exit(2)
     info=analyse(a.file,None,_S0); _ACACHE[(a.file,None)]=info; S=info['S']; del _S0
     stream_checks(S)
+    for _m in content_docs_sorted(a.file): E(_m)
     w,hc_sum=walk_all(info)
     try:
         sys.path.insert(0,'~/src/rvt-ballet/tools'); import rvt_pieces
