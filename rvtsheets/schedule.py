@@ -73,6 +73,14 @@ def heading_pitch(font):
     return 1.26
 
 
+
+def row_pitch(font):
+    """body row pitch of a gridded schedule in type sizes: Arial 1.917 (Commercial 2020 Door Schedule, Snowdon 2024 Sheet Index: 17.25 pt at 9 pt),
+    Trebuchet MS 2.0474 (Revit 2024 PDFs, Snowdon title block revision schedule: body 18.4265 pt at 9 pt and the heading row 27.64 pt at 13.5 pt,
+    the same factor at both sizes; we drew 17.25 / 25.88 and so 22 rows where Revit fits 20). RVT_SCHED_ROWFONT=0: 1.917 for every font"""
+    if 'trebuchet' in (font or '').lower() and os.environ.get('RVT_SCHED_ROWFONT', '1') == '1': return 2.0474
+    return 1.917
+
 def wrap_words(text, too_wide):
     """greedy word wrap of a heading: as many words per line as fit (too_wide(line) is False)"""
     out, cur = [], ''
@@ -535,11 +543,13 @@ class Schedules:
             y -= hh
         hb = d['body_h'] or d['fonts']['m_bodyTextTypeId'][0] * 2.2
         if d.get('grid_lines') == 0: hb = max(hb, d['fonts']['m_bodyTextTypeId'][0] * (1.917 if os.environ.get('RVT_SCHED_GL', '1') == '1' else 1.2 * 0.72 * 1.8))   # gridless lists: rows follow the larger text
-        elif os.environ.get('RVT_SCHED_FIT', '1') == '1': hb = max(hb, d['fonts']['m_bodyTextTypeId'][0] * (1.917 if (self.old_em(d) or os.environ.get('RVT_SCHED_P', 'new') == 'new') else 1.597 * self.em_k(d)))      # Door Schedule PDF: body pitch 4.565 mm = 1.917 x 3/32in, header rows 6.09 mm = 1.917 x 1/8in, Sheet List 12.17 mm = 1.917 x 1/4in   # Revit's rows follow the text (2020 Window Schedule export: pitch 0.0199 ft vs stored 0.0139)
+        elif os.environ.get('RVT_SCHED_FIT', '1') == '1': hb = max(hb, d['fonts']['m_bodyTextTypeId'][0] * (row_pitch(d['fonts']['m_bodyTextTypeId'][1]) if (self.old_em(d) or os.environ.get('RVT_SCHED_P', 'new') == 'new') else 1.597 * self.em_k(d)))      # Door Schedule PDF: body pitch 4.565 mm = 1.917 x 3/32in, header rows 6.09 mm = 1.917 x 1/8in, Sheet List 12.17 mm = 1.917 x 1/4in   # Revit's rows follow the text (2020 Window Schedule export: pitch 0.0199 ft vs stored 0.0139)
         hh = hb
         if d.get('grid_lines') != 0 and os.environ.get('RVT_SCHED_FIT', '1') == '1' and os.environ.get('RVT_SCHED_HDR', '1') == '1':
             bs_, hs_ = d['fonts']['m_bodyTextTypeId'][0], d['fonts']['m_headerTextTypeId'][0]
             if bs_ and hs_ and hs_ > bs_: hh = hb * hs_ / bs_      # heading rows follow the (larger) heading text like the body rows follow theirs (Commercial Door Schedule PDF: 2 x 6.09 mm heading rows vs 4.57 mm body rows)
+            if os.environ.get('RVT_SCHED_ROWFONT', '1') == '1':          # and the heading font's own row pitch (Snowdon 2024 Sheet Index: Trebuchet headings over Arial rows, heading row 34.15 pt = 9 x 2.0474 + one wrapped line; was 33.0, every row below 1.15 pt high)
+                hh *= row_pitch(d['fonts']['m_headerTextTypeId'][1]) / row_pitch(d['fonts']['m_bodyTextTypeId'][1])
         if d.get('grid_lines') == 0 and not d['show_headers'] and d['show_title'] and os.environ.get('RVT_SCHED_GL', '1') == '1': y -= hb      # hidden heading row keeps its height (Commercial Sheet List PDF: first row 2 pitches below the title)
         top_grid = y
         inner = set()                                    # x of column boundaries inside a header group (no line through the group row)
