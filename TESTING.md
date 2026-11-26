@@ -15,3 +15,16 @@ Known limits at 2026-10-19: see RESULTS.md and NEEDS-FROM-TEST.md (VarSketch dec
 Measured on single-byte flips of one 2017 Autodesk sample (100 flips): 91 detected, 8 harmless (all streams unchanged), 1 miss in the preview before the preview check. Offline only: not proof that Revit opens the file; the Revit VM stays the judge. Unchecked: the non-gzip tail of Global/DocumentIncrementTable.
 
 Revit does not verify payload integrity on open (measured 2026-11-26, Revit 2024, one sample rfa): single-byte flips in Global/ElemTable, Global/Latest, Formats/Latest and Partitions/0 (the last changes the decompressed bytes of a gzip member, CRC fails) were all opened without any dialog and gave identical class counts. So "opens in Revit" cannot replace the offline audit above; both are needed. Whether the corrupted bytes show up in an element-level read is not tested.
+
+### Revit 2024 vs the offline audit: measured outcomes (2026-11-26, public-sample rfa, Audit=true open + SaveAs + reopen)
+| damage to one rfa | offline audit | Revit 2024 |
+|---|---|---|
+| 1 byte flipped in Global/ElemTable, Global/Latest, Formats/Latest, Partitions/* (small and 1 MB dense family; 2024 and 2017) | flagged | opens, resaves, data not propagated (resave streams equal the control's) |
+| 40 byte inversions in the big Partitions member (2024, 2017) | flagged | rejected (CorruptModelException / InternalException) |
+| foreign internally valid Partitions/* (2024, 2017) or Global/ElemTable (2024) | flagged (ElemTable ids absent from partition records) | rejected (CArchiveException 126) |
+| foreign Global/Latest (2024) | NOT flagged (no cheap offline check) | rejected (CArchiveException 105) |
+| one of Formats/Latest, Global/ContentDocuments, Global/History, Global/PartitionTable empty | flagged | rejected |
+| RevitPreview4.0 empty | flagged | opens (tolerated) |
+| foreign PartAtom, TransmissionData, BasicFileInfo, Contents, DocumentIncrementTable, Formats/Latest, ContentDocuments, PartitionTable, History | not flagged | open; Revit regenerates PartAtom/BasicFileInfo; foreign Global/History is kept in the resave |
+| whole sectors appended after the last used one | flagged | not tested |
+Takeaway: neither check replaces the other. The audit catches light damage Revit ignores; Revit catches the one foreign-stream class (Global/Latest) the audit cannot.
