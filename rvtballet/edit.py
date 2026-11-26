@@ -1661,7 +1661,8 @@ def _delete(ed, eid):
     if cls == 'SWall' and os.environ.get('RVTBALLET_DELETE_WALL_JOINED') != '1':
         # c1x-rvtdel item 119: paired Revit Delete(1139388) on Structural/Site 2024 rewrote the joined neighbour wall (EndInfo/CDJoinInfo join entry cleared, face history regenerated); our delete left that join entry naming the removed wall. Walls still named by another SWall (joins) are refused until the neighbour patch is reproduced.
         import rvt_xcache
-        needle = 'EID(%d)' % int(eid); nb = [int(k2[0]) for k2, r2 in rvt_xcache.get_x(ed.src)['recs'].items() if k2[1] in ('SWall', 'Floor', 'VarSketch', 'CurveElem', 'BaseRailing', 'LinearDimString') and int(k2[0]) != int(eid) and needle in str(r2.get('fields')) and int(k2[0]) not in getattr(ed, '_deleted_ids', ())]
+        needle = 'EID(%d)' % int(eid); nb = [int(k2[0]) for k2, r2 in rvt_xcache.get_x(ed.src)['recs'].items() if k2[1] in ('SWall', 'Floor', 'VarSketch', 'CurveElem', 'BaseRailing', 'LinearDimString', 'SketchPlane') and int(k2[0]) != int(eid) and needle in str(r2.get('fields')) and int(k2[0]) not in getattr(ed, '_deleted_ids', ())]
+        # c6x-rvtwrite 136c (ESCAPE): Snowdon Electrical 2024 SWall 1592530 delete was accepted as [1592530] alone while SketchPlanes 1592563 and 1626787 still named it (raw-dangling 2): SketchPlane added
         if nb: raise EditError('wall %d is still named by element(s) %s whose join data or sketch/boundary geometry still names it: Revit rewrites those elements on delete (join entry cleared, geometry regenerated) and this editor cannot reproduce that; nothing was changed' % (eid, nb[:5]))
     if cls == 'SWall' and os.environ.get('RVTBALLET_DELETE_WALL_JOINED') != '1':      # opusmoves 2026-11-22 (edit layer; the save gate's survivor-drift check also refuses it: Host Id -> -1): Facades 2024 wall 802674 hosts windows 802675.. via InsertableInst.m_hostId; the delete removed the wall alone ([802674]) and left the hosted instances naming a deleted host (Revit deletes hosted instances with their wall)
         hw = [h for h in _hosted_on(ed, eid) if h not in getattr(ed, '_deleted_ids', ())]
@@ -1730,6 +1731,9 @@ def _delete(ed, eid):
             return memo[x]
         d0 = ed.delete
         def dele(*ids):
+            _cl = lambda x: tr(x)[2]['class']      # c6x-rvtwrite 136c (ESCAPE): Snowdon Electrical 2024 Floor 1484949: delete_floor's dependents included DBViewPlan 1391061 (8 ids) while Viewer, SunAndShadowSettings, Viewport and SketchGrid still named it (34 raw-dangling). Revit's own cascade for a view that depends on a floor is unverified: refuse
+            _v = [i for i in ids if int(i) != int(eid) and (_cl(i).startswith('DBView') or _cl(i) in ('Viewport', 'Viewer'))]
+            if _v: raise EditError('floor %d: its delete set contains view(s) %s that other elements (viewport, viewer, sun settings) still name; deleting them would leave dangling references; nothing was changed' % (eid, _v[:5]))
             ed.g.e.trace = tr0; ed.delete = d0; return d0(*ids)      # no cache once records change
         ed.g.e.trace = tr; ed.delete = dele
         try: return list(ed.delete_floor(eid))
@@ -1743,9 +1747,6 @@ def _delete(ed, eid):
         if _sv is not None and not _noid(_sv):
             raise EditError('element %d is a view placed on a sheet (viewport %d): Revit removes the viewport with it and this editor does not reproduce that; nothing was changed' % (eid, _sv))
         return list(ed.delete_view(eid))
-            _cl = lambda x: tr(x)[2]['class']      # c6x-rvtwrite 136c (ESCAPE): Snowdon Electrical 2024 Floor 1484949: delete_floor's dependents included DBViewPlan 1391061 (8 ids) while Viewer, SunAndShadowSettings, Viewport and SketchGrid still named it (34 raw-dangling). Revit's own cascade for a view that depends on a floor is unverified: refuse
-            _v = [i for i in ids if int(i) != int(eid) and (_cl(i).startswith('DBView') or _cl(i) in ('Viewport', 'Viewer'))]
-            if _v: raise EditError('floor %d: its delete set contains view(s) %s that other elements (viewport, viewer, sun settings) still name; deleting them would leave dangling references; nothing was changed' % (eid, _v[:5]))
     if cls == 'ViewSheet': return list(ed.delete_sheet(eid) or [eid])
     if cls == 'ProfileRoof':      # c1x-rvtdel item 127: the generic path kept the roof's VarSketch as an orphan; the floor cascade (sketch + curves + plane named in the deletion list) removes it
         import re as _re
