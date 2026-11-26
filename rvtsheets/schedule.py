@@ -289,7 +289,7 @@ class Schedules:
                 'grand': (sch.get('m_showGrandTotal'), sch.get('m_showGrandTotalTitle'), sch.get('m_showGrandTotalCount'), sch.get('m_grandTotalTitle') or 'Grand total'),
                 'field_ids': fids, 'header_rows': hdr_rows, 'title_size': title_size, 'all_fields': all_fields, 'header_set': {h.get('m_id'): h.get('m_caption') or '' for h in (ob(x) for x in sch.get('m_headerSet') or []) if h},
                 'fonts': {k: self.font(fl.get(k)) for k in ('m_titleTextTypeId', 'm_headerTextTypeId', 'm_bodyTextTypeId')},
-                'grid_gs': self.sc.cat_gstyle(self.f.eid(sch.get('m_bodyGridCategoryId'))), 'outline_gs': self.sc.cat_gstyle(self.f.eid(sch.get('m_outlineGridCategoryId'))), 'medium_gs': self.sc.cat_gstyle(-2000043), 'tb_inst': self.f.eid(sch.get('m_titleBlockInstId'))}
+                'grid_gs': self.sc.cat_gstyle(self.f.eid(sch.get('m_bodyGridCategoryId'))), 'outline_gs': self.sc.cat_gstyle(self.f.eid(sch.get('m_outlineGridCategoryId'))), 'medium_gs': self.sc.cat_gstyle(-2000043), 'ul_title': (sch.get('m_underlineTitle'), self.sc.cat_gstyle(self.f.eid(sch.get('m_titleUnderlineCategoryId')))), 'ul_head': (sch.get('m_underlineHeaders'), self.sc.cat_gstyle(self.f.eid(sch.get('m_columnHeaderUnderlineCategoryId')))), 'tb_inst': self.f.eid(sch.get('m_titleBlockInstId'))}
 
     def rev_rows(self, d, sheet_id):
         """revision schedule of a title block: one row per revision listed on the sheet (sheet m_explicitlyPresentRevisionIds, ascending sequence number): number, description, date, issued by / to"""
@@ -524,6 +524,14 @@ class Schedules:
         out = []; y = y0
         def line(a, b, heavy=False):
             if d.get('grid_lines') == 0: return
+            if heavy in ('ut', 'uh'):
+                # title / heading underlines: the schedule's own underline flag and style (m_underlineTitle / m_underlineHeaders with their category);
+                # not underlined = the body grid style (Revit 2024 PDFs, Snowdon Sheet Index: 0.24 pt; we drew Medium Lines 0.58 pt). RVT_SCHED_UL=0: Medium Lines
+                if os.environ.get('RVT_SCHED_UL', '1') == '1':
+                    on_, ugs = d.get('ul_title' if heavy == 'ut' else 'ul_head') or (0, None)
+                    out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': ugs if on_ and ugs is not None else d['grid_gs'], 'cond': [], 'elem': sched_id, 'w_min': 0.0})
+                    return
+                heavy = 'mid'
             gs_ = d['medium_gs'] if heavy == 'mid' and d.get('outline') and d.get('medium_gs') is not None and os.environ.get('RVT_SCHED_OUTLINE', '1') == '1' else d['outline_gs'] if heavy and d.get('outline') and d.get('outline_gs') is not None and os.environ.get('RVT_SCHED_OUTLINE', '1') == '1' else d['grid_gs']
             out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': gs_, 'cond': [], 'elem': sched_id, 'w_min': 0.457 if heavy is True and os.environ.get('RVT_SCHED_LW', '1') == '1' and (d.get('outline') or os.environ.get('RVT_SCHED_OLGAP', '1') != '1') else 0.0})      # Revit PDFs (pt widths): schedule outline 1.3 pt = 0.457 mm (Commercial Door Schedule verticals, Snowdon Sheet Index), inner grid 0.24 pt = 0.085 mm black
         def text(s, x, yy, w, h, font, halign=1, title=False):
@@ -545,7 +553,7 @@ class Schedules:
             if d.get('title_size') and d.get('header_rows'): text(d['title'], x0, y, W, h, (d['title_size'] / (0.72 * self.em_k(d)), 'Arial', 0), title=True)   # explicit cell text size (a schedule with a styled header section) is drawn at size / 0.72
             else: text(d['title'], x0, y, W, h, d['fonts']['m_titleTextTypeId'], title=True)
             if d.get('grid_lines', 1) and os.environ.get('RVT_SCHED_FIT', '1') == '1':          # the title row is boxed by the grid (Revit Window Schedule export: lines at the title's top, left and right edges)
-                line((x0, y), (x0 + W, y), True); line((x0, y), (x0, y - h), True); line((x0 + W, y), (x0 + W, y - h), True); line((x0, y - h), (x0 + W, y - h), 'mid')
+                line((x0, y), (x0 + W, y), True); line((x0, y), (x0, y - h), True); line((x0 + W, y), (x0 + W, y - h), True); line((x0, y - h), (x0 + W, y - h), 'ut')
             y -= h
         from .viewdraw import wrap_text
         for hr in d.get('header_rows') or []:                                # merged note rows under the title (clipped to the row height with '...' like Revit)
@@ -574,7 +582,7 @@ class Schedules:
         if d['show_headers'] and any(f.get('groups') for f in d['fields']):
             # grouped headings (m_headerSet, field m_headerIds): group captions over their columns, other headings span both rows
             h = hh; x = x0; hf = d['fonts']['m_headerTextTypeId']; i = 0; fs = d['fields']
-            line((x0, y), (x0 + W, y), 'mid')
+            line((x0, y), (x0 + W, y), 'ut')
             while i < len(fs):
                 g = fs[i]['groups'][0] if fs[i].get('groups') else None
                 if g is None:
@@ -594,7 +602,7 @@ class Schedules:
                     text(f['heading'], xx, y - h, f['width'], h, hf); xx += f['width']
                     if xx < x + gw - 1e-9: inner.add(round(xx, 9))
                 x += gw; i = j
-            y -= 2 * h; line((x0, y), (x0 + W, y), 'mid'); header_top = y + 2 * h
+            y -= 2 * h; line((x0, y), (x0 + W, y), 'uh'); header_top = y + 2 * h
         elif d['show_headers']:
             h = hh; x = x0; hf = d['fonts']['m_headerTextTypeId']; wrap = os.environ.get('RVT_SCHED_WRAP', '1') == '1'
             lp = hf[0] * self.em_k(d) * heading_pitch(hf[1] if len(hf) > 1 else 'Arial') if wrap else 0.0          # headings wider than their column wrap at the space (Snowdon Sheet Index PDF: 'Sheet' / 'Number'); the row grows by a text line and the lines sit at its bottom
@@ -616,7 +624,7 @@ class Schedules:
                 ls = lines_of(f)
                 for i, t_ in enumerate(ls): text(t_, x, y - extra + (len(ls) - 1) * lr - i * lp, f['width'], hh, hf)
                 x += f['width']
-            line((x0, y), (x0 + W, y), 'mid'); y -= h; line((x0, y), (x0 + W, y), 'mid')
+            line((x0, y), (x0 + W, y), 'ut'); y -= h; line((x0, y), (x0 + W, y), 'uh')
         gap = None
         if d['show_headers'] and d.get('grid_lines', 1) and d.get('initial_spacer') and os.environ.get('RVT_SCHED_FIT', '1') == '1':
             gap = y; y -= hb; line((x0, y), (x0 + W, y))                  # 'blank row before data': one body-height row without grid between the headings and the first row (Revit Window Schedule export)

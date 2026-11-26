@@ -431,3 +431,18 @@ def test_cell_text_baseline_above_band_bottom(layout, monkeypatch):
     d.update(grid_lines=0)
     t = texts(s.prims(1, (0, 0)))[0]
     assert t['origin'][1] == pytest.approx(-.05)                                   # gridless lists keep the centred text (no evidence)
+
+
+def test_underlines_follow_schedule_flags(layout, monkeypatch):
+    # title / heading underlines use the schedule's underline flag + style; not underlined = body grid (Revit 2024 Snowdon Sheet Index 0.24 pt)
+    s, d, rows = layout
+    d.update(show_title=True, show_headers=True, outline=1)
+    hz = lambda p: {round(l['pts'][0][1], 6): l['gs'] for l in lines(p) if l['pts'][0][1] == l['pts'][1][1]}
+    g = hz(s.prims(1, (0, 0)))
+    assert g[-0.1] == 10 and g[-0.2] == 10              # title bottom and heading bottom: grid style
+    d.update(ul_title=(1, 77), ul_head=(1, 88))
+    g = hz(s.prims(1, (0, 0)))
+    assert g[-0.1] == 77 and g[-0.2] == 88
+    monkeypatch.setenv('RVT_SCHED_UL', '0')
+    g = hz(s.prims(1, (0, 0)))
+    assert g[-0.1] == 30 and g[-0.2] == 30              # old rule: Medium Lines
