@@ -1691,6 +1691,7 @@ def _pre2024_gate(fn):
     import functools
     @functools.wraps(fn)
     def w(ss, mid, src, *a, **k):
+        if ss is None: return fn(ss, mid, src, *a, **k)      # no session: the wrapped function's own early refusals (cloud placeholder) run first
         env = os.environ.get('RVTBALLET_PRE2024_OPS') == '1'
         ow = fn.__name__ == 'save_overwrite' and bool(getattr(ss.cfg, 'allow_overwrite', False))      # SAVE! only when the user switched it on
         if k.get('new_bytes') is not None or not (env or fn.__name__ == 'save_as' or ow): return fn(ss, mid, src, *a, **k)
