@@ -147,7 +147,7 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
                 a2 = tx(ar[0], ar[3]); b2 = tx(ar[2], ar[1])
                 s.raw('<clipPath id="vpa%d"><rect x="%.3f" y="%.3f" width="%.3f" height="%.3f"/></clipPath>' % (k, a2[0], a2[1], b2[0] - a2[0], b2[1] - a2[1]))
                 clip3 = ' clip-path="url(#vpa%d)"' % k
-                if not clip2 and (v.get('crop') or {}).get('annotation_crop_active') and os.environ.get('RVT_DATUM_ANNOCLIP', '1') == '1': clip2 = clip3      # datums stop at an active annotation crop (2021 Arch Link A2 sections: Revit hides the Roof / Parapet heads past it; E101 risers have it off and print heads outside)
+                if not clip2 and (v.get('crop') or {}).get('annotation_crop_active') and os.environ.get('RVT_DATUM_ANNOCLIP', '0') == '1': clip2 = clip3      # datums stop at an active annotation crop (2021 Arch Link A2 sections: Revit hides the Roof / Parapet heads past it; E101 risers have it off and print heads outside)
         sc = v.get('scale') or 100
         if v['kind'] == 'plan' and cr and shaded3d.is_shaded_plan(v) and os.environ.get('RVT_SHADED_PLAN', '1') == '1':
             try:                                                            # surfaces filled with their material colours under the linework

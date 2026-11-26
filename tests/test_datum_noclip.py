@@ -31,6 +31,7 @@ def test_arch_link_datums_clip_at_active_annotation_crop(monkeypatch):
     from rvtsheets.decode import Decoder
     from rvtsheets.compose import sheet_svg
     dec = Decoder(ARCH); doc = dec.doc()
+    monkeypatch.setenv("RVT_DATUM_ANNOCLIP", "1")      # default off: A/B on A2 lost R .004 (P .898 / R .922 vs clip .900 / .926)
     s = sheet_svg(dec, 266837, doc, log=lambda *a: None)
     g = dict(re.findall(r"<g data-view=\"(\d+)\" data-datums=\"1\"([^>]*)>", s))
     on = [vid for vid in ("266485", "266496", "279756") if vid in g]
