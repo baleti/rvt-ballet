@@ -35,7 +35,7 @@ async def run():
         r = await c.post('/api/m/m/edit', json={'op': 'set_num', 'eid': e, 'param': PARAM, 'value': 0, 'kind': 'Int'}); assert r.status == 200, await r.text()
         r = await c.post('/api/m/m/save', json={}); j = await r.json(); assert r.status == 200, (r.status, j.get('code'), j.get('error')); assert j['verify']['n_unexpected'] == 0, j['verify']
         assert sha(j['backup']) == h0, 'save after restore did not back up the restored original'; assert sha(src) != h0, 'save after restore changed nothing'; print('save after restore: reproduces state 1 byte-for-byte:', sha(src) == states[1])
-    assert sha(src) == h0; assert not [f for f in os.listdir(_T) if f.endswith(('.tmp', '.part'))]
+    assert sha(src) == states[1]; assert not [f for f in os.listdir(_T) if f.endswith(('.tmp', '.part'))]
     print('OK')
 if not os.path.exists(SRC) or not save.SaveSessions().available: print('skip')
 else: asyncio.run(run())
