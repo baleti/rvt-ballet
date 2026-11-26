@@ -68,8 +68,9 @@ if __name__ == '__main__':
     _ws = worksharing_state(open(base, 'rb').read())
     if not (_ws or '').startswith('Not enabled'): raise SystemExit('REFUSED: workshared model (%r): ADD would lack worksets/central bookkeeping; nothing written' % (_ws,))
     g = rvtgen.Gen(base); W = g.W; GX = rvtgen.Gen(X); GA = rvtgen.Gen(A)
-    if W != 4 or GX.W != 4: raise SystemExit('REFUSED: element ids are %d bytes, this tool is for 4-byte (2020-2023) files; nothing written' % W)
-    IDF = '<I'; tids = list(range(first, first + cnt))
+    if GX.W != W or GA.W != W: raise SystemExit('REFUSED: base and witness id widths differ (%d/%d/%d); nothing written' % (W, GA.W, GX.W))
+    if W != 4 and not os.environ.get('RVT_REPLAY_W8'): raise SystemExit('REFUSED: element ids are %d bytes, this tool is for 4-byte (2020-2023) files (lab: RVT_REPLAY_W8=1 for 2024+); nothing written' % W)
+    IDF = g.IDF; tids = list(range(first, first + cnt))
     if GA.nextid != first or GX.nextid != first + cnt: raise SystemExit('REFUSED: witness pair ids do not line up (A next %d, X next %d, expected %d/%d); nothing written' % (GA.nextid, GX.nextid, first, first + cnt))
     cls = [str(GX.template(t)['cls']) for t in tids]
     try: LG.check(GEO.file_geometry_index(base), GEO.file_geometry_index(X), first, [GX.template(t)[k] for t in tids for k in ('rec', 'hdr')])
