@@ -63,7 +63,7 @@ def apply(raw, anc, remap):
 
 if __name__ == '__main__':
     base, A, X, first, cnt, out = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), sys.argv[6]
-    LG.require_year(base, ('2020', '2021', '2022', '2023'), '4-byte replay ADD'); LG.same_year(base, X); LG.same_year(base, A)
+    LG.require_year(base, ('2020', '2021', '2022', '2023') + (('2024', '2025', '2026') if os.environ.get('RVT_REPLAY_W8') else ()), 'replay ADD (2024+ only with lab RVT_REPLAY_W8)'); LG.same_year(base, X); LG.same_year(base, A)
     from rvtballet.save import worksharing_state
     _ws = worksharing_state(open(base, 'rb').read())
     if not (_ws or '').startswith('Not enabled'): raise SystemExit('REFUSED: workshared model (%r): ADD would lack worksets/central bookkeeping; nothing written' % (_ws,))
