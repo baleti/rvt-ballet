@@ -10,7 +10,7 @@ def get_x(path):
             x = _F.extract(path, want_all=True); x.pop('sch', None); return x
         except Exception: pass
     os.makedirs(D, exist_ok=True)
-    st = os.stat(path); k = hashlib.sha1(('%s|%d|%d|%d' % (path, st.st_size, int(st.st_mtime), int(max(os.path.getmtime(os.path.join(os.path.dirname(os.path.abspath(__file__)), m)) for m in ('rvt_decode.py', 'rvt_entities.py'))))).encode()).hexdigest()
+    st = os.stat(path); k = hashlib.sha1(('%s|%d|%d|%d|%d|%d' % (path, st.st_size, st.st_mtime_ns, st.st_ino, st.st_ctime_ns, int(max(os.path.getmtime(os.path.join(os.path.dirname(os.path.abspath(__file__)), m)) for m in ('rvt_decode.py', 'rvt_entities.py'))))).encode()).hexdigest()
     f = os.path.join(D, k + '.pkl')
     if os.path.exists(f):
         return pickle.load(open(f, 'rb'))
