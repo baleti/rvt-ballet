@@ -105,5 +105,20 @@ if __name__ == '__main__':
         try: return apply(raw, anc, remap)
         except AssertionError as e: raise SystemExit('REFUSED: %s; nothing written' % (e,))
     g.latest_edits = [('Latest', _lp)]; g.edits = []
+    if os.environ.get('RVT_REPLAY4_EXIST'):
+        # lab option: Revit's add also rewrites EXISTING elements (floor: the column it joins gets the floor in ElementParents.m_deletion;
+        # view: DBViewGraphSchedColumn header). Candidates = rows whose ElemTable triple Revit bumped; carry Revit's new header/record when the
+        # base still holds exactly A's bytes, else refuse
+        ra, rx = GA._etrows(), GX._etrows(); carried = []
+        for i in sorted(ra):
+            if i not in rx or ra[i] == rx[i]: continue
+            ta, tx = GA.template(i), GX.template(i)
+            dh, dr = bytes(ta['hdr']) != bytes(tx['hdr']), bytes(ta['rec'])[4:] != bytes(tx['rec'])[4:]
+            if not (dh or dr): continue
+            tb = g.template(i)
+            if (dh and bytes(tb['hdr']) != bytes(ta['hdr'])) or (dr and bytes(tb['rec'])[4:] != bytes(ta['rec'])[4:]):
+                raise SystemExit('REFUSED: existing element %d that Revit rewrites differs from the witness base; nothing written' % i)
+            g.replace_existing(i, hdr=remap(tx['hdr']) if dh else None, rec=remap(tx['rec']) if dr else None); carried.append((i, str(tx['cls']), 'hdr' if dh else '', 'rec' if dr else ''))
+        print('existing elements carried from the witness', carried)
     print('records staged', list(zip(nids, cls)), 'triple', (eb, eb, eb))
     LG.atomic_commit(g, out, base); print('wrote', out)

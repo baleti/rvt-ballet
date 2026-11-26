@@ -31,6 +31,17 @@ class T(unittest.TestCase):
     def test_view_2023(self): self._eq(2023, 'view', 1480130, 11)
     def test_floor_2023(self): self._eq(2023, 'floor', 1480130, 8)
     def test_view_2020(self): self._eq(2020, 'view', 1474096, 11)
+    def test_floor_2023_carries_existing(self):
+        """RVT_REPLAY4_EXIST=1: Revit's floor add also rewrites column 1175187 (new floor in its ElementParents.m_deletion); carried exactly"""
+        A, X = '%s/w2023/A.rvt' % WIT, '%s/w2023/floor.rvt' % WIT
+        if not (os.path.exists(A) and os.path.exists(X)): self.skipTest('no Revit 2023 floor witness')
+        import rvtgen
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, 'o.rvt')
+            r = subprocess.run([sys.executable, os.path.join(TOOLS, 'rvt_add_replay4.py'), A, A, X, '1480130', '8', out], capture_output=True, text=True, timeout=3600, env=dict(os.environ, RVT_REPLAY4_EXIST='1'))
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn('1175187', r.stdout)
+            a, b = rvtgen.Gen(out).template(1175187), rvtgen.Gen(X).template(1175187)
+            self.assertEqual(bytes(a['hdr']), bytes(b['hdr'])); self.assertEqual(bytes(a['rec'])[4:], bytes(b['rec'])[4:])
     def test_sheet_vendor_matches_rule(self):
         A, X = '%s/w2023/A.rvt' % WIT, '%s/w2023/sheet.rvt' % WIT
         if not all(map(os.path.exists, (A, X, V23))): self.skipTest('no 2023 sample / witness')

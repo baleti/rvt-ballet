@@ -1,0 +1,58 @@
+"""c2x-opusadds 2026-11-26: Revit witnesses for 4-byte ADD replay (tools/rvt_add_replay4.py). In the offline Revit VM (shared guest helper, its
+lock), open BASE, do ONE API add per tag in its own transaction, SaveAs C:/wl/out/w_<tag>.rvt; tag 'A' = SaveAs with no change (the replay
+base). Only the C# of the requested tags is compiled, so year-specific APIs (Floor.Create / Ceiling.Create 2022+, NewFloor 2020/2021) never
+break other tags. usage: WIT_YEAR=2022 WIT_TAGS=A,roof,mat WIT_OUT=dir rvt_add_witness4_vm.py BASE.rvt. Autodesk samples only; VM offline."""
+import sys, os
+sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab/campaign'))
+import guest
+YEAR = int(os.environ['WIT_YEAR']); base = sys.argv[1]; out = os.path.expanduser(os.environ['WIT_OUT'])
+TAGS = [t for t in os.environ.get('WIT_TAGS', 'A').split(',') if t]
+HEAD = r'''using Autodesk.Revit.DB; using Autodesk.Revit.DB.Structure; using Autodesk.Revit.DB.Architecture; using System.Linq; using System.Collections.Generic;
+var app = UIApp.Application;
+app.FailuresProcessing += (s0, e0) => { var fa = e0.GetFailuresAccessor(); fa.DeleteAllWarnings(); };
+Action<string, Action<Document>> job = (tag, act) => {
+  try {
+    var d = app.OpenDocumentFile(@"C:\wl\wit_base.rvt");
+    if (act != null) using (var t = new Transaction(d, "x")) { t.Start(); act(d); var st = t.Commit(); Console.WriteLine(tag + " commit " + st); }
+    d.SaveAs(@"C:\wl\out\w_" + tag + ".rvt", new SaveAsOptions { OverwriteExistingFile = true });
+    d.Close(false); Console.WriteLine("ok " + tag);
+  } catch (Exception e) { Console.WriteLine("FAIL " + tag + " " + e.Message); }
+};
+Func<Document, Level> lvl = d => new FilteredElementCollector(d).OfClass(typeof(Level)).Cast<Level>().OrderBy(l => l.Elevation).First();
+Func<Document, ViewPlan> plan = d => new FilteredElementCollector(d).OfClass(typeof(ViewPlan)).Cast<ViewPlan>().First(x => !x.IsTemplate && x.ViewType == ViewType.FloorPlan || !x.IsTemplate && x.ViewType == ViewType.EngineeringPlan);
+Func<double, double, double, CurveArray> sq = (x0, y0, s) => { var ca = new CurveArray(); var p = new XYZ[] { new XYZ(x0, y0, 0), new XYZ(x0 + s, y0, 0), new XYZ(x0 + s, y0 + s, 0), new XYZ(x0, y0 + s, 0) }; for (int i = 0; i < 4; i++) ca.Append(Line.CreateBound(p[i], p[(i + 1) % 4])); return ca; };
+Func<double, double, double, double, CurveLoop> sqz = (x0, y0, s, z) => { var cl = new CurveLoop(); var p = new XYZ[] { new XYZ(x0, y0, z), new XYZ(x0 + s, y0, z), new XYZ(x0 + s, y0 + s, z), new XYZ(x0, y0 + s, z) }; for (int i = 0; i < 4; i++) cl.Append(Line.CreateBound(p[i], p[(i + 1) % 4])); return cl; };
+'''
+JOBS = {
+ 'A': 'job("A", null);',
+ 'floor20': 'job("floor20", d => { var l = lvl(d); var ft = new FilteredElementCollector(d).OfClass(typeof(FloorType)).Cast<FloorType>().First(); var f = d.Create.NewFloor(sq(0, 0, 10), ft, l, false); Console.WriteLine("floor20 " + f.Id); });',
+ 'roof': 'job("roof", d => { var l = lvl(d); var rt = new FilteredElementCollector(d).OfClass(typeof(RoofType)).Cast<RoofType>().First(); ModelCurveArray mca; var r = d.Create.NewFootPrintRoof(sq(0, 0, 10), l, rt, out mca); Console.WriteLine("roof " + r.Id); });',
+ 'ceil': 'job("ceil", d => { var l = lvl(d); var ct = new FilteredElementCollector(d).OfClass(typeof(CeilingType)).Cast<CeilingType>().First(); var c = Ceiling.Create(d, new List<CurveLoop> { sqz(0, 0, 10, l.Elevation) }, ct.Id, l.Id); Console.WriteLine("ceil " + c.Id); });',
+ 'room': 'job("room", d => { var r = d.Create.NewRoom(lvl(d), new UV(3, 3)); Console.WriteLine("room " + r.Id); });',
+ 'dim': 'job("dim", d => { var gs = new FilteredElementCollector(d).OfClass(typeof(Grid)).Cast<Grid>().Where(g => g.Curve is Line).ToList(); var g0 = gs[0]; var dir = ((Line)g0.Curve).Direction; var g1 = gs.First(g => g.Id != g0.Id && ((Line)g.Curve).Direction.CrossProduct(dir).IsZeroLength()); var ra = new ReferenceArray(); ra.Append(new Reference(g0)); ra.Append(new Reference(g1)); var p0 = g0.Curve.Evaluate(0.5, true); var p1 = g1.Curve.Project(p0).XYZPoint; var dm = d.Create.NewDimension(plan(d), Line.CreateBound(p0, p1), ra); Console.WriteLine("dim " + dm.Id); });',
+ 'tag': 'job("tag", d => { var v = plan(d); var e = new FilteredElementCollector(d, v.Id).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().First(); var bb = e.get_BoundingBox(v); var p = (bb.Min + bb.Max) / 2; var tg = IndependentTag.Create(d, v.Id, new Reference(e), false, TagMode.TM_ADDBY_CATEGORY, TagOrientation.Horizontal, new XYZ(p.X, p.Y, 0)); Console.WriteLine("tag " + tg.Id); });',
+ 'sched': 'job("sched", d => { var s = ViewSchedule.CreateSchedule(d, new ElementId(BuiltInCategory.OST_Walls)); Console.WriteLine("sched " + s.Id); });',
+ 'vport': 'job("vport", d => { var sh = ViewSheet.Create(d, ElementId.InvalidElementId); var v = new FilteredElementCollector(d).OfClass(typeof(ViewPlan)).Cast<ViewPlan>().First(x => !x.IsTemplate && Viewport.CanAddViewToSheet(d, sh.Id, x.Id)); var vp = Viewport.Create(d, sh.Id, v.Id, new XYZ(1, 1, 0)); Console.WriteLine("vport " + sh.Id + " " + vp.Id + " view " + v.Id); });',
+ 'fillpat': 'job("fillpat", d => { var fp = FillPatternElement.Create(d, new FillPattern("c2x fill", FillPatternTarget.Drafting, FillPatternHostOrientation.ToView, 0.0, 0.01)); Console.WriteLine("fillpat " + fp.Id); });',
+ 'linepat': 'job("linepat", d => { var lp = new LinePattern("c2x line"); lp.SetSegments(new List<LinePatternSegment> { new LinePatternSegment(LinePatternSegmentType.Dash, 0.02), new LinePatternSegment(LinePatternSegmentType.Space, 0.01) }); var e = LinePatternElement.Create(d, lp); Console.WriteLine("linepat " + e.Id); });',
+ 'mat': 'job("mat", d => { var m = Material.Create(d, "c2x material"); Console.WriteLine("mat " + m); });',
+ 'ttype': 'job("ttype", d => { var t = new FilteredElementCollector(d).OfClass(typeof(TextNoteType)).Cast<TextNoteType>().First(); var n = t.Duplicate("c2x text type"); Console.WriteLine("ttype " + n.Id); });',
+ 'dtype': 'job("dtype", d => { var t = new FilteredElementCollector(d).OfClass(typeof(DimensionType)).Cast<DimensionType>().First(x => x.StyleType == DimensionStyleType.Linear); var n = t.Duplicate("c2x dim type"); Console.WriteLine("dtype " + n.Id); });',
+ 'rail': 'job("rail", d => { var rt = new FilteredElementCollector(d).OfClass(typeof(RailingType)).First(); var cl = new CurveLoop(); cl.Append(Line.CreateBound(new XYZ(0, 0, 0), new XYZ(10, 0, 0))); var r = Railing.Create(d, cl, rt.Id, lvl(d).Id); Console.WriteLine("rail " + r.Id); });',
+ 'win': 'job("win", d => { var w = new FilteredElementCollector(d).OfClass(typeof(Wall)).Cast<Wall>().First(x => x.Location is LocationCurve && x.WallType.Kind == WallKind.Basic); var s = new FilteredElementCollector(d).OfCategory(BuiltInCategory.OST_Windows).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().First(); if (!s.IsActive) s.Activate(); var c = ((LocationCurve)w.Location).Curve; var lv = (Level)d.GetElement(w.LevelId); var i = d.Create.NewFamilyInstance(c.Evaluate(0.5, true), s, w, lv, StructuralType.NonStructural); Console.WriteLine("win " + i.Id); });',
+}
+bad = [t for t in TAGS if t not in JOBS]
+if bad: raise SystemExit('unknown tags %s' % bad)
+cs = HEAD + '\n'.join(JOBS[t] for t in TAGS) + '\nConsole.WriteLine("done");'
+os.makedirs(out, exist_ok=True)
+with guest.vmlock():
+    guest.put(base, 'C:/wl/wit_base.rvt', 600); p = guest.fresh(YEAR)
+    o = guest.run_job(YEAR, p, cs, 'wit4c2x', 5400); print(o[-3000:])
+    for n in TAGS:
+        if ('ok ' + n) not in o: print('skip get', n); continue
+        for attempt in range(3):
+            try:
+                dst = '%s/%s.rvt' % (out, n); guest.get('C:/wl/out/w_%s.rvt' % n, dst, 900)
+                sys.path.insert(0, os.path.expanduser('~/rvt-research')); import rvt_scan; rvt_scan.load(dst); break
+            except Exception as e: print('get/validate fail', n, attempt, repr(e)[:120])
+    guest.down(YEAR)
