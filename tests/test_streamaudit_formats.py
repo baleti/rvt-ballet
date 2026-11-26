@@ -73,6 +73,38 @@ class T(unittest.TestCase):
                 self.assertEqual(r.returncode, 1, (st, r.stdout))
                 self.assertIn(st, r.stdout)
 
+    def test_basicfileinfo_format_field_damage_found(self):
+        import olefile
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'x.rfa'); shutil.copy(SRC[0], p)
+            self.assertEqual(self.run_cli(d).returncode, 0)
+            o = olefile.OleFileIO(p, write_mode=True)
+            b = bytearray(o.openstream('BasicFileInfo').read()); i = b.find('Format:'.encode('utf-16le')); self.assertGreater(i, 0)
+            b[i] ^= 0x20; o.write_stream('BasicFileInfo', bytes(b)); o.close()
+            r = self.run_cli(d)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn('BasicFileInfo lacks', r.stdout)
+
+    def test_multipage_global_stream_valid_and_flip_found(self):
+        # nested-family ContentDocuments span several ECC pages (90 KB in real projects): intact must pass (was a false positive), a flip must be found
+        import olefile, struct, zlib, random
+        sys.path.insert(0, ROOT)
+        from rvtx import cfbw, partition as PT, smallstreams as SS
+        o = olefile.OleFileIO(SRC[0]); S = {'/'.join(x): o.openstream('/'.join(x)).read() for x in o.listdir()}
+        rnd = random.Random(3); raw = bytes(rnd.getrandbits(8) for _ in range(120000))      # incompressible: the stream is well over one page
+        co = zlib.compressobj(6, zlib.DEFLATED, -15); z = co.compress(raw) + co.flush()
+        st = PT.page_stream(struct.pack('<Q', SS.PREFIX['Global/ContentDocuments']) + PT.GZH + z + struct.pack('<II', zlib.crc32(raw) & 0xFFFFFFFF, len(raw)))
+        self.assertGreater(len(st), 70000)
+        for flip in (False, True):
+            with tempfile.TemporaryDirectory() as d:
+                T = dict(S); b = bytearray(st)
+                if flip: b[len(b) // 2] ^= 0x40
+                T['Global/ContentDocuments'] = bytes(b)
+                with open(os.path.join(d, 'x.rfa'), 'wb') as f: f.write(cfbw.write_rfa(T))
+                r = self.run_cli(d)
+                if flip: self.assertIn('Global/ContentDocuments', r.stdout)
+                else: self.assertNotIn('Global/ContentDocuments', r.stdout, r.stdout)
+
     def test_global_elemtable_flip_found(self):
         import olefile
         with tempfile.TemporaryDirectory() as d:

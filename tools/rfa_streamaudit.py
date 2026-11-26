@@ -46,6 +46,21 @@ def _fullparse(d):
     return None
 
 
+def _stripped_gzip_ok(d):
+    """True if the stream is one complete valid gzip member once the ECC page structure is removed; None if the decoder is unavailable"""
+    try:
+        import sys as _s
+        _r = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for q in (_r, os.path.expanduser('~/rvt-research')):
+            if q not in _s.path: _s.path.insert(0, q)
+        import rvt2text as T
+        sd = bytes(T.strip_pages(d)); i = sd.find(b'\x1f\x8b\x08'); z = zlib.decompressobj(31)
+        if i < 0: return False
+        z.decompress(sd[i:]); return bool(z.eof)
+    except zlib.error: return False
+    except Exception: return None
+
+
 def _idcheck(o):
     """The element ids of Global/ElemTable must all occur among the ids of the partition records (a foreign or mismatched Partitions stream is internally valid but fails here)."""
     try:
@@ -90,6 +105,9 @@ def audit(f):
             ET.fromstring(t[4:].decode('utf-16le').lstrip('﻿'))
         except Exception as e: bad.append('TransmissionData: %s' % e)
         bfi = o.openstream('BasicFileInfo').read()
+        _bt = bfi.decode('utf-16le', 'replace') if bfi[:2] != b'\0\0' and b'F\0o\0r\0m\0a\0t\0' in bfi[:400] else bfi[1:].decode('utf-16le', 'replace')
+        _fm = re.search(r'Format:\s*(\d{4})', _bt)
+        if bfi and not (_fm and 2010 <= int(_fm.group(1)) <= 2035 and 'Last Save Path:' in _bt): bad.append('BasicFileInfo lacks a plausible Format/Last Save Path field')
         if not bfi: bad.append('BasicFileInfo empty')
         elif re.search(r'(?:[/\\]home[/\\]|[A-Za-z]:[/\\]|\w[/\\]\w)', bfi.decode('utf-16le', 'replace')): bad.append('BasicFileInfo carries a host path (absolute or relative) (pre-fix output: re-lift)')
         _req = {'BasicFileInfo', 'Contents', 'Formats/Latest', 'Global/ContentDocuments', 'Global/DocumentIncrementTable', 'Global/ElemTable', 'Global/History', 'Global/Latest', 'Global/PartitionTable', 'PartAtom', 'RevitPreview4.0', 'TransmissionData'}   # present and non-empty in 1195/1195 local rfa
@@ -103,8 +121,13 @@ def audit(f):
             if s in ('Global/ElemTable', 'Global/Latest', 'Global/DocumentIncrementTable', 'Global/PartitionTable', 'Global/History', 'Global/ContentDocuments'):      # 8-byte header + one gzip member (1192/1192 public-sample files decode)
                 d = o.openstream(s).read(); i = d.find(b'\x1f\x8b\x08'); z = zlib.decompressobj(31)
                 try: z.decompress(d[i:] if i >= 0 else b'')
-                except zlib.error as e: bad.append('%s: gzip error %s' % (s, e)); continue
-                if i < 0 or not z.eof: bad.append('%s: no complete gzip member' % s)
+                except zlib.error as e:
+                    # a stream that spans several ECC pages (nested-family ContentDocuments, 90 KB) carries page headers inside the gzip data: strip them and retry
+                    z2 = _stripped_gzip_ok(d)
+                    if z2 is not True: bad.append('%s: gzip error %s' % (s, e))
+                    continue
+                if i < 0 or not z.eof:
+                    if _stripped_gzip_ok(d) is not True: bad.append('%s: no complete gzip member' % s)
             if s == 'Contents' or s.startswith('Partitions/'):
                 d = o.openstream(s).read(); i = d.find(b'\x1f\x8b\x08')      # a short header precedes the gzip data
                 if i < 0: bad.append('%s: no gzip member' % s); continue
