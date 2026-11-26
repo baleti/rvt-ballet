@@ -22,7 +22,8 @@ def check_unchanged(path, fp, rehash=True):
         raise Conflict('%s was deleted since it was loaded' % path)
     if st.st_size != fp.size:
         raise Conflict('%s changed on disk (size %d -> %d)' % (path, fp.size, st.st_size))
-    if st.st_mtime_ns != fp.mtime_ns or rehash:
+    racy = time.time_ns() - st.st_mtime_ns < 3_000_000_000      # c6x-rvtwrite 161: kernel mtimes are coarse (about 4 ms): an outside writer that replaces the file within the same tick keeps size AND mtime, so a file modified in the last 3 s is hashed anyway (git's racy-timestamp rule)
+    if st.st_mtime_ns != fp.mtime_ns or rehash or racy:
         if fp.sha256 and sha256_file(path) != fp.sha256:
             raise Conflict('%s changed on disk (content hash differs)' % path)
 
