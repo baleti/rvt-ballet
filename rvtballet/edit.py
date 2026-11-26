@@ -585,6 +585,29 @@ def _struct_attached(ed, eid):
     return sorted(_ATTACHMAP[key].get(int(eid), ()))
 
 
+def _refuse_vertical_workplane(ed, o):
+    """rotate about Z of a work-plane-based family instance whose host plane is not horizontal is an error in Revit (the instance would leave its plane); refuse it. Unreadable plane -> refuse too (fail closed)."""
+    import struct as _s
+    tr = ed.g.e.trace(o['eid']); ld = {l[1]: l for l in tr[3]}
+    wp = ld.get('FamilyInstance.m_workPlaneBased')
+    if not wp or _s.unpack_from('<B', _body(ed, o['eid']), wp[2])[0] != 1: return
+    hid = ld.get('InsertableInst.m_hostId')
+    if not hid: return
+    host = hid[4] if len(hid) > 4 else None
+    try: host = int(str(host).split('(')[1].split(')')[0]) if not isinstance(host, int) else host
+    except Exception: host = None
+    if host is None or host <= 0 or host >= 0xFFFFFF00: return
+    try:
+        ht = ed.g.e.trace(host); hb = _body(ed, host); hl = {l[1]: l for l in ht[3]}
+        if ht[2].get('class') != 'SketchPlane': return
+        xv = _s.unpack_from('<3d', hb, hl['Plane.m_xVec'][2]); yv = _s.unpack_from('<3d', hb, hl['Plane.m_yVec'][2])
+        nz = xv[0] * yv[1] - xv[1] * yv[0]; nx = xv[1] * yv[2] - xv[2] * yv[1]; ny = xv[2] * yv[0] - xv[0] * yv[2]
+        if abs(nx) < 1e-9 and abs(ny) < 1e-9 and abs(nz) > 0.5: return
+        why = 'its work plane is not horizontal'
+    except Exception: why = 'its work plane could not be read'
+    raise EditError('element %d: rotate refused, it is a work-plane-based family instance and %s (Revit 2022 rolls back a Z rotation off the plane: "Can\'t rotate element into this position"); nothing changed' % (o['eid'], why))
+
+
 def _refuse_attached(ed, o, verb):
     if os.environ.get('RVTBALLET_MOVE_ANY') == '1' or os.environ.get('RVTBALLET_ATTACH_CHECK', '1') == '0': return
     a = _struct_attached(ed, o['eid'])
@@ -1067,6 +1090,7 @@ def _rvtedit_pass(a, b, ops):
                 if _is_pinned(ed, o['eid']): raise EditError('element %d is pinned (Element.m_locked): rotating a pinned element is refused, as Revit does; unpin it first' % o['eid'])
                 if any(str(x[1]).startswith('StructFootingUserData.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: rotate refused, it is a structural footing (StructFootingUserData / StructAttachInfo): its box does not follow the placement frame (a 1 ft move measured box shift 0 on rst_basic 2023 512451)' % o['eid'])
                 _refuse_attached(ed, o, 'rotate')
+                _refuse_vertical_workplane(ed, o)      # c2x-rvtdiff 2026-11-26: Revit 2022 twin opm_rot22_254131 rolled back the Z rotate of a work-plane-based generic model on a vertical plane ('Can't rotate element into this position'); the writer used to accept it
                 if any(str(x[1]).startswith('FamInstCurveDriver.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: rotate refused, it is a curve-located family instance (beam / brace: FamInstCurveDriver with its own curve, end joins and cached extents); rotating only its placement frame makes the record inconsistent. Columns and point-located instances are supported' % o['eid'])
                 if ed.g.e.trace(o['eid'])[2].get('class') == 'SWall' and _hosted_on(ed, o['eid']) and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # c1x-opusmoves 2026-11-23: the opt-in isolated-wall rotate accepted Facades 2024 wall 802674, which hosts window 802675 + 4 nested GMs (m_hostId only): they would stay at their old position
                     _h = _hosted_on(ed, o['eid']); raise EditError('element %d is a wall that hosts %d element(s) %s: rotating it would leave them at their old position (Revit rotates hosted doors/windows with their wall; not reproduced); nothing changed' % (o['eid'], len(_h), _h[:4]))
