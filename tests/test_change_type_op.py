@@ -20,7 +20,7 @@ INST, T_OLD, T_SIB, T_OTHER = 1379181, 1379030, 1530089, 1365172      # instance
 buf = open(F, 'rb').read()
 try: edit.validate_op({'op': 'change_type', 'eid': INST, 'type_eid': T_SIB}); raise SystemExit('FAIL: change_type accepted without the opt-in switch')
 except edit.EditError as e: print('refused (default off):', str(e)[:60])
-os.environ['RVTBALLET_ENABLE_CHANGETYPE'] = '1'
+os.environ['RVTBALLET_ENABLE_CHANGETYPE'] = '1'; os.environ['RVTBALLET_CHANGETYPE_HOSTED'] = '1'      # this test is about the type-swap mechanism on a hosted instance; the host-staleness guard has its own test (c6x-rvtwrite 126)
 op = edit.validate_op({'op': 'change_type', 'eid': INST, 'type_eid': T_SIB})
 out, _ = edit.apply_full(buf, [op])
 assert len(out) == len(buf) and out != buf, 'size/bytes'
