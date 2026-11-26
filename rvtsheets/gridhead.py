@@ -1,5 +1,7 @@
 """Choose the head end of a datum line in view coordinates."""
 
+import os
+
 import numpy as np
 
 
@@ -20,6 +22,10 @@ def order_ends(uv0, uv1, cls, view_kind, grid_ext, has_extent, on_x,
 
     if grid_ext:
         return uv0, uv1
+    if cls == 'Level' and view_kind == 'section' and not has_extent and uv1[0] < uv0[0] - 1e-9 and os.environ.get('RVT_LEVEL_RIGHT_DEFAULT', '1') == '1':
+        # a level without a per-view extent record heads at the right end of a section / elevation (2022 rme E101 'Power Riser - East': Level 2
+        # runs along its xVec, which points left, and printed its head between the viewports; Revit heads it right like Levels 1 / 3)
+        uv0, uv1 = uv1, uv0
     elif cls == 'Grid' and view_kind == 'section' and uv0[1] < uv1[1]:
         uv0, uv1 = uv1, uv0
 

@@ -28,3 +28,15 @@ def test_bit0_adds_left_head():
 
 def test_switch_off_keeps_old_rule():
     assert pts(level_head_ends(L, R, 9, use_bits=False)) == [tuple(R)]
+
+
+def test_section_level_without_extent_heads_right(monkeypatch):
+    from rvtsheets.gridhead import order_ends
+    a, b = np.array([-3.49, 12.47]), np.array([-28.92, 12.47])      # E101 Power Riser - East, Level 2 (uv1 left)
+    o0, o1 = order_ends(a, b, 'Level', 'section', False, False, True, 0.0)
+    assert o1[0] > o0[0]
+    o0, o1 = order_ends(a, b, 'Level', 'section', False, True, True, 0.0)      # stored per-view extent: untouched
+    assert o1[0] < o0[0]
+    monkeypatch.setenv('RVT_LEVEL_RIGHT_DEFAULT', '0')
+    o0, o1 = order_ends(a, b, 'Level', 'section', False, False, True, 0.0)
+    assert o1[0] < o0[0]
