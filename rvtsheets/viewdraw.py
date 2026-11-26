@@ -1646,6 +1646,7 @@ class ViewDrawer:
         st = self.doc['gstyles'].get(gs)
         if not st: return False
         c = st.get('cat')
+        if c == -2001322 and (ev or {}).get('kind') == '3d' and os.environ.get('RVT_GIRDER_3D_HIDE', '1') == '1': return True      # Girder subcategory solids double the beam body with pen 6 edges; Revit 3D views show the body only (Snowdon Structural CoverSheet 3D: P .802 -> .863, R .965 unchanged)
         if os.environ.get('RVT_HIDE_GSCAT') and str(c) in os.environ['RVT_HIDE_GSCAT'].split(','): return True      # debug: hide a subcategory
         return c in hc[1]
 
