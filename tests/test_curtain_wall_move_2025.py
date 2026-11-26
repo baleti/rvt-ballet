@@ -7,7 +7,7 @@ if not os.path.exists(P): print('SKIP: scene absent'); sys.exit(0)
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from rvtballet import edit
-buf = open(P, 'rb').read(); op = edit.validate_op({'op': 'move', 'eid': 1032722, 'dx': 1.0, 'dy': 0, 'dz': 0})
+buf = open(P, 'rb').read(); op = edit.validate_op({'op': 'move', 'eid': int(os.environ.get('CW_EID', '1032722')), 'dx': 1.0, 'dy': 0, 'dz': 0})
 for k in ('RVTBALLET_ENABLE_CURTAINMOVE', 'RVTBALLET_ENABLE_WALL_COMOVE'): os.environ.pop(k, None)
 try: edit.apply_full(buf, [op]); sys.exit('FAIL: accepted without opt-in')
 except edit.EditError: pass
