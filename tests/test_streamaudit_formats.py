@@ -30,3 +30,16 @@ class T(unittest.TestCase):
             r = self.run_cli(d)
             self.assertEqual(r.returncode, 1, r.stdout)
             self.assertIn('Global/ElemTable', r.stdout)
+
+    def test_mid_partition_member_flip_found(self):
+        # a flip inside a later gzip member of Partitions/* (joined() ignores the CRC trailer)
+        import olefile
+        big = [s for s in SRC if os.path.getsize(s) > 100000] or SRC
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'x.rfa'); shutil.copy(big[0], p)
+            o = olefile.OleFileIO(p, write_mode=True)
+            n = [x for x in o.listdir() if x[0] == 'Partitions'][0]; n = '/'.join(n)
+            b = bytearray(o.openstream(n).read()); b[len(b) // 2] ^= 0xFF
+            o.write_stream(n, bytes(b)); o.close()
+            r = self.run_cli(d)
+            self.assertEqual(r.returncode, 1, r.stdout)

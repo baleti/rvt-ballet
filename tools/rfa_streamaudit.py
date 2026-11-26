@@ -31,9 +31,19 @@ def _fullparse(d):
     except Exception as e: return 'stream does not decode: %s' % str(e)[:60]
     last = None
     for W in (4, 8):
-        try: PT.parse_joined(j, W); return None
+        try: PT.parse_joined(j, W); last = None; break
         except Exception as e: last = e
-    return 'documents do not parse to the end: %s' % str(last)[:60]
+    if last: return 'documents do not parse to the end: %s' % str(last)[:60]
+    # joined() inflates raw deflate and never checks the gzip CRC/length trailer: check every member here
+    try:
+        data = T.strip_pages(d); spans = T._member_spans(data) or []
+    except Exception: spans = []
+    for a, b in spans:
+        z = zlib.decompressobj(31)
+        try: z.decompress(bytes(data[a:]))
+        except zlib.error as e: return 'gzip member at %d: %s' % (a, str(e)[:40])
+        if not z.eof: return 'gzip member at %d truncated' % a
+    return None
 
 
 def audit(f):
