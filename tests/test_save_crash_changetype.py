@@ -10,7 +10,7 @@ SRC = (lambda d: next((os.path.join(d, n) for n in sorted(os.listdir(d)) if n.en
 if not os.path.exists(SRC): print('skip: no template'); sys.exit(0)
 for p in (os.path.expanduser('~/rvt-research'), os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research/edit-lab')): sys.path.insert(0, p)
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
-ENV = dict(os.environ, SAVEGATE_JOURNAL=J, SAVEGATE_CACHE=C, RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ENABLE_CHANGETYPE='1', RVTBALLET_ALLOW_OVERWRITE='1', SAVEGATE_GATE=_T + '/gate.json')
+ENV = dict(os.environ, SAVEGATE_JOURNAL=J, SAVEGATE_CACHE=C, RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ENABLE_CHANGETYPE='1', RVTBALLET_CHANGETYPE_HOSTED='1', RVTBALLET_CHANGETYPE_DEPS='1', RVTBALLET_TEST_ALLOW_DERIVED_TYPE='1', RVTBALLET_ALLOW_OVERWRITE='1', SAVEGATE_GATE=_T + '/gate.json')
 json.dump({'rvt': {YEAR: 'open'}}, open(_T + '/gate.json', 'w'))
 os.environ.update(ENV)
 import rvt_params
