@@ -584,7 +584,11 @@ def _grp_refuse(ed, o):
     if os.environ.get('RVTBALLET_MOVE_ANY') == '1': return
     try: g = _field64(ed, o['eid'], 'GroupMembership.m_groupId')
     except (IndexError, KeyError, StopIteration): return
-    if g is not None and not _noid(g): raise EditError('element %d is a member of group %d: moving or rotating one member alone is refused (Revit only allows it in group edit mode, changing every instance); nothing changed' % (o['eid'], g))
+    if g is not None and not _noid(g):
+        try: gc = ed.g.e.trace(g)[2].get('class')
+        except Exception: gc = None
+        if gc == 'Pattern': raise EditError('element %d is a member of array %d (Pattern): Revit re-spaces every array member when one moves (Revit twin opm_grpmv840774: 21 groups shifted by d*(n-i)/n, far end fixed), which the writer does not reproduce, so the move is refused; nothing changed' % (o['eid'], g))      # c2x-opusmoves item 10
+        raise EditError('element %d is a member of group %d: moving or rotating one member alone is refused (Revit only allows it in group edit mode, changing every instance); nothing changed' % (o['eid'], g))
 
 
 def _refs_to(ed, ids, exclude):
