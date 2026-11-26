@@ -86,6 +86,7 @@ class Datums:
 
     def draw(self, vid, v, elems, O, Mv, scale, res, imperial=False):
         prims = []
+        d3_ = set()      # levels without per-view 2D ends (3D extents): clipped near the crop in compose (RVT_DATUM_CLIP3D)
         ext = self.extents(vid)
         Z = Mv[2]
         for eid in elems:
@@ -141,6 +142,7 @@ class Datums:
             if abs(dline @ x) > abs(dline @ y): ax, lo, hi = x, a0, a1; on_x = True
             else: ax, lo, hi = y, b0, b1; on_x = False
             e = ext.get(eid) or {}
+            if r['class'] == 'Level' and not (e.get('m_freeEnd') or e.get('m_bubbleEnd')): d3_.add(eid)
             if e and r['class'] == 'Grid' and v.get('kind') == 'plan' and scope_box_governed(self.f, e):
                 e = {}          # extents governed by a scope box: the view's stored 2D ends are stale, Revit draws the box extents (Snowdon Plumbing P106 R1 / R2: heads at the box end, 15 ft past the 2D end)
             # per-view 2D extents (freeEnd/bubbleEnd) override the 3D extents when set (?)
@@ -226,7 +228,7 @@ class Datums:
                 # no stored bubble end: head at the right end (Commercial building section, West elevation levels) unless the datum's origin sits exactly at one envelope end
                 # (Commercial Mezzanine, envelope u -45.2 .. 0): the head is there (left end in the North elevation and the wall section, right end in the building section)
                 if not (abs(hi) < 1e-6 and abs(lo) > 1e-6 and os.environ.get('RVT_LVLHEAD') != 'right'): uv0, uv1 = uv1, uv0
-            if r['class'] == 'Grid' and grid_ext is None and v.get('kind') == 'plan' and os.environ.get('RVT_SCOPEBOX_EXT', '1') == '1':
+            if r['class'] == 'Grid' and grid_ext is None and (v.get('kind') == 'plan' or (v.get('kind') == 'section' and not e and os.environ.get('RVT_SCOPEBOX_EXT_SECTION', '1') == '1')) and os.environ.get('RVT_SCOPEBOX_EXT', '1') == '1':      # sections too (Snowdon Plumbing P300 Rear Wall: grid 1..8 heads 1 in of paper past the box)
                 # a grid governed by a scope box (its 3D extents = the box) runs past the box by the view's annotation offset x scale, like a datum
                 # reaching a crop region (Revit 2024 PDF, Snowdon HVAC L3 at 1/8": grid lines 72.0 pt = 1 in on paper longer at BOTH ends than the box;
                 # Structural L2, same offsets but no scope box: no extension). Measured at one scale only: 1 in on paper vs annotation offset not separable.
@@ -280,7 +282,7 @@ class Datums:
             if os.environ.get('RVT_GRID_DBG'): print('GRIDDBG', eid, repr(name), 'on_x', on_x, 'ext', {k: (round(x_, 2) if isinstance(x_, float) else x_) for k, x_ in e.items() if k in ('m_freeEnd', 'm_bubbleEnd', 'm_freeEnd3d', 'm_bubbleEnd3d', 'm_endBubbleOverrides')}, 'uv0', np.round(uv0, 2).tolist(), 'uv1', np.round(uv1, 2).tolist(), 'grid_ext', grid_ext is not None, file=sys.stderr)
             ends = [(uv0, uv0 - uv1)]
             if (e.get('m_endBubbleOverrides') or 0) & 1: ends.append((uv1, uv1 - uv0))
-            if r['class'] == 'Level': ends = [(uv1, uv1 - uv0)]
+            if r['class'] == 'Level': ends = gridhead.level_head_ends(uv0, uv1, e.get('m_endBubbleOverrides'), os.environ.get('RVT_LEVEL_BUBBLE_BITS', '1') == '1')      # per-view head ends (P303: left / none / right in three riser views)
             # head leader (ExtentElem.m_pLeader at the bubble end, m_pFreeEndLeader at the free end): the datum line runs end -> elbow -> anchor and the head sits at the anchor
             # (2026 rosetta level 'B.O. Footing': jog before the head)
             for key, bub in (('m_pLeader', True), ('m_pFreeEndLeader', False)):
@@ -301,6 +303,8 @@ class Datums:
                 if bub:
                     dd = q[2] - q[1]
                     ends = [(q[2], dd)] + ([(uv1, uv1 - uv0)] if (e.get('m_endBubbleOverrides') or 0) & 1 and r['class'] != 'Level' else [])
+                    if r['class'] == 'Level' and os.environ.get('RVT_LEVEL_BUBBLE_BITS', '1') == '1':      # the leader moves the default head; bit 3 still hides it, bit 0 still adds the free end
+                        b_ = int(e.get('m_endBubbleOverrides') or 0); ends = ([] if b_ & 8 else [(q[2], dd)]) + ([(uv0, uv0 - uv1)] if b_ & 1 else [])
             sym = self.f.eid(tf.get('m_familyTagId'))
             gb = (self.f.g.res.get(sym) or {}).get('bbox') if sym not in (None, INVALID) else None
             rad = float(gb[1][1]) if gb else 0.0                 # grid head symbol: circle centred on its origin, radius = bbox max y
@@ -320,6 +324,8 @@ class Datums:
                         elif q_['t'] == 'fill': q_['color'] = m_(q_.get('color') or [0, 0, 0])
                         elif q_['t'] == 'text': q_['color'] = int(round(255 * H_)) * 0x010101       # BGR int, grey
                 prims += hp_
+        for p_ in prims:
+            if p_.get('elem') in d3_: p_['datum3d'] = True
         return prims
 
     def _styleless_solid(self, p):

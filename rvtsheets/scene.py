@@ -332,6 +332,13 @@ class Walker:
             for n in nodes: self.node(n, Ra * float(self.ctx.scale), o, 1, tmp, None, eid)
         finally: self._col, self.is_2d = old_col, old_2d
         for p in tmp['curves']: p['pretag'] = True; out['curves'].append(p)
+        if os.environ.get('RVT_PRETAG_TEXT', '1') == '1':
+            # plain texts of the nested annotation print (2022 rme_basic E201 lighting plan: 'OS' beside the wall-hosted occupancy sensors, 21 in the Revit PDF);
+            # an unresolved label keeps its '?' placeholder, which Revit does not print (Snowdon E010)
+            for p in tmp['texts']:
+                if os.environ.get('RVT_PRETAG_DBG'): print('PRETAGTEXT', eid, repr(p.get('text')), p.get('flags'), p.get('tag'), flush=True)
+                if (p.get('text') or '').strip() in ('', '?'): continue
+                p['pretag'] = True; out['texts'].append(p)
 
     def _colstack_restore(self, eid):
         rec = self.f.graphics(eid)

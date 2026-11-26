@@ -790,7 +790,7 @@ class Tags:
             # tag orientation: 0 horizontal, 1 vertical, 2 model (rotation angle): Snowdon L2 column tags at 45 deg, beam tags at 90 deg
             if oc.get('m_orientation') == 1: ang = math.pi / 2
             elif oc.get('m_orientation') == 2 and not (r['class'] == 'BeamSystemTag' and os.environ.get('RVT_BST_MODEL', '1') == '1'): ang = float(oc.get('m_rotationAngle') or 0.0)
-            elif r['class'] == 'IndependentTag' and os.environ.get('RVT_TAG_ALONG', '1') == '1' and tagged not in (None, INVALID, -1) and (self.d.vis.info.info.get(tagged) or {}).get('cat') == -2001320:
+            elif r['class'] == 'IndependentTag' and os.environ.get('RVT_TAG_ALONG', '1') == '1' and tagged not in (None, INVALID, -1) and ((self.d.vis.info.info.get(tagged) or {}).get('cat') == -2001320 or (os.environ.get('RVT_TAG_ALONG_PIPE', '1') == '1' and (self.d.vis.info.info.get(tagged) or {}).get('cat') == -2008044)):      # pipes: riser sections P300-P303 print vertical-pipe tags vertical (on: P300 words 260 -> 308, P303 230 -> 260; plans P100 / P101 unchanged)
                 # horizontal-orientation tags of straight structural framing run along the beam, read upright (Snowdon L1 124186 vs Revit's DXF: beams along y 90 deg, along x 0 deg)
                 try:
                     cd_ = ob((self.f.rec(tagged)['fields'].get('m_pCurveDriver') or {})) or {}
@@ -1072,6 +1072,20 @@ def typed_value(vals, name):
     return None
 
 
+def view_extents(drawer, vid):
+    """per-view extent records (ExtentElem.m_idExtents of the view): element id -> m_oExtentData dict; cached on the drawer"""
+    from .reader import ob, path
+    c = drawer.__dict__.setdefault('_view_ext_cache', {})
+    if vid not in c:
+        out = {}
+        for r in drawer.f.recs('ExtentElem'):
+            if drawer.f.eid(r['fields'].get('m_dbViewId')) != vid: continue
+            for e in r['fields'].get('m_idExtents') or []:
+                out[drawer.f.eid(e['first'])] = ob(path(e, 'second', 'm_oExtentData')) or {}
+        c[vid] = out
+    return c[vid]
+
+
 def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
     """section marker in a plan: the section line (Section.m_frontCut polyline, jogs included), the type's head symbol at the first point and
     tail symbol at the last (SectionAttributes.m_sectionHeadFamilyTagId / m_sectionTailFamilyTagId), labels = detail / sheet number of the
@@ -1089,7 +1103,20 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
     af = at['fields'] if at else {}
     P = np.asarray([((np.asarray(p, float) - O) @ Mv.T)[:2] for p in pts])
     clipped_ = False
-    if not given and (doc['views'].get(vid) or {}).get('kind') == 'plan':
+    vx_ = None
+    if not given and len(pts) == 2 and (doc['views'].get(vid) or {}).get('kind') == 'plan' and os.environ.get('RVT_SECTION_VIEWEXT', '1') == '1':
+        # the plan's own extent record of this section: line ends at front-cut start + t * front-cut direction for t in m_croppedHorzExtents
+        # (Snowdon Plumbing riser sections: the same section ends 4.9 ft apart on P100 and P102, Revit heads at these ends)
+        try:
+            xe_ = view_extents(drawer, vid).get(eid) or {}
+            hz_ = xe_.get('m_croppedHorzExtents') or xe_.get('m_horzExtents')
+            if hz_ and len(hz_) == 2 and abs(float(hz_[1]) - float(hz_[0])) > 1e-6:
+                F0 = np.asarray(pts[0], float); dF = np.asarray(pts[1], float) - F0; dF = dF / (np.linalg.norm(dF) or 1.0)
+                vx_ = np.asarray([((F0 + float(t_) * dF - O) @ Mv.T)[:2] for t_ in hz_])
+        except Exception: vx_ = None
+    if vx_ is not None:
+        P = vx_
+    elif not given and (doc['views'].get(vid) or {}).get('kind') == 'plan':
         P0_ = P
         P = _section_visible(P, fl.get('m_boundedSpace') or {}, O, Mv, (doc['views'].get(vid) or {}), scale)
         if P is None: return []
