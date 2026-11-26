@@ -1743,6 +1743,9 @@ def _delete(ed, eid):
         if _sv is not None and not _noid(_sv):
             raise EditError('element %d is a view placed on a sheet (viewport %d): Revit removes the viewport with it and this editor does not reproduce that; nothing was changed' % (eid, _sv))
         return list(ed.delete_view(eid))
+            _cl = lambda x: tr(x)[2]['class']      # c6x-rvtwrite 136c (ESCAPE): Snowdon Electrical 2024 Floor 1484949: delete_floor's dependents included DBViewPlan 1391061 (8 ids) while Viewer, SunAndShadowSettings, Viewport and SketchGrid still named it (34 raw-dangling). Revit's own cascade for a view that depends on a floor is unverified: refuse
+            _v = [i for i in ids if int(i) != int(eid) and (_cl(i).startswith('DBView') or _cl(i) in ('Viewport', 'Viewer'))]
+            if _v: raise EditError('floor %d: its delete set contains view(s) %s that other elements (viewport, viewer, sun settings) still name; deleting them would leave dangling references; nothing was changed' % (eid, _v[:5]))
     if cls == 'ViewSheet': return list(ed.delete_sheet(eid) or [eid])
     if cls == 'ProfileRoof':      # c1x-rvtdel item 127: the generic path kept the roof's VarSketch as an orphan; the floor cascade (sketch + curves + plane named in the deletion list) removes it
         import re as _re
