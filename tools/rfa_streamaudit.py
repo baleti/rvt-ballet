@@ -129,10 +129,8 @@ def audit(f):
     return bad
 
 
-if __name__ == '__main__':
-    files = [f for d in sys.argv[1:] for f in glob.glob(os.path.join(d, '**', '*.rfa'), recursive=True)]
-    nbad = 0
-    # Formats/Latest is a schema table, not CRC-checkable (Revit's own files fail gzip CRC too). Files of one length must hold identical bytes: a minority hash is a flipped byte.
+def sibling_odd(files):
+    """{file: stream name} for Formats/Latest / RevitPreview4.0 that differ from the majority of same-length siblings (a flipped byte in a stream that has no CRC)."""
     import hashlib, collections
     odd = {}
     for sname in ('Formats/Latest', 'RevitPreview4.0'):      # RevitPreview4.0: identical 554 bytes in all 1192 public-sample rfa
@@ -150,6 +148,14 @@ if __name__ == '__main__':
                 for h, fl in hs.items():
                     if h != top and len(fl) < len(hs[top]):
                         for f in fl: odd[f] = sname
+    return odd
+
+
+if __name__ == '__main__':
+    files = [f for d in sys.argv[1:] for f in glob.glob(os.path.join(d, '**', '*.rfa'), recursive=True)]
+    nbad = 0
+    # Formats/Latest is a schema table, not CRC-checkable (Revit's own files fail gzip CRC too). Files of one length must hold identical bytes: a minority hash is a flipped byte.
+    odd = sibling_odd(files)
     for f in sorted(odd): nbad += 1; print('FINDING', os.path.basename(f)[:40], '%s differs from the other files of the same length (flipped byte?)' % odd[f])
     for f in sorted(files):
         b = audit(f)

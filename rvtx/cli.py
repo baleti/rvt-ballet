@@ -59,6 +59,13 @@ def _audit_written(out, families):
         try: bad = A.audit(os.path.join(out, r['file']))
         except Exception as ex: bad = ['audit crashed: %s' % str(ex)[:60]]
         if bad: r['audit_findings'] = bad[:5]; r['known_bad'] = r.get('known_bad') or 'offline audit: ' + '; '.join(bad[:2])[:200]
+    try: odd = A.sibling_odd([os.path.join(out, (e.get('rfa') or {})['file']) for e in families if (e.get('rfa') or {}).get('status') == 'written' and (e.get('rfa') or {}).get('file')])
+    except Exception: odd = {}
+    for e in families:      # Formats/Latest and the preview have no CRC: a minority value among the run's siblings is a flipped byte
+        r = e.get('rfa') or {}
+        if r.get('file') and os.path.join(out, r['file']) in odd:
+            m = '%s differs from the other families of this run (flipped byte?)' % odd[os.path.join(out, r['file'])]
+            r['audit_findings'] = (r.get('audit_findings') or []) + [m]; r['known_bad'] = r.get('known_bad') or 'offline audit: ' + m
 
 def known_bad_files(families):
     """relative paths of written .rfa whose manifest entry carries known_bad"""
