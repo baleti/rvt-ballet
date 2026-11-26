@@ -879,8 +879,12 @@ def _grid_dependents(ed, grid):
     """(id, class) of records naming Grid grid by EID except the GCSTracker and dimensions (twin grid_mv: Revit leaves those byte-equal and rewrites the referencing columns)"""
     import rvt_xcache, re as _re
     pat = _re.compile(r"EID\(%d\)" % int(grid))
-    return sorted((int(k[0]), str(k[1])) for k, r in rvt_xcache.get_x(ed.src)['recs'].items()
-                  if int(k[0]) != int(grid) and str(k[1]) != 'GCSTracker' and 'Dim' not in str(k[1]) and pat.search(str(r.get('fields'))))
+    # c2x-rvtdiff 2026-11-26: Arch_Link 2022 twin (grid 315718, +1 ft x): Revit ALSO rewrites the GCSTracker when it holds nonzero GridIntRef entries (m_gridIntRefType 1/2 seen, per-grid offset maps and distances, GridIntersection.m_x); the writer leaves that cache stale, so such a GCSTracker counts as a dependent. house3 2024 GCSTracker has only type-0 entries and stays byte-equal in its twin.
+    def _dep(k, r):
+        f = str(r.get('fields'))
+        if int(k[0]) == int(grid) or 'Dim' in str(k[1]) or not pat.search(f): return False
+        return str(k[1]) != 'GCSTracker' or bool(__import__('re').search(r"'m_gridIntRefType': [1-9]", f))
+    return sorted((int(k[0]), str(k[1])) for k, r in rvt_xcache.get_x(ed.src)['recs'].items() if _dep(k, r))
 
 
 def _move_viewport(ed, o):
