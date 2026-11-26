@@ -50,8 +50,11 @@ def _elements(buf, reader_dir=None, with_geometry=True, with_params=True, with_r
             n = int(os.environ.get('SAVEGATE_RVT_WORKERS', min(4, os.cpu_count() or 1)))
             if n > 1 and len(idx) > 200 and hasattr(os, 'fork'):
                 import multiprocessing as mp
-                with mp.get_context('fork').Pool(n) as pool:
-                    geo = dict(pool.imap_unordered(_geom_one, [(p, e) for e in idx], chunksize=64))
+                from concurrent.futures import ProcessPoolExecutor
+                # c6x-opusfams 2026-11-26: Pool.imap_unordered waits FOREVER when a worker dies abruptly (memory cap, guard kill, segfault): an RVT
+                # save hung > 1 h with nothing written. ProcessPoolExecutor raises BrokenProcessPool instead, so the snapshot fails and the save refuses.
+                with ProcessPoolExecutor(n, mp_context=mp.get_context('fork')) as pool:
+                    geo = dict(pool.map(_geom_one, [(p, e) for e in idx], chunksize=64))
             else:
                 geo = dict(_geom_one((p, e)) for e in idx)
         for eid, cls in idx.items():
