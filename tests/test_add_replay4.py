@@ -1,0 +1,54 @@
+"""tools/rvt_add_replay4.py (c2x-opusadds 2026-11-26): 4-byte (Revit 2020-2023) ADD by anchored replay of a Revit witness pair (A = SaveAs of the
+vendor file, X = SaveAs after one API add). Checks: replayed onto A it reproduces Revit's Global/Latest and every new record exactly (view: 11
+records incl. Level/DBViewPlan/SketchGrid; floor: 8 incl. Floor/VarSketch/CurveElem); on the vendor file its sheet Latest equals the
+independent rule of rvt_add_sheet_gen4.py; a witness pair whose ids do not line up refuses cleanly with no output and the base untouched.
+Local-only Autodesk samples and witnesses; skipped when absent."""
+import hashlib, os, subprocess, sys, tempfile, unittest
+HERE = os.path.dirname(os.path.abspath(__file__)); TOOLS = os.path.join(HERE, '..', 'tools')
+sys.path[:0] = [TOOLS, os.path.join(HERE, '..'), os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]
+os.environ['RVT_GEOM'] = '1'
+WIT = os.path.expanduser(os.environ.get('SHEET4_WIT', '~/c2x-opusadds-work/wit'))
+C = os.path.expanduser('~/rvt-research/corpus')
+V23 = '%s/2023/36_rst_basic_sample_project.rvt' % C
+h = lambda f: hashlib.sha256(open(f, 'rb').read()).hexdigest()
+def run(tool, *a): return subprocess.run([sys.executable, os.path.join(TOOLS, tool)] + [str(x) for x in a], capture_output=True, text=True, timeout=3600)
+class T(unittest.TestCase):
+    def _eq(self, y, kind, first, n):
+        A, X = '%s/w%d/A.rvt' % (WIT, y), '%s/w%d/%s.rvt' % (WIT, y, kind)
+        if not (os.path.exists(A) and os.path.exists(X)): self.skipTest('no Revit %d %s witness' % (y, kind))
+        import adiff, rvtgen
+        h0 = h(A)
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, 'o.rvt'); r = run('rvt_add_replay4.py', A, A, X, first, n, out)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual(adiff.graw(out, 'Global/Latest'), adiff.graw(X, 'Global/Latest'))
+            go, gx = rvtgen.Gen(out), rvtgen.Gen(X)
+            for t in range(first, first + n):
+                a, b = go.template(t), gx.template(t)
+                for k in ('hdr', 'item', 'row'): self.assertEqual(bytes(a[k]), bytes(b[k]), (t, k))
+                self.assertEqual(bytes(a['rec'])[4:], bytes(b['rec'])[4:], t)
+        self.assertEqual(h(A), h0)
+    def test_view_2023(self): self._eq(2023, 'view', 1480130, 11)
+    def test_floor_2023(self): self._eq(2023, 'floor', 1480130, 8)
+    def test_view_2020(self): self._eq(2020, 'view', 1474096, 11)
+    def test_sheet_vendor_matches_rule(self):
+        A, X = '%s/w2023/A.rvt' % WIT, '%s/w2023/sheet.rvt' % WIT
+        if not all(map(os.path.exists, (A, X, V23))): self.skipTest('no 2023 sample / witness')
+        import adiff
+        h0 = h(V23)
+        with tempfile.TemporaryDirectory() as d:
+            o1, o2 = os.path.join(d, 'r.rvt'), os.path.join(d, 's.rvt')
+            r1 = run('rvt_add_replay4.py', V23, A, X, 1480130, 5, o1); r2 = run('rvt_add_sheet_gen4.py', V23, X, 1480130, o2)
+            self.assertEqual(r1.returncode, 0, r1.stderr); self.assertEqual(r2.returncode, 0, r2.stderr)
+            self.assertEqual(adiff.graw(o1, 'Global/Latest'), adiff.graw(o2, 'Global/Latest'))
+        self.assertEqual(h(V23), h0)
+    def test_misaligned_pair_refuses_clean(self):
+        A, X = '%s/w2023/A.rvt' % WIT, '%s/w2023/sheet.rvt' % WIT
+        if not all(map(os.path.exists, (A, X, V23))): self.skipTest('no 2023 sample / witness')
+        h0 = h(V23)
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, 'o.rvt'); r = run('rvt_add_replay4.py', V23, A, X, 1480131, 5, out)
+            self.assertNotEqual(r.returncode, 0); self.assertIn('REFUSED', r.stdout + r.stderr); self.assertNotIn('Traceback', r.stderr)
+            self.assertEqual(os.listdir(d), [])
+        self.assertEqual(h(V23), h0)
+if __name__ == '__main__': unittest.main()
