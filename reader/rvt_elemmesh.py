@@ -13,7 +13,7 @@ class Doc:
         if getattr(s, '_cen', None) is not None: return s._cen
         import hashlib, pickle, rvt_entities as RE
         here = os.path.dirname(os.path.abspath(__file__)); st = os.stat(s.f)
-        k = hashlib.sha1(('%s|%d|%d|%d|%d' % (s.f, st.st_size, int(st.st_mtime), int(os.path.getmtime(os.path.join(here, 'rvt_decode.py'))), 2)).encode()).hexdigest()
+        k = hashlib.sha1(('%s|%d|%d|%d|%d|%d|%d' % (s.f, st.st_size, st.st_mtime_ns, st.st_ino, st.st_ctime_ns, int(os.path.getmtime(os.path.join(here, 'rvt_decode.py'))), 2)).encode()).hexdigest()
         fn = os.path.join(here, 'xcache', k + '.census.pkl')
         if os.path.exists(fn):
             s._cen = pickle.load(open(fn, 'rb')); return s._cen

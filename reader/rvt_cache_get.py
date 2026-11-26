@@ -3,7 +3,7 @@
 import sys, os, hashlib, subprocess, fcntl, time
 here = os.path.dirname(os.path.abspath(__file__)); cd = os.path.join(here, 't2c'); os.makedirs(cd, exist_ok=True)
 p = [a for a in sys.argv[1:] if not a.startswith("--")][0]; st = os.stat(p)
-key = hashlib.sha1(('%s|%d|%d' % (p, st.st_size, int(st.st_mtime))).encode()).hexdigest()
+key = hashlib.sha1(('%s|%d|%d|%d|%d' % (p, st.st_size, st.st_mtime_ns, st.st_ino, st.st_ctime_ns)).encode()).hexdigest()
 f = os.path.join(cd, key + '.txt'); bad = os.path.join(cd, key + '.fail')
 
 def _slot(n=3):

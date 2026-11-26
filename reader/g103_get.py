@@ -74,7 +74,7 @@ def build_index(f, maxrec=10**9):
 
 def cached_index(f):
     import pickle, hashlib
-    st = os.stat(f); k = hashlib.sha1(('%s|%d|%d|%d' % (f, st.st_size, int(st.st_mtime), int(os.path.getmtime(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rvt_decode.py'))))).encode()).hexdigest()
+    st = os.stat(f); k = hashlib.sha1(('%s|%d|%d|%d|%d|%d' % (f, st.st_size, st.st_mtime_ns, st.st_ino, st.st_ctime_ns, int(os.path.getmtime(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rvt_decode.py'))))).encode()).hexdigest()
     d = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'xcache'); os.makedirs(d, exist_ok=True); fn = os.path.join(d, k + '.g103.pkl')
     if os.path.exists(fn): return pickle.load(open(fn, 'rb'))
     res = build_index(f); pickle.dump(res, open(fn + '.tmp', 'wb'), protocol=5); os.replace(fn + '.tmp', fn); return res

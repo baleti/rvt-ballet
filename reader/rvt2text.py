@@ -270,7 +270,7 @@ def _cache_key(path):
     import hashlib
     st = os.stat(path); here = os.path.dirname(os.path.abspath(__file__))
     import glob; ver = ''.join(str(int(os.path.getmtime(m))) for m in sorted(glob.glob(os.path.join(here, '*.py')) + glob.glob(os.path.join(here, '*.so')) + glob.glob(os.path.join(here, 'rvt_core*'))))
-    return hashlib.sha1(('%s|%d|%d|%s' % (os.path.abspath(path), st.st_size, int(st.st_mtime), ver)).encode()).hexdigest()
+    return hashlib.sha1(('%s|%d|%d|%d|%d|%s' % (os.path.abspath(path), st.st_size, st.st_mtime_ns, st.st_ino, st.st_ctime_ns, ver)).encode()).hexdigest()
 
 if __name__ == '__main__':
     import collections
