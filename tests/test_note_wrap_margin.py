@@ -1,6 +1,6 @@
 from rvtsheets.viewdraw import note_wrap_width, note_breaks_words, wrap_text
 
-EM = 0.016404199475065617 / 0.72           # 2022 rme M601 note type: 3/16" Arial, em in paper feet
+EM = 40 / 2 / 72 / 12                     # 2022 rme M601 notes: RTF \fs40 = 20 pt em (printed 20.0 pt in Revit's PDF), paper feet
 
 
 def test_note_wraps_inside_scaled_width():

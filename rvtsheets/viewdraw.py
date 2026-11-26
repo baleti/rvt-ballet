@@ -359,12 +359,12 @@ def wrap_text(txt, width, em, name, bold=False, break_words=False, italic=False)
 
 
 def note_wrap_width(width, cls='TextNote'):
-    """paper width a text note's words wrap in: k x the stored m_lineWidth, k = 0.964 (RVT_NOTE_WRAP_K). Revit measures text a few percent wider
-    than the PDF glyphs it prints; three 2022 rme M601 notes bound k: 'Turning Vanes at Elbows' 216.7 pt does not fit the 223.5 pt note (k < .970),
-    'Retu' 41.6 pt fits the 43.4 pt note while 'Retur' 48.1 does not (k >= .959), 270.6 pt note k in (.888, .983]. A constant 2 x 5/64 in border
-    margin fits the wide notes but not the narrow one. RVT_NOTE_WRAP_MARGIN=0 wraps at the full width (old); labels (TagNote) unchanged."""
+    """paper width a text note's words wrap in: k x the stored m_lineWidth, k = 0.979 (RVT_NOTE_WRAP_K). Revit measures text a little wider than
+    the PDF glyphs it prints; three 2022 rme M601 notes at their printed 20 pt em bound k to [.974, .985): 'Turning Vanes at Elbows' does not fit
+    the 223.5 pt note, 'Retu' / 'Flow' fit the 43.4 pt note and 'Retur' does not. A constant border margin cannot satisfy both the wide
+    notes (> 3.4 pt) and the narrow one (<= 1.1 pt). RVT_NOTE_WRAP_MARGIN=0 wraps at the full width (old); labels (TagNote) unchanged."""
     if cls != 'TextNote' or os.environ.get('RVT_NOTE_WRAP_MARGIN', '1') != '1' or not width: return width
-    return width * float(os.environ.get('RVT_NOTE_WRAP_K', '0.964'))
+    return width * float(os.environ.get('RVT_NOTE_WRAP_K', '0.979'))
 
 
 def note_breaks_words(cls='TextNote'):
