@@ -81,6 +81,13 @@ def row_pitch(font):
     if 'trebuchet' in (font or '').lower() and os.environ.get('RVT_SCHED_ROWFONT', '1') == '1': return 2.0474
     return 1.917
 
+
+def heading_row_growth(font):
+    """height (em) a wrapped column heading adds to its row per extra line: Arial 1.164 (Revit 2024 PDF Snowdon E010: 14.55 pt at 12.5 pt for
+    2- and 3-line headings, while the lines are drawn 1.124 em apart); other fonts: their line pitch. RVT_SCHED_HDR_GROW=0: line pitch"""
+    if 'arial' in (font or 'arial').lower() and os.environ.get('RVT_SCHED_HDR_GROW', '1') == '1': return 1.164
+    return heading_pitch(font)
+
 def wrap_words(text, too_wide):
     """greedy word wrap of a heading: as many words per line as fit (too_wide(line) is False)"""
     out, cur = [], ''
@@ -515,7 +522,7 @@ class Schedules:
         def line(a, b, heavy=False):
             if d.get('grid_lines') == 0: return
             gs_ = d['medium_gs'] if heavy == 'mid' and d.get('outline') and d.get('medium_gs') is not None and os.environ.get('RVT_SCHED_OUTLINE', '1') == '1' else d['outline_gs'] if heavy and d.get('outline') and d.get('outline_gs') is not None and os.environ.get('RVT_SCHED_OUTLINE', '1') == '1' else d['grid_gs']
-            out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': gs_, 'cond': [], 'elem': sched_id, 'w_min': 0.457 if heavy is True and os.environ.get('RVT_SCHED_LW', '1') == '1' else 0.0})      # Revit PDFs (pt widths): schedule outline 1.3 pt = 0.457 mm (Commercial Door Schedule verticals, Snowdon Sheet Index), inner grid 0.24 pt = 0.085 mm black
+            out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': gs_, 'cond': [], 'elem': sched_id, 'w_min': 0.457 if heavy is True and os.environ.get('RVT_SCHED_LW', '1') == '1' and (d.get('outline') or os.environ.get('RVT_SCHED_OLGAP', '1') != '1') else 0.0})      # Revit PDFs (pt widths): schedule outline 1.3 pt = 0.457 mm (Commercial Door Schedule verticals, Snowdon Sheet Index), inner grid 0.24 pt = 0.085 mm black
         def text(s, x, yy, w, h, font, halign=1):
             size, name, bold = font
             pad = PAD_EM * size if PAD_EM else (LEFT_PAD if size < BIG_TEXT else LEFT_PAD_BIG)
@@ -589,10 +596,14 @@ class Schedules:
                 if wrap and ' ' in hd and heading_wider(hd, f['width'], hf[0] * self.em_k(d), hf[1] if len(hf) > 1 else 'Arial', bool(hf[2]) if len(hf) > 2 else False): return hd.split(' ', 1) if hd.count(' ') == 1 else [hd[:hd.rfind(' ')], hd[hd.rfind(' ') + 1:]]
                 cb = char_break(hd, f['width'], hf[0] * self.em_k(d), hf[1] if len(hf) > 1 else 'Arial', bool(hf[2]) if len(hf) > 2 else False) if wrap else None
                 return cb or [hd]
-            nl = max(len(lines_of(f)) for f in d['fields']); extra = (nl - 1) * lp; h = hh + extra
+            # the row grows by the cell line height lr per wrapped line while the glyph lines keep the text pitch lp from the top of their (bottom-aligned)
+            # block (Revit 2024 PDF Snowdon E010, Arial 9 pt: heading rows 31.80 / 46.35 pt for 2 / 3 lines = 17.25 + n x 14.55, text pitch 14.05;
+            # we grew by 14.05 and every row below sat 0.5 / 1.0 pt high). Trebuchet: no evidence of a difference (Sheet Index 15.72 vs 15.75)
+            lr = hf[0] * self.em_k(d) * heading_row_growth(hf[1] if len(hf) > 1 else 'Arial') if wrap else 0.0
+            nl = max(len(lines_of(f)) for f in d['fields']); extra = (nl - 1) * lr; h = hh + extra
             for f in d['fields']:
                 ls = lines_of(f)
-                for i, t_ in enumerate(ls): text(t_, x, y - extra + (len(ls) - 1 - i) * lp, f['width'], hh, hf)
+                for i, t_ in enumerate(ls): text(t_, x, y - extra + (len(ls) - 1) * lr - i * lp, f['width'], hh, hf)
                 x += f['width']
             line((x0, y), (x0 + W, y), 'mid'); y -= h; line((x0, y), (x0 + W, y), 'mid')
         gap = None
@@ -637,6 +648,8 @@ class Schedules:
             spans_.append((y, y - rh, bare(i)))
             y -= rh
             if not breaks_ or not bare(i) or (i + 1 < n and not bare(i + 1)): line((x0, y), (x0 + W, y))
+        # the blank row before the data has no column lines; only the outline (when shown) runs through it, and an outline that is not shown
+        # gets no heavy minimum width (Revit 2024 PDFs: Snowdon Sheet Index outline on, HVAC Space Schedule outline off: all 0.24 pt). RVT_SCHED_OLGAP=0: old
         x = x0
         for f in d['fields'] + [None]:
             # inside a header group the column line starts below the group caption
@@ -644,6 +657,6 @@ class Schedules:
             if gap is None and breaks_ and any(b_ for _, _, b_ in spans_):
                 for ya, yb in grid_runs(spans_, top_grid - (hh if round(x, 9) in inner else 0)): line((x, ya), (x, yb), hv)
             elif gap is None: line((x, top_grid - (hh if round(x, 9) in inner else 0)), (x, y), hv)
-            else: line((x, top_grid - (hh if round(x, 9) in inner else 0)), (x, gap), hv); line((x, gap), (x, gap - hb), hv); line((x, gap - hb), (x, y), hv)
+            else: line((x, top_grid - (hh if round(x, 9) in inner else 0)), (x, gap), hv); (line((x, gap), (x, gap - hb), hv) if (hv and d.get('outline')) or os.environ.get('RVT_SCHED_OLGAP', '1') != '1' else None); line((x, gap - hb), (x, y), hv)
             if f: x += f['width']
         return out

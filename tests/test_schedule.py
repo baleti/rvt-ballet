@@ -231,9 +231,17 @@ def test_header_wrap_growth_and_toggle(layout, monkeypatch):
     d['fields'][0].update(heading='Long heading', width=.04)
     p = s.prims(1, (0, 0))
     assert [t['text'] for t in texts(p)][:3] == ['Long', 'heading', 'B']
-    from rvtsheets.schedule import heading_pitch
+    from rvtsheets.schedule import heading_pitch, heading_row_growth
     hf = d['fonts']['m_headerTextTypeId']
-    assert texts(p)[3]['origin'][1] == pytest.approx(-.15 - .01/.72*heading_pitch(hf[1] if len(hf) > 1 else 'Arial'))
+    # the row grows by the cell line height (Arial 1.164 em, Revit 2024 E010), the heading lines stay 1.124 em apart from the top
+    assert texts(p)[3]['origin'][1] == pytest.approx(-.15 - .01/.72*heading_row_growth(hf[1] if len(hf) > 1 else 'Arial'))
+    y0_ = texts(p)[0]['origin'][1]
+    assert y0_ - texts(p)[1]['origin'][1] == pytest.approx(.01/.72*heading_pitch('Arial'))
+    monkeypatch.setenv('RVT_SCHED_HDR_GROW', '0')
+    p0 = s.prims(1, (0, 0))
+    assert texts(p0)[3]['origin'][1] == pytest.approx(-.15 - .01/.72*heading_pitch('Arial'))
+    assert texts(p0)[0]['origin'][1] == pytest.approx(y0_)
+    monkeypatch.delenv('RVT_SCHED_HDR_GROW')
     monkeypatch.setenv('RVT_SCHED_WRAP', '0')
     p = s.prims(1, (0, 0))
     assert texts(p)[0]['text'] == 'Long heading'
@@ -378,3 +386,25 @@ def test_heading_row_follows_heading_font(layout, monkeypatch):
     monkeypatch.setenv('RVT_SCHED_ROWFONT', '0')
     ys = _hlines(s.prims(1, (0, 0)))
     assert ys[-1] - ys[-2] == pytest.approx(.01 * 1.917)
+
+
+def _vlines(p):
+    return [l for l in lines(p) if abs(l['pts'][0][0] - l['pts'][1][0]) < 1e-12]
+
+
+def test_spacer_row_and_hidden_outline(layout, monkeypatch):
+    # Revit 2024 PDFs: blank row before the data has no column lines; outer edges run through it only with the outline shown (Snowdon Sheet Index);
+    # outline off (HVAC Space Schedule): every line thin, nothing in the blank row
+    s, d, rows = layout
+    d.update(show_headers=True, initial_spacer=1, outline=0)
+    p = s.prims(1, (0, 0))
+    assert all(x['w_min'] == 0 for x in lines(p))
+    assert not [l for l in _vlines(p) if max(l['pts'][0][1], l['pts'][1][1]) <= -.1 + 1e-9 and min(l['pts'][0][1], l['pts'][1][1]) >= -.2 - 1e-9]
+    d.update(outline=1)
+    p = s.prims(1, (0, 0))
+    gap = [l for l in _vlines(p) if max(l['pts'][0][1], l['pts'][1][1]) <= -.1 + 1e-9 and min(l['pts'][0][1], l['pts'][1][1]) >= -.2 - 1e-9]
+    assert sorted(l['pts'][0][0] for l in gap) == [0, 2.0] and all(l['w_min'] == .457 for l in gap)
+    monkeypatch.setenv('RVT_SCHED_OLGAP', '0')
+    d.update(outline=0)
+    p = s.prims(1, (0, 0))
+    assert len([l for l in _vlines(p) if max(l['pts'][0][1], l['pts'][1][1]) <= -.1 + 1e-9 and min(l['pts'][0][1], l['pts'][1][1]) >= -.2 - 1e-9]) == 3
