@@ -2,6 +2,7 @@
 import os, sys, subprocess, json, re, tempfile
 H = os.path.dirname(os.path.abspath(__file__))
 F = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser('~/c2x-tmp/ip25/2024_46_Snowdon_Towers_Sample_Facades.rvt')
+if not os.path.exists(F): print('skip: input %s not present' % F); sys.exit(0)
 for eid in (593273, 593274):
     out = os.path.join(tempfile.mkdtemp(), 'n.rvt')
     p = subprocess.run([sys.executable, os.path.join(H, '..', 'tools', 'rvt_one_edit.py'), F, json.dumps({'op': 'move', 'eid': eid, 'dx': 1.0, 'dy': 0.5, 'dz': 0.0}), out], capture_output=True, text=True)

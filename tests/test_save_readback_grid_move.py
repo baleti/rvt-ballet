@@ -9,6 +9,8 @@ if not os.path.exists(F) or not save._import(): print('skip'); sys.exit(0)
 sg = save._import(); buf = open(F, 'rb').read()
 mk = lambda dx, dy, dz=0.0: edit.validate_op({'op': 'move', 'eid': E, 'dx': dx, 'dy': dy, 'dz': dz})
 os.environ['RVTBALLET_ENABLE_LEVELMOVE'] = '1'
+# a Grid that other elements reference is refused by default (Revit moves them with it; twin grid_mv, see test for that refusal); stub the lookup so this test keeps exercising the Plane.m_origin witness only
+edit._grid_dependents = lambda ed, eid: []
 a, b = mk(0.0, 1.0), mk(0.0, 3.0)
 na = edit.apply_full(buf, [a])[0]
 try: save._readback(buf, na, [a])
