@@ -27,7 +27,7 @@ def test_sigkill_edit():
         assert 'RC 200' in ref.stdout, (ref.stdout[-200:], ref.stderr[-400:])
         href = sha(out); assert href != h0, 'edit changed nothing'; os.remove(out)
         seen = []
-        for d in (0.5, 1.5, 3, 5, 8, 12, 17, 23):
+        for d in [float(x) for x in os.environ.get('KILL_TIMES', '0.5,1.5,3,5,8,12,17,23').split(',')]:
             if os.path.exists(out): os.remove(out)
             p = subprocess.Popen([sys.executable, '-c', CHILD, T, src, out, os.path.join(HERE, '..')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try: p.wait(timeout=d); seen.append((d, 'finished'))
