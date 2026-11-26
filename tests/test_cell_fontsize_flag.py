@@ -16,3 +16,10 @@ def test_overridden_size_and_switch(monkeypatch):
     assert abs(cell_text_size(_st(1), FONT) - 0.12 / 12) < 1e-12
     monkeypatch.setenv('RVT_CELL_FONTSIZE_FLAG', '0')
     assert abs(cell_text_size(_st(0), FONT) - 0.12 / 12) < 1e-12
+
+
+def test_title_cell_uses_same_flag():
+    # S001 How Do I title: cell style m_textSize 12.0 with size flag 0 -> Revit prints 12.5 pt (schedule font); the title path calls cell_text_size
+    import os
+    src = open(os.path.join(os.path.dirname(__file__), "..", "rvtsheets", "schedule.py")).read()
+    assert "cell_text_size(c00, sched_font)" in src

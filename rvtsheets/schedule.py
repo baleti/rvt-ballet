@@ -263,7 +263,7 @@ class Schedules:
         try:
             sd0 = ob(secs[0])
             c00 = ob(ob(ob(sd0['m_tableCells'][0])['m_arrCells'][0]).get('m_oTableCellStyle')) or {}
-            title_size = (c00.get('m_textSize') or 0) / 100 / 12 or None
+            title_size = (cell_text_size(c00, sched_font) if c00.get('m_textSize') else None) if os.environ.get('RVT_TITLE_FONTSIZE_FLAG', '1') == '1' else ((c00.get('m_textSize') or 0) / 100 / 12 or None)      # same size-override flag as the header rows (S001 How Do I title 12.5 pt)
             for ri, tc in enumerate(sd0.get('m_tableCells') or []):
                 if ri == 0: continue
                 cells = [ob(c) for c in ob(tc).get('m_arrCells') or []]
