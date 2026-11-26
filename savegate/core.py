@@ -243,7 +243,7 @@ def _save(doc, new_bytes, manifest, force, verify):
             except OSError: pass
             raise
         try: h = _finish_check(doc.path, new_bytes)
-        except DiskError as e:                 # the file on disk is not what was verified: put the backup back rather than leave it
+        except (DiskError, OSError) as e:      # the file on disk is not what was verified (or cannot be read back after the rename, c6x-rvtread 468): put the backup back rather than leave it
             try: _restore(doc.path, None); msg = 'the previous version was restored from its backup'
             except Exception as e2: msg = 'RESTORE FAILED (%s); backup: %s' % (e2, backup)
             raise DiskError('%s; %s' % (e, msg))
