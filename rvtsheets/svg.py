@@ -229,6 +229,13 @@ class SVG:
                 from .viewdraw import wrap_text
                 lines0 = lines
                 lines = wrap_text('\n'.join(lines), bw / (p.get('width_scale') or 1.0 if os.environ.get('RVT_TB_WS', '1') == '1' else 1.0), size_mm, p.get('font') or 'Arial', bool(p.get('bold'))).split('\n')
+                r_it = p.get('runs')
+                if os.environ.get('RVT_WRAP_ITALIC', '1') == '1' and r_it and len(r_it) == len(lines0) and any(rl and all(i_ for t_, b_, i_ in rl if t_.strip()) for rl in r_it):
+                    # all-italic paragraphs wrap with the italic face (Snowdon consultant block 'Project Management & Architectural Modeling:': Revit wraps before 'Architectural', 111.2 mm italic vs 110.2 mm box)
+                    bw_i = bw / (p.get('width_scale') or 1.0 if os.environ.get('RVT_TB_WS', '1') == '1' else 1.0); lines = []
+                    for para, rl in zip(lines0, r_it):
+                        it_ = bool(rl) and all(i_ for t_, b_, i_ in rl if t_.strip())
+                        lines += wrap_text(para, bw_i, size_mm, p.get('font') or 'Arial', bool(p.get('bold')), italic=it_).split('\n')
                 if len(lines) != len(lines0) and os.environ.get('RVT_RTF_WRAPFIX', '1') == '1':
                     if len(lines0) > 1 and tbx[1] > 0 and os.environ.get('RVT_TB_TEXTOFF', '1') == '1': lh = tbx[1] * FT_MM / len(lines)      # pitch = stored text height over the WRAPPED line count (General Notes: 14 lines, 6.75 pt at 6 pt)
                     r0 = p.get('runs')

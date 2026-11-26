@@ -236,10 +236,10 @@ _SUBST = {'trebuchet ms': ('Noto Sans', 'regular', 1.068), 'georgia': ('Liberati
           'verdana': ('DejaVu Sans', 'regular', 1.013), 'courier new': ('DejaVu Sans Mono', 'regular', 0.6 / 0.602)}      # both monospace: 0.600 / 0.602 em advances
 
 
-def _font(name, bold):
+def _font(name, bold, italic=False):
     if name in ('ARchitxt', 'Swis721 Lt BT') and os.environ.get('RVT_ARIAL_NARROW', 'arial') == 'arial': name = 'Arial'      # the Revit reference machines lack these fonts too and print Arial (Snowdon weld-symbol texts: Revit PDF = ArialMT)
     if name == 'Arial Narrow' and os.environ.get('RVT_ARIAL_NARROW', 'arial') == 'arial': name = 'Arial'      # see svg.font_stack
-    k = (name, bold)
+    k = (name, bold) if not italic else (name, bold, True)
     if k not in _FONTS:
         f = None
         try:
@@ -247,7 +247,7 @@ def _font(name, bold):
             from PIL import ImageFont
             import shutil
             if shutil.which('fc-match'):
-                out = subprocess.run(['fc-match', '-f', '%{file}|%{family}', '%s:%s' % (name, 'bold' if bold else 'regular')], capture_output=True, text=True, timeout=5).stdout
+                out = subprocess.run(['fc-match', '-f', '%{file}|%{family}', '%s:%s' % (name, ('bold' if bold else 'regular') if not italic else ('bold:italic' if bold else 'italic'))], capture_output=True, text=True, timeout=5).stdout
                 path, fam = out.split('|', 1)
             else:      # Windows / macOS: no fontconfig, look in the system font folders (rvtplat.fonts)
                 from . import _plat; _pf = _plat.fonts()
@@ -288,10 +288,10 @@ def _carry_runs(plain, styled, final):
     return lines
 
 
-def wrap_text(txt, width, em, name, bold=False, break_words=False):
+def wrap_text(txt, width, em, name, bold=False, break_words=False, italic=False):
     """word-wrap a text note to its width (model feet; em = rendered font size in model feet); measured with the system font of the same name
     (Liberation Sans is metric-compatible with Arial), 0.5 em per character when no font is found"""
-    f = _font(name, bold)
+    f = _font(name, bold, italic) if italic else _font(name, bold)
     wd = (lambda t: f.getlength(t) / 200.0 * em) if f else (lambda t: len(t) * 0.5 * em)
     out = []
     for para in txt.split('\n'):
@@ -1646,6 +1646,7 @@ class ViewDrawer:
         st = self.doc['gstyles'].get(gs)
         if not st: return False
         c = st.get('cat')
+        if os.environ.get('RVT_HIDE_GSCAT') and str(c) in os.environ['RVT_HIDE_GSCAT'].split(','): return True      # debug: hide a subcategory
         return c in hc[1]
 
     def _elevation_swing(self, gs):
