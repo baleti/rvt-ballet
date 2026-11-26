@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from rvtballet import segedit as SE
 SLOTS = (72, 120, 837, 869, 1063, 1095, 1160, 1176, 1402, 1434, 1499, 1515, 1741, 1773, 1838, 1854, 1983, 1999, 2134, 2416, 2449, 2482, 2590, 2623, 2656, 2764, 2797, 2830, 2938, 2971, 3004)      # identical in both Revit-made pairs (2x2 and 3x5 profile)
 NSLOTS = len(SLOTS)
+MEASURED_Z = {8: {3060, 2463, 4234, 4254}, 4: {2924}}      # Z item sizes with Revit-made a/b pairs: rectangle solid/void, triangle, 2-arc circle, hexagon (2024+); rectangle 2020-2023
 
 
 YEARS = {'2020', '2021', '2022', '2023', '2024', '2025', '2026'}      # c6x-opusfams 2026-11-22: Z item byte-equal to a Revit-made a/b pair (solid + void) for 2021/2022/2023/2025 and 2026 solid; 2020 added 2026-11-25 (Revit 2020 pair made from the Autodesk 2020 sample family: same 31 slots as 2021, solid and void)
@@ -35,7 +36,9 @@ def patch_body(body, new):
 def patch_body_generic(body, new, start, W=8):
     """other profiles (hexagon 4254 B, 2-arc circle 4234 B, triangle 2463 B measured, 3 Revit-made pairs): the changed slots are exactly the unaligned doubles equal to E (end) or E-start.
     START comes from the R record. Value matching is only safe when those values cannot collide with profile coordinates: refuses when E or E-start is 0 or +-1, when slots 72/120 disagree, or when fewer than 8 slots match."""
-    if not (2000 < len(body) < 12000): raise SE.Refused('Z item is %d bytes: outside the measured range 2463..4254' % len(body))
+    # c6x-opusfams 2026-11-26 (item 35): value matching is only trusted on Z item sizes with a Revit-made pair. A real 2022 family (3852-byte Z item) held one more double equal
+    # to the old end inside the Z item that Revit's own edit (Revit-made twin) leaves unchanged; the size range 2000..12000 used to admit it (wrong slot patched, judge1 blind to it)
+    if len(body) not in MEASURED_Z.get(W, ()): raise SE.Refused('Z item is %d bytes: value matching is only measured on %s-byte Z items (Revit-made pairs)' % (len(body), sorted(MEASURED_Z.get(W, ()))))
     o = 72 if W == 8 else 68      # c6x-opusfams: 4-byte-id files (2021-2023) store the end slots 4 bytes earlier (68/116; Revit-made a/b pairs 2021/2022/2023, 31 changed slots)
     e0, e1 = struct.unpack_from('<d', body, o)[0], struct.unpack_from('<d', body, o + 48)[0]
     if e0 != e1 or not (-1e4 < e0 < 1e4): raise SE.Refused('end offset slots 72/120 disagree (%r vs %r)' % (e0, e1))
@@ -67,6 +70,10 @@ def main(a):
         e0 = struct.unpack_from('<d', body, 72 if W == 8 else 68)[0]
         i, r, log, q = s.trace(eid)
         dbl = [l for l in log if l[1] == 'ParamValueDouble.m_value' and l[3] - l[2] == 8]
+        # c6x-opusfams 2026-11-26 (item 35, severity 1 for this lab tool): an element parameter ASSOCIATED with a family parameter (ParamIdPair m_famParamId/m_elemPropId in the
+        # R record) is driven by that family parameter: Revit-made twins on real 2024 families kept the old end in 5/5 such cases (Revit re-derives it), while this tool
+        # stored the new value and judge1 passed it (open does not regenerate). The 3 real edits without any ParamIdPair matched Revit's own result. Refuse associated extrusions.
+        if any(l[1].startswith('ParamIdPair.') for l in log): raise SE.Refused('the extrusion has parameters associated with family parameters (ParamIdPair): its end is driven by the family parameter, Revit would re-derive it')
         if abs(new - e0) < 1e-12: raise SE.Refused('new end offset %r equals the current one: nothing to change (a no-op edit would still re-store the end slots 1 ulp away from the source)' % new)
         nb = None
         if len(dbl) == 2 and abs(struct.unpack('<d', s.J.get(dbl[0][2], 8))[0] - e0) < 1e-12:
