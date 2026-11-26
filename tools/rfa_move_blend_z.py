@@ -15,7 +15,7 @@ import sys, os, struct, zlib
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from rvtballet import segedit as SE
 
-YEARS = {'2024'}
+YEARS = {'2024', '2025', '2026'}      # 2025/2026 added 2026-11-26: Revit-made 2025/2026 pairs fm202x_p1/p2 show the same 3060-byte Z layout and slots
 ZLEN = 3060
 BOT_SLOTS = (48, 96, 2308, 2482, 2656, 2830, 3004)
 TOP_SLOTS = (72, 120, 2134)
@@ -46,7 +46,7 @@ def main(a):
     if os.path.exists(dst): print('refused: output exists'); return 2
     try:
         yr = SE.file_version(src)
-        if str(yr) not in YEARS: raise SE.Refused('Revit year %r: the blend layout was measured on Revit 2024 files only' % yr)
+        if str(yr) not in YEARS: raise SE.Refused('Revit year %r: the blend layout was measured on Revit %s files only' % (yr, '/'.join(sorted(YEARS))))
         s = SE.Session(src); T = s.template(eid); W = s.ctx.W
         if T['cls'] != 'BlendElem': raise SE.Refused('element %d is %s, not BlendElem' % (eid, T['cls']))
         if W != 8: raise SE.Refused('id width %d: measured on 8-byte-id files only' % W)
