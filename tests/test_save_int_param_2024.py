@@ -2,9 +2,10 @@
 Each case must either be refused (edit time or save time, file byte-identical) or saved with verify_diffs 0, a backup equal to the original, and the link instance / link symbol records otherwise unchanged; RESTORE brings the original back byte-identical."""
 import os, sys, asyncio, tempfile, hashlib, shutil, json, sqlite3
 _T = tempfile.mkdtemp(); os.environ['SAVEGATE_JOURNAL'] = _T + '/j'; os.environ['SAVEGATE_CACHE'] = _T + '/c'; os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
-os.environ['RVTBALLET_ALLOW_OVERWRITE'] = '1'; os.environ['RVTBALLET_ENABLE_DELETE'] = '1'; json.dump({'rvt': {'2024': 'open'}}, open(_T + '/gate.json', 'w')); os.environ['SAVEGATE_GATE'] = _T + '/gate.json'
+os.environ['RVTBALLET_ALLOW_OVERWRITE'] = '1'; os.environ['RVTBALLET_ENABLE_DELETE'] = '1'; json.dump({'rvt': {os.environ.get('INT_YEAR', '2024'): 'open'}}, open(_T + '/gate.json', 'w')); os.environ['SAVEGATE_GATE'] = _T + '/gate.json'
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, HERE)
 SRC = os.path.expanduser(os.environ.get('INT_SRC', '~/c3x-tmp-port5/hvac2024.rvt'))      # Autodesk HVAC sample, Revit 2024
+PARAM = os.environ.get('INT_PARAM', 'Use Annotation Scale'); V0 = int(os.environ.get('INT_V0', '0')); V1 = int(os.environ.get('INT_V1', '1'))      # defaults: 2024 HVAC; 2026: INT_SRC=hvac2026 INT_YEAR=2026 INT_EID=83198 INT_PARAM='Define Thermal Properties by' INT_V0=1 INT_V1=2
 from rvtballet import server, save
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 async def run():
@@ -19,8 +20,8 @@ async def run():
     async with TestClient(TestServer(server.make_app(models)), timeout=aiohttp.ClientTimeout(total=None)) as c:
         await c.get('/api/m/m/saveinfo')
         for e in [int(os.environ.get('INT_EID', '1441831'))]:      # an HVAC 2024 element that stores Use Annotation Scale (found with a trace scan)
-            r = await c.post('/api/m/m/edit', json={'op': 'set_num', 'eid': e, 'param': 'Use Annotation Scale', 'value': 0, 'kind': 'Int'}); await c.post('/api/m/m/edit/undo', json={})
-            if r.status == 200: cases = [('int_annscale_0', {'op': 'set_num', 'eid': e, 'param': 'Use Annotation Scale', 'value': 0, 'kind': 'Int'}), ('int_annscale_1', {'op': 'set_num', 'eid': e, 'param': 'Use Annotation Scale', 'value': 1, 'kind': 'Int'})]; print('eid', e); break
+            r = await c.post('/api/m/m/edit', json={'op': 'set_num', 'eid': e, 'param': PARAM, 'value': V0, 'kind': 'Int'}); await c.post('/api/m/m/edit/undo', json={})
+            if r.status == 200: cases = [('int_a', {'op': 'set_num', 'eid': e, 'param': PARAM, 'value': V0, 'kind': 'Int'}), ('int_b', {'op': 'set_num', 'eid': e, 'param': PARAM, 'value': V1, 'kind': 'Int'})]; print('eid', e); break
         assert cases, 'no element accepts the Int edit'
         for name, op in cases:
             r = await c.post('/api/m/m/edit', json=op); j = await r.json()
