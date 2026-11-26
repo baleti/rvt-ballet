@@ -537,7 +537,7 @@ class Schedules:
         from .viewdraw import wrap_text
         for hr in d.get('header_rows') or []:                                # merged note rows under the title (clipped to the row height with '...' like Revit)
             em = hr['size'] / 0.72; pitch = em * LINE_K; hh = hr['height'] or pitch
-            lines = wrap_text(hr['text'], W - float(os.environ.get('RVT_SCHED_HDRINSET', '0.025')), em, hr['font']).split('\n')
+            lines = wrap_text(hr['text'], W - float(os.environ.get('RVT_SCHED_HDRINSET', '0.0178')), em, hr['font']).split('\n')
             maxl = max(1, int(hh / pitch + 0.05))
             if len(lines) > maxl:
                 lines = lines[:maxl]; lines[-1] = lines[-1].rstrip() + '...'
