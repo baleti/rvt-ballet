@@ -44,13 +44,14 @@ try:
         print('PASS' if ok else 'FAIL', y, k, 'Z diff bytes vs Revit', len(dz) if dz is not None else 'len')
         fails += not ok
     # bottom 0.0 rectangle (Revit default bottom; Revit-made z0 pair: Bottom 0.0 -> 1.6, Top 1.3 -> 2.9): header and R byte-equal, Z only ulp-level derived values
-    z0a, z0b = os.path.join(FX, 'fq2024_z0_a.rfa'), os.path.join(FX, 'fq2024_z0_b.rfa')
-    if os.path.exists(z0a):
-        out = os.path.join(td, 'z0.rfa'); rc = T.main([z0a, out, '2917', '1.6', '2.9']); ok = rc == 0
+    for y in sorted(EIDS):
+      z0a, z0b = os.path.join(FX, 'fq%s_z0_a.rfa' % y), os.path.join(FX, 'fq%s_z0_b.rfa' % y)
+      if os.path.exists(z0a) and os.path.exists(z0b):
+        out = os.path.join(td, 'z0%s.rfa' % y); rc = T.main([z0a, out, str(EIDS[y]), '1.6', '2.9']); ok = rc == 0
         if ok:
-            so, zo, ho, ro = parts(out, 2917); sr, zr, hr, rr = parts(z0b, 2917); dz = [o for o in range(len(zo)) if zo[o] != zr[o]]
+            so, zo, ho, ro = parts(out, EIDS[y]); sr, zr, hr, rr = parts(z0b, EIDS[y]); dz = [o for o in range(len(zo)) if zo[o] != zr[o]]
             ok = ho == hr and ro == rr and all(any(struct.unpack_from('<d', zo, d0)[0] != struct.unpack_from('<d', zr, d0)[0] and abs(struct.unpack_from('<d', zo, d0)[0] - struct.unpack_from('<d', zr, d0)[0]) <= 1e-12 * max(1.0, abs(struct.unpack_from('<d', zr, d0)[0])) for d0 in range(max(0, o - 7), min(o, len(zo) - 8) + 1)) for o in dz)
-        print('PASS' if ok else 'FAIL', '2024 z0 (bottom 0.0)'); fails += not ok
+        print('PASS' if ok else 'FAIL', y, 'z0 (bottom 0.0)'); fails += not ok
     # hexagon / circle profiles: Revit also changes non-ulp data there (a small integer, a -2 -> 0 value): must stay refused
     for k in ('hx', 'ci'):
         f = os.path.join(FX, 'fq2024_%s_a.rfa' % k)
