@@ -11,7 +11,9 @@ refs0 = {int(k[0]): set(int(x) for x in pat.findall(str(r.get('fields')))) for k
 by = collections.defaultdict(list)
 for k in R0:
     if k[1] in edit.DELETE_VM_VERIFIED: by[k[1]].append(int(k[0]))
+START = sys.argv[3] if len(sys.argv) > 3 else ''      # resume: only classes sorting after START
 for cls, ids in sorted(by.items()):
+    if cls <= START: continue
     for eid in ids[:N]:
         try: nb, dl = edit.apply_full(d.buf, [edit.validate_op({'op': 'delete', 'eid': eid})])
         except edit.EditError: continue
