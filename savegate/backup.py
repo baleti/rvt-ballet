@@ -213,7 +213,9 @@ def restore(path, which=None):
     if which >= len(bl): raise SaveError('backup %d does not exist (%d available)' % (which, len(bl)))
     use = bl[which][1]
     if not verify_backup(use): raise SaveError('backup %s is damaged (hash differs from its recorded hash); not restored, %s untouched' % (use, path))
-    with open(long_path(use), 'rb') as f: data = f.read()      # read and verify BEFORE the safety backup of the current file: that backup can prune this very backup (history at its keep limit)
+    try:
+        with open(long_path(use), 'rb') as f: data = f.read()      # read and verify BEFORE the safety backup of the current file: that backup can prune this very backup (history at its keep limit)
+    except OSError as e: raise SaveError('backup %s cannot be read (%s); not restored, %s untouched' % (use, e, path))
     if not hashlib.sha256(data).hexdigest().startswith(os.path.basename(use).rsplit('-', 1)[-1]): raise SaveError('backup %s changed while it was being read (hash differs from its recorded hash); not restored, %s untouched' % (use, path))      # the bytes that are written are the bytes that were verified, not a second read of a file that may have changed
     if os.path.exists(long_path(path)):
         make_backup(path)
