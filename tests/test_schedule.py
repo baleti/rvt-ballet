@@ -366,3 +366,15 @@ def test_arial_rows_keep_1917(layout):
     d.update(body_h=.001, fixed=True, height=.4)
     ys = _hlines(s.prims(1, (0, 0)))
     assert ys[-1] - ys[-2] == pytest.approx(.01 * 1.917) and len(ys) == 20
+
+
+def test_heading_row_follows_heading_font(layout, monkeypatch):
+    # Snowdon 2024 Sheet Index: Trebuchet MS headings over Arial rows, both 9 pt: heading row 9 x 2.0474 (+ wrapped lines), body rows 9 x 1.917
+    s, d, rows = layout
+    d.update(body_h=.001, show_headers=True)
+    d['fonts'] = dict(d['fonts'], m_headerTextTypeId=(.01, 'Trebuchet MS', False))
+    ys = _hlines(s.prims(1, (0, 0)))
+    assert ys[-1] - ys[-2] == pytest.approx(.01 * 2.0474) and ys[-2] - ys[-3] == pytest.approx(.01 * 1.917)
+    monkeypatch.setenv('RVT_SCHED_ROWFONT', '0')
+    ys = _hlines(s.prims(1, (0, 0)))
+    assert ys[-1] - ys[-2] == pytest.approx(.01 * 1.917)

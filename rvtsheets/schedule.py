@@ -548,6 +548,8 @@ class Schedules:
         if d.get('grid_lines') != 0 and os.environ.get('RVT_SCHED_FIT', '1') == '1' and os.environ.get('RVT_SCHED_HDR', '1') == '1':
             bs_, hs_ = d['fonts']['m_bodyTextTypeId'][0], d['fonts']['m_headerTextTypeId'][0]
             if bs_ and hs_ and hs_ > bs_: hh = hb * hs_ / bs_      # heading rows follow the (larger) heading text like the body rows follow theirs (Commercial Door Schedule PDF: 2 x 6.09 mm heading rows vs 4.57 mm body rows)
+            if os.environ.get('RVT_SCHED_ROWFONT', '1') == '1':          # and the heading font's own row pitch (Snowdon 2024 Sheet Index: Trebuchet headings over Arial rows, heading row 34.15 pt = 9 x 2.0474 + one wrapped line; was 33.0, every row below 1.15 pt high)
+                hh *= row_pitch(d['fonts']['m_headerTextTypeId'][1]) / row_pitch(d['fonts']['m_bodyTextTypeId'][1])
         if d.get('grid_lines') == 0 and not d['show_headers'] and d['show_title'] and os.environ.get('RVT_SCHED_GL', '1') == '1': y -= hb      # hidden heading row keeps its height (Commercial Sheet List PDF: first row 2 pitches below the title)
         top_grid = y
         inner = set()                                    # x of column boundaries inside a header group (no line through the group row)
