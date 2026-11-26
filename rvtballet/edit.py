@@ -402,6 +402,7 @@ def _resolve_pid(ed, o):
             v = _eid_val(l[4])
             if v is not None: stored.add(v)
     hit = [c for c in o['pids'] if c in stored]
+    if not hit: raise EditError('parameter %r is not stored as a %s value on element %d: it is computed, geometry-driven or held by another record, so there is nothing to edit in place; nothing was changed' % (o.get('param'), o['kind'], o['eid']))      # c6x-rvtwrite 157: 'give pid' cannot help when 0 candidates exist
     if len(hit) != 1: raise EditError('parameter %r: %d candidate ids stored as %s on element %d (need exactly 1; give pid)' % (o.get('param'), len(hit), o['kind'], o['eid']))
     return hit[0]
 
