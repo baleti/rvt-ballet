@@ -516,8 +516,10 @@ def _move_wall_with_hosted(ed, o):
     Refused when anything else depends on the wall (dimensions, non-door/window instances) or a hosted instance hosts others / is pinned."""
     eid = o['eid']; hosted = set(_hosted_on(ed, eid))
     parents, kids = [], set()
+    glines = []
     for h in sorted(hosted):
         T = ed.g.template(h)
+        if T['cls'] == 'CurtainGridLine' and os.environ.get('RVTBALLET_ENABLE_CURTAINMOVE') == '1': glines.append(h); continue      # twin mvcwg25 (Revit 2025, 4-panel curtain wall +1 ft x): each grid line changes GLine.m_origin + header outline only
         if T['cls'] != 'FamilyInstance': raise EditError('element %d is a wall hosting %s %d: only hosted doors/windows can move with their wall; refused, nothing changed' % (eid, T['cls'], h))
         own = ed._generated_owner(T, h)
         if own and own[1] in hosted: kids.add(h); continue
@@ -540,8 +542,39 @@ def _move_wall_with_hosted(ed, o):
     finally:
         if old is None: os.environ.pop('RVTEDIT_MOVE_WALL_DEPS', None)
         else: os.environ['RVTEDIT_MOVE_WALL_DEPS'] = old
+    for gl in glines: _shift_gridline(ed, gl, (o['dx'], o['dy'], o['dz']))
     for p in parents: ed.move(p, o['dx'], o['dy'], o['dz'])      # nested assembly logic moves the parent's sub-components (Trf only); the off-wall check still refuses perpendicular moves
-    MOVE_EXTRA.extend(sorted((hosted | kids | set(parents)) - {eid}))      # c6x-rvtread 416: the hosted instances' records change too; declare them so the product verify does not flag them as undeclared (2025 SAVE AS verify_failed 'changed el:802675')
+    MOVE_EXTRA.extend(sorted((hosted | kids | set(parents) | set(glines)) - {eid}))      # c6x-rvtread 416: the hosted instances' records change too; declare them so the product verify does not flag them as undeclared (2025 SAVE AS verify_failed 'changed el:802675')
+
+
+def _shift_gridline(ed, e, d):
+    """curtain grid line: GLine.m_origin += d and the header Outline.m_minmax += d (Revit 2025 twin mvcwg25); refused for any other layout"""
+    import struct as _st
+    g = ed.g; f = [l for l in g.e.trace(e)[3] if l[1] == 'GLine.m_origin' and l[3] - l[2] == 24]
+    if len(f) != 1: raise EditError('curtain grid line %d: layout not witnessed (%d GLine origins); refused, nothing changed' % (e, len(f)))
+    if g.e.trace(e)[0] != g.pn: raise EditError('curtain grid line %d lives in another partition; refused, nothing changed' % e)
+    B = _body(ed, e); ed._rec_edit(e, [(f[0][2], 24, _st.pack('<3d', *[a + b for a, b in zip(_st.unpack_from('<3d', B, f[0][2]), d)]))])
+    T = g.template(e); h = bytearray(T['hdr']); hf = [(a, b) for n, a, b, v in T['hlog'] if n == 'Outline.m_minmax' and b - a == 48]
+    if len(hf) != 1: raise EditError('curtain grid line %d: header outline not found; refused, nothing changed' % e)
+    v = _st.unpack_from('<6d', h, hf[0][0]); _st.pack_into('<6d', h, hf[0][0], *[x + d[i % 3] for i, x in enumerate(v)]); g.replace_existing(e, hdr=bytes(h))
+    import zlib as _zl
+    W = g.W; hs = 12 + W; pt = g.pt      # geometry cache (zone) records: same rule as _move_roof (GRep bboxes, Plane/GLine origins +d, Adler stamp restored)
+    for st, ln in g.locate(e)['zone']:
+        z = bytearray(g.bj[st:st + ln])
+        if _st.unpack_from('<I', z, 4 + W + 4)[0] != ln - hs or _st.unpack_from('<I', z, 4 + W)[0] != _zl.adler32(bytes(z[4 + W + 8:])) & 0xffffffff: raise EditError('curtain grid line %d: zone record is not the witnessed layout; refused, nothing changed' % e)
+        dec = g.e.m.dec; dec.log = []; dec.trace = True
+        try: dec.record(g.bj, st, False)
+        except Exception as x: raise EditError('curtain grid line %d: zone record does not decode (%s); refused, nothing changed' % (e, str(x)[:80]))
+        n = 0
+        for l in dec.log:
+            q = l[2] - st
+            if l[1] in ('GRep.m_bBox', 'GRep.m_tightbBox') and l[3] - l[2] == 48:
+                v = _st.unpack_from('<6d', z, q); _st.pack_into('<6d', z, q, *[x + d[i % 3] for i, x in enumerate(v)]); n += 1
+            elif l[1] in ('Plane.m_origin', 'GLine.m_origin') and l[3] - l[2] == 24:
+                v = _st.unpack_from('<3d', z, q); _st.pack_into('<3d', z, q, *[x + d[i] for i, x in enumerate(v)]); n += 1
+        if dec.log and not n: raise EditError('curtain grid line %d: zone record has no bbox/origin fields; refused, nothing changed' % e)
+        _st.pack_into('<I', z, 4 + W, _zl.adler32(bytes(z[4 + W + 8:])) & 0xffffffff)
+        g.edits = getattr(g, 'edits', []) + [(st + ln + 0.25, lambda st=st, ln=ln, z=bytes(z): pt.replace(st, ln, z))]
 
 
 def _grp_refuse(ed, o):
