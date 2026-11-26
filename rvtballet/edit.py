@@ -1806,7 +1806,7 @@ def _delete(ed, eid):
         except (IndexError, KeyError, StopIteration): _sv = None
         if _sv is not None and not _noid(_sv):
             raise EditError('element %d is a view placed on a sheet (viewport %d): Revit removes the viewport with it and this editor does not reproduce that; nothing was changed' % (eid, _sv))
-        return list(ed.delete_view(eid))
+        _dv = list(ed.delete_view(eid)); _dangling_net(ed, eid, _dv); return _dv
     if cls == 'ViewSheet': return list(ed.delete_sheet(eid) or [eid])
     if cls == 'ProfileRoof':      # c1x-rvtdel item 127: the generic path kept the roof's VarSketch as an orphan; the floor cascade (sketch + curves + plane named in the deletion list) removes it
         import re as _re
@@ -1856,7 +1856,15 @@ def _delete(ed, eid):
     if cls == 'FamilyInstance' and os.environ.get('RVTBALLET_DELETE_TRACKED') == '1':
         _t = _delete_tracked_column(ed, eid)
         if _t is not None: return _t
-    ids = ed.owned_set(eid); ed.delete(*ids); return list(ids)
+    ids = ed.owned_set(eid); ed.delete(*ids); _dangling_net(ed, eid, ids); return list(ids)
+
+
+def _dangling_net(ed, eid, ids):
+    """c6x-rvtwrite item 170 (ESCAPE): Site 2024 DBViewPlan 32 was accepted as 15 ids while ExtentElem 32241/1241705 and SunAnnotationElem 153047/1241707 still named removed ids (raw-dangling 4, tools/rvt_dangling_raw.py). Generic net for the view and owned_set paths: refuse when a surviving record's fields name any id of the delete set (raised after the in-memory delete; apply_full discards the session on EditError, nothing is written)."""
+    import re as _re2, rvt_xcache as _xc2
+    gone = set(int(x) for x in ids) | set(getattr(ed, '_deleted_ids', ())); pt = _re2.compile(r'EID\((\d+)\)')
+    bad = [int(k2[0]) for k2, r2 in _xc2.get_x(ed.src)['recs'].items() if int(k2[0]) not in gone and gone & set(int(x) for x in pt.findall(str(r2.get('fields'))))]
+    if bad: raise EditError('element %d: %d surviving record(s) (%s) still name elements of its delete set; Revit would cascade or rewrite them and this editor does not reproduce that; nothing was changed' % (eid, len(bad), bad[:5]))
 
 
 MOVE_EXTRA = []      # c7x-opusmoves: sketch + boundary lines that a roof/floor move rewrites with its element (declared modified by the save path)
