@@ -300,8 +300,9 @@ def wrap_text(txt, width, em, name, bold=False, break_words=False):
             t = (line + ' ' + w) if line else w
             if line and wd(t) > width: out.append(line); line = w
             else: line = t
-            if break_words and wd(line) > width and os.environ.get("RVT_WRAP_BREAKWORD", "1") == "1":
+            if break_words and wd(line) > width * float(os.environ.get("RVT_WRAP_BREAK_RATIO", "1.0")) and os.environ.get("RVT_WRAP_BREAKWORD", "0") == "1":      # off by default: splits Snowdon Electrical tag words Revit keeps (F11, SWITCHBOARD) and does not yet match M601 Retu / rn
                 # a word wider than the label by itself: Revit breaks it between characters (2022 rme_basic M601 duct tags: Retu / rn)
+                if os.environ.get("RVT_WRAP_DBG"): print("WRAPDBG", repr(line), round(wd(line) / width, 3), round(width, 5), name, flush=True)
                 while len(line) > 1 and wd(line) > width:
                     k = len(line) - 1
                     while k > 1 and wd(line[:k]) > width: k -= 1

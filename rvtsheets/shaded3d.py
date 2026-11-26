@@ -49,7 +49,7 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
     n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
     ln = np.linalg.norm(n, axis=1); ln[ln == 0] = 1; n = n / ln[:, None]
     to_eye = -(rel.mean(1))
-    if not perspective and os.environ.get('RVT_ORTHO_FLIP', '1') == '1': to_eye = np.broadcast_to(-np.asarray(fwd, float), to_eye.shape)      # parallel projection: every view ray runs along fwd (a finite eye point flipped faces far from the view axis)
+    if not perspective and os.environ.get('RVT_ORTHO_FLIP', '0') == '1': to_eye = np.broadcast_to(-np.asarray(fwd, float), to_eye.shape)      # parallel projection: every view ray runs along fwd (a finite eye point flipped faces far from the view axis); OFF by default until the ortho light is refit: with the old facing Revit-fitted constants put M601 iso faces at 170 vs Revit 190, with the flip at 210 (past the 200 ink cut: M601 -22, S202 -3.6)
     facing = (n * to_eye).sum(1)
     n[facing < 0] *= -1                                                          # two-sided shading
     L = np.asarray(sun, float); L = L / np.linalg.norm(L)
