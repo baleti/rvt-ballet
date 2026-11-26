@@ -216,6 +216,7 @@ def restore(path, which=None):
     if os.path.exists(long_path(path)):
         make_backup(path)
     with open(long_path(use), 'rb') as f: data = f.read()
+    if not hashlib.sha256(data).hexdigest().startswith(os.path.basename(use).rsplit('-', 1)[-1]): raise SaveError('backup %s changed while it was being read (hash differs from its recorded hash); not restored, %s untouched' % (use, path))      # the bytes that are written are the bytes that were verified, not a second read of a file that may have changed
     tmp = write_temp(path, data)
     commit_temp(tmp, path, copy_mode_from=path)      # keep mode, group and xattrs of the file being replaced (a plain rename made a 0600 file without its tags)
     return use
