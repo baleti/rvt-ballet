@@ -180,6 +180,35 @@ def family_absorbed(path,new_ids,W):
         if miss: out.append('new sub-elements %s of a new type are not in the absorbed set of family %d: Revit own Duplicate always adds them (twin); a cascade without them was dropped (VM cases46; necessary, not sufficient: cases47)'%(sorted(miss),fam))
         del g; _gc.collect()
     return out
+def foreign_ref_errors(fam,pairs,exists,seed_max):
+    """c6x-opusfams 2026-11-26 (OPUS-FAMS 31x): a loaded Family's FamilyDocument ForeignElemRef table maps an EXISTING project element
+    (key) to the family's carried copy, which Revit always allocates in the load's new-id block (value > seed max id; 59/59 pairs on the
+    Revit 2022 witness, keys all present). A generator that leaves an .rfa id unmapped or points at a missing element breaks this."""
+    out=[]
+    for k,v in pairs:
+        if k not in exists: out.append('family %d FamilyDocument foreign ref key %d is not an element of the file'%(fam,k))
+        if v<=seed_max: out.append('family %d FamilyDocument foreign ref %d -> %d: the family copy must be a NEW id (> seed max %d); an unmapped .rfa id?'%(fam,k,v,seed_max))
+    return out
+def family_foreign_refs(path,new_ids,exists,seed_max,W):
+    import gc as _gc, collections as _co
+    try: import rvtgen
+    except ImportError: return []
+    tr,wh=rvtgen.row_partitions(path); out=[]; by=_co.defaultdict(list)
+    for n in new_ids: by[wh.get(n)].append(n)
+    for p,ns in by.items():
+        if not p: continue
+        g=rvtgen.Gen(path,part=p)
+        for n in ns:
+            try: T=g.template(n)
+            except Exception: continue
+            if T['cls']!='Family': continue
+            pairs=[]; k=None
+            for nm,o,e,_ in T['log']:
+                if nm=='std::pair< ElementId, ForeignElemRef >.first' and e-o==W: k=int.from_bytes(T['rec'][o:e],'little')
+                elif nm=='ForeignElemRef.m_id' and e-o==W and k is not None: pairs.append((k,int.from_bytes(T['rec'][o:e],'little'))); k=None
+            out+=foreign_ref_errors(n,pairs,exists,seed_max)
+        del g; _gc.collect()
+    return out
 _WCACHE={}
 def walk_all(info):
     k=id(info)
@@ -371,6 +400,7 @@ def main():
             if new and not os.environ.get('VCHECK_NO_OWNED'):
                 for _m in owned_share(a.file,sorted(new),set(rows),Wd): E(_m)
                 for _m in family_absorbed(a.file,sorted(new),Wd): E(_m)
+                for _m in family_foreign_refs(a.file,sorted(new),set(hid),max(sh),Wd): E(_m)
             dele=set()
             if a.manifest:
                 mm=json.load(open(a.manifest)); dele=set(mm.get('deleted',[])) if isinstance(mm,dict) else set()
