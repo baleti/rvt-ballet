@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""rfa_move_blend_z.py IN.rfa OUT.rfa EID NEW_BOTTOM NEW_TOP   (LAB TOOL, not wired into any product path)
+
+Moves a family Blend vertically (BottomOffset and TopOffset change by the same amount, i.e. a rigid Z shift) by patching the
+blend's Z item, element header and R record the way Revit-made pairs showed (c6x-opusfams 2026-11-26, Revit 2024, Generic Model
+template, two rectangular profile pairs fm2024_p1/p2: Bottom 0.4 -> 2.0, Top 1.7 -> 3.3 set by the Revit API):
+  Z item (3060 B): 10 slots hold the bottom/top offsets (48 b, 72 t, 96 b, 120 t, 2134 t, 2308/2482/2656/2830/3004 b); Revit writes
+  the exact new values there (old slot 1.7000000000000002 -> 3.3), and sets bit 0x08 of byte 159; nothing else changes for a
+  profile pair whose top is centred over its base (p2: Z item byte-equal). An off-centre pair (p1) also gets 1-ulp recomputations
+  of 6 derived lengths and 2 normal components (0.9999999999999996 -> 1.0) that this tool does NOT reproduce.
+  Header: one double each for bottom and top. R record: one ParamValueDouble each (what the API reads back), record stamp.
+A TopOffset-only change is NOT a rigid shift (39 runs of derived geometry change, ledger 2026-11-25): refused here.
+Refuses (rc 2, nothing written) whenever the measured layout does not hold."""
+import sys, os, struct, zlib
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from rvtballet import segedit as SE
+
+YEARS = {'2024'}
+ZLEN = 3060
+BOT_SLOTS = (48, 96, 2308, 2482, 2656, 2830, 3004)
+TOP_SLOTS = (72, 120, 2134)
+FLAG_AT, FLAG_BIT, FLAG_CTX = 159, 0x08, bytes.fromhex('ffffffff')      # bytes 152..155 measured ffffffff in all four files (156 is 00 in p1, 01 in p2)
+TOL = 1e-9
+
+
+def _d(b, o): return struct.unpack_from('<d', b, o)[0]
+
+
+def patch_body(body, zb, zt, nb, nt):
+    if len(body) != ZLEN: raise SE.Refused('Z item is %d bytes: the slot layout was measured only on the %d-byte Z item of a rectangle-profile blend' % (len(body), ZLEN))
+    if body[FLAG_AT - 7:FLAG_AT - 3] != FLAG_CTX: raise SE.Refused('flag context at %d is %s, expected %s' % (FLAG_AT - 7, body[FLAG_AT - 7:FLAG_AT - 3].hex(), FLAG_CTX.hex()))
+    out = bytearray(body)
+    for slots, old, new in ((BOT_SLOTS, zb, nb), (TOP_SLOTS, zt, nt)):
+        for o in slots:
+            if abs(_d(body, o) - old) > TOL: raise SE.Refused('Z slot %d holds %r, expected %r' % (o, _d(body, o), old))
+            struct.pack_into('<d', out, o, new)
+    out[FLAG_AT] |= FLAG_BIT
+    return bytes(out)
+
+
+def main(a):
+    try: src, dst, eid, nb, nt = a[0], a[1], int(a[2]), float(a[3]), float(a[4])
+    except (ValueError, IndexError) as e: print('refused: bad arguments (%s)' % e); return 2
+    for v in (nb, nt):
+        if not (-1e4 < v < 1e4): print('refused: offset %r is not a finite value within +-1e4 ft' % v); return 2
+    if os.path.exists(dst): print('refused: output exists'); return 2
+    try:
+        yr = SE.file_version(src)
+        if str(yr) not in YEARS: raise SE.Refused('Revit year %r: the blend layout was measured on Revit 2024 files only' % yr)
+        s = SE.Session(src); T = s.template(eid); W = s.ctx.W
+        if T['cls'] != 'BlendElem': raise SE.Refused('element %d is %s, not BlendElem' % (eid, T['cls']))
+        if W != 8: raise SE.Refused('id width %d: measured on 8-byte-id files only' % W)
+        zk = T['_zk']; L = struct.unpack('<I', s.J.get(zk + W + 4, 4))[0]; body = s.J.get(zk + W + 8, L)
+        if zlib.adler32(body) & 0xffffffff != struct.unpack('<I', s.J.get(zk + W, 4))[0]: raise SE.Refused('Z stamp does not match its body')
+        if len(body) != ZLEN: raise SE.Refused('Z item is %d bytes, measured layout is %d' % (len(body), ZLEN))
+        zb, zt = _d(body, BOT_SLOTS[0]), _d(body, TOP_SLOTS[2])
+        if not zt - zb > TOL: raise SE.Refused('top %r not above bottom %r' % (zt, zb))
+        if abs((nt - nb) - (zt - zb)) > TOL: raise SE.Refused('not a rigid vertical move: new depth %r vs old %r (a depth change regenerates derived geometry)' % (nt - nb, zt - zb))
+        if abs(nb - zb) < 1e-12: raise SE.Refused('new bottom equals the current one: nothing to change')
+        nbody = patch_body(body, zb, zt, nb, nt)
+        i, r, log, q = s.trace(eid)
+        pv = [l for l in log if l[1] == 'ParamValueDouble.m_value' and l[3] - l[2] == 8]
+        rb = [l for l in pv if abs(_d(s.J.get(l[2], 8), 0) - zb) < TOL]; rt = [l for l in pv if abs(_d(s.J.get(l[2], 8), 0) - zt) < TOL]
+        if len(rb) != 1 or len(rt) != 1: raise SE.Refused('R record holds %d/%d ParamValueDouble slots equal to bottom/top (expected 1/1)' % (len(rb), len(rt)))
+        hdr = T['hdr']
+        hb = [o for o in range(len(hdr) - 7) if abs(_d(hdr, o) - zb) < TOL and _d(hdr, o) != 0.0]
+        ht = [o for o in range(len(hdr) - 7) if abs(_d(hdr, o) - zt) < TOL and _d(hdr, o) != 0.0]
+        if len(hb) != 1 or len(ht) != 1: raise SE.Refused('element header holds %d/%d doubles equal to bottom/top (expected 1/1)' % (len(hb), len(ht)))
+        # value collision guard: the old offsets must not also be header-adjacent/ambiguous inside the patched spans
+        if abs(hb[0] - ht[0]) < 8: raise SE.Refused('header bottom/top slots overlap')
+        s._spans(zk + W + 8, body, nbody, 'blend z')
+        s._replace(zk + W, 4, struct.pack('<I', zlib.adler32(nbody) & 0xffffffff), 'z stamp')
+        s._replace(T['_hk'] + hb[0], 8, struct.pack('<d', nb), 'header bottom')
+        s._replace(T['_hk'] + ht[0], 8, struct.pack('<d', nt), 'header top')
+        s._modify(i, q, r, [(rb[0][2], 8, struct.pack('<d', nb)), (rt[0][2], 8, struct.pack('<d', nt))], 'R offsets')
+        s.write(dst, mode='fit')
+    except SE.Refused as e:
+        print('refused:', e); return 2
+    except Exception as e:
+        print('refused: input could not be read (%s: %s)' % (type(e).__name__, str(e)[:80])); return 2
+    print('ok: blend %d bottom %r -> %r, top %r -> %r -> %s' % (eid, zb, nb, zt, nt, dst)); return 0
+
+
+if __name__ == '__main__': sys.exit(main(sys.argv[1:]) if len(sys.argv) == 6 else print(__doc__) or 2)
