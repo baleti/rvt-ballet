@@ -119,7 +119,10 @@ async def _run(src, ops, out, in_place, say, overwrite_output=False):
             if in_place: r = await c.post('/api/m/m/save', json={})
             else: r = await c.post('/api/m/m/saveas', json={'dest': out, 'overwrite': True, 'confirm': True} if overwrite_output else {'dest': out})      # c6x-rvtwrite 117: a file that appears after check_paths must not be replaced without --overwrite-output
             j = await r.json()
-            if r.status != 200: say('refused by the gate (%s): %s\nthe %s was not changed' % (j.get('code'), j.get('error'), 'original' if in_place else 'input')); return 3
+            if r.status != 200:
+                say('refused by the gate (%s): %s\nthe %s was not changed' % (j.get('code'), j.get('error'), 'original' if in_place else 'input'))
+                if j.get('code') == 'unsupported_version': say('note: the command-line edit hands the finished file to the saver, which Revit 2020-2023 files never accept (their few supported edits go only through the viewer, SAVE AS); this is not a problem with the edit itself.')      # c6x-rvtwrite 154
+                return 3
             say('%s: %s (%s bytes, verified: %s unexpected differences)' % ('saved in place' if in_place else 'wrote', j.get('dest', out), j.get('size'), (j.get('verify') or {}).get('n_unexpected')))
             if j.get('backup'): say('backup: ' + j['backup'])
             for w in j.get('warnings') or []: say('warning: ' + str(w))
