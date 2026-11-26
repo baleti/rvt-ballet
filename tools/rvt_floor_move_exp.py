@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """rvt_floor_move_exp.py SRC DST DX DY DZ EID [EID ...]: EXPERIMENT (not wired into the save path, gate stays off). Floor move pattern from the Revit-made flm24f
 (synthetic floor 301567, 2024): add the vector to every Plane.m_origin and GLine.m_origin of the floor, its sketch and the sketch curve elements (pass all ids),
-and shift the cached header Outline.m_minmax box. To be judged against flm24f offline, then in the Revit VM. Writes DST only; Autodesk samples / synthetic only."""
+and shift the cached header Outline.m_minmax box. VM RESULT (2026-11-26): FAIL, Revit opens the file but the floor does NOT move (bbox 0..40 unchanged, Revit-made gives 1..41): the zone item (3700 B cached geometry, 12 x-doubles incl. unaligned ones) must shift too; a blind triple scan over-shifts (86 fields). Writes DST only; Autodesk samples / synthetic only."""
 import os, sys, struct
 for p in ('~/rvt-research/write-lab', '~/rvt-research/edit-lab', '~/rvt-research'): sys.path.insert(0, os.path.expanduser(p))
 import rvtedit
