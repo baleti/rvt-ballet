@@ -1011,7 +1011,7 @@ def _move_roof(ed, o):
         if g.e.trace(e)[0] != g.pn: raise EditError('roof/floor %d: element %d lives in another partition; refused, nothing changed' % (eid, e))
     deps = set(ed.dependents(eid)) - {s, sp} - set(lines) - set(dims)
     if deps: raise EditError('roof/floor %d: other elements depend on it (%s: joins, openings, tags, ...); their update is not witnessed; refused, nothing changed' % (eid, sorted(deps)[:4]))
-    plan = [(eid, shift(eid, ('GLine.m_origin',), len(lines)) if kind in ('ProfileRoof', 'Ceiling') else shift(eid, ('GLine.m_origin', 'Plane.m_origin')))]      # floor record: every GLine and Plane origin (4 + 2 in the twin)
+    plan = [(eid, shift(eid, ('GLine.m_origin',), len(lines)) + (shift(eid, ('Plane.m_origin',)) if kind == 'ProfileRoof' else []) if kind in ('ProfileRoof', 'Ceiling') else shift(eid, ('GLine.m_origin', 'Plane.m_origin')))]      # floor record: every GLine and Plane origin (4 + 2 in the twin); c2x-opusmoves 2026-11-26: a sloped footprint roof record also holds 2 slope Plane.m_origin per sloped edge, Revit moves them +d (twin opm_romv20_155712, Commercial 2020)
     if not plan[0][1]: raise EditError('roof/floor %d: no footprint geometry in the record; refused, nothing changed' % eid)
     se = shift(s, ('GLine.m_origin',), len(lines)) + shift(s, ('Plane.m_origin',))
     env = [l for l in g.e.trace(s)[3] if l[1] == 'Envelope.m_corners' and l[3] - l[2] == 32]
