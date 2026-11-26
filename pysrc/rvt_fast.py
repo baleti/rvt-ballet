@@ -77,12 +77,58 @@ def _decoder_default_config():
     return r
 _DCFG = [None, None, 0.0]
 
+def _cache_cap_bytes():
+    """size cap of the cache dir: RVT_CORE_CACHE_MAX_GB (default 30; 0 or negative disables the cap)"""
+    try: g = float(os.environ.get('RVT_CORE_CACHE_MAX_GB', '30'))
+    except ValueError: g = 30.0
+    return int(g * (1 << 30)) if g > 0 else 0
+_PRUNE_LAST = [0.0]
+def _cache_touch(fn):
+    """mark a cache file as just used (least-recently-used eviction orders by mtime)"""
+    try: os.utime(fn, None)
+    except OSError: pass
+def _cache_prune(protect=None, force=False, cache=None, cap=None):
+    """evict least-recently-used .rvtc/.pk files until the cache dir is under 90 percent of its cap; stale .tmp files (over 1 h) go too.
+    Throttled to one scan per 20 s per process unless force. Safe with several processes (all errors ignored); the file just written is protected.
+    Returns the number of bytes freed."""
+    import time
+    cap = _cache_cap_bytes() if cap is None else cap
+    if cap <= 0: return 0
+    now = time.time()
+    if not force and now - _PRUNE_LAST[0] < 20: return 0
+    _PRUNE_LAST[0] = now
+    d = cache or CACHE; ents = []; tot = 0
+    try:
+        with os.scandir(d) as it:
+            for e in it:
+                try:
+                    if not e.is_file(follow_symlinks=False): continue
+                    st = e.stat(follow_symlinks=False)
+                except OSError: continue
+                if e.name.endswith('.tmp'):
+                    if now - st.st_mtime > 3600:
+                        try: os.remove(e.path)
+                        except OSError: pass
+                    continue
+                if not (e.name.endswith('.rvtc') or e.name.endswith('.pk')): continue
+                tot += st.st_size; ents.append((st.st_mtime, st.st_size, e.path))
+    except OSError: return 0
+    if tot <= cap: return 0
+    goal = int(cap * 0.9); freed = 0; prot = os.path.abspath(protect) if protect else None
+    for mt, sz, pth in sorted(ents):
+        if tot - freed <= goal: break
+        if prot and os.path.abspath(pth) == prot: continue
+        try: os.remove(pth); freed += sz
+        except OSError: pass
+    return freed
+
 def _pk_write(fn, obj):
     """write one .pk cache file atomically and drop older versions of the same kind for the same file (<key>-<kind><version>.pk)"""
     import rvt_decode as D
     os.makedirs(CACHE, exist_ok=True); tmp = fn + '.%d.tmp' % os.getpid()
     open(tmp, 'wb').write(_rc().pack(obj, D.EID)); os.replace(tmp, fn)
     b = os.path.basename(fn); pre = b[:b.index('-') + 2]
+    _cache_prune(protect=fn)
     for o in os.listdir(CACHE):
         if o.startswith(pre) and o.endswith('.pk') and o != b:
             try: os.remove(os.path.join(CACHE, o))
@@ -97,7 +143,9 @@ class _nogc:
         if s.on: gc.enable()
 
 def _unpack(fn, eid_t):
-    with _nogc(): return _rc().unpack(fn, eid_t)
+    with _nogc(): r = _rc().unpack(fn, eid_t)
+    _cache_touch(fn)
+    return r
 
 _ORACLE_ONLY = False      # set while a failed native extract is redone by the Python oracle (on() False => the oracle's hooks do not re-enter rvt_fast)
 def on():
@@ -214,6 +262,7 @@ def _extract(path, extra, only_ids, want_all, slim, two_stage=False):
                     if not os.environ.get('RVT_CORE_NOFREEZE'): gc.freeze()      # the cached model: kept out of later collector passes
                     if gc_was: gc.enable()
                 if got is not None:
+                    _cache_touch(cfn)
                     x = dict(eh=got[1], recs=got[0], W=W, sch=sch)
                     return (x, lambda: x) if two_stage else x
     try: es = es_load(path)[0]
@@ -229,7 +278,7 @@ def _extract(path, extra, only_ids, want_all, slim, two_stage=False):
         if not os.environ.get('RVT_CORE_NOFREEZE'): gc.freeze()          # the decoded model: millions of long-lived acyclic objects, kept out of later collector passes
         if gc_was: gc.enable()
     if cfn and ok:
-        try: os.makedirs(CACHE, exist_ok=True); rd.cache_write(cfn, hdr)
+        try: os.makedirs(CACHE, exist_ok=True); rd.cache_write(cfn, hdr); _cache_prune(protect=cfn, force=True)
         except Exception: pass
     x = dict(eh=eh, recs=recs, W=W, sch=sch)
     if not two_stage: return x
