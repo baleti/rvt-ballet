@@ -302,7 +302,7 @@ def _carry_runs(plain, styled, final):
     return lines
 
 
-def wrap_text(txt, width, em, name, bold=False):
+def wrap_text(txt, width, em, name, bold=False, break_words=False):
     """word-wrap a text note to its width (model feet; em = rendered font size in model feet); measured with the system font of the same name
     (Liberation Sans is metric-compatible with Arial), 0.5 em per character when no font is found"""
     f = _font(name, bold)
@@ -314,6 +314,13 @@ def wrap_text(txt, width, em, name, bold=False):
             t = (line + ' ' + w) if line else w
             if line and wd(t) > width: out.append(line); line = w
             else: line = t
+            if break_words and wd(line) > width * float(os.environ.get("RVT_WRAP_BREAK_RATIO", "1.0")) and os.environ.get("RVT_WRAP_BREAKWORD", "0") == "1":      # off by default: splits Snowdon Electrical tag words Revit keeps (F11, SWITCHBOARD) and does not yet match M601 Retu / rn
+                # a word wider than the label by itself: Revit breaks it between characters (2022 rme_basic M601 duct tags: Retu / rn)
+                if os.environ.get("RVT_WRAP_DBG"): print("WRAPDBG", repr(line), round(wd(line) / width, 3), round(width, 5), name, flush=True)
+                while len(line) > 1 and wd(line) > width:
+                    k = len(line) - 1
+                    while k > 1 and wd(line[:k]) > width: k -= 1
+                    out.append(line[:k]); line = line[k:]
         out.append(line)
     return '\n'.join(out)
 
@@ -659,6 +666,9 @@ class ViewDrawer:
                 except Exception as ex: self.stats['marker_error'] += 1
                 continue
             if info['cls'] == 'InteriorElevArrow': continue
+            if info['cls'] == 'Stairs' and v['kind'] == 'plan' and not is_rcp and os.environ.get('RVT_LEGACY_STAIR_TEXT', '1') == '1':
+                try: prims += self.legacy_stairs_text(eid, v, O, Mv, scale)
+                except Exception: self.stats['legacy_stair_text_error'] += 1
             if info['cls'] == 'StairsPathElement':
                 try: stl = self.f.eid(self.f.rec(eid, 'StairsPathElement')['fields']['m_stairsLinkElementId']['m_linkInstOrHostId'])
                 except Exception: stl = None
@@ -2515,6 +2525,39 @@ class ViewDrawer:
         font = self.doc['fonts'].get(next(iter(self.doc['fonts']), None)) or {}
         return [{'t': 'text', 'text': txt, 'origin': uv.tolist(), 'x': [1.0, 0.0], 'size': 3 / 32 / 12 * scale, 'font': 'Arial', 'halign': 1, 'valign': 1,
                  'anchor': True, 'elem': eid, 'layer': 'text'}]
+
+    P_STAIR_UP, P_STAIR_DOWN = -1007272, -1007275
+
+    def legacy_stairs_text(self, eid, v, O, Mv, scale):
+        """sketch stairs (class Stairs, no StairsPathElement): the 'Up' text centred on the bottom riser in the bottom level's plan, the 'Down' text
+        centred on the top riser in the top level's plan (Revit 2022 PDF rme_basic 584026: 3 'AUF' + 5 'AB', one per stair, riser midpoints to 0.001 ft)"""
+        fl = self.f.rec(eid, 'Stairs')['fields']; lvl = v.get('level')
+        if lvl in (None, -1, INVALID): return []
+        vals = {}
+        for q in (ob_(fl.get('m_pParamValueSetAString')) or {}).get('m_paramSet') or []:
+            k = int(self.f.eid(q.get('m_paramId'))); vals[k - 2 ** 32 if k > 2 ** 31 else k] = q.get('m_value')
+        sym = self.f.rec(self.f.eid(fl.get('m_stairsSymbolId')))['fields']
+        la = ob_((self.f.rec(self.f.eid(fl.get('m_stairsAttrId'))) or {'fields': {}})['fields'].get('m_pLineAndTextAttr')) or {}
+        font = self.doc['fonts'].get(self.f.eid(la.get('m_fontId'))) or {}
+        out = []
+        for lv_k, seg_k, off_k, pid in (('m_bottomId', 'm_botRiserSegIds', 'm_upOffset', self.P_STAIR_UP), ('m_topId', 'm_topRiserSegIds', 'm_downOffset', self.P_STAIR_DOWN)):
+            txt = vals.get(pid)
+            if not txt or self.f.eid(fl.get(lv_k)) != lvl: continue
+            P = []
+            def ends(o, d=0):
+                if d > 8: return
+                if isinstance(o, dict):
+                    if 'm_origin' in o and 'm_endParams' in o and 'm_dirVec' in o:
+                        a = np.asarray(o['m_origin'], float); dd = np.asarray(o['m_dirVec'], float); P.extend(a + dd * t for t in o['m_endParams'])
+                    for x in o.values(): ends(x, d + 1)
+                elif isinstance(o, list):
+                    for x in o[:50]: ends(x, d + 1)
+            for sg in sym.get(seg_k) or []: ends((self.f.rec(self.f.eid(sg)) or {}).get('fields'))
+            if not P: continue
+            m = np.mean(P, 0) + np.asarray(fl.get(off_k) or [0, 0, 0], float)
+            out.append({'t': 'text', 'text': txt, 'origin': ((m - O) @ Mv.T)[:2].tolist(), 'x': [1.0, 0.0], 'size': (font.get('size') or 3 / 32 / 12) * scale, 'font': font.get('name') or 'Arial',
+                        'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
+        return out
 
     def stairs_path_text(self, eid, O, Mv, scale, v):
         """'UP' at the start riser of a run that starts at the view's level, 'DN' at the end riser of a run that ends there: baseline-left text at the

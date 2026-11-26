@@ -74,8 +74,13 @@ class SheetComposer:
             n = print_time(); return '%d/%d/%d %d:%02d:%02d %s' % (n.month, n.day, n.year, (n.hour % 12) or 12, n.minute, n.second, 'AM' if n.hour < 12 else 'PM')
         return None
 
+    @staticmethod
+    def _no_scale(v):
+        return bool(v) and v.get('kind') == '3d' and os.environ.get('RVT_3D_NOSCALE', '1') == '1'
+
     def sheet_scale_text(self, sheet):
-        sc = sorted({round(1 / v['scale']) for v in sheet['viewports'] if v.get('scale')})
+        # 3D views have no printed scale and do not count (Revit 2022/2023 PDFs: rst_basic S001 = 3 x 3D + one 1:10 detail prints '1 : 10', rme_basic M601 '1 : 50')
+        sc = sorted({round(1 / v['scale']) for v in sheet['viewports'] if v.get('scale') and not self._no_scale(self.doc['views'].get(v.get('view')) or self.doc['views'].get(str(v.get('view'))))})
         if not sc: return ''
         return self.scale_text(sc[0]) if len(sc) == 1 else 'As indicated'
 
@@ -212,8 +217,9 @@ class SheetComposer:
         t = self.doc['viewport_types'].get(vp['type']) or {}
         if not t.get('show_label') or t.get('title_family') in (None, INVALID): return []
         name = v.get('description') or v['name']
-        vals = {'View Name': name, 'Title on Sheet': name, 'Detail Number': vp.get('detail_number') or '', 'View Scale': self.scale_text(v.get('scale') or 100),
-                'Scale': self.scale_text(v.get('scale') or 100), 'Sheet Number': '', 'Sheet Name': ''}
+        st_ = '' if self._no_scale(v) else self.scale_text(v.get('scale') or 100)
+        vals = {'View Name': name, 'Title on Sheet': name, 'Detail Number': vp.get('detail_number') or '', 'View Scale': st_,
+                'Scale': st_, 'Sheet Number': '', 'Sheet Name': ''}
         o = vp.get('label_origin') or vp['offset']
         out = self.symbol_prims(t['title_family'], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [o[0], o[1], 0], vals, vp['id'])
         if t.get('show_extension_line') and vp.get('label_length'):
