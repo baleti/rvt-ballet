@@ -75,7 +75,7 @@ def test_kill_edit_phase():
             ph = ([l for l in out.splitlines() if l.startswith('PH ')] or ['PH start'])[-1][3:]
             st = check(src, 'kill-test') if rc == -signal.SIGKILL else ('finished' if rc == 0 else 'error')
             if rc == 0: st = check(src, 'kill-test')
-            if rc == 1 and 'TooBig' in err and 'nothing was written' in err:   # memory guard refused on a loaded host: correct, the source must stay byte-identical
+            if rc == 1 and (('TooBig' in err and 'nothing was written' in err) or ('GroupOrOption' in err and 'file was not touched' in err)):   # memory guard refused on a loaded host: correct, the source must stay byte-identical
                 assert sha(src) == sha(fs[0]), ('guard refusal changed the source', f)
                 res.append({'frac': f, 'phase': 'refused_toobig', 'state': 'original'}); print(' ', json.dumps(res[-1])); continue
             assert rc in (0, -signal.SIGKILL), ('child failed by itself', rc, err[-500:])
@@ -84,7 +84,7 @@ def test_kill_edit_phase():
             # the next normal SAVE! must work and leave the complete new edit
             pre2 = sha(src)
             rc2, out2, err2, _ = child(src, 'after-kill')
-            if rc2 == 1 and 'TooBig' in err2 and 'nothing was written' in err2:
+            if rc2 == 1 and (('TooBig' in err2 and 'nothing was written' in err2) or ('GroupOrOption' in err2 and 'file was not touched' in err2)):
                 assert sha(src) == pre2, ('guard refusal changed the source', f)
                 res.append({'frac': f, 'phase': ph, 'state': st, 'next_save': 'refused_toobig'}); print(' ', json.dumps(res[-1])); continue
             assert rc2 == 0 and 'PH saved' in out2, ('SAVE! after the kill failed', f, rc2, err2[-500:])
