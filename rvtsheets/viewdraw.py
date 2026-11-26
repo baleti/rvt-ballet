@@ -13,7 +13,7 @@ from .style import Resolver
 from .visibility import Visibility
 from .viewrules import property_line_candidate
 from . import patterns, gfx
-from .visibility import CAT_TYPES, PHASE_IDX, MEP_ABOVE_CUT_CATS
+from .visibility import CAT_TYPES, PHASE_IDX, MEP_ABOVE_CUT_CATS, MEP_DISCIPLINES as _MEP_DISC
 from . import gfx
 
 FEATURE_ANGLE = math.radians(20)
@@ -218,6 +218,20 @@ def face_origin(Mi, axes, xp, x0):
     a1, a2 = axes; xp = np.asarray(xp, float); d = xp - np.asarray(x0, float)
     return Mi @ xp[:2] - np.array([float(a1 @ d), float(a2 @ d)])
 
+
+ARCH_STRUCT_CATS = {-2000011, -2000023, -2000014, -2000032, -2000038, -2000035, -2000120, -2000126, -2000127, -2000100, -2001000, -2000080,
+                    -2001100, -2000170, -2000171, -2000340, -2000151, -2001330, -2001320, -2001300, -2000180, -2001180, -2001360,
+                    -2000160, -2001370, -2000123, -2000124, -2000125, -2000996}
+"""architectural / structural model categories: drawn halftone in Mechanical / Electrical / Plumbing discipline views (Revit 2023 PDF rme_basic E201
+'Level 2 - Lighting Plan', Electrical, no overrides, New Construction: walls, doors, curtain walls, casework print 170 grey; fixtures, wires black)"""
+
+
+
+
+def discipline_halftone(v, cid, cats):
+    """True when a Mechanical / Electrical / Plumbing discipline plan or section draws category cid (or its parent) halftone"""
+    if v.get('discipline') not in _MEP_DISC or v.get('kind') not in ('plan', 'section') or os.environ.get('RVT_MEP_HALFTONE', '0') != '1': return False
+    return cid in ARCH_STRUCT_CATS or (cats.get(cid) or {}).get('parent') in ARCH_STRUCT_CATS
 
 def _hatch_w(doc, scale):
     """fill-pattern (hatch) line width: Revit draws pattern lines with pen 1 of the model pen table at the view scale (private 1:20/1:50
@@ -792,6 +806,8 @@ class ViewDrawer:
                 if self.vis.pfilters[ev['phase_filter']]['presentation'][PHASE_IDX[st_]] == 2:
                     pov = self.doc.get('phase_overrides', {}).get(PHASE_IDX[st_])
             ov = res.overrides(eid, cid, fovs, pov, self.system_override(eid, cid))
+            if not (ov or {}).get('halftone') and discipline_halftone(v, cid, self.doc['categories']):
+                ov = dict(ov or {}, halftone=True); self.stats['discipline_halftone'] += 1
             if info['cls'] == 'RbsWireCurve' and v['kind'] == 'plan' and os.environ.get('RVT_WIRES', '1') == '1':
                 try:
                     wp_ = self.wire_prims(eid, O, Mv, res, ov)
