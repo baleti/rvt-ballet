@@ -1838,6 +1838,9 @@ def _delete(ed, eid):
         _nm = ("'m_dbDrawingId': EID(%d)" % int(eid), "'m_ownerDBViewId': EID(%d)" % int(eid))
         _left = [int(k2[0]) for k2, r2 in _xc.get_x(ed.src)['recs'].items() if k2[1] == 'Viewport' and int(k2[0]) not in ids and any(n in str(r2.get('fields')) for n in _nm)]
         if _left: raise EditError('element %d: viewport(s) %s name it but are not part of the delete set this editor reproduces (Revit removes them with the sheet); nothing was changed' % (eid, _left[:5]))
+        _tok = 'EID(%d)' % int(eid)      # c6x-rvtwrite item 163b (ESCAPE): Facades 2024 DBDrawing 3652 was accepted as 2 ids while DBViewProject 3651 still named it (raw-dangling 1). Refuse when any surviving record of another class names the drawing
+        _named = [int(k2[0]) for k2, r2 in _xc.get_x(ed.src)['recs'].items() if int(k2[0]) not in ids and k2[1] not in ('InitialViewSettings', 'ScheduleInstanceBaseOnSheetsTracker') and _tok in str(r2.get('fields'))]
+        if _named: raise EditError('element %d: record(s) %s still name this drawing and are not part of the delete set this editor reproduces; nothing was changed' % (eid, _named[:5]))
         un = []
         for i in ids:
             if cl(i) == 'Viewport':
