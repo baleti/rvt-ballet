@@ -28,7 +28,7 @@ async def run():
         import rvtedit
         log = rvtedit.Edit(src).g.e.trace(1363937)[3]; ps = [l[4] for l in log if l[1] == 'ModelPath.m_path']
         assert ps == ['C:/second/much_longer_name_b.rvt'], ps
-        r = await c.post('/api/m/m/restore', json={'backup': j['backup'], 'confirm': True}); assert r.status == 200, await r.text(); assert sha(src) == h0
+        r = await c.post('/api/m/m/restore', json={'n': 0, 'confirm': True}); assert r.status == 200, await r.text(); assert sha(src) == h0
     assert sha(src) == h0; assert not [f for f in os.listdir(_T) if f.endswith(('.tmp', '.part'))]
     print('OK')
 if not os.path.exists(SRC) or not save.SaveSessions().available: print('skip')

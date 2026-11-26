@@ -215,6 +215,7 @@ def make_app(models):
         except Exception: body = {}
         if mid in saves.busy: return web.json_response({'ok': False, 'code': 'locked', 'error': 'a save of this model is in progress'}, status=423)
         if not isinstance(body, dict) or body.get('confirm') is not True: raise web.HTTPBadRequest(text='restore overwrites the file: confirm=true required')
+        if set(body) - {'n', 'confirm'}: raise web.HTTPBadRequest(text='restore takes only n (backup number, 0 = newest) and confirm; unknown key(s) %s, nothing restored' % sorted(set(body) - {'n', 'confirm'}))      # a stray key such as backup=<path> was ignored and the NEWEST backup was restored
         n = body.get('n', 0)
         if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n < 10 ** 6: raise web.HTTPBadRequest(text='n (backup number) must be a non-negative integer')      # a negative n indexed the backup list from the end
         if not saves.available or not src: return web.json_response({'ok': False, 'code': 'unavailable', 'error': 'saving is not available'}, status=501)
