@@ -29,3 +29,11 @@ def test_wrong_colour_still_counts(tmp_path):
     pdf(b, [((20, 100, 180, 100), (0, 0, 0))])
     r = sc.compare(a, b)
     assert r['matched'] > 0.99 and r['col_any'] < 0.01 and r['col_equal'] < 0.01
+
+
+def test_width_any_at_overlap(tmp_path):
+    a, b = str(tmp_path / "r.pdf"), str(tmp_path / "o.pdf")
+    d = pymupdf.open(); p = d.new_page(width=200, height=200); p.draw_line((20, 100), (180, 100), width=1.8); d.save(a)
+    d = pymupdf.open(); p = d.new_page(width=200, height=200); p.draw_line((20, 100.3), (180, 100.3), width=1.8); p.draw_line((20, 100), (180, 100), width=0.36); d.save(b)
+    r = sc.compare(a, b)
+    assert r["w_any"] > 0.99
