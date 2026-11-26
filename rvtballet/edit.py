@@ -539,6 +539,7 @@ def _move_wall_with_hosted(ed, o):
         if old is None: os.environ.pop('RVTEDIT_MOVE_WALL_DEPS', None)
         else: os.environ['RVTEDIT_MOVE_WALL_DEPS'] = old
     for p in parents: ed.move(p, o['dx'], o['dy'], o['dz'])      # nested assembly logic moves the parent's sub-components (Trf only); the off-wall check still refuses perpendicular moves
+    MOVE_EXTRA.extend(sorted((hosted | kids | set(parents)) - {eid}))      # c6x-rvtread 416: the hosted instances' records change too; declare them so the product verify does not flag them as undeclared (2025 SAVE AS verify_failed 'changed el:802675')
 
 
 def _grp_refuse(ed, o):
