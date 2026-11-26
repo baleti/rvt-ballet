@@ -567,6 +567,16 @@ class Annotations:
         return out
 
 
+
+def tag_of_link_room(f, tagged):
+    """a room tag whose tagged room lives in a linked model resolves here to the RvtLinkInstance itself, whose parameters would print the link's
+    name ('Architecture Model' x11 on 2024 Snowdon Electrical E205). The linked room is not readable from this file and Revit's PDFs of the
+    sample set (link not loaded) print nothing for these tags, so they are skipped. RVT_TAG_LINKROOM_SKIP=0 prints them (old)."""
+    if os.environ.get('RVT_TAG_LINKROOM_SKIP', '1') != '1' or tagged in (None, INVALID, -1): return False
+    try: r = f.rec(tagged)
+    except Exception: return False
+    return bool(r) and r.get('class') == 'RvtLinkInstance'
+
 class Tags:
     """IndependentTag / RoomTag / SpaceTag / AreaTag: tag family symbol (saved graphics + labels) at the head position, paper size x scale,
     labels filled with the tagged element's parameter values (instance, then type)."""
@@ -767,6 +777,8 @@ class Tags:
             # above the head location = head + offset)
             if off and pos: pos = (np.asarray(pos, float) + np.asarray(off, float)).tolist()
         if pos is None: return []
+        if tag_of_link_room(self.f, tagged):
+            self.d.stats['tag_link_room_skipped'] += 1; return []
         vs = getattr(self.d, '_vis_elems', None)
         if r['class'] in ('IndependentTag', 'BeamSystemTag') and vs is not None and tagged not in (None, INVALID, -1) and tagged not in vs and self.f.rec(tagged):
             self.d.stats['tag_hidden_host'] += 1; return []           # the tagged element is not shown in this view (outside the range / crop volume, hidden)
