@@ -46,6 +46,20 @@ class T(unittest.TestCase):
             self.assertEqual(r.returncode, 1, r.stdout)
             self.assertIn('no partition record', r.stdout)
 
+    def test_empty_stream_found(self):
+        # a rfa with an empty Global/History (or Formats/Latest, Global/ContentDocuments, Global/PartitionTable, RevitPreview4.0) used to pass the audit
+        import olefile
+        sys.path.insert(0, ROOT)
+        from rvtx import cfbw
+        o = olefile.OleFileIO(SRC[0]); S = {'/'.join(x): o.openstream('/'.join(x)).read() for x in o.listdir()}
+        for k in ('Global/History', 'Formats/Latest', 'RevitPreview4.0'):
+            with tempfile.TemporaryDirectory() as d:
+                T = dict(S); T[k] = b''
+                with open(os.path.join(d, 'x.rfa'), 'wb') as f: f.write(cfbw.write_rfa(T))
+                r = self.run_cli(d)
+                self.assertEqual(r.returncode, 1, (k, r.stdout))
+                self.assertIn('is empty', r.stdout)
+
     def test_global_elemtable_flip_found(self):
         import olefile
         with tempfile.TemporaryDirectory() as d:

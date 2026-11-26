@@ -92,6 +92,11 @@ def audit(f):
         bfi = o.openstream('BasicFileInfo').read()
         if not bfi: bad.append('BasicFileInfo empty')
         elif re.search(r'(?:[/\\]home[/\\]|[A-Za-z]:[/\\]|\w[/\\]\w)', bfi.decode('utf-16le', 'replace')): bad.append('BasicFileInfo carries a host path (absolute or relative) (pre-fix output: re-lift)')
+        _req = {'BasicFileInfo', 'Contents', 'Formats/Latest', 'Global/ContentDocuments', 'Global/DocumentIncrementTable', 'Global/ElemTable', 'Global/History', 'Global/Latest', 'Global/PartitionTable', 'PartAtom', 'RevitPreview4.0', 'TransmissionData'}   # present and non-empty in 1195/1195 local rfa
+        for _n in sorted(_req - names): bad.append('stream %s missing' % _n)
+        if not any(x.startswith('Partitions/') for x in names): bad.append('no Partitions/* stream')
+        for _n in sorted(names):
+            if o.get_size(_n) == 0: bad.append('stream %s is empty' % _n)
         _m = _idcheck(o)
         if _m: bad.append(_m)
         for s in sorted(names):
