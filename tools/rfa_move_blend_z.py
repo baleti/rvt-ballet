@@ -60,6 +60,10 @@ def main(a):
         if not zt - zb > TOL: raise SE.Refused('top %r not above bottom %r' % (zt, zb))
         if abs((nt - nb) - (zt - zb)) > TOL: raise SE.Refused('not a rigid vertical move: new depth %r vs old %r (a depth change regenerates derived geometry)' % (nt - nb, zt - zb))
         if abs(nb - zb) < 1e-12: raise SE.Refused('new bottom equals the current one: nothing to change')
+        # c6x-opusfams 2026-11-26 (item 31): the Z flag byte (FLAG_AT) is NOT a constant 'moved' bit. Every Revit-made pair that sets 0x08 moved UP by more than the depth
+        # from a bottom >= 0 (0.4 -> 2.0, 0.0 -> 1.6; 2020-2026); Revit 2024 pairs with a smaller move write 0x00 (bottom -0.328 -> 0.172) or 0x04 (-0.328 -> -1.0), so
+        # outside that class our output would differ from Revit's in a flag of unknown meaning: refuse
+        if zb < 0 or nb <= zt: raise SE.Refused('only an upward move by more than the depth from a bottom >= 0 is measured (Z flag byte rule unknown otherwise): bottom %r -> %r, top %r' % (zb, nb, zt))
         nbody = patch_body(body, zb, zt, nb, nt, W)
         i, r, log, q = s.trace(eid)
         # c6x-opusfams 2026-11-26 (item 26): header and R slots are found by POSITION (measured on all 14 Revit-made pairs + a bottom-0.0 pair),

@@ -52,6 +52,14 @@ try:
             so, zo, ho, ro = parts(out, EIDS[y]); sr, zr, hr, rr = parts(z0b, EIDS[y]); dz = [o for o in range(len(zo)) if zo[o] != zr[o]]
             ok = ho == hr and ro == rr and all(any(struct.unpack_from('<d', zo, d0)[0] != struct.unpack_from('<d', zr, d0)[0] and abs(struct.unpack_from('<d', zo, d0)[0] - struct.unpack_from('<d', zr, d0)[0]) <= 1e-12 * max(1.0, abs(struct.unpack_from('<d', zr, d0)[0])) for d0 in range(max(0, o - 7), min(o, len(zo) - 8) + 1)) for o in dz)
         print('PASS' if ok else 'FAIL', y, 'z0 (bottom 0.0)'); fails += not ok
+    # negative bottom / move smaller than the depth (Revit 2024 pairs fq2024_neg: -0.328084 -> 0.171916, fq2024_neg2: -> -1.0, depth 1.3): Revit writes Z flag 0x00 / 0x04,
+    # not the 0x08 the tool sets: must be refused (accepted before item 31, output flag differed from Revit's)
+    for k, nb, nt in (('neg', '0.171916', '1.471916'), ('neg2', '-1.0', '0.3')):
+        f = os.path.join(FX, 'fq2024_%s_a.rfa' % k)
+        if os.path.exists(f):
+            before = open(f, 'rb').read(); o2 = os.path.join(td, k + '.rfa'); rc = T.main([f, o2, '2917', nb, nt])
+            ok = rc == 2 and not os.path.exists(o2) and open(f, 'rb').read() == before
+            print('PASS' if ok else 'FAIL', '2024', k, 'refused (flag rule unmeasured)'); fails += not ok
     # hexagon / circle profiles: Revit also changes non-ulp data there (a small integer, a -2 -> 0 value): must stay refused
     for k in ('hx', 'ci'):
         f = os.path.join(FX, 'fq2024_%s_a.rfa' % k)
