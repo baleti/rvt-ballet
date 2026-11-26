@@ -207,8 +207,27 @@ def family_foreign_refs(path,new_ids,exists,seed_max,W):
                 if nm=='std::pair< ElementId, ForeignElemRef >.first' and e-o==W: k=int.from_bytes(T['rec'][o:e],'little')
                 elif nm=='ForeignElemRef.m_id' and e-o==W and k is not None: pairs.append((k,int.from_bytes(T['rec'][o:e],'little'))); k=None
             out+=foreign_ref_errors(n,pairs,exists,seed_max)
+            # c6x-opusfams 2026-11-26 (OPUS-FAMS 31z10, VM Revit 2022 gu_guid FAIL vs gu_control PASS): the content GUID has copies in
+            # Global/ContentDocuments and Global/Latest; changing only the Family's copy -> 'Some families have become unusable'
+            gd=[bytes(T['rec'][o:e]) for nm,o,e,_ in T['log'] if nm=='FamilyDocument.m_contentDocGUID' and e-o==16]
+            if gd and gd[0]!=b'\0'*16:
+                for gn in ('Global/ContentDocuments','Global/Latest'):
+                    if gd[0] not in _global_raw(path,gn): out.append('family %d content GUID %s missing from %s (VM: families become unusable, OPUS-FAMS 31z10)'%(n,gd[0].hex(),gn))
         del g; _gc.collect()
     return out
+_GRAW={}
+def _global_raw(path,name):
+    if (path,name) not in _GRAW:
+        import cfb as _cfb
+        s=_cfb.CFB(open(path,'rb').read()).streams().get(name)
+        if s is None: _GRAW[(path,name)]=b''
+        else:
+            P=rvtw.Stream(s.data).payload; i=P.find(rvtw.GZ); raw=b''
+            while i>=0:
+                try: m,end=rvtw.read_member(P,i); raw+=m; i=P.find(rvtw.GZ,end)
+                except Exception: i=P.find(rvtw.GZ,i+1)
+            _GRAW[(path,name)]=raw
+    return _GRAW[(path,name)]
 _WCACHE={}
 def walk_all(info):
     k=id(info)
