@@ -19,3 +19,14 @@ class T(unittest.TestCase):
             r = self.run_cli(d)
             self.assertEqual(r.returncode, 1, r.stdout)
             self.assertIn('Formats/Latest', r.stdout)
+
+    def test_global_elemtable_flip_found(self):
+        import olefile
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'x.rfa'); shutil.copy(SRC[0], p)
+            o = olefile.OleFileIO(p, write_mode=True)
+            b = bytearray(o.openstream('Global/ElemTable').read()); b[len(b) // 2] ^= 0x40
+            o.write_stream('Global/ElemTable', bytes(b)); o.close()
+            r = self.run_cli(d)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn('Global/ElemTable', r.stdout)
