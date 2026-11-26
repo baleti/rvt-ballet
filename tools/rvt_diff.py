@@ -93,7 +93,7 @@ def diff(fa, fb, want_fields=True, maxrec=200, ids=()):
                 pa, la, fa_ = field_log(ma, eid); pb, lb, fb_ = field_log(mb, eid)
                 da, db = {k: v for k, v, s, e in fa_}, {k: v for k, v, s, e in fb_}; off = {k: s for k, v, s, e in fa_}
                 row['class_len'] = [la, lb]
-                row['fields'] = [{'field': k, 'off': off.get(k), 'old': fmt(da.get(k)), 'new': fmt(db.get(k))} for k in list(dict.fromkeys(list(da) + list(db))) if da.get(k) != db.get(k)][:40]
+                row['fields'] = [{'field': k, 'off': off.get(k), 'old': fmt(da.get(k)), 'new': fmt(db.get(k))} for k in list(dict.fromkeys(list(da) + list(db))) if da.get(k) != db.get(k)][:int(__import__('os').environ.get('RVTDIFF_MAXFIELDS', '40'))]
             except Exception as e: row['field_error'] = str(e)[:100]
         rep['changed'].append(row)
     return rep
