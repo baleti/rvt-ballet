@@ -10,7 +10,7 @@ H = os.path.dirname(os.path.abspath(__file__)); R = os.path.join(H, '..'); sys.p
 from rvtballet import segedit as SE
 import rfa_move_blend_z as T
 FX = os.path.expanduser('~/scratch-c6xof/fx')
-EIDS = {'2022': 2815, '2023': 2906, '2024': 2917, '2025': 2928, '2026': 2939}      # the blend of each Revit-made pair
+EIDS = {'2020': 7429, '2021': 2750, '2022': 2815, '2023': 2906, '2024': 2917, '2025': 2928, '2026': 2939}      # the blend of each Revit-made pair
 P = {(y, k): (os.path.join(FX, 'fm%s_%s_a.rfa' % (y, k)), os.path.join(FX, 'fm%s_%s_b.rfa' % (y, k))) for y in EIDS for k in ('p1', 'p2')}
 P = {yk: ab for yk, ab in P.items() if all(os.path.exists(x) for x in ab)}
 if ('2024', 'p2') not in P: print('skip'); sys.exit(0)
@@ -49,11 +49,11 @@ try:
         before = open(a, 'rb').read(); rc = T.main(args)
         ok = rc == 2 and (args[1] == a or not os.path.exists(args[1])) and open(a, 'rb').read() == before
         print('PASS' if ok else 'FAIL', 'refusal', why); fails += not ok
-    o22 = os.path.join(FX, 'fm2020_p2_a.rfa')
-    if os.path.exists(o22) and '2020' not in T.YEARS:
+    o22 = os.path.expanduser('~/rvt-samples/rac_basic_sample_family-2019.rfa')
+    if os.path.exists(o22) and '2019' not in T.YEARS:
         before = open(o22, 'rb').read(); rc = T.main([o22, os.path.join(td, 'r22.rfa'), '1', '2.0', '3.3'])
         ok = rc == 2 and not os.path.exists(os.path.join(td, 'r22.rfa')) and open(o22, 'rb').read() == before
-        print('PASS' if ok else 'FAIL', 'refusal unmeasured year 2020'); fails += not ok
+        print('PASS' if ok else 'FAIL', 'refusal unmeasured year 2019 (Autodesk sample)'); fails += not ok
 finally:
     shutil.rmtree(td, ignore_errors=True)
 print('RESULT', 'FAIL' if fails else 'PASS'); sys.exit(1 if fails else 0)

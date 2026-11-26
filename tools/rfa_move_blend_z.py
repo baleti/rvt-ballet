@@ -15,7 +15,7 @@ import sys, os, struct, zlib
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from rvtballet import segedit as SE
 
-YEARS = {'2022', '2023', '2024', '2025', '2026'}      # 2025/2026 added 2026-11-26: Revit-made 2025/2026 pairs fm202x_p1/p2 show the same 3060-byte Z layout and slots
+YEARS = {'2020', '2021', '2022', '2023', '2024', '2025', '2026'}      # 2025/2026 added 2026-11-26: Revit-made 2025/2026 pairs fm202x_p1/p2 show the same 3060-byte Z layout and slots
 # per id width: Z item length, bottom slots, top slots, flag byte (bit 0x08; the 4 bytes 7..4 before it measured ffffffff in every pair; the byte 3 before is 00 or 01)
 LAYOUTS = {8: dict(zlen=3060, bot=(48, 96, 2308, 2482, 2656, 2830, 3004), top=(72, 120, 2134), flag=159),      # 2024/2025/2026 pairs
            4: dict(zlen=2924, bot=(44, 92, 2188, 2358, 2528, 2698, 2868), top=(68, 116, 2018), flag=139)}       # 2023 pairs (4-byte ids: 4 bytes earlier, 116 B less before the vertex block)
