@@ -1030,7 +1030,19 @@ def _move_roof(ed, o):
     if len(_tr) != 1: raise EditError('roof/floor %d: sketch plane %d transform layout not witnessed; refused, nothing changed' % (eid, sp))
     _B = _body(ed, sp); plan.append((sp, [(q[2], 24, _st.pack('<3d', *[x + y for x, y in zip(_st.unpack_from('<3d', _B, q[2]), d)])) for q in (_vp[0], _tr[0])]))
     hdrs = []
+    def _stub_only(e):      # 2021/2022: sketch line zone records are 18-byte field-less stubs; Revit's twin opm_flmv21_255165 then leaves the line's header outline stale too
+        zs = g.locate(e)['zone']
+        if not zs or e == eid: return False
+        dec = g.e.m.dec
+        for st, ln in zs:
+            dec.log = []; dec.trace = True
+            try: dec.record(g.bj, st, False)
+            except Exception: return False
+            if dec.log: return False
+        return True
+    stubs = {e for e in lines if _stub_only(e)}
     for e in [eid, s] + lines:
+        if e in stubs: continue
         T = g.template(e); h = bytearray(T['hdr']); f = [(a, b) for n, a, b, v in T['hlog'] if n == 'Outline.m_minmax' and b - a == 48]
         if len(f) != 1: raise EditError('roof/floor %d: element %d header outline not found; refused, nothing changed' % (eid, e))
         v = _st.unpack_from('<6d', h, f[0][0]); _st.pack_into('<6d', h, f[0][0], *[x + d[i % 3] for i, x in enumerate(v)]); hdrs.append((e, bytes(h)))
@@ -1044,6 +1056,7 @@ def _move_roof(ed, o):
             dec = g.e.m.dec; dec.log = []; dec.trace = True
             try: dec.record(g.bj, st, False)
             except Exception as x: raise EditError('roof/floor %d: zone record of %d does not decode (%s); refused, nothing changed' % (eid, e, str(x)[:80]))
+            if not dec.log: continue      # field-less stub zone record (2021/2022 sketch lines, 18 bytes): Revit's twin opm_flmv21_255165 leaves it byte-equal
             n = 0
             for l in dec.log:
                 o = l[2] - st
