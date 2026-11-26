@@ -19,3 +19,23 @@ def test_e101_level_heads_not_clipped(monkeypatch):
     monkeypatch.setenv("RVT_DATUM_NOCLIP", "0")
     s0 = sheet_svg(dec, 624550, doc, log=lambda *a: None)
     assert all("clip-path=\"url(#vpd" in g[1] for g in re.findall(r"<g data-view=\"(\d+)\" data-datums=\"1\"([^>]*)>", s0))
+
+
+ARCH = (glob.glob(os.path.expanduser("~/rvt-research/corpus/2021/*Arch_Link*.rvt")) or [""])[0]
+
+
+@pytest.mark.skipif(not os.path.exists(ARCH), reason="public sample not present")
+def test_arch_link_datums_clip_at_active_annotation_crop(monkeypatch):
+    """2021 Arch Link A2: Revit hides the Roof / Parapet heads outside views whose annotation crop is active (266485 / 266496 / 279756);
+    266063 has it off and stays unclipped."""
+    from rvtsheets.decode import Decoder
+    from rvtsheets.compose import sheet_svg
+    dec = Decoder(ARCH); doc = dec.doc()
+    s = sheet_svg(dec, 266837, doc, log=lambda *a: None)
+    g = dict(re.findall(r"<g data-view=\"(\d+)\" data-datums=\"1\"([^>]*)>", s))
+    on = [vid for vid in ("266485", "266496", "279756") if vid in g]
+    assert on and all("url(#vpa" in g[vid] for vid in on)
+    if "266063" in g: assert "clip-path" not in g["266063"]
+    monkeypatch.setenv("RVT_DATUM_ANNOCLIP", "0")
+    g0 = dict(re.findall(r"<g data-view=\"(\d+)\" data-datums=\"1\"([^>]*)>", sheet_svg(dec, 266837, doc, log=lambda *a: None)))
+    assert all("clip-path" not in g0[vid] for vid in on)
