@@ -24,7 +24,7 @@ print('PH saved', flush=True)
 
 
 def test_kill_edit_phase():
-    fs = glob.glob(os.path.expanduser('~/rvt-research/corpus/%s/*Construction-DefaultMetric.rte' % Y))
+    fs = glob.glob(os.path.expanduser('~/rvt-research/corpus/%s/%s' % (Y, os.environ.get('KILL_GLOB', '*Construction-DefaultMetric.rte'))))
     if not fs: print('skip: no %s template' % Y); return
     T = tempfile.mkdtemp(prefix='kt_'); TMP = T + '/tmp'; os.makedirs(TMP)
     env = dict(os.environ, RVTBALLET_EDIT_BACKEND='rvtedit', SAVEGATE_JOURNAL=T + '/j', SAVEGATE_CACHE=T + '/c', KT_GATE=T + '/gate.json', TMPDIR=TMP)
