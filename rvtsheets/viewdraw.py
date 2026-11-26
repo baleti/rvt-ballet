@@ -346,7 +346,7 @@ def wrap_text(txt, width, em, name, bold=False, break_words=False, italic=False)
             t = (line + ' ' + w) if line else w
             if line and wd(t) > width: out.append(line); line = w
             else: line = t
-            if break_words and wd(line) > width * float(os.environ.get("RVT_WRAP_BREAK_RATIO", "1.0")) and os.environ.get("RVT_WRAP_BREAKWORD", "0") == "1":      # off by default: splits Snowdon Electrical tag words Revit keeps (F11, SWITCHBOARD) and does not yet match M601 Retu / rn
+            if break_words and wd(line) > width * float(os.environ.get("RVT_WRAP_BREAK_RATIO", "1.0")) and (break_words == 'note' or os.environ.get("RVT_WRAP_BREAKWORD", "0") == "1"):      # off by default: splits Snowdon Electrical tag words Revit keeps (F11, SWITCHBOARD) and does not yet match M601 Retu / rn
                 # a word wider than the label by itself: Revit breaks it between characters (2022 rme_basic M601 duct tags: Retu / rn)
                 if os.environ.get("RVT_WRAP_DBG"): print("WRAPDBG", repr(line), round(wd(line) / width, 3), round(width, 5), name, flush=True)
                 while len(line) > 1 and wd(line) > width:
@@ -358,15 +358,19 @@ def wrap_text(txt, width, em, name, bold=False, break_words=False, italic=False)
 
 
 
-NOTE_BORDER_OFFSET = 5.0 / 64.0 / 12.0       # Revit's default text Leader/Border Offset, paper feet
-
-
 def note_wrap_width(width, cls='TextNote'):
-    """paper width a text note's words wrap in: the stored m_lineWidth less the border offset on both sides (2022 rme M601: 'Turning Vanes at
-    Elbows' 216.7 pt does not fit Revit's 223.5 pt note, 'Greater Than 475 L/s;' 192.2 pt does; bounds 6.8-30.2 pt from two notes, 2 x 5/64" = 11.25 pt).
-    RVT_NOTE_WRAP_MARGIN=0 wraps at the full width (old); labels (TagNote) unchanged."""
+    """paper width a text note's words wrap in: k x the stored m_lineWidth, k = 0.964 (RVT_NOTE_WRAP_K). Revit measures text a few percent wider
+    than the PDF glyphs it prints; three 2022 rme M601 notes bound k: 'Turning Vanes at Elbows' 216.7 pt does not fit the 223.5 pt note (k < .970),
+    'Retu' 41.6 pt fits the 43.4 pt note while 'Retur' 48.1 does not (k >= .959), 270.6 pt note k in (.888, .983]. A constant 2 x 5/64 in border
+    margin fits the wide notes but not the narrow one. RVT_NOTE_WRAP_MARGIN=0 wraps at the full width (old); labels (TagNote) unchanged."""
     if cls != 'TextNote' or os.environ.get('RVT_NOTE_WRAP_MARGIN', '1') != '1' or not width: return width
-    return max(width - 2 * NOTE_BORDER_OFFSET, width * 0.5)
+    return width * float(os.environ.get('RVT_NOTE_WRAP_K', '0.964'))
+
+
+def note_breaks_words(cls='TextNote'):
+    """a text note word wider than the note's wrap width breaks between characters (2022 rme M601 duct notes 'Return / Air / Flow': Revit prints
+    'Retu' / 'rn'); tag labels keep the separate RVT_WRAP_BREAKWORD switch (off: Snowdon E202 labels keep F11 / F12 whole). RVT_NOTE_BREAKWORD=0 off."""
+    return cls == 'TextNote' and os.environ.get('RVT_NOTE_BREAKWORD', '1') == '1'
 
 def pot_points(rec):
     """vertices (model feet) of a PathOfTravel's m_curveLoop (straight curves: origin + dir * param)"""
@@ -1783,7 +1787,7 @@ class ViewDrawer:
         x = (Mv @ np.asarray(fl.get('m_baseVec') or [1, 0, 0], float))[:2].tolist()
         from .sheet import SheetComposer
         wid = (fl.get('m_lineWidth') or 0) * scale
-        wid_w = note_wrap_width(fl.get('m_lineWidth') or 0, cls) * scale      # wrap inside the border offsets (wid itself still places the box)
+        wid_w = note_wrap_width(fl.get('m_lineWidth') or 0, cls) * scale      # wrap width (Revit measures text wider than it prints); wid still places the box
         ind = gfx.rtf_indents(raw) if raw is not None and os.environ.get('RVT_RTF_INDENT', '1') == '1' else None
         if ind is not None and len(ind) != len(txt.split('\n')): ind = None
         lst = gfx.rtf_list_lines(raw) if ind is not None and os.environ.get('RVT_RTF_LIST', '1') == '1' else None
@@ -1804,10 +1808,10 @@ class ViewDrawer:
                 l_ = bool(lst and lst[k_])
                 ws = [para]
                 avail = wid_w - tw(max(t_, 0)) - (tab_ft * scale if l_ else 0.0)          # list item text starts one tab after the number
-                if wid and para and not fl.get('m_bNoWrapping'): ws = wrap_text(para, max(avail, wid_w * 0.2), size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold'))).split('\n')
+                if wid and para and not fl.get('m_bNoWrapping'): ws = wrap_text(para, max(avail, wid_w * 0.2), size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')), break_words=('note' if note_breaks_words(cls) else False)).split('\n')
                 outl += ws; indl += [tw(t_)] * len(ws); lstl += [l_] * len(ws)
             txt = '\n'.join(outl)
-        elif wid and txt and not fl.get('m_bNoWrapping'): txt = wrap_text(txt, wid_w, size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')))
+        elif wid and txt and not fl.get('m_bNoWrapping'): txt = wrap_text(txt, wid_w, size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')), break_words=('note' if note_breaks_words(cls) else False))
         runs = None
         if raw is not None and os.environ.get('RVT_VIEWTEXT_RUNS', '1') == '1':
             try: runs = _carry_runs(gfx.rtf_text(raw), gfx.rtf_styled(raw), txt)
