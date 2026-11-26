@@ -341,3 +341,28 @@ def test_gridless_minimum_body_pitch(layout):
     p = s.prims(1, (0, 0))
     assert texts(p)[0]['origin'][1] - texts(p)[2]['origin'][1] == pytest.approx(.01*1.917)
     assert lines(p) == []
+
+
+def _hlines(p):
+    return sorted({round(l['pts'][0][1], 9) for l in lines(p) if abs(l['pts'][0][1] - l['pts'][1][1]) < 1e-12})
+
+
+def test_trebuchet_rows_use_their_own_pitch(layout, monkeypatch):
+    # Revit 2024 PDF, Snowdon title block revision schedule: Trebuchet MS 9 pt rows 18.4265 pt = 2.0474 x size (Arial 1.917); fixed height 0.4 ft
+    # holds 19 Trebuchet rows (we drew 20 at the Arial pitch)
+    s, d, rows = layout
+    tre = (.01, 'Trebuchet MS', False)
+    d.update(body_h=.001, fixed=True, height=.4, fonts={k: tre for k in ('m_titleTextTypeId', 'm_headerTextTypeId', 'm_bodyTextTypeId')})
+    ys = _hlines(s.prims(1, (0, 0)))
+    assert ys[-1] - ys[-2] == pytest.approx(.01 * 2.0474)
+    assert len(ys) == 19
+    monkeypatch.setenv('RVT_SCHED_ROWFONT', '0')
+    ys = _hlines(s.prims(1, (0, 0)))
+    assert ys[-1] - ys[-2] == pytest.approx(.01 * 1.917) and len(ys) == 20
+
+
+def test_arial_rows_keep_1917(layout):
+    s, d, rows = layout
+    d.update(body_h=.001, fixed=True, height=.4)
+    ys = _hlines(s.prims(1, (0, 0)))
+    assert ys[-1] - ys[-2] == pytest.approx(.01 * 1.917) and len(ys) == 20
