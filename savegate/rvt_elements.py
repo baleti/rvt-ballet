@@ -11,6 +11,8 @@ def _geom_one(a):
     try:
         r = G.element_geometry(p, eid)
         return eid, '|' + json.dumps([r.get('class'), r.get('confidence'), r.get('bbox'), r.get('transform')], default=repr, sort_keys=True) + '|' + hashlib.sha1(json.dumps(r.get('solids'), default=repr, sort_keys=True).encode()).hexdigest()
+    except MemoryError:      # c6x-opusfams 2026-11-26: the same '|ERR MemoryError' on both sides hid that element's geometry from the compare: fail the snapshot (save refuses as too big)
+        raise
     except Exception as e:
         return eid, '|ERR ' + type(e).__name__
 
