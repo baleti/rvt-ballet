@@ -165,16 +165,16 @@ def _save_as(doc, new_bytes, dest, manifest, overwrite, verify):
             backup = make_backup(dest, doc.cfg.backup_keep, doc.cfg.backup_max_bytes)
             atomic.commit_temp(tmp, dest)
         else:
+            if os.name != 'nt':      # c6x-rvtwrite 119: a NEW file gets the normal umask mode, not mkstemp's private 0600
+                um = os.umask(0); os.umask(um)
+                try: os.chmod(long_path(tmp), 0o666 & ~um)
+                except OSError: pass
             atomic.link_new(tmp, dest)
     except FileExistsError:
         try: os.remove(long_path(tmp))
         except OSError: pass
         raise Exists('%s exists' % dest)
     except BaseException:
-            if os.name != 'nt':      # c6x-rvtwrite 119: a NEW file gets the normal umask mode, not mkstemp's private 0600
-                um = os.umask(0); os.umask(um)
-                try: os.chmod(long_path(tmp), 0o666 & ~um)
-                except OSError: pass
         try: os.remove(long_path(tmp))
         except OSError: pass
         raise
