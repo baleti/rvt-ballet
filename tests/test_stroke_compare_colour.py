@@ -37,3 +37,12 @@ def test_width_any_at_overlap(tmp_path):
     d = pymupdf.open(); p = d.new_page(width=200, height=200); p.draw_line((20, 100.3), (180, 100.3), width=1.8); p.draw_line((20, 100), (180, 100), width=0.36); d.save(b)
     r = sc.compare(a, b)
     assert r["w_any"] > 0.99
+
+
+def test_strokes_off_the_page_are_ignored(tmp_path):
+    """Revit keeps off-sheet viewport content in its PDFs (2023 rst_advanced S164618): it must not count as missing"""
+    a, b = str(tmp_path / "r.pdf"), str(tmp_path / "o.pdf")
+    d = pymupdf.open(); p = d.new_page(width=200, height=200); p.draw_line((20, 100), (180, 100), width=0.5); p.draw_line((20, -300), (180, -300), width=0.5); d.save(a)
+    d = pymupdf.open(); p = d.new_page(width=200, height=200); p.draw_line((20, 100), (180, 100), width=0.5); d.save(b)
+    r = sc.compare(a, b)
+    assert r["matched"] > 0.99 and r["revit_len"] < 200

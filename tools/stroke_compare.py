@@ -97,6 +97,17 @@ def _match(S, T, tol, shift=(0.0, 0.0), k=6, same=None):
     return out
 
 
+def _on_page(S, path, page=0):
+    """samples inside the page only: Revit's PDFs keep viewport content that lies off the sheet (2023 rst_advanced S164618: 70 pct of its
+    stroke length at y < 0), which no one sees"""
+    if S is None: return None
+    r = pymupdf.open(path)[page].rect; p = S['p']
+    k = (p[:, 0] >= r.x0 - 1) & (p[:, 0] <= r.x1 + 1) & (p[:, 1] >= r.y0 - 1) & (p[:, 1] <= r.y1 + 1)
+    if k.all(): return S
+    if not k.any(): return None
+    return dict({n: S[n][k] for n in ('p', 'w', 'c', 'a', 'wt', 'd')}, cols=S['cols'])
+
+
 def raster_share(path, page=0):
     """share of the page covered by images: Revit 2022+ rasterises the whole sheet into tiles when it holds a shaded view, so its strokes
     are only the vector overlay and 'extra' is meaningless there"""
@@ -111,7 +122,7 @@ def compare(revit_pdf, ours_pdf, tol=0.71):
 
 
 def _compare(revit_pdf, ours_pdf, tol):
-    R = sample(segments(revit_pdf)); O = sample(segments(ours_pdf))
+    R = _on_page(sample(segments(revit_pdf)), revit_pdf); O = _on_page(sample(segments(ours_pdf)), ours_pdf)
     if R is None or O is None: return {'error': 'no strokes', 'revit_n': 0 if R is None else len(R['p']), 'ours_n': 0 if O is None else len(O['p'])}
     # global shift: median offset of direction-free nearest matches within 3 pt
     d, i = cKDTree(O['p']).query(R['p'], distance_upper_bound=3.0); ok = np.isfinite(d)
