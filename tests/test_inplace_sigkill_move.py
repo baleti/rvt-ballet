@@ -4,11 +4,11 @@ S = os.path.expanduser("~/rvt-research/write-lab/scenes/classtests/2024_writer_c
 if not os.path.exists(S): print("skipped"); sys.exit(0)
 BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin", "rvt-ballet")
 sha = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()
-CASES = [(signal.SIGKILL, d) for d in (int(x) for x in os.environ.get("SK_DELAYS", "5,30,60,80,90,94,97,99,101,104").split(","))]
+CASES = [(signal.SIGKILL, d) for d in (float(x) for x in os.environ.get("SK_DELAYS", "5,30,60,80,90,94,97,99,101,104").split(","))]
 T = tempfile.mkdtemp(); fails = []
 try:
     for sg, delay in CASES:
-        D = "%s/%s_%d" % (T, sg.name, delay); os.makedirs(D); P = D + "/ip.rte"; shutil.copy(S, P); before = sha(P)
+        D = "%s/%s_%s" % (T, sg.name, delay); os.makedirs(D); P = D + "/ip.rte"; shutil.copy(S, P); before = sha(P)
         open(D + "/gate.json", "w").write(chr(123) + chr(34) + "rvt" + chr(34) + ": " + chr(123) + chr(34) + "2024" + chr(34) + ": " + chr(34) + "open" + chr(34) + chr(125) + chr(125))
         env = dict(os.environ, SAVEGATE_JOURNAL=D + "/j", SAVEGATE_CACHE=D + "/c", RVTBALLET_ALLOW_OVERWRITE="1", SAVEGATE_GATE=D + "/gate.json")
         p = subprocess.Popen([BIN, "edit", P, "--in-place", "--move", "301563", "0.5", "0.25", "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, start_new_session=True)
