@@ -228,7 +228,7 @@ class Datums:
                 # no stored bubble end: head at the right end (Commercial building section, West elevation levels) unless the datum's origin sits exactly at one envelope end
                 # (Commercial Mezzanine, envelope u -45.2 .. 0): the head is there (left end in the North elevation and the wall section, right end in the building section)
                 if not (abs(hi) < 1e-6 and abs(lo) > 1e-6 and os.environ.get('RVT_LVLHEAD') != 'right'): uv0, uv1 = uv1, uv0
-            if r['class'] == 'Grid' and grid_ext is None and v.get('kind') == 'plan' and os.environ.get('RVT_SCOPEBOX_EXT', '1') == '1':
+            if r['class'] == 'Grid' and grid_ext is None and (v.get('kind') == 'plan' or (v.get('kind') == 'section' and not e and os.environ.get('RVT_SCOPEBOX_EXT_SECTION', '1') == '1')) and os.environ.get('RVT_SCOPEBOX_EXT', '1') == '1':      # sections too (Snowdon Plumbing P300 Rear Wall: grid 1..8 heads 1 in of paper past the box)
                 # a grid governed by a scope box (its 3D extents = the box) runs past the box by the view's annotation offset x scale, like a datum
                 # reaching a crop region (Revit 2024 PDF, Snowdon HVAC L3 at 1/8": grid lines 72.0 pt = 1 in on paper longer at BOTH ends than the box;
                 # Structural L2, same offsets but no scope box: no extension). Measured at one scale only: 1 in on paper vs annotation offset not separable.
