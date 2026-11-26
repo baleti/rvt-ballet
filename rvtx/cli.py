@@ -47,6 +47,19 @@ def pre2017_refused(fmt, experimental):
     return str(fmt).isdigit() and int(fmt) < 2017 and not experimental
 
 
+def _audit_written(out, families):
+    """offline structural audit (tools/rfa_streamaudit.audit) of every written .rfa; a finding marks the manifest entry known_bad so the run warns instead of silently shipping a damaged family"""
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools'))
+        import rfa_streamaudit as A
+    except Exception: return
+    for e in families:
+        r = e.get('rfa') or {}
+        if r.get('status') != 'written' or not r.get('file'): continue
+        try: bad = A.audit(os.path.join(out, r['file']))
+        except Exception as ex: bad = ['audit crashed: %s' % str(ex)[:60]]
+        if bad: r['audit_findings'] = bad[:5]; r['known_bad'] = r.get('known_bad') or 'offline audit: ' + '; '.join(bad[:2])[:200]
+
 def known_bad_files(families):
     """relative paths of written .rfa whose manifest entry carries known_bad"""
     return sorted((e['rfa'].get('file') or '') for e in families if (e.get('rfa') or {}).get('known_bad') and e['rfa'].get('status') == 'written')
@@ -382,6 +395,7 @@ def _main(argv=None):
                 r = e.get('rfa') or {}
                 if r.get('status') == 'error': r['likely_cause'] = 'source_damaged'
                 elif r.get('status') == 'written': r['from_damaged_source'] = True      # lifted, but the project file had damaged members: not proven identical to an undamaged lift      # the failure text alone (e.g. 'no embedded document') hides that the project file itself is damaged
+        _audit_written(a.out, res['families'])
         write_json(os.path.join(a.out, 'families', 'manifest.json'), res['families']); safepath.clear_incomplete(a.out)
         stale = safepath.stale_rfa(a.out, res['families'])
         bad = known_bad_files(res['families'])
