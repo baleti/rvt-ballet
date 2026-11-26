@@ -60,6 +60,12 @@ try:
             before = open(f, 'rb').read(); o2 = os.path.join(td, k + '.rfa'); rc = T.main([f, o2, '2917', nb, nt])
             ok = rc == 2 and not os.path.exists(o2) and open(f, 'rb').read() == before
             print('PASS' if ok else 'FAIL', '2024', k, 'refused (flag rule unmeasured)'); fails += not ok
+    # item 32: bottom 0.0 -> 1.35 (depth 1.3) passed the e648b5a guard, but Revit's own state 1.35/2.65 (pair fq2024_b135) has flag 0x00, not the 0x08 the tool writes: refused
+    f = os.path.join(FX, 'fq2024_z0_a.rfa'); fb = os.path.join(FX, 'fq2024_b135_b.rfa')
+    if os.path.exists(f) and os.path.exists(fb):
+        before = open(f, 'rb').read(); o2 = os.path.join(td, 'b135.rfa'); rc = T.main([f, o2, '2917', '1.35', '2.65'])
+        ok = rc == 2 and not os.path.exists(o2) and open(f, 'rb').read() == before
+        print('PASS' if ok else 'FAIL', '2024 z0 -> 1.35 refused (Revit flag 0x00 there)'); fails += not ok
     # hexagon / circle profiles: Revit also changes non-ulp data there (a small integer, a -2 -> 0 value): must stay refused
     for k in ('hx', 'ci'):
         f = os.path.join(FX, 'fq2024_%s_a.rfa' % k)

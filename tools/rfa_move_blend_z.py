@@ -63,7 +63,11 @@ def main(a):
         # c6x-opusfams 2026-11-26 (item 31): the Z flag byte (FLAG_AT) is NOT a constant 'moved' bit. Every Revit-made pair that sets 0x08 moved UP by more than the depth
         # from a bottom >= 0 (0.4 -> 2.0, 0.0 -> 1.6; 2020-2026); Revit 2024 pairs with a smaller move write 0x00 (bottom -0.328 -> 0.172) or 0x04 (-0.328 -> -1.0), so
         # outside that class our output would differ from Revit's in a flag of unknown meaning: refuse
-        if zb < 0 or nb <= zt: raise SE.Refused('only an upward move by more than the depth from a bottom >= 0 is measured (Z flag byte rule unknown otherwise): bottom %r -> %r, top %r' % (zb, nb, zt))
+        # item 32 (Revit 2024 boundary pairs): the flag is a function of the final STATE, not of the move: 0x04 iff bottom + top < 0 (n07/n06), but 0x08 is NOT 'bottom >= depth'
+        # (1.35/2.65 -> 0x00, 1.6/2.9, 1.7/3.0, 2.0/3.3 -> 0x08, all depth 1.3; rule unknown). The tool always writes 0x08, so only the measured 0x08 region is admitted:
+        # source bottom >= 0 with flag clear, depth 1.3, new bottom in [1.6, 2.0] (every VM-proven pair: 0.4 -> 2.0 and 0.0 -> 1.6, 2020-2026)
+        if zb < 0 or body[Lz['flag']] & 0x0C or abs((zt - zb) - 1.3) > 1e-9 or not (1.6 - 1e-9 <= nb <= 2.0 + 1e-9):
+            raise SE.Refused('Z flag byte is only measured for depth 1.3 and a new bottom in [1.6, 2.0] from a clear-flag source with bottom >= 0: bottom %r -> %r, top %r' % (zb, nb, zt))
         nbody = patch_body(body, zb, zt, nb, nt, W)
         i, r, log, q = s.trace(eid)
         # c6x-opusfams 2026-11-26 (item 26): header and R slots are found by POSITION (measured on all 14 Revit-made pairs + a bottom-0.0 pair),
