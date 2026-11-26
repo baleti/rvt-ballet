@@ -1775,6 +1775,8 @@ def _delete(ed, eid):
         import rvt_xcache
         needle = 'EID(%d)' % int(eid); kids = [int(k2[0]) for k2, r2 in rvt_xcache.get_x(ed.src)['recs'].items() if k2[1] == 'FamilyInstance' and int(k2[0]) != int(eid) and ("'m_superInstanceId': " + needle) in str(r2.get('fields')) and int(k2[0]) not in getattr(ed, '_deleted_ids', ())]
         if kids: raise EditError('element %d has %d nested sub-instance(s) (%s): Revit deletes them with it and this editor does not cascade them; nothing was changed' % (eid, len(kids), kids[:5]))
+        wn = [int(k2[0]) for k2, r2 in rvt_xcache.get_x(ed.src)['recs'].items() if k2[1] == 'SWall' and needle in str(r2.get('fields')) and int(k2[0]) not in getattr(ed, '_deleted_ids', ())]      # c6x-rvtwrite item 166 (ESCAPE): Facades 2024 FamilyInstance 593207 was accepted as 1 id while SWalls 593193/593206 still name it (m_instId, curtain infill): dangling
+        if wn: raise EditError('element %d is still named by wall(s) %s (infill/inserts): Revit rewrites such walls and this editor cannot reproduce that; nothing was changed' % (eid, wn[:5]))
     if cls == 'Floor' and os.environ.get('RVTBALLET_DELETE_FLOOR_WALLREF') != '1':
         # c1x-rvtdel item 120: Site 2024 floor 1139521 is still named by walls 1139388/1139389 (field scan); a Revit-made wall delete rewrote exactly such a neighbour (join data, regenerated geometry), so a floor named by a wall is refused until a paired Revit floor delete shows the neighbour patch
         import rvt_xcache
