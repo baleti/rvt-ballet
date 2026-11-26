@@ -2111,5 +2111,7 @@ def _is_sheet(ed, eid):
 
 
 def struct_error():
+        _pn = {x: g.e.trace(x)[0] for x in (pl, holder) + tuple(tags)}      # c2x-opusmoves 2026-11-26: Snowdon Structural 2025 stores LevelRoomPlan 582607 and holder 4909 in Partitions/24, the room in /22; the backend edits one partition per save (was an IndexError in template())
+        if any(v != g.pn for v in _pn.values()): raise EditError('room %d: its cascade spans partitions (room in %s; %s): a delete across two partitions is not supported, refused; nothing was changed' % (eid, g.pn, ', '.join('%d in %s' % kv for kv in sorted(_pn.items()) if kv[1] != g.pn)))
     import struct
     return struct.error
