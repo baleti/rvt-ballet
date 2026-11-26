@@ -280,7 +280,7 @@ class Datums:
             if os.environ.get('RVT_GRID_DBG'): print('GRIDDBG', eid, repr(name), 'on_x', on_x, 'ext', {k: (round(x_, 2) if isinstance(x_, float) else x_) for k, x_ in e.items() if k in ('m_freeEnd', 'm_bubbleEnd', 'm_freeEnd3d', 'm_bubbleEnd3d', 'm_endBubbleOverrides')}, 'uv0', np.round(uv0, 2).tolist(), 'uv1', np.round(uv1, 2).tolist(), 'grid_ext', grid_ext is not None, file=sys.stderr)
             ends = [(uv0, uv0 - uv1)]
             if (e.get('m_endBubbleOverrides') or 0) & 1: ends.append((uv1, uv1 - uv0))
-            if r['class'] == 'Level': ends = [(uv1, uv1 - uv0)]
+            if r['class'] == 'Level': ends = gridhead.level_head_ends(uv0, uv1, e.get('m_endBubbleOverrides'), os.environ.get('RVT_LEVEL_BUBBLE_BITS', '1') == '1')      # per-view head ends (P303: left / none / right in three riser views)
             # head leader (ExtentElem.m_pLeader at the bubble end, m_pFreeEndLeader at the free end): the datum line runs end -> elbow -> anchor and the head sits at the anchor
             # (2026 rosetta level 'B.O. Footing': jog before the head)
             for key, bub in (('m_pLeader', True), ('m_pFreeEndLeader', False)):
@@ -301,6 +301,8 @@ class Datums:
                 if bub:
                     dd = q[2] - q[1]
                     ends = [(q[2], dd)] + ([(uv1, uv1 - uv0)] if (e.get('m_endBubbleOverrides') or 0) & 1 and r['class'] != 'Level' else [])
+                    if r['class'] == 'Level' and os.environ.get('RVT_LEVEL_BUBBLE_BITS', '1') == '1':      # the leader moves the default head; bit 3 still hides it, bit 0 still adds the free end
+                        b_ = int(e.get('m_endBubbleOverrides') or 0); ends = ([] if b_ & 8 else [(q[2], dd)]) + ([(uv0, uv0 - uv1)] if b_ & 1 else [])
             sym = self.f.eid(tf.get('m_familyTagId'))
             gb = (self.f.g.res.get(sym) or {}).get('bbox') if sym not in (None, INVALID) else None
             rad = float(gb[1][1]) if gb else 0.0                 # grid head symbol: circle centred on its origin, radius = bbox max y
