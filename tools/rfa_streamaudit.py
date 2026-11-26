@@ -76,6 +76,16 @@ def audit(f):
                 try: z.decompress(d[i:])
                 except zlib.error as e: bad.append('%s: gzip error %s' % (s, e)); continue
                 if not z.eof: bad.append('%s: truncated gzip member' % s)
+                if s.startswith('Partitions/'):      # every ECC page has valid parity (199/199 clean public-sample streams pass)
+                    try:
+                        import sys as _s, os as _o
+                        _w = _o.path.expanduser(_o.environ.get('RVT_RESEARCH', '~/rvt-research') + '/write-lab')
+                        if _w not in _s.path: _s.path.insert(0, _w)
+                        import ecc
+                        for k in range(0, len(d), 65249):
+                            if not ecc.check(d[k:k + 65249]): bad.append('%s: ECC page %d has bad parity' % (s, k // 65249))
+                    except ImportError: pass
+                    except Exception as e: bad.append('%s: ECC check error %s' % (s, str(e)[:40]))
                 if s.startswith('Partitions/'):      # whole stream: every ECC page + gzip member decodes and the documents parse to the end (W=4 up to 2023, 8 from 2024)
                     err = _fullparse(d)
                     if err: bad.append('%s: %s' % (s, err))

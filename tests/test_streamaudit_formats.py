@@ -53,3 +53,20 @@ class T(unittest.TestCase):
             o.write_stream('Global/DocumentIncrementTable', bytes(b)); o.close()
             r = self.run_cli(d)
             self.assertEqual(r.returncode, 1, r.stdout)
+
+    def test_ecc_parity_flip_found(self):
+        # flip a parity byte at the end of the last ECC page: the data decodes unchanged, only the parity check sees it
+        import olefile
+        try:
+            sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); import ecc  # noqa
+        except ImportError:
+            self.skipTest('no ecc module')
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'x.rfa'); shutil.copy(SRC[0], p)
+            o = olefile.OleFileIO(p, write_mode=True)
+            n = '/'.join([x for x in o.listdir() if x[0] == 'Partitions'][0])
+            b = bytearray(o.openstream(n).read()); b[-3] ^= 0x01
+            o.write_stream(n, bytes(b)); o.close()
+            r = self.run_cli(d)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn('ECC', r.stdout)
