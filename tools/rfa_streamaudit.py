@@ -46,6 +46,32 @@ def _fullparse(d):
     return None
 
 
+def _idcheck(o):
+    """8-byte-id format (2024+): the element ids of Global/ElemTable must all occur among the ids of the partition records (a foreign or mismatched Partitions stream is internally valid but fails here)."""
+    try:
+        sys_ = __import__('sys'); r = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for q in (r, os.path.expanduser('~/rvt-research')):
+            if q not in sys_.path: sys_.path.insert(0, q)
+        from rvtx import partition as PT
+        import rvt2text as T
+    except Exception: return None
+    try:
+        d = o.openstream('Global/ElemTable').read(); i = d.find(b'\x1f\x8b\x08')
+        et = zlib.decompressobj(31).decompress(d[i:])
+        if et[:2] != b'\x83\x05': return None
+        n = struct.unpack('<I', et[2:6])[0]
+        if len(et) < 6 + 40 * n: return None
+        ids = {int.from_bytes(et[6 + 40 * k:14 + 40 * k], 'little') for k in range(n)}
+        h = set()
+        for nm in ['/'.join(x) for x in o.listdir()]:
+            if nm.startswith('Partitions/'):
+                for doc in PT.parse_joined(T.joined(o.openstream(nm).read()), 8): h |= {x[0] for x in doc['H']}
+        h.discard(2 ** 64 - 1)
+    except Exception: return None
+    if ids - h: return 'ElemTable lists %d element ids that no partition record has (foreign or mismatched Partitions stream)' % len(ids - h)   # partitions may hold extra ids (190 in some public samples), so one direction only
+    return None
+
+
 def audit(f):
     bad = []
     try: o = olefile.OleFileIO(f)
@@ -65,6 +91,8 @@ def audit(f):
         bfi = o.openstream('BasicFileInfo').read()
         if not bfi: bad.append('BasicFileInfo empty')
         elif re.search(r'(?:[/\\]home[/\\]|[A-Za-z]:[/\\]|\w[/\\]\w)', bfi.decode('utf-16le', 'replace')): bad.append('BasicFileInfo carries a host path (absolute or relative) (pre-fix output: re-lift)')
+        _m = _idcheck(o)
+        if _m: bad.append(_m)
         for s in sorted(names):
             if s in ('Global/ElemTable', 'Global/Latest', 'Global/DocumentIncrementTable'):      # 8-byte header + one gzip member (1192/1192 public-sample files decode)
                 d = o.openstream(s).read(); i = d.find(b'\x1f\x8b\x08'); z = zlib.decompressobj(31)

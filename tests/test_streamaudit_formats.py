@@ -29,6 +29,23 @@ class T(unittest.TestCase):
             self.assertEqual(r.returncode, 1, r.stdout)
             self.assertIn('unallocated sector', r.stdout)
 
+    def test_foreign_partition_stream_found(self):
+        # Revit 2024 rejects this file (CArchiveException 126) while every stream is internally valid: only the id cross-check sees it
+        import olefile
+        same = [x for x in SRC if olefile.OleFileIO(x).get_size('Partitions/0') == olefile.OleFileIO(SRC[0]).get_size('Partitions/0')]
+        allf = sorted(glob.glob(os.path.join(ROOT, 'out', 'all', '2024', 'families', '*', '*.rfa')))
+        sz = olefile.OleFileIO(SRC[0]).get_size('Partitions/0')
+        donor = [x for x in allf if x != SRC[0] and olefile.OleFileIO(x).get_size('Partitions/0') == sz]
+        if not donor: self.skipTest('no equal-size donor')
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'x.rfa'); shutil.copy(SRC[0], p)
+            self.assertEqual(self.run_cli(d).returncode, 0)
+            dd = olefile.OleFileIO(donor[0]).openstream('Partitions/0').read()
+            o = olefile.OleFileIO(p, write_mode=True); o.write_stream('Partitions/0', dd); o.close()
+            r = self.run_cli(d)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn('no partition record', r.stdout)
+
     def test_global_elemtable_flip_found(self):
         import olefile
         with tempfile.TemporaryDirectory() as d:
