@@ -152,6 +152,12 @@ def test_category_owner_and_instance_filters(sched, modules):
     assert sched.rows({**d, 'category': annotation}) == [['annotation']]
 
 
+@pytest.fixture(autouse=True)
+def _centred_cell_text(monkeypatch):
+    # the layout tests pin rows and lines with text centred in its band; the cell baseline rule (RVT_SCHED_BASE) has its own test
+    monkeypatch.setenv('RVT_SCHED_BASE', '0')
+
+
 @pytest.fixture
 def layout(sched):
     font = (.01, 'Arial', False)
@@ -408,3 +414,20 @@ def test_spacer_row_and_hidden_outline(layout, monkeypatch):
     d.update(outline=0)
     p = s.prims(1, (0, 0))
     assert len([l for l in _vlines(p) if max(l['pts'][0][1], l['pts'][1][1]) <= -.1 + 1e-9 and min(l['pts'][0][1], l['pts'][1][1]) >= -.2 - 1e-9]) == 3
+
+
+
+def test_cell_text_baseline_above_band_bottom(layout, monkeypatch):
+    # Revit 2024 PDFs: a one-line cell's baseline sits 0.374 em above its band bottom for Arial and Trebuchet (we centred by font metrics)
+    from rvtsheets.schedule import CELL_BASE
+    monkeypatch.setenv('RVT_SCHED_BASE', '1')
+    s, d, rows = layout
+    for font, mid in (('Arial', 0.338), ('Trebuchet MS', 0.335)):
+        d['fonts'] = {k: (.01, font, False) for k in ('m_titleTextTypeId', 'm_headerTextTypeId', 'm_bodyTextTypeId')}
+        d.update(body_h=.1)
+        t = texts(s.prims(1, (0, 0)))[0]
+        em = .01 / .72
+        assert t['origin'][1] - mid * em == pytest.approx(-.1 + CELL_BASE * em)       # svg baseline = anchor - mid em
+    d.update(grid_lines=0)
+    t = texts(s.prims(1, (0, 0)))[0]
+    assert t['origin'][1] == pytest.approx(-.05)                                   # gridless lists keep the centred text (no evidence)

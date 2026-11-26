@@ -74,6 +74,9 @@ def heading_pitch(font):
 
 
 
+CELL_BASE = 0.374      # baseline of a one-line schedule cell above its band bottom, em (Revit 2024 PDFs Snowdon E000/E010/P402, 2022/2023 rme M701)
+
+
 def row_pitch(font):
     """body row pitch of a gridded schedule in type sizes: Arial 1.917 (Commercial 2020 Door Schedule, Snowdon 2024 Sheet Index: 17.25 pt at 9 pt),
     Trebuchet MS 2.0474 (Revit 2024 PDFs, Snowdon title block revision schedule: body 18.4265 pt at 9 pt and the heading row 27.64 pt at 13.5 pt,
@@ -523,16 +526,24 @@ class Schedules:
             if d.get('grid_lines') == 0: return
             gs_ = d['medium_gs'] if heavy == 'mid' and d.get('outline') and d.get('medium_gs') is not None and os.environ.get('RVT_SCHED_OUTLINE', '1') == '1' else d['outline_gs'] if heavy and d.get('outline') and d.get('outline_gs') is not None and os.environ.get('RVT_SCHED_OUTLINE', '1') == '1' else d['grid_gs']
             out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': gs_, 'cond': [], 'elem': sched_id, 'w_min': 0.457 if heavy is True and os.environ.get('RVT_SCHED_LW', '1') == '1' and (d.get('outline') or os.environ.get('RVT_SCHED_OLGAP', '1') != '1') else 0.0})      # Revit PDFs (pt widths): schedule outline 1.3 pt = 0.457 mm (Commercial Door Schedule verticals, Snowdon Sheet Index), inner grid 0.24 pt = 0.085 mm black
-        def text(s, x, yy, w, h, font, halign=1):
+        def text(s, x, yy, w, h, font, halign=1, title=False):
             size, name, bold = font
             pad = PAD_EM * size if PAD_EM else (LEFT_PAD if size < BIG_TEXT else LEFT_PAD_BIG)
+            em_ = size * self.em_k(d)
+            y_ = yy - h / 2
+            if not title and d.get('grid_lines', 1) != 0 and os.environ.get('RVT_SCHED_BASE', '1') == '1':
+                # a cell's text line sits on a baseline CELL_BASE em above the bottom of its band, whatever the font (Revit 2024 PDFs: Arial 9 pt rows
+                # 4.65 pt = 0.372 em, Trebuchet headings 0.376 em at 9 and 13.5 pt); centring by the font's metrics put Arial 0.25 pt low, Trebuchet 0.3-0.4 pt high
+                try: from .svg import BASE_OFF
+                except ImportError: BASE_OFF = {'trebuchet': (0, 0.335, 0), 'arial': (0, 0.338, 0)}      # svg's middle-anchor offsets (unit tests stub svg)
+                y_ = yy - h + (CELL_BASE + BASE_OFF['trebuchet' if 'trebuchet' in (name or '').lower() else 'arial'][1]) * em_
             size *= 0.72 * self.em_k(d)
-            out.append({'t': 'text', 'text': s, 'origin': [x + (w / 2 if halign == 1 else w - pad if halign == 2 else pad), yy - h / 2, 0], 'x': [1, 0, 0], 'size': size, 'font': name, 'bold': bold,
+            out.append({'t': 'text', 'text': s, 'origin': [x + (w / 2 if halign == 1 else w - pad if halign == 2 else pad), y_, 0], 'x': [1, 0, 0], 'size': size, 'font': name, 'bold': bold,
                         'halign': halign, 'valign': 1, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
         if d['show_title']:
             h = d['title_h']
-            if d.get('title_size') and d.get('header_rows'): text(d['title'], x0, y, W, h, (d['title_size'] / (0.72 * self.em_k(d)), 'Arial', 0))   # explicit cell text size (a schedule with a styled header section) is drawn at size / 0.72
-            else: text(d['title'], x0, y, W, h, d['fonts']['m_titleTextTypeId'])
+            if d.get('title_size') and d.get('header_rows'): text(d['title'], x0, y, W, h, (d['title_size'] / (0.72 * self.em_k(d)), 'Arial', 0), title=True)   # explicit cell text size (a schedule with a styled header section) is drawn at size / 0.72
+            else: text(d['title'], x0, y, W, h, d['fonts']['m_titleTextTypeId'], title=True)
             if d.get('grid_lines', 1) and os.environ.get('RVT_SCHED_FIT', '1') == '1':          # the title row is boxed by the grid (Revit Window Schedule export: lines at the title's top, left and right edges)
                 line((x0, y), (x0 + W, y), True); line((x0, y), (x0, y - h), True); line((x0 + W, y), (x0 + W, y - h), True); line((x0, y - h), (x0 + W, y - h), 'mid')
             y -= h
