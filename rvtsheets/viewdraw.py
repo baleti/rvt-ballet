@@ -357,6 +357,17 @@ def wrap_text(txt, width, em, name, bold=False, break_words=False, italic=False)
     return '\n'.join(out)
 
 
+
+NOTE_BORDER_OFFSET = 5.0 / 64.0 / 12.0       # Revit's default text Leader/Border Offset, paper feet
+
+
+def note_wrap_width(width, cls='TextNote'):
+    """paper width a text note's words wrap in: the stored m_lineWidth less the border offset on both sides (2022 rme M601: 'Turning Vanes at
+    Elbows' 216.7 pt does not fit Revit's 223.5 pt note, 'Greater Than 475 L/s;' 192.2 pt does; bounds 6.8-30.2 pt from two notes, 2 x 5/64" = 11.25 pt).
+    RVT_NOTE_WRAP_MARGIN=0 wraps at the full width (old); labels (TagNote) unchanged."""
+    if cls != 'TextNote' or os.environ.get('RVT_NOTE_WRAP_MARGIN', '1') != '1' or not width: return width
+    return max(width - 2 * NOTE_BORDER_OFFSET, width * 0.5)
+
 def pot_points(rec):
     """vertices (model feet) of a PathOfTravel's m_curveLoop (straight curves: origin + dir * param)"""
     cl = ob(rec['fields'].get('m_curveLoop')) or {}; pts = []
@@ -1772,6 +1783,7 @@ class ViewDrawer:
         x = (Mv @ np.asarray(fl.get('m_baseVec') or [1, 0, 0], float))[:2].tolist()
         from .sheet import SheetComposer
         wid = (fl.get('m_lineWidth') or 0) * scale
+        wid_w = note_wrap_width(fl.get('m_lineWidth') or 0, cls) * scale      # wrap inside the border offsets (wid itself still places the box)
         ind = gfx.rtf_indents(raw) if raw is not None and os.environ.get('RVT_RTF_INDENT', '1') == '1' else None
         if ind is not None and len(ind) != len(txt.split('\n')): ind = None
         lst = gfx.rtf_list_lines(raw) if ind is not None and os.environ.get('RVT_RTF_LIST', '1') == '1' else None
@@ -1791,11 +1803,11 @@ class ViewDrawer:
             for k_, (para, t_) in enumerate(zip(txt.split('\n'), ind)):
                 l_ = bool(lst and lst[k_])
                 ws = [para]
-                avail = wid - tw(max(t_, 0)) - (tab_ft * scale if l_ else 0.0)          # list item text starts one tab after the number
-                if wid and para and not fl.get('m_bNoWrapping'): ws = wrap_text(para, max(avail, wid * 0.2), size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold'))).split('\n')
+                avail = wid_w - tw(max(t_, 0)) - (tab_ft * scale if l_ else 0.0)          # list item text starts one tab after the number
+                if wid and para and not fl.get('m_bNoWrapping'): ws = wrap_text(para, max(avail, wid_w * 0.2), size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold'))).split('\n')
                 outl += ws; indl += [tw(t_)] * len(ws); lstl += [l_] * len(ws)
             txt = '\n'.join(outl)
-        elif wid and txt and not fl.get('m_bNoWrapping'): txt = wrap_text(txt, wid, size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')))
+        elif wid and txt and not fl.get('m_bNoWrapping'): txt = wrap_text(txt, wid_w, size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')))
         runs = None
         if raw is not None and os.environ.get('RVT_VIEWTEXT_RUNS', '1') == '1':
             try: runs = _carry_runs(gfx.rtf_text(raw), gfx.rtf_styled(raw), txt)
