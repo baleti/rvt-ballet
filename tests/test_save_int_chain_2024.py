@@ -20,7 +20,7 @@ async def run():
     async with TestClient(TestServer(server.make_app(models)), timeout=aiohttp.ClientTimeout(total=None)) as c:
         await c.get('/api/m/m/saveinfo')
         e = int(os.environ.get('INT_EID', '1441831')); prev = h0; backups = []; states = [h0]
-        for v in (0, 1, 0):      # value 0 changes the sample (stored 1), then back to 1, then 0 again: three real chained saves
+        for v in (V0, V1, V0):      # value 0 changes the sample (stored 1), then back to 1, then 0 again: three real chained saves
             r = await c.post('/api/m/m/edit', json={'op': 'set_num', 'eid': e, 'param': PARAM, 'value': v, 'kind': 'Int'}); assert r.status == 200, await r.text()
             r = await c.post('/api/m/m/save', json={}); j = await r.json(); assert r.status == 200, (v, r.status, j.get('code'))
             assert j['verify']['n_unexpected'] == 0, j['verify']; assert j.get('backup') and sha(j['backup']) == prev, 'backup is not the file as it was before this save'
@@ -32,7 +32,7 @@ async def run():
         await restore_state(states[1]); assert sha(src) == states[1], 'restore of the middle backup is not byte-identical to that state'
         await restore_state(h0); assert sha(src) == h0, 'restore of the first backup is not the original'
         # item 191: after restores the next edit+save must work on the RESTORED content (not a stale converted model): value 0 on the original (stored 1) is a real change again
-        r = await c.post('/api/m/m/edit', json={'op': 'set_num', 'eid': e, 'param': PARAM, 'value': 0, 'kind': 'Int'}); assert r.status == 200, await r.text()
+        r = await c.post('/api/m/m/edit', json={'op': 'set_num', 'eid': e, 'param': PARAM, 'value': V0, 'kind': 'Int'}); assert r.status == 200, await r.text()
         r = await c.post('/api/m/m/save', json={}); j = await r.json(); assert r.status == 200, (r.status, j.get('code'), j.get('error')); assert j['verify']['n_unexpected'] == 0, j['verify']
         assert sha(j['backup']) == h0, 'save after restore did not back up the restored original'; assert sha(src) != h0, 'save after restore changed nothing'; print('save after restore: reproduces state 1 byte-for-byte:', sha(src) == states[1])
     assert sha(src) == states[1]; assert not [f for f in os.listdir(_T) if f.endswith(('.tmp', '.part'))]
