@@ -52,6 +52,8 @@ def audit(f):
     except Exception as e: return ['ole: %s' % e]
     try:
         names = {'/'.join(x) for x in o.listdir()}
+        used = [i for i, v in enumerate(o.fat) if v != 0xFFFFFFFF]      # whole sectors after the last allocated one (600/600 local rfa have none)
+        if used and o.nb_sect - 1 - max(used) > 0: bad.append('%d unallocated sector(s) after the last used one' % (o.nb_sect - 1 - max(used)))
         try: ET.fromstring(o.openstream('PartAtom').read())
         except Exception as e: bad.append('PartAtom xml: %s' % e)
         t = o.openstream('TransmissionData').read() if 'TransmissionData' in names else b''

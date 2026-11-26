@@ -20,6 +20,15 @@ class T(unittest.TestCase):
             self.assertEqual(r.returncode, 1, r.stdout)
             self.assertIn('Formats/Latest', r.stdout)
 
+    def test_trailing_sectors_found(self):
+        with tempfile.TemporaryDirectory() as d:
+            for i, s in enumerate(SRC): shutil.copy(s, os.path.join(d, '%d.rfa' % i))
+            self.assertEqual(self.run_cli(d).returncode, 0)
+            with open(os.path.join(d, '0.rfa'), 'ab') as f: f.write(b'\0' * 4096)
+            r = self.run_cli(d)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn('unallocated sector', r.stdout)
+
     def test_global_elemtable_flip_found(self):
         import olefile
         with tempfile.TemporaryDirectory() as d:
