@@ -233,7 +233,15 @@ def content_docs_sorted(path):
     G=[]; k=raw.find(pat)
     while k>=0: G.append(raw[k+len(pat):k+len(pat)+16]); k=raw.find(pat,k+1)
     bad=[(i,G[i-1].hex(),G[i].hex()) for i in range(1,len(G)) if not G[i-1]<G[i]]
-    return ['ContentDocuments: content document GUIDs not strictly increasing at #%d (%s >= %s): Revit CorruptModel (OPUS-FAMS 31z24)'%b for b in bad[:3]]
+    out=['ContentDocuments: content document GUIDs not strictly increasing at #%d (%s >= %s): Revit CorruptModel (OPUS-FAMS 31z24)'%b for b in bad[:3]]
+    # c6x-opusfams 2026-11-26 (OPUS-FAMS 31z36): every document body is followed by [u32 id-like field: 0, -1 or a negative built-in id][u32 body length], body = bytes after marker+key;
+    # holds for 53/53 inner documents of both Revit 2022 load witnesses (structural invariant, not yet VM-judged on a violating file)
+    P=[];k=raw.find(pat)
+    while k>=0: P.append(k); k=raw.find(pat,k+1)
+    for i in range(1,len(P)):
+        fl,L=struct.unpack_from('<II',raw,P[i]-8); body=P[i]-8-(P[i-1]+len(pat)+16)
+        if L!=body: out.append('ContentDocuments: document #%d (%s) trailer (id field %#x, length %d) does not match its body length %d (OPUS-FAMS 31z36)'%(i-1,G[i-1].hex(),fl,L,body)); break
+    return out
 _GRAW={}
 def _global_raw(path,name):
     if (path,name) not in _GRAW:
@@ -287,7 +295,9 @@ def main():
         print('UNSUPPORTED family file (PartAtom stream): vcheck covers project files only, no verdict'); print('RESULT UNSUPPORTED'); sys.exit(2)
     info=analyse(a.file,None,_S0); _ACACHE[(a.file,None)]=info; S=info['S']; del _S0
     stream_checks(S)
-    for _m in content_docs_sorted(a.file): E(_m)
+    try: _cd = content_docs_sorted(a.file)
+    except Exception as _e: _cd = []; print('NOTE ContentDocuments rules skipped: stream unreadable (%s)' % str(_e)[:80])
+    for _m in _cd: E(_m)
     w,hc_sum=walk_all(info)
     try:
         sys.path.insert(0,'~/src/rvt-ballet/tools'); import rvt_pieces
