@@ -45,6 +45,18 @@ def parse(txt):
     r['opened'] = r['raw_ok'] and r['cmp'] == ('0', '0') and r['bboxnull'] is not None and 'CorruptModel' not in txt and not any('Repair' in d for d in r['dialogs'])
     return r
 
+CURVE_CLASSES = {'ModelLine', 'ModelArc', 'ModelEllipse', 'ModelNurbSpline', 'ModelHermiteSpline', 'ModelCurve', 'DetailLine', 'DetailArc',
+                 'DetailEllipse', 'DetailNurbSpline', 'DetailCurve', 'SymbolicCurve', 'CurveByPoints'}
+
+def bboxnull_new_curves_ok(c, o, allowed):
+    """c2x-opusadds 2026-11-26: a floor ADD (Revit 2022 rst_basic) adds 5 sketch ModelLines that have a null bounding box; Revit's own
+    Floor.Create witness raises BBOXNULL 360 -> 365 exactly like ours. The count rule may accept an INCREASE only when it is fully
+    explained by declared new curve elements present in the output (id allowed, absent from the control, CurveElement class).
+    A decrease, or an increase larger than the new curves, stays a FAIL."""
+    if c['bboxnull'] is None or o['bboxnull'] is None or o['bboxnull'] <= c['bboxnull']: return False
+    newc = [i for i in allowed if i not in c['eh'] and i in o['eh'] and o['ec'].get(i, '').split('/')[0] in CURVE_CLASSES]
+    return o['bboxnull'] - c['bboxnull'] <= len(newc)
+
 def volatile_flip_ok(why):
     """The 'differing ids proven volatile on the unedited control' rescue may turn a FAIL into PASS only when the differing ids were
     the ONLY reason: 'untouched elements: N differ outside allowed, 0 undeclared missing, 0 new'. c5x-opusdiag 2026-11-22: cases30
@@ -58,7 +70,7 @@ def verdict(c, o, exp, allowed, emit=print):
     if not c['raw_ok'] or not c['eh']: return 2, 'control did not produce a dump (%s): no verdict on the output' % c['err'][:120]
     if not c['opened']: return 2, 'control itself does not open clean (cmp %s bboxnull %s dialogs %s): sample not usable as a judge base' % (c['cmp'], c['bboxnull'], c['dialogs'])
     if not o['opened']: return 1, 'output open: result_ok=%s cmp=%s bboxnull=%s dialogs=%s err=%s' % (o['raw_ok'], o['cmp'], o['bboxnull'], o['dialogs'], o['err'][:160])
-    if o['bboxnull'] != c['bboxnull']: return 1, 'curve elements with a null bounding box: control %s, output %s' % (c['bboxnull'], o['bboxnull'])      # relative rule: some samples (2020 rme) carry 1510 by themselves
+    if o['bboxnull'] != c['bboxnull'] and not bboxnull_new_curves_ok(c, o, allowed): return 1, 'curve elements with a null bounding box: control %s, output %s' % (c['bboxnull'], o['bboxnull'])      # relative rule: some samples (2020 rme) carry 1510 by themselves
     nd = sorted(set(o['dialogs']) - set(c['dialogs'])); nf = sorted(set(o['failures']) - set(c['failures']))
     if nd: return 1, 'output shows dialogs the control does not: %s' % nd
     if nf: return 1, 'output shows non-warning failures the control does not: %s' % [x[:80] for x in nf[:3]]
