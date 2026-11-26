@@ -224,6 +224,18 @@ def datum_cat(ie):
         c = {'Level': -2000240, 'Grid': -2000220}[ie['cls']]
     return c
 
+
+def mirror_box_shift(q):
+    """rich text whose stored frame is mirrored in view coordinates (x cross y < 0: pretagging annotation of a mirrored / flipped instance,
+    2024 Snowdon E106 GFCI x9, 2023 rme E201 OS x21): Revit keeps the glyphs readable but its layout box stays on the stored y side, one box
+    height from where svg.text (upright frame, box below the origin) puts it, so the origin moves by -box_h along y. RVT_TEXT_MIRROR_BOX=0 off."""
+    yv_ = q.get('y'); xv_ = q.get('x')
+    if (yv_ is None or xv_ is None or 'rtf' not in q or not q.get('box') or os.environ.get('RVT_TEXT_MIRROR_BOX', '1') != '1'
+            or xv_[0] * yv_[1] - xv_[1] * yv_[0] >= -1e-9): return False
+    yu_ = np.asarray(yv_, float)[:2] / max(float(np.linalg.norm(yv_)), 1e-12)
+    q['origin'] = (np.asarray(q['origin'], float)[:2] - float(q['box'][1]) * yu_).tolist()
+    return True
+
 class _ScaledFont:
     """a substitute font whose advances are scaled to the missing font's (measured mean width ratio on typical Revit label strings)"""
     def __init__(self, f, k): self.f, self.k = f, k
@@ -813,6 +825,7 @@ class ViewDrawer:
                             q['size'] = (q.get('size') or 0.0078) * k_
                             for kk_ in ('box', 'text_box', 'text_off'):
                                 if q.get(kk_): q[kk_] = [a_ * k_ for a_ in q[kk_]]
+                        if mirror_box_shift(q): self.stats['text_mirror_box'] += 1
                 prims.append(q)
             under_occ = None
             wiregate_ = os.environ.get('RVT_OCC_WIREGATE', '1') == '1'
