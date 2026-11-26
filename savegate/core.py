@@ -178,7 +178,10 @@ def _save_as(doc, new_bytes, dest, manifest, overwrite, verify):
         try: os.remove(long_path(tmp))
         except OSError: pass
         raise
-    h = _finish_check(dest, new_bytes)
+    try: h = _finish_check(dest, new_bytes)
+    except OSError as e:      # c6x-rvtread 469: the rename already happened; save_as() would report 'nothing was written'
+        if isinstance(e, DiskError): raise
+        raise DiskError('the file %s WAS written but could not be read back to verify it (%s); check it before use' % (dest, e))
     if doc.journal: doc.journal.log('save_as_done', dest=dest, sha256=h)
     return SaveResult(True, dest, backup, len(new_bytes), h, rep, time.time() - t0, doc.version)
 
