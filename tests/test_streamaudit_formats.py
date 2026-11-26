@@ -107,3 +107,23 @@ class T(unittest.TestCase):
             r = self.run_cli(d)
             self.assertEqual(r.returncode, 1, r.stdout)
             self.assertIn('RevitPreview4.0', r.stdout)
+
+
+A17 = os.path.join(ROOT, 'out', 'all', '2017', 'families', 'Grid Heads', 'M_Grid Head - Circle1.rfa')
+B17 = os.path.join(ROOT, 'out', 'all', '2017', 'families', 'Callout Heads', 'M_Callout Head1.rfa')
+
+
+@unittest.skipUnless(os.path.exists(A17) and os.path.exists(B17), 'needs out/all/2017 public-sample rfa')
+class T17(unittest.TestCase):
+    def test_foreign_partition_stream_found_4byte(self):
+        import olefile
+        def run(d): return subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'rfa_streamaudit.py'), d], capture_output=True, text=True)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'x.rfa'); shutil.copy(A17, p)
+            self.assertEqual(run(d).returncode, 0)
+            donor = olefile.OleFileIO(B17).openstream('Partitions/60').read()
+            if len(donor) != olefile.OleFileIO(p).get_size('Partitions/60'): self.skipTest('sample set changed: donor size differs')
+            o = olefile.OleFileIO(p, write_mode=True); o.write_stream('Partitions/60', donor); o.close()
+            r = run(d)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn('no partition record', r.stdout)

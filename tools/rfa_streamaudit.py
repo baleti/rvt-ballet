@@ -47,7 +47,7 @@ def _fullparse(d):
 
 
 def _idcheck(o):
-    """8-byte-id format (2024+): the element ids of Global/ElemTable must all occur among the ids of the partition records (a foreign or mismatched Partitions stream is internally valid but fails here)."""
+    """The element ids of Global/ElemTable must all occur among the ids of the partition records (a foreign or mismatched Partitions stream is internally valid but fails here)."""
     try:
         sys_ = __import__('sys'); r = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         for q in (r, os.path.expanduser('~/rvt-research')):
@@ -58,15 +58,16 @@ def _idcheck(o):
     try:
         d = o.openstream('Global/ElemTable').read(); i = d.find(b'\x1f\x8b\x08')
         et = zlib.decompressobj(31).decompress(d[i:])
-        if et[:2] != b'\x83\x05': return None
         n = struct.unpack('<I', et[2:6])[0]
-        if len(et) < 6 + 40 * n: return None
-        ids = {int.from_bytes(et[6 + 40 * k:14 + 40 * k], 'little') for k in range(n)}
+        W = 8 if et[:2] == b'\x83\x05' else 4      # 2024+: 40-byte rows with 8-byte ids; 2017-2023: 28-byte rows with 4-byte ids
+        R = 40 if W == 8 else 28
+        if len(et) < 6 + R * n: return None
+        ids = {int.from_bytes(et[6 + R * k:6 + R * k + W], 'little') for k in range(n)}
         h = set()
         for nm in ['/'.join(x) for x in o.listdir()]:
             if nm.startswith('Partitions/'):
-                for doc in PT.parse_joined(T.joined(o.openstream(nm).read()), 8): h |= {x[0] for x in doc['H']}
-        h.discard(2 ** 64 - 1)
+                for doc in PT.parse_joined(T.joined(o.openstream(nm).read()), W): h |= {x[0] & ((1 << 8 * W) - 1) for x in doc['H']}
+        h.discard((1 << 8 * W) - 1)
     except Exception: return None
     if ids - h: return 'ElemTable lists %d element ids that no partition record has (foreign or mismatched Partitions stream)' % len(ids - h)   # partitions may hold extra ids (190 in some public samples), so one direction only
     return None
