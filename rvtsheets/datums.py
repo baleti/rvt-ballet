@@ -292,7 +292,12 @@ class Datums:
                 end_pt = uv1 if (r['class'] == 'Level' or not bub) else uv0
                 if not bub: end_pt = uv0 if r['class'] == 'Level' else uv1
                 if np.linalg.norm(np.asarray([q[2][0], end_pt[1]]) - end_pt) > 0.05 * max(np.linalg.norm(uv1 - uv0), 1.0) or abs(q[2][0] - end_pt[0]) > 0.05 * max(np.linalg.norm(uv1 - uv0), 1.0): continue        # the anchor is where the bubble end was: leader belongs to the other end / is stale otherwise
-                prims[-1]['pts'] = [(uv0 if end_pt is uv1 else uv1).tolist(), q[0].tolist(), q[1].tolist(), q[2].tolist()]
+                if os.environ.get('RVT_LEADER_SOLID', '1') == '1':
+                    # the leader (end -> elbow -> anchor) prints continuous: Revit 2020 rst_basic 'Section Wall' Level 2 / Ceiling are dashed up to the
+                    # jog and solid from the jog to the head; the level's line pattern applies to the datum line only
+                    prims[-1]['pts'] = [(uv0 if end_pt is uv1 else uv1).tolist(), q[0].tolist()]
+                    prims.append(dict(prims[-1], pts=[q[0].tolist(), q[1].tolist(), q[2].tolist()], style=dict(prims[-1]['style'], dash=None), part='leader'))
+                else: prims[-1]['pts'] = [(uv0 if end_pt is uv1 else uv1).tolist(), q[0].tolist(), q[1].tolist(), q[2].tolist()]
                 if bub:
                     dd = q[2] - q[1]
                     ends = [(q[2], dd)] + ([(uv1, uv1 - uv0)] if (e.get('m_endBubbleOverrides') or 0) & 1 and r['class'] != 'Level' else [])
@@ -317,6 +322,13 @@ class Datums:
                 prims += hp_
         return prims
 
+    def _styleless_solid(self, p):
+        """a head family's filled region stored without a graphics style but with the Solid fill pattern (2020-2023 rst_basic 'Level Head - Circle':
+        two quadrant faces gs None, pattern 3 'Solid fill', colour 0x1000000) prints black in Revit; style-less fills without a solid pattern stay hidden"""
+        if os.environ.get('RVT_HEAD_STYLELESS_FILL', '1') != '1' or p.get('gs') not in (None, -1): return False
+        pat = self.doc['fill_patterns'].get(p.get('pattern')) if p.get('pattern') not in (None, -1) else None
+        return bool(pat and pat.get('solid'))
+
     def head(self, sid, R, o, vals, eid, res, scale, level=False):
         out = []
         g = self.f.graphics(sid)
@@ -326,8 +338,10 @@ class Datums:
                 if p['t'] == 'line' and p.get('gs') not in (None, -1) and self.d.drawable_gs(p['gs']):     # not the family's reference lines
                     pts = gfx.transform_pts(p['pts'], R, o)
                     out.append({'t': 'line', 'pts': [q[:2] for q in pts], 'style': res.line(p.get('gs'), None, 'proj', eid, annotation=True), 'gs': p.get('gs'), 'elem': eid, 'layer': 'datum'})
-                elif p['t'] == 'fill' and p.get('loops') and p.get('gs') not in (None, -1) and self.d.drawable_gs(p['gs']):      # filled quadrants of the level head
-                    out.append({'t': 'fill', 'loops': [[q[:2] for q in gfx.transform_pts(l, R, o)] for l in p['loops']], 'color': p.get('color') or [0, 0, 0], 'elem': eid, 'layer': 'datum'})
+                elif p['t'] == 'fill' and p.get('loops') and ((p.get('gs') not in (None, -1) and self.d.drawable_gs(p['gs'])) or self._styleless_solid(p)):      # filled quadrants of the level head
+                    c_ = p.get('color')
+                    if not isinstance(c_, (list, tuple)): c_ = [c_ & 255, (c_ >> 8) & 255, (c_ >> 16) & 255] if isinstance(c_, int) and 0 <= c_ < 1 << 24 else [0, 0, 0]      # 0x1000000 = no colour set: black
+                    out.append({'t': 'fill', 'loops': [[q[:2] for q in gfx.transform_pts(l, R, o)] for l in p['loops']], 'color': c_, 'elem': eid, 'layer': 'datum'})
             if level and not any(p['t'] == 'fill' for p in coll) and any(p['t'] == 'line' and p.get('gs') in (None, -1) for p in coll):
                 # level head circle: cross through the centre and two black quadrants (NW, SE) - Revit's 'Level Head - Circle' (2020 Residential elevations);
                 # the cross lines are the family's style-less lines, the fills are not stored in the symbol graphics

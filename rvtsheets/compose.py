@@ -139,6 +139,7 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
             g = 70.0
             s.raw('<clipPath id="vpd%d"><rect x="%.3f" y="%.3f" width="%.3f" height="%.3f"/></clipPath>' % (k, a[0] - g, a[1] - g, b[0] - a[0] + 2 * g, b[1] - a[1] + 2 * g))
             clip = ' clip-path="url(#vp%d)"' % k; clip2 = ' clip-path="url(#vpd%d)"' % k
+            if os.environ.get('RVT_DATUM_NOCLIP', '1') == '1': clip2 = ''        # Revit does not clip datums at the viewport (2022 rme E101 riser elevations: level heads 140 mm right of the crop; Snowdon Electrical grid heads of overlapping views both print)
             # annotations (tags, dimensions, notes, legends) are clipped to the annotation crop (crop + offsets x scale), not to the model crop
             from .datums import Datums
             ar = Datums.annotation_rect(v, v.get('scale') or 100)
