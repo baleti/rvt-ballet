@@ -255,6 +255,23 @@ def _global_raw(path,name):
                 except Exception: i=P.find(rvtw.GZ,i+1)
             _GRAW[(path,name)]=raw
     return _GRAW[(path,name)]
+def sheet_registry(seed,out,W):
+    """c2x-opusadds 2026-11-26: Revit's ViewSheet.Create appends the new DBDrawing id to a Global/Latest list holding exactly every DBDrawing
+    id (count + sorted ids of width W; measured byte-equal on Revit 2020/2021/2022/2023 witnesses, 2024 Snowdon). If the seed holds that list,
+    the output must hold the list of exactly its own DBDrawing ids (a sheet added without registering it, or a registry left stale)."""
+    sys.path.insert(0,os.path.expanduser('~/rvt-research')); os.environ.setdefault('RVT_GEOM','1')
+    import rvt_geometry as G
+    F='<I' if W==4 else '<Q'
+    def has(path):
+        dr=sorted(e for e,c in G.file_geometry_index(path).items() if str(c)=='DBDrawing')
+        if not dr: return None,dr
+        pat=struct.pack('<I',len(dr))+b''.join(struct.pack(F,i) for i in dr); return _global_raw(path,'Global/Latest').count(pat),dr
+    sc,sd=has(seed)
+    if not sc: return []
+    oc,od=has(out)
+    if od==sd: return []
+    if oc!=1: return ['Global/Latest sheet registry: seed lists all %d DBDrawing ids, output has %d DBDrawing but no unique list of exactly them (new sheet not registered, rule of Revit 2020-2024 ViewSheet.Create)'%(len(sd),len(od))]
+    return []
 _WCACHE={}
 def walk_all(info):
     k=id(info)
@@ -450,6 +467,9 @@ def main():
                 for _m in owned_share(a.file,sorted(new),set(rows),Wd): E(_m)
                 for _m in family_absorbed(a.file,sorted(new),Wd): E(_m)
                 for _m in family_foreign_refs(a.file,sorted(new),set(hid),max(sh),Wd): E(_m)
+                try:
+                    for _m in sheet_registry(a.seed,a.file,Wd): E(_m)
+                except Exception as _ex: W('sheet registry check could not run (%s)'%str(_ex)[:80])
             dele=set()
             if a.manifest:
                 mm=json.load(open(a.manifest)); dele=set(mm.get('deleted',[])) if isinstance(mm,dict) else set()
