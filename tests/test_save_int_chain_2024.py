@@ -26,8 +26,15 @@ async def run():
             assert j['verify']['n_unexpected'] == 0, j['verify']; assert j.get('backup') and sha(j['backup']) == prev, 'backup is not the file as it was before this save'
             backups.append(j['backup']); prev = sha(src); states.append(prev); print('chained save value', v, 'ok, 0 unexpected diffs, backup == previous state')
         assert len(set(states)) >= 3, 'chained saves produced identical states'
-        r = await c.post('/api/m/m/restore', json={'backup': backups[1], 'confirm': True}); assert r.status == 200, await r.text(); assert sha(src) == states[1], 'restore of the middle backup is not byte-identical to that state'
-        r = await c.post('/api/m/m/restore', json={'backup': backups[0], 'confirm': True}); assert r.status == 200, await r.text(); assert sha(src) == h0, 'restore of the first backup is not the original'
+        async def restore_state(want):      # the API restores by number n (0 = newest); find the backup whose content is the wanted state (each restore adds a backup of the file it replaces)
+            bl = await (await c.get('/api/m/m/backups')).json(); n = next(b['n'] for b in bl if sha(b['path']) == want)
+            r = await c.post('/api/m/m/restore', json={'n': n, 'confirm': True}); assert r.status == 200, await r.text()
+        await restore_state(states[1]); assert sha(src) == states[1], 'restore of the middle backup is not byte-identical to that state'
+        await restore_state(h0); assert sha(src) == h0, 'restore of the first backup is not the original'
+        # item 191: after restores the next edit+save must work on the RESTORED content (not a stale converted model): value 0 on the original (stored 1) is a real change again
+        r = await c.post('/api/m/m/edit', json={'op': 'set_num', 'eid': e, 'param': PARAM, 'value': 0, 'kind': 'Int'}); assert r.status == 200, await r.text()
+        r = await c.post('/api/m/m/save', json={}); j = await r.json(); assert r.status == 200, (r.status, j.get('code'), j.get('error')); assert j['verify']['n_unexpected'] == 0, j['verify']
+        assert sha(j['backup']) == h0, 'save after restore did not back up the restored original'; assert sha(src) != h0, 'save after restore changed nothing'; print('save after restore: reproduces state 1 byte-for-byte:', sha(src) == states[1])
     assert sha(src) == h0; assert not [f for f in os.listdir(_T) if f.endswith(('.tmp', '.part'))]
     print('OK')
 if not os.path.exists(SRC) or not save.SaveSessions().available: print('skip')
