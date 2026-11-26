@@ -28,3 +28,5 @@ Revit does not verify payload integrity on open (measured 2026-11-26, Revit 2024
 | foreign PartAtom, TransmissionData, BasicFileInfo, Contents, DocumentIncrementTable, Formats/Latest, ContentDocuments, PartitionTable, History | not flagged | open; Revit regenerates PartAtom/BasicFileInfo; foreign Global/History is kept in the resave |
 | whole sectors appended after the last used one | flagged | not tested |
 Takeaway: neither check replaces the other. The audit catches light damage Revit ignores; Revit catches the one foreign-stream class (Global/Latest) the audit cannot.
+
+Rule for new audit checks: sweep them over client-scale real output (local only, aggregate counts) as well as the public samples before committing. Example: the gzip check of Global/ContentDocuments passed all 1192 public-sample rfa but flagged 6 of 1165 real nested-family outputs, because streams larger than one ECC page carry page headers inside the gzip data (fixed: strip the pages first; tests/test_streamaudit_formats.py::test_multipage_global_stream_valid_and_flip_found).
