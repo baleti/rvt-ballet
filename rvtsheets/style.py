@@ -21,6 +21,8 @@ def pen_mm(doc, pen, scale, annotation=False):
     # scale between two table columns: interpolate on log(scale) (?) ; beyond the table: the nearest column
     if scale <= cols[0][0]: return cols[0][1][pen - 1]
     if scale >= cols[-1][0]: return cols[-1][1][pen - 1]
+    if os.environ.get('RVT_PEN_COL', 'floor') == 'nearest' and os.environ.get('RVT_PEN_INTERP', '0') != '1':
+        return min(cols, key=lambda kc: abs(math.log(scale) - math.log(kc[0])))[1][pen - 1]
     if os.environ.get('RVT_PEN_INTERP', '0') != '1':        # Revit 2024 PDFs at 1:128 and 1:240 print table values only; floor vs nearest column not distinguishable there
         return [c for k, c in cols if k <= scale][-1][pen - 1]
     for (s0, a), (s1, b) in zip(cols, cols[1:]):
