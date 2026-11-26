@@ -71,7 +71,8 @@ if __name__ == '__main__':
     if GX.W != W or GA.W != W: raise SystemExit('REFUSED: base and witness id widths differ (%d/%d/%d); nothing written' % (W, GA.W, GX.W))
     if W != 4 and not os.environ.get('RVT_REPLAY_W8'): raise SystemExit('REFUSED: element ids are %d bytes, this tool is for 4-byte (2020-2023) files (lab: RVT_REPLAY_W8=1 for 2024+); nothing written' % W)
     IDF = g.IDF; tids = list(range(first, first + cnt))
-    if GA.nextid != first or GX.nextid != first + cnt: raise SystemExit('REFUSED: witness pair ids do not line up (A next %d, X next %d, expected %d/%d); nothing written' % (GA.nextid, GX.nextid, first, first + cnt))
+    gap = first - GA.nextid if os.environ.get('RVT_REPLAY4_GAP') else 0      # lab: Revit allocated and discarded ids before the add (2023 railing: 7)
+    if gap < 0 or GA.nextid + gap != first or GX.nextid != first + cnt: raise SystemExit('REFUSED: witness pair ids do not line up (A next %d, X next %d, expected %d/%d); nothing written' % (GA.nextid, GX.nextid, first, first + cnt))
     cls = [str(GX.template(t)['cls']) for t in tids]
     try: LG.check(GEO.file_geometry_index(base), GEO.file_geometry_index(X), first, [GX.template(t)[k] for t in tids for k in ('rec', 'hdr')])
     except AssertionError as e: raise SystemExit('REFUSED: %s; use a witness made by Revit from this same base; nothing written' % (e.args[0][0] if e.args and isinstance(e.args[0], tuple) else e,))
@@ -83,9 +84,9 @@ if __name__ == '__main__':
         _cf = g.best_triple(own_partition=True, by_created=True)[0]
         if eb != _cf: raise SystemExit('REFUSED: newest episode %d is not the newest creation episode %d of %s (pattern Revit drops); nothing written' % (eb, _cf, g.pn))
     if os.environ.get('RVT_REPLAY4_CF'): eb = g.best_triple(own_partition=True, by_created=True)[0]; print('lab: creation-episode triple', eb)
-    nids = [g.nextid + k for k in range(cnt)]; g.nextid += cnt
+    nids = [g.nextid + gap + k for k in range(cnt)]; gids = [g.nextid + k for k in range(gap)]; g.nextid += gap + cnt
     if nids[0] <= g.maxid: raise SystemExit('REFUSED: ElemTable counter would collide with an existing id; nothing written')
-    m = dict(zip(tids, nids))
+    m = dict(zip(list(range(GA.nextid, first)) + tids, gids + nids))      # gap ids keep their offset (unused, as in Revit's file)
     def remap(b):
         if all(k == v for k, v in m.items()): return bytes(b)
         pat = re.compile(b'|'.join(re.escape(struct.pack(IDF, k)) for k in m), re.S)
@@ -96,7 +97,7 @@ if __name__ == '__main__':
         if apply(xa, anc, lambda b: b) != xx: raise AssertionError('replay onto the witness base does not reproduce the witness')
     except AssertionError as e: raise SystemExit('REFUSED: witness Latest diff cannot be replayed safely (%s); nothing written' % (e,))
     print('Latest edits', len(anc), 'self-check byte-equal')
-    for t, nn in m.items():
+    for t, nn in zip(tids, nids):
         T = GX.template(t)
         rec = g.stamp(remap(T['rec'])); item = restamp(remap(T['item']), W); hdr = remap(T['hdr'])
         row = bytearray(remap(T['row'])); f2 = struct.unpack_from('<I', row, 16)[0]
