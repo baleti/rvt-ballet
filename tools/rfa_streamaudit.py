@@ -64,7 +64,7 @@ def audit(f):
         if not bfi: bad.append('BasicFileInfo empty')
         elif re.search(r'(?:[/\\]home[/\\]|[A-Za-z]:[/\\]|\w[/\\]\w)', bfi.decode('utf-16le', 'replace')): bad.append('BasicFileInfo carries a host path (absolute or relative) (pre-fix output: re-lift)')
         for s in sorted(names):
-            if s in ('Global/ElemTable', 'Global/Latest'):      # 8-byte header + one gzip member (1192/1192 public-sample files decode)
+            if s in ('Global/ElemTable', 'Global/Latest', 'Global/DocumentIncrementTable'):      # 8-byte header + one gzip member (1192/1192 public-sample files decode)
                 d = o.openstream(s).read(); i = d.find(b'\x1f\x8b\x08'); z = zlib.decompressobj(31)
                 try: z.decompress(d[i:] if i >= 0 else b'')
                 except zlib.error as e: bad.append('%s: gzip error %s' % (s, e)); continue

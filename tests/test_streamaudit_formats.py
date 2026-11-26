@@ -43,3 +43,13 @@ class T(unittest.TestCase):
             o.write_stream(n, bytes(b)); o.close()
             r = self.run_cli(d)
             self.assertEqual(r.returncode, 1, r.stdout)
+
+    def test_document_increment_table_flip_found(self):
+        import olefile
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'x.rfa'); shutil.copy(SRC[0], p)
+            o = olefile.OleFileIO(p, write_mode=True)
+            b = bytearray(o.openstream('Global/DocumentIncrementTable').read()); b[24] ^= 0x40  # inside the first gzip member; the non-gzip tail after it is not checkable
+            o.write_stream('Global/DocumentIncrementTable', bytes(b)); o.close()
+            r = self.run_cli(d)
+            self.assertEqual(r.returncode, 1, r.stdout)
