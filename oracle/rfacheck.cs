@@ -39,6 +39,7 @@ foreach (var path in Directory.GetFiles(dir, "*.rfa").OrderBy(x => x)) {
       try {
         var rsd = "C:/wl/rs___TAG__"; System.IO.Directory.CreateDirectory(rsd); var rsp = rsd + "/" + name;
         d.SaveAs(rsp, new SaveAsOptions { OverwriteExistingFile = true });
+        if ("__KEEPSAVE__" == "1") { try { File.Copy(rsp, outd + "\\rs_" + name, true); } catch { } }
         sb.AppendLine("RESAVE\t" + name + "\tok=True\tbytes=" + new System.IO.FileInfo(rsp).Length);
         var d2 = app.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(rsp), new OpenOptions());
         var pn = new System.Collections.Generic.List<string>(); foreach (FamilyParameter fp in d2.FamilyManager.Parameters) pn.Add(fp.Definition.Name);
