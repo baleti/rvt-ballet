@@ -761,7 +761,10 @@ class Tags:
             headloc = pos is None
             if pos is None: pos = (ob(fl.get('m_oTagOrientationCell')) or {}).get('m_headLocation')      # 2024 layout (Snowdon area tags)
             off = fl.get('m_tagOffset')
-            if headloc and os.environ.get('RVT_TAG_HEADLOC_NOOFF', '1') == '1': off = None      # the 2024 head location already includes the offset (Snowdon Plumbing P402 room tag 109: m_tagOffset 5.25 ft, Revit prints the tag at the head location)
+            if headloc and os.environ.get('RVT_TAG_HEADLOC_NOOFF', '1') == '1' and not (fl.get('m_bLeader') and os.environ.get('RVT_TAG_HEADLOC_LEADER', '1') == '1'): off = None
+            # the 2024 head location already includes the offset when the tag has no leader (Snowdon Plumbing P402 room tag 109: m_tagOffset 5.25 ft,
+            # Revit prints at the head location); a tag with a leader still adds it (P103 / P404 'Stair S4' / 'S2', m_bLeader 1: Revit prints 5.25 / 8.34 ft
+            # above the head location = head + offset)
             if off and pos: pos = (np.asarray(pos, float) + np.asarray(off, float)).tolist()
         if pos is None: return []
         vs = getattr(self.d, '_vis_elems', None)
