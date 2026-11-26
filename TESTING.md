@@ -9,3 +9,7 @@ Known limits at 2026-10-19: see RESULTS.md and NEEDS-FROM-TEST.md (VarSketch dec
 
 ## Revit VM open checks: queue wait is not a hang
 `oracle/rfacheck.py` takes the shared VM lock, a FIFO ticket queue (write-lab/campaign/vmq) that other jobs also use and that can be 25+ tickets deep (hours). A wrapper `timeout` that is shorter than the queue wait kills the job while it is still waiting and sends the retry to the back, which looks like a Revit hang with no output. Use a long timeout (6 h), small slices, and check `ls write-lab/campaign/vmq` before concluding a file hangs Revit.
+
+## Offline audit of every written .rfa (c2x-famlift, 2026-11-26)
+`rvt-extract` runs `tools/rfa_streamaudit.audit` on each .rfa it writes. A finding sets `rfa.audit_findings` and `rfa.known_bad` in the manifest (the run then warns). The audit checks: OLE structure, PartAtom/TransmissionData, gzip member CRCs of Contents, Partitions/*, Global/ElemTable, Global/Latest, Global/DocumentIncrementTable, ECC parity of every Partitions page, and (CLI over a folder, needs >= 3 same-length files) Formats/Latest and RevitPreview4.0 against their siblings.
+Measured on single-byte flips of one 2017 Autodesk sample (100 flips): 91 detected, 8 harmless (all streams unchanged), 1 miss in the preview before the preview check. Offline only: not proof that Revit opens the file; the Revit VM stays the judge. Unchecked: the non-gzip tail of Global/DocumentIncrementTable.
