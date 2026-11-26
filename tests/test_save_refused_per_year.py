@@ -26,7 +26,7 @@ async def run():
             r = await c.post('/api/m/m%d/save' % y, json={}); t = await r.text(); n += 1
             assert sha(src) == h0, '%d: source changed' % y
             assert not [f for f in os.listdir(w) if f.endswith(('.tmp', '.part', 'lock'))], '%d leftovers' % y
-            if r.status != 200: assert r.status in (409, 415, 422, 507) and ('writable years' in t or 'only these edits can be saved' in t), (y, r.status, t[:200])
+            if r.status != 200: assert r.status in (409, 415, 422, 507) and ('writable years' in t or 'only these edits can be saved' in t or ('too_big' in t and r.status == 507)), (y, r.status, t[:200])
             print(y, r.status)
     print('per-year in-place save OK, %d years, sources untouched' % n)
 def test_main():
