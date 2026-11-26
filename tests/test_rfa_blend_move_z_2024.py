@@ -3,14 +3,14 @@ Revit-made synthetic pairs (Generic Model template, one rectangular Blend 2917, 
 local files ~/scratch-c6xof/fx/fm2024_p{1,2}_{a,b}.rfa, skipped when absent):
   p2 (top centred over base): our Z item (with stamp), element header and R record are byte-equal to Revit's;
   p1 (off-centre top): header and R record byte-equal; Z item differs only in the 6 derived lengths + 2 normal components Revit recomputes to 1 ulp
-     (measured offsets 1103 1281 1289 1313 1321 1426 2598 2631 in the body) and in the stamp.
+     (2024: offsets 1103 1281 1289 1313 1321 1426 2598 2631 in the body; every year: each differing byte lies in a double within 1e-12 of Revit's) and in the stamp.
 Refusals (rc 2, no output written): a depth change (non-rigid), a non-blend element, the unchanged offsets, an existing output."""
 import os, sys, struct, tempfile, shutil
 H = os.path.dirname(os.path.abspath(__file__)); R = os.path.join(H, '..'); sys.path.insert(0, R); sys.path.insert(0, os.path.join(R, 'tools'))
 from rvtballet import segedit as SE
 import rfa_move_blend_z as T
 FX = os.path.expanduser('~/scratch-c6xof/fx')
-EIDS = {'2024': 2917, '2025': 2928, '2026': 2939}      # the blend of each Revit-made pair
+EIDS = {'2022': 2815, '2023': 2906, '2024': 2917, '2025': 2928, '2026': 2939}      # the blend of each Revit-made pair
 P = {(y, k): (os.path.join(FX, 'fm%s_%s_a.rfa' % (y, k)), os.path.join(FX, 'fm%s_%s_b.rfa' % (y, k))) for y in EIDS for k in ('p1', 'p2')}
 P = {yk: ab for yk, ab in P.items() if all(os.path.exists(x) for x in ab)}
 if ('2024', 'p2') not in P: print('skip'); sys.exit(0)
@@ -35,7 +35,12 @@ try:
         if k == 'p2':
             ok = zo == zr and so == sr
         else:
-            ok = bool(dz) and all(any(d <= o < d + 8 for d in P1_DERIVED) for o in dz)
+            def tiny(o):      # o lies inside a double that differs from Revit's by at most ~1 ulp (derived value Revit recomputes)
+                for d0 in range(max(0, o - 7), min(o, len(zo) - 8) + 1):
+                    u, v = struct.unpack_from('<d', zo, d0)[0], struct.unpack_from('<d', zr, d0)[0]
+                    if u != v and abs(u - v) <= 1e-12 * max(1.0, abs(v)): return True
+                return False
+            ok = bool(dz) and all(tiny(o) for o in dz) and (y != '2024' or all(any(d <= o < d + 8 for d in P1_DERIVED) for o in dz))
         print('PASS' if ok else 'FAIL', y, k, 'Z diff bytes vs Revit', len(dz) if dz is not None else 'len')
         fails += not ok
     a = P[('2024', 'p2')][0]; EID = EIDS['2024']
@@ -44,11 +49,11 @@ try:
         before = open(a, 'rb').read(); rc = T.main(args)
         ok = rc == 2 and (args[1] == a or not os.path.exists(args[1])) and open(a, 'rb').read() == before
         print('PASS' if ok else 'FAIL', 'refusal', why); fails += not ok
-    o22 = os.path.join(FX, 'fm2022_p2_a.rfa')
-    if os.path.exists(o22) and '2022' not in T.YEARS:
+    o22 = os.path.join(FX, 'fm2020_p2_a.rfa')
+    if os.path.exists(o22) and '2020' not in T.YEARS:
         before = open(o22, 'rb').read(); rc = T.main([o22, os.path.join(td, 'r22.rfa'), '1', '2.0', '3.3'])
         ok = rc == 2 and not os.path.exists(os.path.join(td, 'r22.rfa')) and open(o22, 'rb').read() == before
-        print('PASS' if ok else 'FAIL', 'refusal unmeasured year 2022'); fails += not ok
+        print('PASS' if ok else 'FAIL', 'refusal unmeasured year 2020'); fails += not ok
 finally:
     shutil.rmtree(td, ignore_errors=True)
 print('RESULT', 'FAIL' if fails else 'PASS'); sys.exit(1 if fails else 0)

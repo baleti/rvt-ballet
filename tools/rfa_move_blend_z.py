@@ -15,26 +15,28 @@ import sys, os, struct, zlib
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from rvtballet import segedit as SE
 
-YEARS = {'2024', '2025', '2026'}      # 2025/2026 added 2026-11-26: Revit-made 2025/2026 pairs fm202x_p1/p2 show the same 3060-byte Z layout and slots
-ZLEN = 3060
-BOT_SLOTS = (48, 96, 2308, 2482, 2656, 2830, 3004)
-TOP_SLOTS = (72, 120, 2134)
-FLAG_AT, FLAG_BIT, FLAG_CTX = 159, 0x08, bytes.fromhex('ffffffff')      # bytes 152..155 measured ffffffff in all four files (156 is 00 in p1, 01 in p2)
+YEARS = {'2022', '2023', '2024', '2025', '2026'}      # 2025/2026 added 2026-11-26: Revit-made 2025/2026 pairs fm202x_p1/p2 show the same 3060-byte Z layout and slots
+# per id width: Z item length, bottom slots, top slots, flag byte (bit 0x08; the 4 bytes 7..4 before it measured ffffffff in every pair; the byte 3 before is 00 or 01)
+LAYOUTS = {8: dict(zlen=3060, bot=(48, 96, 2308, 2482, 2656, 2830, 3004), top=(72, 120, 2134), flag=159),      # 2024/2025/2026 pairs
+           4: dict(zlen=2924, bot=(44, 92, 2188, 2358, 2528, 2698, 2868), top=(68, 116, 2018), flag=139)}       # 2023 pairs (4-byte ids: 4 bytes earlier, 116 B less before the vertex block)
+ZLEN, BOT_SLOTS, TOP_SLOTS, FLAG_AT = LAYOUTS[8]['zlen'], LAYOUTS[8]['bot'], LAYOUTS[8]['top'], LAYOUTS[8]['flag']
+FLAG_BIT, FLAG_CTX = 0x08, bytes.fromhex('ffffffff')
 TOL = 1e-9
 
 
 def _d(b, o): return struct.unpack_from('<d', b, o)[0]
 
 
-def patch_body(body, zb, zt, nb, nt):
-    if len(body) != ZLEN: raise SE.Refused('Z item is %d bytes: the slot layout was measured only on the %d-byte Z item of a rectangle-profile blend' % (len(body), ZLEN))
-    if body[FLAG_AT - 7:FLAG_AT - 3] != FLAG_CTX: raise SE.Refused('flag context at %d is %s, expected %s' % (FLAG_AT - 7, body[FLAG_AT - 7:FLAG_AT - 3].hex(), FLAG_CTX.hex()))
+def patch_body(body, zb, zt, nb, nt, W=8):
+    Lz = LAYOUTS[W]; F = Lz['flag']
+    if len(body) != Lz['zlen']: raise SE.Refused('Z item is %d bytes: the slot layout was measured only on the %d-byte Z item of a rectangle-profile blend' % (len(body), Lz['zlen']))
+    if body[F - 7:F - 3] != FLAG_CTX: raise SE.Refused('flag context at %d is %s, expected %s' % (F - 7, body[F - 7:F - 3].hex(), FLAG_CTX.hex()))
     out = bytearray(body)
-    for slots, old, new in ((BOT_SLOTS, zb, nb), (TOP_SLOTS, zt, nt)):
+    for slots, old, new in ((Lz['bot'], zb, nb), (Lz['top'], zt, nt)):
         for o in slots:
             if abs(_d(body, o) - old) > TOL: raise SE.Refused('Z slot %d holds %r, expected %r' % (o, _d(body, o), old))
             struct.pack_into('<d', out, o, new)
-    out[FLAG_AT] |= FLAG_BIT
+    out[F] |= FLAG_BIT
     return bytes(out)
 
 
@@ -49,15 +51,16 @@ def main(a):
         if str(yr) not in YEARS: raise SE.Refused('Revit year %r: the blend layout was measured on Revit %s files only' % (yr, '/'.join(sorted(YEARS))))
         s = SE.Session(src); T = s.template(eid); W = s.ctx.W
         if T['cls'] != 'BlendElem': raise SE.Refused('element %d is %s, not BlendElem' % (eid, T['cls']))
-        if W != 8: raise SE.Refused('id width %d: measured on 8-byte-id files only' % W)
+        if W not in LAYOUTS: raise SE.Refused('id width %d: no measured layout' % W)
+        Lz = LAYOUTS[W]
         zk = T['_zk']; L = struct.unpack('<I', s.J.get(zk + W + 4, 4))[0]; body = s.J.get(zk + W + 8, L)
         if zlib.adler32(body) & 0xffffffff != struct.unpack('<I', s.J.get(zk + W, 4))[0]: raise SE.Refused('Z stamp does not match its body')
-        if len(body) != ZLEN: raise SE.Refused('Z item is %d bytes, measured layout is %d' % (len(body), ZLEN))
-        zb, zt = _d(body, BOT_SLOTS[0]), _d(body, TOP_SLOTS[2])
+        if len(body) != Lz['zlen']: raise SE.Refused('Z item is %d bytes, measured layout is %d' % (len(body), Lz['zlen']))
+        zb, zt = _d(body, Lz['bot'][0]), _d(body, Lz['top'][2])
         if not zt - zb > TOL: raise SE.Refused('top %r not above bottom %r' % (zt, zb))
         if abs((nt - nb) - (zt - zb)) > TOL: raise SE.Refused('not a rigid vertical move: new depth %r vs old %r (a depth change regenerates derived geometry)' % (nt - nb, zt - zb))
         if abs(nb - zb) < 1e-12: raise SE.Refused('new bottom equals the current one: nothing to change')
-        nbody = patch_body(body, zb, zt, nb, nt)
+        nbody = patch_body(body, zb, zt, nb, nt, W)
         i, r, log, q = s.trace(eid)
         pv = [l for l in log if l[1] == 'ParamValueDouble.m_value' and l[3] - l[2] == 8]
         rb = [l for l in pv if abs(_d(s.J.get(l[2], 8), 0) - zb) < TOL]; rt = [l for l in pv if abs(_d(s.J.get(l[2], 8), 0) - zt) < TOL]
@@ -73,7 +76,7 @@ def main(a):
         s._replace(T['_hk'] + hb[0], 8, struct.pack('<d', nb), 'header bottom')
         s._replace(T['_hk'] + ht[0], 8, struct.pack('<d', nt), 'header top')
         s._modify(i, q, r, [(rb[0][2], 8, struct.pack('<d', nb)), (rt[0][2], 8, struct.pack('<d', nt))], 'R offsets')
-        s.write(dst, mode='fit')
+        s.write(dst, mode='fit' if int(yr) >= 2024 else 'auto')      # pre-2024: as rfa_set_extrusion_end (fit outputs failed to open in Revit 2020)
     except SE.Refused as e:
         print('refused:', e); return 2
     except Exception as e:
