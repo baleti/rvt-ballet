@@ -446,3 +446,18 @@ def test_underlines_follow_schedule_flags(layout, monkeypatch):
     monkeypatch.setenv('RVT_SCHED_UL', '0')
     g = hz(s.prims(1, (0, 0)))
     assert g[-0.1] == 30 and g[-0.2] == 30              # old rule: Medium Lines
+
+
+def test_bare_footer_below_spacer_has_no_grid(layout, modules, monkeypatch):
+    # Revit 2024 PDF Snowdon HVAC Space Schedule: blank spacer row, then data rows, then the group footer printed bare (no column lines, no row line)
+    Row = modules[0].Row
+    s, d, rows = layout
+    d.update(show_headers=True, initial_spacer=1, outline=0)
+    foot = Row(['Parking: 2', '']); foot.kind = 'footer'
+    rows[:] = [['a', 'b'], ['c', 'd'], foot]
+    p = s.prims(1, (0, 0))
+    v = [l for l in lines(p) if l['pts'][0][0] == l['pts'][1][0]]
+    assert min(min(l['pts'][0][1], l['pts'][1][1]) for l in v) == pytest.approx(-.4)      # heading .1, spacer .1, two data rows: lines stop at -.4
+    monkeypatch.setenv('RVT_SCHED_GAPBREAK', '0')
+    v = [l for l in lines(s.prims(1, (0, 0))) if l['pts'][0][0] == l['pts'][1][0]]
+    assert min(min(l["pts"][0][1], l["pts"][1][1]) for l in v) == pytest.approx(-.5)

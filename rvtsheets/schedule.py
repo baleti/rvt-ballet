@@ -640,7 +640,8 @@ class Schedules:
         bsize, bname, bbold = d['fonts']['m_bodyTextTypeId']; bem = bsize * self.em_k(d)
         # Revit draws no grid through group header / footer / blank rows and the grand total: each group's rows form their own gridded
         # block (Revit 2024 PDF Snowdon E010 load schedule: 'Commercial Tenant' header, '332664 VA' footer and the blank line are bare text)
-        breaks_ = gap is None and os.environ.get('RVT_SCHED_ROWGRID', '1') == '1'
+        # (also below a blank spacer row: Revit 2024 PDF Snowdon HVAC Space Schedule, footer 'Parking: 6' bare under the spacer; RVT_SCHED_GAPBREAK=0: old)
+        breaks_ = (gap is None or os.environ.get('RVT_SCHED_GAPBREAK', '1') == '1') and os.environ.get('RVT_SCHED_ROWGRID', '1') == '1'
         bare = lambda j: j < len(rows) and isinstance(rows[j], Row)
         spans_ = []
         for i in range(n):
@@ -676,6 +677,10 @@ class Schedules:
             if gap is None and breaks_ and any(b_ for _, _, b_ in spans_):
                 for ya, yb in grid_runs(spans_, top_grid - (hh if round(x, 9) in inner else 0)): line((x, ya), (x, yb), hv)
             elif gap is None: line((x, top_grid - (hh if round(x, 9) in inner else 0)), (x, y), hv)
-            else: line((x, top_grid - (hh if round(x, 9) in inner else 0)), (x, gap), hv); (line((x, gap), (x, gap - hb), hv) if (hv and d.get('outline')) or os.environ.get('RVT_SCHED_OLGAP', '1') != '1' else None); line((x, gap - hb), (x, y), hv)
+            else:
+                line((x, top_grid - (hh if round(x, 9) in inner else 0)), (x, gap), hv); (line((x, gap), (x, gap - hb), hv) if (hv and d.get('outline')) or os.environ.get('RVT_SCHED_OLGAP', '1') != '1' else None)
+                if breaks_ and any(b_ for _, _, b_ in spans_):
+                    for ya, yb in grid_runs(spans_, gap - hb): line((x, ya), (x, yb), hv)
+                else: line((x, gap - hb), (x, y), hv)
             if f: x += f['width']
         return out
