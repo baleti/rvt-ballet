@@ -86,6 +86,13 @@ def main(a):
             for pt, offs in SE.occurrences(s.sp, pats).items():
                 out = [o for o in offs if not any(a <= o < b for a, b in spans)]
                 if out: raise SE.Refused('the old end offset / end-start value also occurs %d time(s) outside this extrusion (e.g. profile coordinates): value matching is ambiguous' % len(out))
+        # c6x-opusfams 2026-11-26 (item 34): the Z flag byte (offset 159 in the 3060-byte layout) is extrusion STATE that Revit rewrites and this tool does not:
+        # Revit 2024 pairs: 0x04 iff start + end < 0 (cross -0.5/0.2 -> 1.5: 0x04 -> 0x00; neg -2/-1 -> -0.3 stays 0x04), 0x01 at a large depth (0.4/1.7 -> 10.0: 0x00 -> 0x01, rule unknown).
+        # Refuse an edit that flips the sign of start + end (the tool would keep a stale 0x04 bit); the 0x01 bit is item 35 (Revit-made twins of real edits)
+        if len(dbl) == 2 and abs(struct.unpack('<d', s.J.get(dbl[0][2], 8))[0] - e0) < 1e-12: st_s = struct.unpack('<d', s.J.get(dbl[1][2], 8))[0]
+        elif len(body) == 3060 and W == 8: st_s = e0 - struct.unpack_from('<d', body, 837)[0]
+        else: raise SE.Refused('start offset not found in the R record (needed for the Z flag sign rule)')
+        if (e0 + st_s < 0) != (new + st_s < 0) or abs(new + st_s) < 1e-9: raise SE.Refused('the edit moves start + end across 0 (%r -> %r): Revit rewrites the Z flag byte there (0x04 bit), this tool does not' % (e0 + st_s, new + st_s))
         # (2) element header: exactly one unaligned double equal to the old end offset, no stamp in the header
         hdr = T['hdr']; hh = [o for o in range(len(hdr) - 7) if abs(struct.unpack_from('<d', hdr, o)[0] - e0) < 1e-12 and struct.unpack_from('<d', hdr, o)[0] != 0.0]
         if len(hh) != 1: raise SE.Refused('element header holds %d slots equal to the old end offset %r (expected exactly 1)' % (len(hh), e0))
