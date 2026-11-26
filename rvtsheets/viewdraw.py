@@ -278,7 +278,13 @@ def _carry_runs(plain, styled, final):
     ptr = 0; lines = [[]]
     for c in final:
         if c == '\n':
-            if ptr < len(orig) and orig[ptr] in ' \n': ptr += 1
+            if ptr < len(orig) and orig[ptr] == ' ' and os.environ.get('RVT_RUNS_SPACEPARA', '1') == '1':
+                # spaces the wrap dropped, then the paragraph break they stood before (Snowdon cover note: an empty paragraph holding one space
+                # made the runs give up, so the italic / bold model names printed regular)
+                q_ = ptr
+                while q_ < len(orig) and orig[q_] == ' ': q_ += 1
+                ptr = q_ + 1 if q_ < len(orig) and orig[q_] == '\n' else ptr + 1
+            elif ptr < len(orig) and orig[ptr] in ' \n': ptr += 1
             lines.append([]); continue
         if ptr >= len(orig) or orig[ptr] != c: return None
         b, i = chars[ptr]; ptr += 1
