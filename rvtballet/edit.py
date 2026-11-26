@@ -546,17 +546,45 @@ def _move_wall_with_hosted(ed, o):
     for p in parents: ed.move(p, o['dx'], o['dy'], o['dz'])      # nested assembly logic moves the parent's sub-components (Trf only); the off-wall check still refuses perpendicular moves
     MOVE_EXTRA.extend(sorted((hosted | kids | set(parents) | set(glines)) - {eid}))      # c6x-rvtread 416: the hosted instances' records change too; declare them so the product verify does not flag them as undeclared (2025 SAVE AS verify_failed 'changed el:802675')
 
+RAIL_SHIFT_CLS = ('VarSketch', 'BaseRailingSym', 'CurveElem', 'TopRail', 'ContinuousRailSymbol', 'Path3d', 'ProfileRefPlane')
+RAIL_OUTER_OK = ('SketchPlane', 'RefPlane', 'LinearDimString')
 
-def _shift_gridline(ed, e, d):
+
+def _move_railing(ed, o):
+    """freestanding railing move (opt-in RVTBALLET_ENABLE_RAILMOVE=1): Revit 2025 twin mvrl25 (API-made railing +1 ft x) changes exactly the railing, its sketch,
+    path and rail child records (class set RAIL_SHIFT_CLS): every Plane/GLine origin and ProfileRefPlane attachment point, the header outline and the zone caches all +d.
+    Refused when a record outside that set (stair, host, tag, constraint...) names a member, or a member names an instance-like record."""
+    import rvt_xcache, re as _re
+    eid = o['eid']; d = (o['dx'], o['dy'], o['dz']); R = rvt_xcache.get_x_ro(ed.src)['recs']; pat = _re.compile(r'EID\((\d+)\)')
+    cls = {int(k[0]): str(k[1]) for k in R}; refs = {int(k[0]): {int(x) for x in pat.findall(str(r.get('fields')))} for k, r in R.items() if int(k[0]) >= eid - 40}
+    mem, todo = {eid}, [eid]
+    while todo:
+        x = todo.pop()
+        for y in refs.get(x, ()):
+            if y not in mem and cls.get(y) in RAIL_SHIFT_CLS and y in refs and x in refs[y] | {x}: mem.add(y); todo.append(y)
+    for k, r in R.items():
+        i = int(k[0])
+        if i >= eid - 40 and i not in mem and refs.get(i, set()) & mem and str(k[1]) not in RAIL_OUTER_OK: raise EditError('railing %d: record %d (%s) names the railing or its children (stair/host/tag/constraint): refused, nothing changed' % (eid, i, k[1]))
+    for m in mem:
+        for y in refs.get(m, ()):
+            if 0 < y < 2 ** 40 and y not in mem and y >= eid - 40 and cls.get(y) not in RAIL_OUTER_OK: raise EditError('railing %d: member %d names %d (%s) which is not a witnessed railing child: refused, nothing changed' % (eid, m, y, cls.get(y)))
+    if cls.get(eid) != 'BaseRailing' or not {'VarSketch', 'TopRail', 'Path3d'} <= {cls[m] for m in mem}: raise EditError('railing %d: layout not witnessed (members %s): refused, nothing changed' % (eid, sorted({cls[m] for m in mem})))
+    mem = {m for m in mem if cls[m] != 'BaseRailingSym'}      # no origin field and a header-list entry may only change with decoded content (savegate 392): left untouched, not declared (save gate 'not_applied')
+    for m in sorted(mem): _shift_gridline(ed, m, d, names=('Plane.m_origin', 'GLine.m_origin', 'ProfileRefPlane.m_attachmentPoint'), one=False, hdr_optional=True, hdr_skip_nofield=(cls[m] == 'BaseRailingSym'))      # savegate item 392: a header-list entry may only change when decoded content does; the symbol record has no origin field
+    MOVE_EXTRA.extend(sorted(mem - {eid}))
+
+
+def _shift_gridline(ed, e, d, names=('GLine.m_origin',), one=True, hdr_optional=False, hdr_skip_nofield=False):
     """curtain grid line: GLine.m_origin += d and the header Outline.m_minmax += d (Revit 2025 twin mvcwg25); refused for any other layout"""
     import struct as _st
-    g = ed.g; f = [l for l in g.e.trace(e)[3] if l[1] == 'GLine.m_origin' and l[3] - l[2] == 24]
-    if len(f) != 1: raise EditError('curtain grid line %d: layout not witnessed (%d GLine origins); refused, nothing changed' % (e, len(f)))
+    g = ed.g; f = [l for l in g.e.trace(e)[3] if l[1] in names and l[3] - l[2] == 24]
+    if one and len(f) != 1: raise EditError('curtain grid line %d: layout not witnessed (%d GLine origins); refused, nothing changed' % (e, len(f)))
     if g.e.trace(e)[0] != g.pn: raise EditError('curtain grid line %d lives in another partition; refused, nothing changed' % e)
-    B = _body(ed, e); ed._rec_edit(e, [(f[0][2], 24, _st.pack('<3d', *[a + b for a, b in zip(_st.unpack_from('<3d', B, f[0][2]), d)]))])
-    T = g.template(e); h = bytearray(T['hdr']); hf = [(a, b) for n, a, b, v in T['hlog'] if n == 'Outline.m_minmax' and b - a == 48]
-    if len(hf) != 1: raise EditError('curtain grid line %d: header outline not found; refused, nothing changed' % e)
-    v = _st.unpack_from('<6d', h, hf[0][0]); _st.pack_into('<6d', h, hf[0][0], *[x + d[i % 3] for i, x in enumerate(v)]); g.replace_existing(e, hdr=bytes(h))
+    B = _body(ed, e)
+    if f: ed._rec_edit(e, [(x[2], 24, _st.pack('<3d', *[a + b for a, b in zip(_st.unpack_from('<3d', B, x[2]), d)])) for x in f])
+    T = g.template(e); h = bytearray(T['hdr']); hf = [] if (hdr_skip_nofield and not f) else [(a, b) for n, a, b, v in T['hlog'] if n == 'Outline.m_minmax' and b - a == 48]
+    if len(hf) != 1 and not (hdr_optional and not hf): raise EditError('curtain grid line %d: header outline not found; refused, nothing changed' % e)
+    if hf: v = _st.unpack_from('<6d', h, hf[0][0]); _st.pack_into('<6d', h, hf[0][0], *[x + d[i % 3] for i, x in enumerate(v)]); g.replace_existing(e, hdr=bytes(h))
     import zlib as _zl
     W = g.W; hs = 12 + W; pt = g.pt      # geometry cache (zone) records: same rule as _move_roof (GRep bboxes, Plane/GLine origins +d, Adler stamp restored)
     for st, ln in g.locate(e)['zone']:
@@ -570,7 +598,7 @@ def _shift_gridline(ed, e, d):
             q = l[2] - st
             if l[1] in ('GRep.m_bBox', 'GRep.m_tightbBox') and l[3] - l[2] == 48:
                 v = _st.unpack_from('<6d', z, q); _st.pack_into('<6d', z, q, *[x + d[i % 3] for i, x in enumerate(v)]); n += 1
-            elif l[1] in ('Plane.m_origin', 'GLine.m_origin') and l[3] - l[2] == 24:
+            elif l[1] in ('Plane.m_origin', 'GLine.m_origin', 'ProfileRefPlane.m_attachmentPoint') and l[3] - l[2] == 24:
                 v = _st.unpack_from('<3d', z, q); _st.pack_into('<3d', z, q, *[x + d[i] for i, x in enumerate(v)]); n += 1
         if dec.log and not n: raise EditError('curtain grid line %d: zone record has no bbox/origin fields; refused, nothing changed' % e)
         _st.pack_into('<I', z, 4 + W, _zl.adler32(bytes(z[4 + W + 8:])) & 0xffffffff)
@@ -1096,6 +1124,7 @@ def _rvtedit_pass(a, b, ops):
                 if _is_pinned(ed, o['eid']): raise EditError('element %d is pinned (Element.m_locked): moving a pinned element is refused, as Revit does; unpin it first' % o['eid'])
                 _o0 = _trf_or(ed, o['eid'])
                 try:
+                    if os.environ.get('RVTBALLET_ENABLE_RAILMOVE') == '1' and ed.g.e.trace(o['eid'])[2].get('class') == 'BaseRailing': _move_railing(ed, o); continue
                     if any(str(x[1]).startswith('StructFootingUserData.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: move refused, it is a structural footing (StructFootingUserData / StructAttachInfo): its bounding box does not follow the placement origin (rst_basic 2023 element 512451: box shift 0 for a requested 1 ft move)' % o['eid'])
                     if _o0 == (0.0, 0.0, 0.0) and ed.g.e.trace(o['eid'])[2].get('class') != 'RvtLinkInstance' and not any(str(x[1]).startswith('GLine') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: move refused, its placement origin Trf.m_or is exactly (0,0,0) (host-relative or unplaced), so a move would not change the record; nothing was changed' % o['eid'])
                     _refuse_attached(ed, o, 'move')      # c4x-opusyears 74: attached framing / coupled analytical model (Revit twin moves them too)
@@ -2082,6 +2111,8 @@ def _delete_room(ed, eid):
         pl = plans[0]; hl = [l for l in g.e.trace(pl)[3] if l[1] == 'LevelRoomPlan.m_planId']
         holder = num(hl[0][4])[0] if hl else None
         if holder is None or _noid(holder): raise EditError('LevelRoomPlan %d has no plan holder; nothing was changed' % pl)
+        _pn = {x: g.e.trace(x)[0] for x in (pl, holder) + tuple(tags)}      # c2x-opusmoves 2026-11-26: Snowdon Structural 2025 stores LevelRoomPlan 582607 and holder 4909 in Partitions/24, the room in /22; the backend edits one partition per save (was an IndexError in template())
+        if any(v != g.pn for v in _pn.values()): raise EditError('room %d: its cascade spans partitions (room in %s; %s): a delete across two partitions is not supported, refused; nothing was changed' % (eid, g.pn, ', '.join('%d in %s' % kv for kv in sorted(_pn.items()) if kv[1] != g.pn)))
         T = g.template(holder); rec = bytes(T['rec']); log = T['log']
         starts = [o for n, o, e, v in log if n == 'PlanTopology.m_elevOffset']; ent = [o for n, o, e, v in log if n == 'PlanTopology.m_levelRoomPlanId' and num(v) == [pl]]
         if len(ent) != 1 or not starts: raise EditError('plan holder %d: no single PlanTopology entry for LevelRoomPlan %d; nothing was changed' % (holder, pl))
@@ -2111,7 +2142,5 @@ def _is_sheet(ed, eid):
 
 
 def struct_error():
-        _pn = {x: g.e.trace(x)[0] for x in (pl, holder) + tuple(tags)}      # c2x-opusmoves 2026-11-26: Snowdon Structural 2025 stores LevelRoomPlan 582607 and holder 4909 in Partitions/24, the room in /22; the backend edits one partition per save (was an IndexError in template())
-        if any(v != g.pn for v in _pn.values()): raise EditError('room %d: its cascade spans partitions (room in %s; %s): a delete across two partitions is not supported, refused; nothing was changed' % (eid, g.pn, ', '.join('%d in %s' % kv for kv in sorted(_pn.items()) if kv[1] != g.pn)))
     import struct
     return struct.error
