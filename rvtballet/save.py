@@ -272,7 +272,10 @@ class SaveSessions:
         """Config(allow_overwrite from env RVTBALLET_ALLOW_OVERWRITE=1; the oracle gate stays on)"""
         if self._cfg is not None: return self._cfg
         sg = _import()
-        return sg.Config(allow_overwrite=os.environ.get('RVTBALLET_ALLOW_OVERWRITE') == '1') if sg else None
+        if not sg: return None
+        try: cap = int(float(os.environ.get('RVTBALLET_BACKUP_MAX_GB', '12')) * 2 ** 30)      # 20 full copies of a 1 GB model would fill the user's disk: cap the history (the oldest = state before the first overwrite and the newest are always kept)
+        except ValueError: cap = 12 * 2 ** 30
+        return sg.Config(allow_overwrite=os.environ.get('RVTBALLET_ALLOW_OVERWRITE') == '1', backup_max_bytes=max(cap, 0))
     @property
     def available(self): return _import() is not None
     def doc(self, mid, src, precheck=True):
