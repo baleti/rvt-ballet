@@ -98,21 +98,23 @@ if __name__ == '__main__':
     nbad = 0
     # Formats/Latest is a schema table, not CRC-checkable (Revit's own files fail gzip CRC too). Files of one length must hold identical bytes: a minority hash is a flipped byte.
     import hashlib, collections
-    grp = collections.defaultdict(lambda: collections.defaultdict(list))
-    for f in files:
-        try:
-            o = olefile.OleFileIO(f)
-            try: d = o.openstream('Formats/Latest').read()
-            finally: o.close()
-        except Exception: continue
-        grp[len(d)][hashlib.sha1(d).hexdigest()].append(f)
-    odd = set()
-    for L, hs in grp.items():
-        if len(hs) > 1:
-            top = max(hs, key=lambda h: len(hs[h]))
-            for h, fl in hs.items():
-                if h != top and len(fl) < len(hs[top]): odd.update(fl)
-    for f in sorted(odd): nbad += 1; print('FINDING', os.path.basename(f)[:40], 'Formats/Latest differs from the other files of the same length (flipped byte?)')
+    odd = {}
+    for sname in ('Formats/Latest', 'RevitPreview4.0'):      # RevitPreview4.0: identical 554 bytes in all 1192 public-sample rfa
+        grp = collections.defaultdict(lambda: collections.defaultdict(list))
+        for f in files:
+            try:
+                o = olefile.OleFileIO(f)
+                try: d = o.openstream(sname).read()
+                finally: o.close()
+            except Exception: continue
+            grp[len(d)][hashlib.sha1(d).hexdigest()].append(f)
+        for L, hs in grp.items():
+            if len(hs) > 1:
+                top = max(hs, key=lambda h: len(hs[h]))
+                for h, fl in hs.items():
+                    if h != top and len(fl) < len(hs[top]):
+                        for f in fl: odd[f] = sname
+    for f in sorted(odd): nbad += 1; print('FINDING', os.path.basename(f)[:40], '%s differs from the other files of the same length (flipped byte?)' % odd[f])
     for f in sorted(files):
         b = audit(f)
         if b: nbad += 1; print('FINDING', os.path.basename(f)[:40], '; '.join(b)[:200])

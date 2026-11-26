@@ -70,3 +70,14 @@ class T(unittest.TestCase):
             r = self.run_cli(d)
             self.assertEqual(r.returncode, 1, r.stdout)
             self.assertIn('ECC', r.stdout)
+
+    def test_preview_flip_found(self):
+        import olefile
+        with tempfile.TemporaryDirectory() as d:
+            for i, s in enumerate(SRC): shutil.copy(s, os.path.join(d, '%d.rfa' % i))
+            o = olefile.OleFileIO(os.path.join(d, '1.rfa'), write_mode=True)
+            b = bytearray(o.openstream('RevitPreview4.0').read()); b[336] ^= 0xFF
+            o.write_stream('RevitPreview4.0', bytes(b)); o.close()
+            r = self.run_cli(d)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn('RevitPreview4.0', r.stdout)
