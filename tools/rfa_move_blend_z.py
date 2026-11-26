@@ -17,8 +17,8 @@ from rvtballet import segedit as SE
 
 YEARS = {'2020', '2021', '2022', '2023', '2024', '2025', '2026'}      # 2025/2026 added 2026-11-26: Revit-made 2025/2026 pairs fm202x_p1/p2 show the same 3060-byte Z layout and slots
 # per id width: Z item length, bottom slots, top slots, flag byte (bit 0x08; the 4 bytes 7..4 before it measured ffffffff in every pair; the byte 3 before is 00 or 01)
-LAYOUTS = {8: dict(zlen=3060, bot=(48, 96, 2308, 2482, 2656, 2830, 3004), top=(72, 120, 2134), flag=159),      # 2024/2025/2026 pairs
-           4: dict(zlen=2924, bot=(44, 92, 2188, 2358, 2528, 2698, 2868), top=(68, 116, 2018), flag=139)}       # 2023 pairs (4-byte ids: 4 bytes earlier, 116 B less before the vertex block)
+LAYOUTS = {8: dict(zlen=3060, bot=(48, 96, 2308, 2482, 2656, 2830, 3004), top=(72, 120, 2134), flag=159, hlen=237, hbot=104, htop=128, rpv=(184, 200)),      # 2024/2025/2026 pairs
+           4: dict(zlen=2924, bot=(44, 92, 2188, 2358, 2528, 2698, 2868), top=(68, 116, 2018), flag=139, hlen=173, hbot=76, htop=100, rpv=(132, 144))}       # 2023 pairs (4-byte ids: 4 bytes earlier, 116 B less before the vertex block)
 ZLEN, BOT_SLOTS, TOP_SLOTS, FLAG_AT = LAYOUTS[8]['zlen'], LAYOUTS[8]['bot'], LAYOUTS[8]['top'], LAYOUTS[8]['flag']
 FLAG_BIT, FLAG_CTX = 0x08, bytes.fromhex('ffffffff')
 TOL = 1e-9
@@ -35,7 +35,7 @@ def patch_body(body, zb, zt, nb, nt, W=8):
     for slots, old, new in ((Lz['bot'], zb, nb), (Lz['top'], zt, nt)):
         for o in slots:
             if abs(_d(body, o) - old) > TOL: raise SE.Refused('Z slot %d holds %r, expected %r' % (o, _d(body, o), old))
-            struct.pack_into('<d', out, o, new)
+            struct.pack_into('<d', out, o, new if o == Lz['top'][2] or new is nb else nb + (zt - zb))      # derived top slots = new bottom + old depth in float (z0 pair: 1.6 + 1.3 = 2.9000000000000004, as Revit); the last top slot holds the exact API value
     out[F] |= FLAG_BIT
     return bytes(out)
 
@@ -62,19 +62,20 @@ def main(a):
         if abs(nb - zb) < 1e-12: raise SE.Refused('new bottom equals the current one: nothing to change')
         nbody = patch_body(body, zb, zt, nb, nt, W)
         i, r, log, q = s.trace(eid)
+        # c6x-opusfams 2026-11-26 (item 26): header and R slots are found by POSITION (measured on all 14 Revit-made pairs + a bottom-0.0 pair),
+        # then verified by value; value search alone cannot locate a 0.0 bottom (the header holds 20-47 zero doubles)
         pv = [l for l in log if l[1] == 'ParamValueDouble.m_value' and l[3] - l[2] == 8]
-        rb = [l for l in pv if abs(_d(s.J.get(l[2], 8), 0) - zb) < TOL]; rt = [l for l in pv if abs(_d(s.J.get(l[2], 8), 0) - zt) < TOL]
-        if len(rb) != 1 or len(rt) != 1: raise SE.Refused('R record holds %d/%d ParamValueDouble slots equal to bottom/top (expected 1/1)' % (len(rb), len(rt)))
+        if len(pv) != 2 or [l[2] - i for l in pv] != list(Lz['rpv']): raise SE.Refused('R record ParamValueDouble slots at %s, measured layout %s' % ([l[2] - i for l in pv], list(Lz['rpv'])))
+        rt, rb = [pv[0]], [pv[1]]      # Revit order: top (Second End) first, bottom (First End) second
+        if abs(_d(s.J.get(rb[0][2], 8), 0) - zb) > TOL or abs(_d(s.J.get(rt[0][2], 8), 0) - zt) > TOL: raise SE.Refused('R record offsets do not match the Z item (bottom %r, top %r)' % (zb, zt))
         hdr = T['hdr']
-        hb = [o for o in range(len(hdr) - 7) if abs(_d(hdr, o) - zb) < TOL and _d(hdr, o) != 0.0]
-        ht = [o for o in range(len(hdr) - 7) if abs(_d(hdr, o) - zt) < TOL and _d(hdr, o) != 0.0]
-        if len(hb) != 1 or len(ht) != 1: raise SE.Refused('element header holds %d/%d doubles equal to bottom/top (expected 1/1)' % (len(hb), len(ht)))
-        # value collision guard: the old offsets must not also be header-adjacent/ambiguous inside the patched spans
-        if abs(hb[0] - ht[0]) < 8: raise SE.Refused('header bottom/top slots overlap')
+        if len(hdr) != Lz['hlen']: raise SE.Refused('element header is %d bytes, measured layout is %d' % (len(hdr), Lz['hlen']))
+        hb, ht = [Lz['hbot']], [Lz['htop']]
+        if abs(_d(hdr, hb[0]) - zb) > TOL or abs(_d(hdr, ht[0]) - zt) > TOL: raise SE.Refused('element header slots %d/%d hold %r/%r, expected bottom %r / top %r' % (hb[0], ht[0], _d(hdr, hb[0]), _d(hdr, ht[0]), zb, zt))
         s._spans(zk + W + 8, body, nbody, 'blend z')
         s._replace(zk + W, 4, struct.pack('<I', zlib.adler32(nbody) & 0xffffffff), 'z stamp')
         s._replace(T['_hk'] + hb[0], 8, struct.pack('<d', nb), 'header bottom')
-        s._replace(T['_hk'] + ht[0], 8, struct.pack('<d', nt), 'header top')
+        s._replace(T['_hk'] + ht[0], 8, struct.pack('<d', nb + (zt - zb)), 'header top')      # header top = new bottom + old depth (Revit-made z0 pair)
         s._modify(i, q, r, [(rb[0][2], 8, struct.pack('<d', nb)), (rt[0][2], 8, struct.pack('<d', nt))], 'R offsets')
         s.write(dst, mode='fit' if int(yr) >= 2024 else 'auto')      # pre-2024: as rfa_set_extrusion_end (fit outputs failed to open in Revit 2020)
     except SE.Refused as e:
