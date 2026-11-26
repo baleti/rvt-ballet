@@ -544,6 +544,10 @@ class Edit:
             anchors=[(x,y,z) for x in (bb[0],bb[3]) for y in (bb[1],bb[4]) for z in (bb[2],bb[5])]
             if 'FamilyInstance.m_instOrigin' in Lr: anchors.append(struct.unpack_from('<3d',T['rec'],Lr['FamilyInstance.m_instOrigin'][0]))
             if 'Trf.m_or' in Lr and Lr['Trf.m_or'][1]-Lr['Trf.m_or'][0]==24: anchors.append(struct.unpack_from('<3d',T['rec'],Lr['Trf.m_or'][0]))      # c1x-rvtdiff 2026-11-16: hosted instances keep m_instOrigin at the OLD point after a first move (only Trf.m_or follows), so a second move missed the cached origin triple in the zone item (door 301609 +0.5/-0.5 left 18.5)
+            _it=T['item']      # c1x-rvtmove 2026-11-22: after a rotate the header outline is a grown box while the item keeps its own (min,max) pair twice ([min][max][min][max], 48 bytes apart); the header-derived anchors then missed the item max corner and a following move left it stale (Structural 2025 606331 move,rot,rot-,move-: bbox +1 ft). Add the item's own box corners as anchors
+            for _o in range(self.g.W+8,min(len(_it)-96,400)):
+                _a=struct.unpack_from('<6d',_it,_o)
+                if _a==struct.unpack_from('<6d',_it,_o+48) and all(w==w for w in _a) and all(_a[k]<=_a[k+3] for k in range(3)) and _a[:3]!=_a[3:] and abs(_a[0])+abs(_a[1])+abs(_a[2])>0 and bb[0]-5<=_a[0] and _a[3]<=bb[3]+5: anchors.append(_a[:3]); anchors.append(_a[3:])
         _tiny=1e-200 if (T['cls']=='FamilyInstance' and os.environ.get('RVTEDIT_MOVE_TINY')!='0') else 1e-9      # c4x-rvtdiff 2026-11-15: door 301609 outline corners carry z=-8.9e-16; the 1e-9 filter skipped those triples and left zone-item corners stale (16.3333 vs Revit 16.8333); denormals from small integers (~1e-312) stay excluded
         def shift(buf):
             b=bytearray(buf); o=self.g.W+8; n=0      # never touch the leading [id][stamp][length] words (small integers there decode as denormal doubles inside the box)
@@ -558,10 +562,6 @@ class Edit:
         if bb is not None and os.environ.get('RVTEDIT_MOVE_MINMAX')!='0':      # c4x-rvtdiff 2026-11-15: the min corner of Outline.m_minmax can carry a ~1e-16 coordinate (door 301609: z=-8.9e-16) that the heuristic above treats as noise, leaving the header's box min x stale (16.3333 while Revit's own move gives 16.8333); shift both corner triples explicitly when the heuristic left them alone
             _ho=hl['Outline.m_minmax'][0]; hdr=bytearray(hdr)
             for k in (0,3):
-            _it=T['item']      # c1x-rvtmove 2026-11-22: after a rotate the header outline is a grown box while the item keeps its own (min,max) pair twice ([min][max][min][max], 48 bytes apart); the header-derived anchors then missed the item max corner and a following move left it stale (Structural 2025 606331 move,rot,rot-,move-: bbox +1 ft). Add the item's own box corners as anchors
-            for _o in range(self.g.W+8,min(len(_it)-96,400)):
-                _a=struct.unpack_from('<6d',_it,_o)
-                if _a==struct.unpack_from('<6d',_it,_o+48) and all(w==w for w in _a) and all(_a[k]<=_a[k+3] for k in range(3)) and _a[:3]!=_a[3:] and abs(_a[0])+abs(_a[1])+abs(_a[2])>0 and bb[0]-5<=_a[0] and _a[3]<=bb[3]+5: anchors.append(_a[:3]); anchors.append(_a[3:])
                 if struct.unpack_from('<3d',hdr,_ho+8*k)==struct.unpack_from('<3d',T['hdr'],_ho+8*k):
                     _x,_y,_z=struct.unpack_from('<3d',T['hdr'],_ho+8*k); struct.pack_into('<3d',hdr,_ho+8*k,_x+dx,_y+dy,_z+dz); nh+=1
             hdr=bytes(hdr)
