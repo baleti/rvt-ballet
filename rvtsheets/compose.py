@@ -131,7 +131,7 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
         ox, oy = vp['offset'][0], vp['offset'][1]
         tx = lambda u, w: s.P((ox + u * f, oy + w * f))
         cr = crop_rect_uv(v)
-        clip = clip2 = clip3 = ''
+        clip = clip2 = clip3 = clipd = ''
         if cr:
             a = tx(cr[0], cr[3]); b = tx(cr[2], cr[1])
             s.raw('<clipPath id="vp%d"><rect x="%.3f" y="%.3f" width="%.3f" height="%.3f"/></clipPath>' % (k, a[0], a[1], b[0] - a[0], b[1] - a[1]))
@@ -139,6 +139,7 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
             g = 70.0
             s.raw('<clipPath id="vpd%d"><rect x="%.3f" y="%.3f" width="%.3f" height="%.3f"/></clipPath>' % (k, a[0] - g, a[1] - g, b[0] - a[0] + 2 * g, b[1] - a[1] + 2 * g))
             clip = ' clip-path="url(#vp%d)"' % k; clip2 = ' clip-path="url(#vpd%d)"' % k
+            clipd = clip2
             if os.environ.get('RVT_DATUM_NOCLIP', '1') == '1': clip2 = ''        # Revit does not clip datums at the viewport (2022 rme E101 riser elevations: level heads 140 mm right of the crop; Snowdon Electrical grid heads of overlapping views both print)
             # annotations (tags, dimensions, notes, legends) are clipped to the annotation crop (crop + offsets x scale), not to the model crop
             from .datums import Datums
@@ -196,6 +197,14 @@ def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
             for e in viewsvg.body(rest, sc, tx): s.raw(e)
             s.raw('</g>')
         dp = [p for p in d['prims'] if p.get('elem') in datum_ids(d)]
+        if dp and clipd and not clip2 and os.environ.get('RVT_DATUM_CLIP3D', '1') == '1':
+            # levels with per-view 2D ends print where they are stored, even far outside the crop (2022 rme E101 risers); levels on their
+            # 3D extents stop near the crop as before (2021 Arch Link A2 / Technical school A2: Revit hides Roof / Parapet heads there)
+            d3 = [p for p in dp if p.get('datum3d')]; dp = [p for p in dp if not p.get('datum3d')]
+            if d3:
+                s.raw('<g data-view="%s" data-datums="1" data-datums3d="1"%s>' % (v['id'], clipd))
+                for e in viewsvg.body(d3, sc, tx): s.raw(e)
+                s.raw('</g>')
         if dp:
             s.raw('<g data-view="%s" data-datums="1"%s>' % (v['id'], clip2))
             for e in viewsvg.body(dp, sc, tx): s.raw(e)

@@ -86,6 +86,7 @@ class Datums:
 
     def draw(self, vid, v, elems, O, Mv, scale, res, imperial=False):
         prims = []
+        d3_ = set()      # levels without per-view 2D ends (3D extents): clipped near the crop in compose (RVT_DATUM_CLIP3D)
         ext = self.extents(vid)
         Z = Mv[2]
         for eid in elems:
@@ -141,6 +142,7 @@ class Datums:
             if abs(dline @ x) > abs(dline @ y): ax, lo, hi = x, a0, a1; on_x = True
             else: ax, lo, hi = y, b0, b1; on_x = False
             e = ext.get(eid) or {}
+            if r['class'] == 'Level' and not (e.get('m_freeEnd') or e.get('m_bubbleEnd')): d3_.add(eid)
             if e and r['class'] == 'Grid' and v.get('kind') == 'plan' and scope_box_governed(self.f, e):
                 e = {}          # extents governed by a scope box: the view's stored 2D ends are stale, Revit draws the box extents (Snowdon Plumbing P106 R1 / R2: heads at the box end, 15 ft past the 2D end)
             # per-view 2D extents (freeEnd/bubbleEnd) override the 3D extents when set (?)
@@ -322,6 +324,8 @@ class Datums:
                         elif q_['t'] == 'fill': q_['color'] = m_(q_.get('color') or [0, 0, 0])
                         elif q_['t'] == 'text': q_['color'] = int(round(255 * H_)) * 0x010101       # BGR int, grey
                 prims += hp_
+        for p_ in prims:
+            if p_.get('elem') in d3_: p_['datum3d'] = True
         return prims
 
     def _styleless_solid(self, p):
