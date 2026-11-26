@@ -60,6 +60,19 @@ class T(unittest.TestCase):
                 self.assertEqual(r.returncode, 1, (k, r.stdout))
                 self.assertIn('is empty', r.stdout)
 
+    def test_small_global_gzip_streams_flip_found(self):
+        import olefile
+        for st in ('Global/PartitionTable', 'Global/History', 'Global/ContentDocuments'):
+            with tempfile.TemporaryDirectory() as d:
+                p = os.path.join(d, 'x.rfa'); shutil.copy(SRC[0], p)
+                self.assertEqual(self.run_cli(d).returncode, 0)
+                o = olefile.OleFileIO(p, write_mode=True)
+                b = bytearray(o.openstream(st).read()); i = b.find(b'\x1f\x8b\x08') + 14; b[i] ^= 0x40
+                o.write_stream(st, bytes(b)); o.close()
+                r = self.run_cli(d)
+                self.assertEqual(r.returncode, 1, (st, r.stdout))
+                self.assertIn(st, r.stdout)
+
     def test_global_elemtable_flip_found(self):
         import olefile
         with tempfile.TemporaryDirectory() as d:
