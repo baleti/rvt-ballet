@@ -4,7 +4,7 @@ of_tt24_raw) reads Height 1.5 and Width unchanged on that exact output. The alia
 unchanged output) must still refuse. Autodesk 2024 HVAC sample."""
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; os.environ['RVTBALLET_ENABLE_TYPEPARAM'] = '1'
+os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; os.environ['RVTBALLET_ENABLE_TYPEPARAM'] = '1'; os.environ['RVTBALLET_TYPEPARAM_REFS'] = '1'      # 015e321 now refuses 28232 at edit time (TopRailType names it); this test only exercises the readback alias rule
 d = os.path.expanduser('~/rvt-research/corpus/2024')
 F = [os.path.join(d, n) for n in os.listdir(d) if n.endswith('HVAC.rvt')] if os.path.isdir(d) else []
 from rvtballet import edit, save

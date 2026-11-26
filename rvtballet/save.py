@@ -1430,7 +1430,7 @@ def _readback(src_buf, nb, ops):
                     # m_pParams*.m_params[0], which on HVAC 2024/2026 type 28232 is the family parameter Height). Such an alias reads exactly the edited bytes:
                     # old value == the edited key's old value and new value == the requested value. Only one 8-byte value changes in the record (set_type_param),
                     # so it is not a collateral change; anything else still refuses.
-                    if isinstance(y.get(k), float) and isinstance(x.get(k), float) and x.get(k) == x.get(kk) and abs(y[k] - o['value']) <= 1e-9 * max(1.0, abs(o['value'])) and not k.endswith('|Double'): continue
+                    if isinstance(y.get(k), float) and isinstance(x.get(k), float) and x.get(k) == x.get(kk) and abs(y[k] - o['value']) <= 1e-9 * max(1.0, abs(o['value'])) and (not k.endswith('|Double') or k == nm + '|Double'): continue      # c6x-opusfams 2022 rme_basic 583381: same caption keyed both 'Width' and 'Width|Double'
                     bad.append('type %d: untouched parameter %s changed (%r -> %r)' % (o['eid'], k, x.get(k), y.get(k)))
     for o in ct:
         if o['eid'] not in b: bad.append('type-changed element %d missing in the output' % o['eid']); continue
