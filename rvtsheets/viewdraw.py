@@ -953,6 +953,9 @@ class ViewDrawer:
             if info['cls'] in ('Rebar', 'RebarInSystem'):
                 try: curves_ = self.rebar_bars(eid, curves_) or curves_
                 except Exception: self.stats['rebar_error'] += 1
+            if cid == -2001320 and info['cls'] == 'FamilyInstance' and v['kind'] == 'plan' and curves_ and os.environ.get('RVT_STICK_CUTBACK', '0') == '1':
+                try: curves_ = self._stick_trim(eid, curves_, v, elems)
+                except Exception: self.stats['stick_trim_error'] += 1
             if cid == -2001320 and info['cls'] == 'FamilyInstance' and v['kind'] == 'plan' and curves_ and os.environ.get('RVT_BEAM_WIDTH', '1') == '1':
                 # framing whose symbolic lines collapsed to ONE line (the family's width is a parameter the saved symbol does not carry: rst basic 'Level Lower' bar joists, 3 coincident lines
                 # on the axis): Revit draws the two edges, half the header bbox width either side of the axis (joist 0.16 ft: x 41.79 / 41.95 vs our single 41.9; S-BEAM recall .416)
@@ -1804,6 +1807,68 @@ class ViewDrawer:
                         if g.geom_type == 'LineString' and not g.is_empty: segs.append([list(g.coords[0]), list(g.coords[-1])])
                 if segs: out.append(dict(p, segs=segs))
             else: out.append(p)
+        return out
+
+    def _sym_cutback(self):
+        """Structural Settings symbolic cutback of beams / trusses (StructSettingsElem m_symbolicCutback, paper feet; Snowdon 0.0078125 = 3/32in)"""
+        c = self.__dict__.get('_symcb')
+        if c is None:
+            c = 0.0
+            try:
+                for e, inf in self.vis.info.info.items():
+                    if inf.get('cls') == 'StructSettingsElem':
+                        c = float(((self.dec.f.rec(e) or {}).get('fields') or {}).get('m_symbolicCutback') or 0.0); break
+            except Exception: c = 0.0
+            self._symcb = c
+        return c
+
+    def _stick_trim(self, eid, curves_, v, elems):
+        """beam stick symbols in plans stop at the face of the member that supports each end (structural column, or framing whose end it meets),
+        then the symbolic cutback further back (paper distance x view scale). Revit 2024 PDF Snowdon Structural S106 (1:96): W18x55 girder lines end
+        12.1 / 12.3 pt from the W14x109 column centre = half the column depth 5.37 pt + 3/32in; we ran them to the centre. Supports: elements of the view
+        whose plan bbox holds the end point, narrower than 2 ft (axis-aligned columns / members), overlapping in z. Ends without a support stay."""
+        bb = self.vis.info.bbox(eid)
+        if bb is None: return curves_
+        key = id(elems)
+        sup = self.__dict__.get('_stick_sup')
+        if sup is None or sup[0] != key:
+            lst = []
+            for e in elems:
+                if self.vis.info.info.get(e, {}).get('cat') not in (-2001330, -2001320): continue
+                b_ = self.vis.info.bbox(e)
+                if b_ is None: continue
+                ext = b_[1][:2] - b_[0][:2]
+                if float(min(ext)) < 2.0: lst.append((e, b_))
+            sup = self._stick_sup = (key, lst)
+        cb = self._sym_cutback() * float(v.get('scale') or 100)
+        zlo, zhi = float(bb[0][2]), float(bb[1][2]); tol = 0.02
+        out = []
+        for c in curves_:
+            q = c.get('pts')
+            if q is None or len(q) != 2: out.append(c); continue
+            a_ = np.asarray(q[0], float); b_ = np.asarray(q[1], float); dv = (b_ - a_)[:2]; L = float(np.hypot(*dv))
+            ext = bb[1][:2] - bb[0][:2]
+            if L < 1.0 or L < 0.8 * float(abs(ext @ (dv / L))): out.append(c); continue      # only the member's long axis line (the stick)
+            u = dv / L; ends = [a_.copy(), b_.copy()]; done = False
+            for k_, (P, uo) in enumerate(((a_, -u), (b_, u))):
+                best = None
+                for e, sb in sup[1]:
+                    if e == eid or sb[0][2] > zhi + 0.1 or sb[1][2] < zlo - 0.1: continue
+                    if not (sb[0][0] - tol <= P[0] <= sb[1][0] + tol and sb[0][1] - tol <= P[1] <= sb[1][1] + tol): continue
+                    ts = []
+                    for ax in (0, 1):
+                        m = -uo[ax]
+                        if m > 1e-9: ts.append((sb[1][ax] - P[ax]) / m)
+                        elif m < -1e-9: ts.append((sb[0][ax] - P[ax]) / m)
+                    if not ts: continue
+                    t = max(0.0, min(ts))
+                    best = t if best is None else max(best, t)
+                if best is None: continue
+                tr = best + cb
+                if tr >= 0.45 * L: continue
+                ends[k_][:2] = P[:2] - uo * tr; done = True
+            if done: self.stats['stick_trimmed'] += 1; out.append(dict(c, pts=[ends[0].tolist(), ends[1].tolist()]))
+            else: out.append(c)
         return out
 
     def _underlay_occluder(self, v, O, Mv, elems, ztop):
