@@ -1,0 +1,21 @@
+import glob, os, shutil, subprocess, sys, tempfile, unittest
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = sorted(glob.glob(os.path.join(ROOT, 'out', 'all', '2024', 'families', '*', '*.rfa')))[:3]
+
+
+@unittest.skipUnless(len(SRC) == 3, 'needs out/all/2024 public-sample rfa')
+class T(unittest.TestCase):
+    def run_cli(self, d):
+        return subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'rfa_streamaudit.py'), d], capture_output=True, text=True)
+
+    def test_formats_latest_flip_found(self):
+        import olefile
+        with tempfile.TemporaryDirectory() as d:
+            for i, s in enumerate(SRC): shutil.copy(s, os.path.join(d, '%d.rfa' % i))
+            self.assertEqual(self.run_cli(d).returncode, 0)
+            o = olefile.OleFileIO(os.path.join(d, '0.rfa'), write_mode=True)
+            b = bytearray(o.openstream('Formats/Latest').read()); b[5000] ^= 0x40
+            o.write_stream('Formats/Latest', bytes(b)); o.close()
+            r = self.run_cli(d)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn('Formats/Latest', r.stdout)
