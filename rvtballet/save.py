@@ -764,6 +764,7 @@ def user_message(exc, status=None):
     """refusal text for the user: the error plus a plain statement that no file was changed (unless it already says so). Not for 5xx after the write started."""
     m = str(exc).rstrip(". ")
     if "the previous version was restored from its backup" in m and "RESTORE FAILED" not in m: return m + ". The previous version is back on disk (restored from the backup made before the save); nothing more to restore"
+    if "cannot create lock file" in m and "Permission denied" in m: return "the folder of this file is read-only for you (no lock or temp file can be created there), so SAVE cannot work in place; the model file was not touched. Use SAVE AS to another folder or fix the folder permissions"      # c6x-rvtread 478
     if " WAS written but could not be read back" in m: return m + ". The copy is on disk but was not verified; open it before relying on it"      # c6x-rvtread 470: never append 'not touched' to this
     if "after rename" in m: return m + ". The file on disk WAS replaced and may be damaged; use RESTORE to bring back the previous version (the backup was made before the save)"      # found wrong after the replace: never claim it is untouched
     if "'member_span'" in m and type(exc).__name__ == 'VerifyFailed':      # growing/shrinking a text value re-lays out the rest of its data block: the safety check treats that wide change as unexpected (a safe refusal, not damage)
