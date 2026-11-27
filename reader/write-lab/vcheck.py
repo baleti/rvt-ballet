@@ -427,6 +427,17 @@ def main():
             _smax=max((max(t[1],t[2]) for t in tr_s.values() if max(t[1],t[2])<0xffffffff),default=0)
             _rb=[(i,tr_s[i],tr_o[i]) for i in set(tr_o)&set(tr_s) if tuple(tr_o[i])!=tuple(tr_s[i]) and not min(tr_o[i][1],tr_o[i][2])>_smax]
             if _rb: E('%d existing elements have a changed ElemTable row triple without a new episode (seed max %d), e.g. %s: Revit 2025 drops such elements (VM cases53)'%(len(_rb),_smax,sorted(_rb)[:2]))
+            # c3x-opusdiag 2026-11-27: on a MULTI-partition seed a new episode does not cure it: VM cases61 sfse25/p34e25 (2025 Electrical, Family row
+            # -> new episode 1253 with Revit-style DIT/History/BFI, records in seed partitions /33 and empty /34) still lost Family 111028 + type + 2 subs.
+            # Revit's own Duplicate writes the edited element into a NEW partition (/35); allow a changed row only when the output has a partition with
+            # element headers and that is not a stream of the seed at all (approximation: first-match partition per id).
+            import olefile
+            def _pnames(f):
+                with olefile.OleFileIO(f) as o: return {'/'.join(x) for x in o.listdir() if x and x[0]=='Partitions'}
+            _sp=set(wh_s.values()); _np=set(wh_o.values())-_pnames(a.seed)      # a stream absent from the seed (an empty stub such as /34 does not count as new)
+            if len(_sp)>1 and not _np:
+                _rb2=[(i,tr_s[i],tr_o[i]) for i in set(tr_o)&set(tr_s) if tuple(tr_o[i])!=tuple(tr_s[i]) and min(tr_o[i][1],tr_o[i][2])>_smax]
+                if _rb2: E('%d existing elements have their ElemTable row moved to a new episode in a multi-partition file without a new partition, e.g. %s: Revit 2025 still drops such elements (VM cases61 sfse25/p34e25)'%(len(_rb2),sorted(_rb2)[:2]))
             # c4x-opusadds 2026-11-24 (VM b35/b37 single-variable pair, Snowdon Electrical 2026 /39): a NEW row whose creation episode f0 is OLDER
             # than the partition's newest creation episode while its f1 is a newer modification episode (1236,1260 with max f0 1258) is SILENTLY
             # DROPPED by Revit; the newest-creation row (1258,1258,1258) is kept. ERROR for exactly that pattern.
