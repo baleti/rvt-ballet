@@ -11,3 +11,13 @@ try: edit.apply_full(buf, [mv(196654)]); raise SystemExit('ESCAPE: unplaced view
 except edit.EditError as x: assert 'not placed on a sheet' in str(x), x
 edit.apply_full(buf, [mv(1457000)])
 print('OK')
+
+# placeholder records with an owner view but m_scale 0 (rst_advanced 2021 272867/272862; Revit GetBoxCenter throws): refused; 157595 (Revit's first placed viewport) accepted
+S2 = os.path.expanduser('~/c2x-diff/tmpd/rsta21.rvt')
+if os.path.exists(S2):
+    b2 = open(S2, 'rb').read()
+    for e in (272867, 272862):
+        try: edit.apply_full(b2, [mv(e)]); raise SystemExit('ESCAPE: zero-scale viewport %d move accepted' % e)
+        except edit.EditError as x: assert 'no scale' in str(x), x
+    edit.apply_full(b2, [mv(157595)])
+    print('OK2')

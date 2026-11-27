@@ -922,6 +922,8 @@ def _move_viewport(ed, o):
     _own = _field64(ed, o['eid'], 'Element.m_ownerDBViewId')      # c2x-rvtdiff 2026-11-27: rst_basic 2021 196654 is a DEFAULT Viewport record (no owner view, m_scale 0, zero placement); Revit's SetBoxCenter says 'not on a sheet'. The move was accepted and wrote a meaningless shift. A placed viewport is owned by its sheet view
     if _own is None or _noid(_own): raise EditError('element %d: a Viewport record that is not placed on a sheet (no owner view); nothing was changed' % o['eid'])
     log = ed.g.e.trace(o['eid'])[3]; B = _body(ed, o['eid']); edits = []
+    _sc = [l for l in log if l[1] == 'Viewport.m_scale' and l[3] - l[2] == 8]      # c2x-rvtdiff 2026-11-27: rst_advanced 2021 272867/272862 have an owner view but m_scale 0 and zero offset; Revit GetBoxCenter throws on them (judge1 readback blind), they are not real placements
+    if len(_sc) != 1 or not struct.unpack_from('<d', B, _sc[0][2])[0] > 0: raise EditError('element %d: a Viewport record with no scale (placeholder, not a placed view); nothing was changed' % o['eid'])
     for nm in ('Viewport.m_offset', 'Viewport.m_labelOrigin'):
         f = [l for l in log if l[1] == nm and l[3] - l[2] == 24]
         if len(f) != 1: raise EditError('element %d: unexpected Viewport layout (%d x %s), move refused' % (o['eid'], len(f), nm))
