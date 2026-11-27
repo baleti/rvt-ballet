@@ -455,3 +455,7 @@ def _main(argv=None):
     code, msgs = exit_status(changed, src_damaged, res.get('families', []))
     for m_ in msgs: print(m_, file=sys.stderr)
     return code
+
+
+if __name__ == "__main__":      # python -m rvtx.cli used to exit 0 without doing anything
+    sys.exit(main())
