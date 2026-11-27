@@ -3,6 +3,7 @@ Invariants: after the kill the source is complete and equals either the original
 backup equal to the original exists and restore_backup puts the original back byte for byte; a following normal SAVE! works. Autodesk 2024 template only."""
 import os, sys, tempfile, hashlib, shutil, subprocess, signal, json
 os.environ['RVTBALLET_TEST_ALLOW_DERIVED_TYPE'] = '1'      # these tests exercise save/readback machinery with derived sibling 1530089; Revit itself rejects that swap (see test_changetype_derived_symbol.py)
+os.environ['RVTBALLET_CHANGETYPE_DERIVED_INST'] = '1'      # same machinery pair: 1379181 draws from derived 1530089; the derived-instance guard (test_changetype_derived_instance_refused.py) would refuse it
 _T = tempfile.mkdtemp(); J = _T + '/j'; C = _T + '/c'
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, HERE)
 YEAR = os.environ.get('CRASH_YEAR', '2024')

@@ -854,8 +854,26 @@ def _change_type(ed, o):
     mid = _field64(ed, o['type_eid'], 'FamilySymbol.m_masterId')      # surrogate/derived symbol: Revit API ChangeTypeId refused it (2024 HVAC: 1530089, m_masterId=1379030, empty name)
     if mid is not None and not _noid(mid) and os.environ.get('RVTBALLET_TEST_ALLOW_DERIVED_TYPE') != '1': raise EditError('type %d is a derived symbol of type %d (FamilySymbol.m_masterId set), not a user type: change_type refused (Revit rejects it)' % (o['type_eid'], mid))
     if os.environ.get('RVTBALLET_CHANGETYPE_NESTED') != '1': _change_type_nested_refuse(ed, o['eid'])      # research bypass only
+    _change_type_derived_inst_refuse(ed, o['eid'], cur)
     ed.set_field(o['eid'], 'FamilyInstance.m_masterSymbolId', o['type_eid'], fmt='<I' if _field_w(ed, o['eid'], 'FamilyInstance.m_masterSymbolId')[1] == 4 else '<Q')      # 4-byte id slot on 2020-2023
     _hdr_follow(ed, o['eid'], cur, o['type_eid'], 'change_type')      # c3x-opusjudge 2026-11-23: header m_deletion/m_appearanceParents still named the OLD type (2020 Residential door 147540: 59780 kept after -> 59772); deleting/purging the old type would take the instance with it
+
+
+def _change_type_derived_inst_refuse(ed, eid, cur):
+    """refuse change_type when the instance draws its geometry from a DERIVED symbol (m_symbolId != m_masterSymbolId).
+    Revit-made twin (c3x-opusjudge 2026-11-27, Snowdon Structural 2024, ChangeTypeId 588559 588556 -> 589760): Revit sets BOTH
+    m_masterSymbolId = 589760 and m_symbolId = a NEW derived FamilySymbol 1028040 of the new type (and swaps 984678 -> 1028040 in the
+    header m_deletion / m_appearanceParents). Rewriting only m_masterSymbolId leaves m_symbolId on derived symbol 984678 of the OLD
+    type (its record references 588556): the instance keeps the old type's geometry under the new type's name. The VM judge's type-id
+    readback cannot see this. Creating the derived symbol is an ADD this op does not do, so refuse."""
+    if os.environ.get('RVTBALLET_CHANGETYPE_DERIVED_INST') == '1': return      # research bypass only
+    import struct
+    for l in ed.g.e.trace(eid)[3]:
+        if l[1].endswith('.m_symbolId') and l[3] - l[2] in (4, 8):
+            sid = struct.unpack_from('<Q' if l[3] - l[2] == 8 else '<I', _body(ed, eid), l[2])[0]
+            if not _noid(sid) and sid != cur:
+                raise EditError('element %d draws its geometry from derived symbol %d of type %d (m_symbolId != m_masterSymbolId); Revit creates a new derived symbol on a type change, this op does not: change_type refused' % (eid, sid, cur))
+            return
 
 
 def _set_room_bounding(ed, o):

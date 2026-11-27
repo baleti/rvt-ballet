@@ -1,6 +1,7 @@
 """c1x-rvttype: two type-level ops in ONE save must either both apply (readback ok, untouched elements unchanged) or refuse; never a half-applied file. change_type(1379181 -> sibling 1530089) + set_type_num(1379030 'Slot Width') on the Autodesk 2024 HVAC sample."""
 import os, sys
 os.environ['RVTBALLET_TEST_ALLOW_DERIVED_TYPE'] = '1'      # these tests exercise save/readback machinery with derived sibling 1530089; Revit itself rejects that swap (see test_changetype_derived_symbol.py)
+os.environ['RVTBALLET_CHANGETYPE_DERIVED_INST'] = '1'      # same machinery pair: 1379181 draws from derived 1530089; the derived-instance guard (test_changetype_derived_instance_refused.py) would refuse it
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; os.environ['RVTBALLET_ENABLE_TYPEPARAM'] = '1'; os.environ['RVTBALLET_ENABLE_CHANGETYPE'] = '1'; os.environ['RVTBALLET_CHANGETYPE_HOSTED'] = '1'      # c6x-rvtwrite 126: keep testing the type-swap + type-number combination on the hosted instance
 d = os.path.expanduser('~/rvt-research/corpus/2024')

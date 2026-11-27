@@ -5,7 +5,7 @@ S = os.environ.get('S26', os.path.expanduser('~/c6x-tmp/s26.rte'))
 if not os.path.exists(S): print('skip'); sys.exit(0)
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 def run(out, **kw):
-    e = dict(os.environ, RVTBALLET_ENABLE_CHANGETYPE='1', **kw); e.pop('RVTBALLET_CHANGETYPE_HOSTED', None) if 'RVTBALLET_CHANGETYPE_HOSTED' not in kw else None
+    e = dict(os.environ, RVTBALLET_ENABLE_CHANGETYPE='1', RVTBALLET_CHANGETYPE_DERIVED_INST='1', **kw); e.pop('RVTBALLET_CHANGETYPE_HOSTED', None) if 'RVTBALLET_CHANGETYPE_HOSTED' not in kw else None
     return subprocess.run([sys.executable, '-m', 'rvtballet', 'edit', S, '-o', out, '--change-type', '303696', '19018'], capture_output=True, text=True, env=e, cwd=root, timeout=280)
 with tempfile.TemporaryDirectory() as t:
     o = os.path.join(t, 'o.rte'); p = run(o)
