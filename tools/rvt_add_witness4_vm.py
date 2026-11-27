@@ -9,6 +9,7 @@ YEAR = int(os.environ['WIT_YEAR']); base = sys.argv[1]; out = os.path.expanduser
 TAGS = [t for t in os.environ.get('WIT_TAGS', 'A').split(',') if t]
 HEAD = r'''using Autodesk.Revit.DB; using Autodesk.Revit.DB.Structure; using Autodesk.Revit.DB.Architecture; using System.Linq; using System.Collections.Generic;
 var app = UIApp.Application;
+UIApp.DialogBoxShowing += (s1, e1) => { string txt = ""; var te = e1 as Autodesk.Revit.UI.Events.TaskDialogShowingEventArgs; if (te != null) txt = te.Message; var me = e1 as Autodesk.Revit.UI.Events.MessageBoxShowingEventArgs; if (me != null) txt = me.Message; Console.WriteLine("DIALOG " + e1.DialogId + " | " + txt); try { e1.OverrideResult(1); } catch (Exception) { } };      // c2x-opusadds 2026-11-27: w20c: a modal "Autodesk Revit 2020" dialog (OK/Cancel/Expand) blocked even the no-op job A (raised at open, outside any transaction); log and dismiss it like rvt_diff_vm
 app.FailuresProcessing += (s0, e0) => { var fa = e0.GetFailuresAccessor(); fa.DeleteAllWarnings(); if (fa.GetSeverity() >= FailureSeverity.Error) { Console.WriteLine("FAILMSG " + string.Join("|", fa.GetFailureMessages().Select(m => m.GetDescriptionText()))); e0.SetProcessingResult(FailureProcessingResult.ProceedWithRollBack); } else e0.SetProcessingResult(FailureProcessingResult.Continue); };      // c2x-opusadds 2026-11-27: an error-severity failure (Revit 2020 rst_basic geometry witnesses) opened a modal dialog that blocked the whole session (w2020b: every tag skipped); roll that job back and log it instead
 Action<string, Action<Document>> job = (tag, act) => {
   try {
@@ -50,7 +51,7 @@ cs = HEAD + '\n'.join(JOBS[t] for t in TAGS) + '\nConsole.WriteLine("done");'
 os.makedirs(out, exist_ok=True)
 with guest.vmlock():
     guest.put(base, 'C:/wl/wit_base.rvt', 600); p = guest.fresh(YEAR)
-    o = guest.run_job(YEAR, p, cs, 'wit4c2x', 5400); print(o[-3000:])
+    o = guest.run_job(YEAR, p, cs, 'wit4c2x', 5400); print('\n'.join(l[:400] for l in o.splitlines() if l.split(' ', 1)[0] in ('ok', 'FAIL', 'FAILMSG', 'DIALOG', 'done') or ' commit ' in l) or o[-3000:])
     for n in TAGS:
         if ('ok ' + n) not in o: print('skip get', n); continue
         for attempt in range(3):
