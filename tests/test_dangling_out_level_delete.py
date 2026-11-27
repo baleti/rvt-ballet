@@ -12,10 +12,13 @@ b = open(F, 'rb').read(); res = {}
 for name, env in (('alone', {'RVTBALLET_DELETE_ANY': '1'}), ('cascade', {'RVTBALLET_DELETE_LEVEL_CASCADE': '1'})):
     for k in ('RVTBALLET_DELETE_ANY', 'RVTBALLET_DELETE_LEVEL_CASCADE'): os.environ.pop(k, None)
     os.environ.update(env)
-    out, gone = edit.apply_full(b, [edit.validate_op({'op': 'delete', 'eid': 5855})])
+    try: out, gone = edit.apply_full(b, [edit.validate_op({'op': 'delete', 'eid': 5855})])
+    except edit.EditError as x:      # c2x-opusmoves 2026-11-27: since _dangling_net the delete-alone is refused before it can dangle (safer); count it as refused
+        res[name] = ('refused', str(x)[:120]); continue
     o = tempfile.mktemp(suffix='.rte', prefix='dang-'); open(o, 'wb').write(out)
     try: res[name] = (len(gone), len(D.new_dangling(F, o)))
     finally: os.remove(o)
 print(res)
-if not (res['alone'][1] > 0 and res['cascade'][1] == 0): print('FAIL'); sys.exit(1)
-print('OK dangling check: delete-alone %d new dangling, cascade 0' % res['alone'][1])
+alone_ok = res['alone'][0] == 'refused' or res['alone'][1] > 0      # refused by _dangling_net, or (older editor) accepted and caught by rvt_dangling_out
+if not (alone_ok and res['cascade'][0] != 'refused' and res['cascade'][1] == 0): print('FAIL'); sys.exit(1)
+print('OK dangling check: delete-alone %s, cascade 0 new dangling' % ('refused by the editor' if res['alone'][0] == 'refused' else '%d new dangling' % res['alone'][1]))
