@@ -35,6 +35,12 @@ def atomic_commit(g, out, base=None):
             try: _bad = _pc.check(base, part)[1]
             except Exception as _x: _bad = [(0, 'parents check could not run: %s' % str(_x)[:120])]
             if _bad: raise SystemExit('REFUSED: new element header parents invalid (%s); Revit would drop or reject the element; nothing written' % '; '.join('%d: %s' % b for b in _bad[:3]))
+        if os.environ.get('RVT_ADD_DAMAGE_GATE', '1') == '1':      # c2x-opusadds 2026-11-27: the product output gate (savegate damage rules) on every lab ADD output.
+            _r = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))      # Carried witness records with a foreign predecessor link passed this guard and were
+            if _r not in sys.path: sys.path.insert(0, _r)                         # VM-judged: Revit dropped 4 elements (ar23x) or gave no result (xvport 2023)
+            from rvtballet import save as _sv
+            try: _sv._refuse_bad_output(open(part, 'rb').read())
+            except Exception as _x: raise SystemExit('REFUSED: output fails the product damage gate (%s); nothing written' % str(_x)[:200])
         os.replace(part, out)
     finally:
         if os.path.exists(part): os.remove(part)

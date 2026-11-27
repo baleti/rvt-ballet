@@ -26,3 +26,22 @@ def test_wrong_record_prevlink_is_refused(monkeypatch):
     monkeypatch.setenv('RVTBALLET_OUTPUT_GATE', '1')
     with pytest.raises(Exception, match='preceded by a length'):
         S._refuse_bad_output(nb)
+
+
+@pytest.mark.skipif(not os.path.exists(SRC), reason='Autodesk rst_basic 2023 sample not present')
+def test_lab_add_commit_refuses_wrong_prevlink(monkeypatch):
+    """tools/rvt_layout_guard.atomic_commit (every lab ADD tool's writer) runs the same damage gate: nothing is written (no OUT, no .part).
+    Before 2026-11-27 it wrote the file and it went to the Revit VM (ar23x: 4 elements dropped; xvport 2023: no Revit result)."""
+    monkeypatch.setenv('RVT_CORE_NOCACHE', '1')
+    sys.path.insert(0, os.path.join(ROOT, 'tools'))
+    import rvtgen, rvt_layout_guard as LG
+    tr, wh = rvtgen.row_partitions(SRC); eid = 1474381
+    g = rvtgen.Gen(SRC, part=wh[eid]); i, ln = g.locate(eid)['rec']; A = struct.unpack_from('<I', bytes(g.bj[i:i + 4]))[0]
+    pt = g.pt; g.edits = [(i + 0.5, lambda: pt.replace(i, 4, struct.pack('<I', A + 8)))]
+    h0 = open(SRC, 'rb').read()
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, 'm.rvt')
+        with pytest.raises(SystemExit, match='product damage gate'):
+            LG.atomic_commit(g, out)
+        assert not os.path.exists(out) and not os.path.exists(out + '.part')
+    assert open(SRC, 'rb').read() == h0
