@@ -37,7 +37,7 @@ def main():
     h0 = sha(SRC); res = {}; new_sha = None
     for step in ('tmp_written', 'before_replace', 'after_replace'):
         d = tempfile.mkdtemp(dir=_T); src = os.path.join(d, 'src.rvt'); shutil.copy(SRC, src)
-        r = subprocess.run([sys.executable, '-c', CHILD % {'here': HERE}, step, src, str(EID)], env=ENV, capture_output=True, text=True, timeout=900)
+        r = subprocess.run([sys.executable, '-c', CHILD % {'here': HERE}, step, src, str(EID)], env=ENV, capture_output=True, text=True, timeout=int(os.environ.get('CRASH_CHILD_TIMEOUT','900')))
         if r.returncode == 1 and 'UnsupportedVersion' in r.stderr and sha(src) == h0: print('year %s: in-place save refused as unsupported, source untouched (expected)' % YEAR); shutil.rmtree(_T, ignore_errors=True); sys.exit(0)
         assert r.returncode == -signal.SIGKILL, (step, r.returncode, r.stderr[-400:])
         h = sha(src); st = 'original' if h == h0 else 'edited'
