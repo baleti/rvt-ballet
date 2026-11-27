@@ -59,7 +59,8 @@ class Datums:
         cr = crop_rect_uv(v)
         if cr is None: return True
         from shapely.geometry import LineString, box
-        return LineString([tuple(uv0), tuple(uv1)]).intersects(box(*cr))
+        t_ = float(os.environ.get('RVT_DATUM_CROP_TOL', '0.02'))         # model feet: Snowdon P101 grid 8 (x 41.25) sits 0.008 ft right of the Block 37 crop (41.242) and Revit draws it there
+        return LineString([tuple(uv0), tuple(uv1)]).intersects(box(cr[0] - t_, cr[1] - t_, cr[2] + t_, cr[3] + t_))
 
     @staticmethod
     def annotation_rect(v, scale):
@@ -95,7 +96,8 @@ class Datums:
             fl = r['fields']; srf = ob(fl.get('m_pSurface')) or {}
             if not srf.get('m_origin'): continue
             uo_ = self.f.eid(fl.get('m_unplacedOwnerId'))
-            if uo_ not in (None, INVALID, -1): continue                       # datum owned by another element (Snowdon Facades duplicate 'L3' levels): not an independent datum, Revit shows one L3
+            if uo_ not in (None, INVALID, -1): continue
+            cut_ = []                                                          # grid ends shortened by the crop clip (no head there)                       # datum owned by another element (Snowdon Facades duplicate 'L3' levels): not an independent datum, Revit shows one L3
             o = np.asarray(srf['m_origin'], float); x = np.asarray(srf['m_xVec'], float); y = np.asarray(srf['m_yVec'], float)
             env = path(srf, 'm_Envelope', 'm_corners') or [[-50, -50], [50, 50]]
             (a0, b0), (a1, b1) = env
@@ -245,6 +247,11 @@ class Datums:
                 if ac:
                     seg = self._clip(uv0, uv1, ac)
                     if seg is None: continue
+                    if os.environ.get('RVT_GRID_CLIPHEAD', '1') == '1' and v.get('kind') == 'plan':
+                        # an end the crop really cuts short gets no head (Revit 2024 Snowdon P101: grids A-E run through three side-by-side plan
+                        # viewports; only the grid's own end, its scope box + annotation offset, in the right-hand view carries a head)
+                        for q_, p_ in ((seg[0], uv0), (seg[1], uv1)):
+                            if float(np.linalg.norm(np.asarray(q_) - np.asarray(p_))) > 0.5: cut_.append(np.asarray(q_, float))
                     uv0, uv1 = seg
             cid = self.d.vis.info.info.get(eid, {}).get('cat', -2000220)
             try: ov_ = res.overrides(eid, cid, [], None)      # view category / element overrides (officeC: Grids halftone -> grey 0xAA lines and heads)
@@ -281,7 +288,8 @@ class Datums:
             uv0, uv1 = gridhead.order_ends(uv0, uv1, r['class'], v.get('kind'), grid_ext is not None, bool(e), on_x, float(x[2]), os.environ.get('RVT_GRIDNORTH') == '1', os.environ.get('RVT_GRIDXFLIP', '1') == '1', hd_)
             if os.environ.get('RVT_GRID_DBG'): print('GRIDDBG', eid, repr(name), 'on_x', on_x, 'ext', {k: (round(x_, 2) if isinstance(x_, float) else x_) for k, x_ in e.items() if k in ('m_freeEnd', 'm_bubbleEnd', 'm_freeEnd3d', 'm_bubbleEnd3d', 'm_endBubbleOverrides')}, 'uv0', np.round(uv0, 2).tolist(), 'uv1', np.round(uv1, 2).tolist(), 'grid_ext', grid_ext is not None, file=sys.stderr)
             ends = [(uv0, uv0 - uv1)]
-            if (e.get('m_endBubbleOverrides') or 0) & 1: ends.append((uv1, uv1 - uv0))
+            if cut_: ends = [(p_, d_) for p_, d_ in ends if not any(float(np.linalg.norm(np.asarray(p_) - c_)) < 1e-6 for c_ in cut_)]
+            if (e.get('m_endBubbleOverrides') or 0) & 1 and not any(float(np.linalg.norm(np.asarray(uv1) - c_)) < 1e-6 for c_ in cut_): ends.append((uv1, uv1 - uv0))
             if r['class'] == 'Level': ends = gridhead.level_head_ends(uv0, uv1, e.get('m_endBubbleOverrides'), os.environ.get('RVT_LEVEL_BUBBLE_BITS', '1') == '1')      # per-view head ends (P303: left / none / right in three riser views)
             # head leader (ExtentElem.m_pLeader at the bubble end, m_pFreeEndLeader at the free end): the datum line runs end -> elbow -> anchor and the head sits at the anchor
             # (2026 rosetta level 'B.O. Footing': jog before the head)
