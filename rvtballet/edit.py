@@ -1065,6 +1065,11 @@ def _move_roof(ed, o):
         return out
     for x in dims: plan.append((x, dimshift(x)))
     _vp = [l for l in g.e.trace(sp)[3] if l[1] == 'OneElementMovablePlaneRef.m_vecInPlane' and l[3] - l[2] == 24]
+    if not _vp and kind == 'Floor':      # c2x-opusmoves 2026-11-27 (floors only: no roof/ceiling twin with a free plane yet): API-made floor (Revit 2021 NewFloor, twin opm_flmv21b_297064): free DummyPlaneRef with its own Plane, no datum; Revit moves Plane.m_origin and Trf.m_or by d
+        _tsp = g.e.trace(sp)[3]
+        _dp = [l for l in _tsp if l[1] == 'DummyPlaneRef.m_pPlane']; _po = [l for l in _tsp if l[1] == 'Plane.m_origin' and l[3] - l[2] == 24]
+        _ge = [l for l in _tsp if l[1] == 'GeomRef.m_elemId']
+        if len(_dp) == 1 and len(_po) == 1 and len(_ge) == 1 and _body(ed, sp)[_ge[0][2]:_ge[0][3]] == b'\xff' * (_ge[0][3] - _ge[0][2]): _vp = _po
     if len(_vp) != 1: raise EditError('roof/floor %d: sketch plane %d is not a datum-hosted movable plane; refused, nothing changed' % (eid, sp))
     _tr = [l for l in g.e.trace(sp)[3] if l[1] == 'Trf.m_or' and l[3] - l[2] == 24]      # the sketch plane's own transform origin moves too (twin: Trf.m_or (0,0,z) -> (dx,dy,z))
     if len(_tr) != 1: raise EditError('roof/floor %d: sketch plane %d transform layout not witnessed; refused, nothing changed' % (eid, sp))
