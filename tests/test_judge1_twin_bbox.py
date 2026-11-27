@@ -1,0 +1,33 @@
+"""c3x-opusjudge 2026-11-28: judge1 compares the bbox of a retyped FamilyInstance with the Revit-made twin.
+VM proof (Autodesk Structural 2024): change_type 588559 588556 -> 589760 with m_symbolId left on the old derived symbol opened clean, type
+readback 589760, but Revit's bbox was the OLD type's (Y 20.21..23.54, top 1.417) while Revit's own ChangeTypeId twin had Y 19.79..23.96,
+top 1.333. Without this check the strict twin compared only untouched elements, so the case PASSed. Synthetic log text, no VM."""
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
+import rvt_judge1 as J
+
+EXP = [{'kind': 'param', 'eid': 588559, 'name': 'Type', 'type': 'Changed', 'twin_type': 589760}]
+OURS = 'RB 588559 loc=1 2 3 rotdeg=0.0000 group=-1 mark=-\nBB 588559 -101.7433 20.2083 -5.9167 -99.6250 23.5417 1.4167\n'
+TWIN = 'TWIN applied\nBB 588559 -101.7433 19.7917 -5.9167 -99.6250 23.9583 1.3333\n'
+
+def test_type_change_ids_are_read_back():
+    assert J.bb_ids(EXP) == ['588559']
+    assert '588559' in J.ids_for(EXP)[0]
+
+def test_stale_geometry_fails():
+    v = J.twin_bbox_verdict(TWIN, OURS, J.bb_ids(EXP))
+    assert v.startswith('geometry differs from the Revit-made twin'), v
+
+def test_same_geometry_passes_and_missing_line_is_no_verdict():
+    assert J.twin_bbox_verdict(OURS, OURS, ['588559']) == ''
+    assert J.twin_bbox_verdict('TWIN applied\n', OURS, ['588559']) == ''
+    assert J.twin_bbox_verdict(TWIN.replace('19.7917', '19.7920'), TWIN, ['588559']) == ''      # within 1e-3 ft
+
+def test_guest_script_emits_bb_line():
+    cs = open(os.path.join(os.path.dirname(J.__file__), 'rvt_judge1.cs')).read()
+    assert 'outp.AppendLine("BB " + s' in cs
+
+if __name__ == '__main__':
+    for n, f in list(globals().items()):
+        if n.startswith('test_'): f()
+    print('OK judge1 twin bbox')
