@@ -97,7 +97,12 @@ class Datums:
             if not srf.get('m_origin'): continue
             uo_ = self.f.eid(fl.get('m_unplacedOwnerId'))
             if uo_ not in (None, INVALID, -1): continue
-            cut_ = []                                                          # grid ends shortened by the crop clip (no head there)                       # datum owned by another element (Snowdon Facades duplicate 'L3' levels): not an independent datum, Revit shows one L3
+            cut_ = []                                                          # grid ends shortened by the crop clip (no head there)
+            def _scoped_(eid=eid):
+                try:
+                    sb_ = ((self.d.fe.params().get(eid) or {}).get('params') or {}).get('Scope Box')
+                    return isinstance(sb_, int) and sb_ not in (-1, INVALID)
+                except Exception: return False                       # datum owned by another element (Snowdon Facades duplicate 'L3' levels): not an independent datum, Revit shows one L3
             o = np.asarray(srf['m_origin'], float); x = np.asarray(srf['m_xVec'], float); y = np.asarray(srf['m_yVec'], float)
             env = path(srf, 'm_Envelope', 'm_corners') or [[-50, -50], [50, 50]]
             (a0, b0), (a1, b1) = env
@@ -247,9 +252,10 @@ class Datums:
                 if ac:
                     seg = self._clip(uv0, uv1, ac)
                     if seg is None: continue
-                    if os.environ.get('RVT_GRID_CLIPHEAD', '1') == '1' and v.get('kind') == 'plan':
-                        # an end the crop really cuts short gets no head (Revit 2024 Snowdon P101: grids A-E run through three side-by-side plan
-                        # viewports; only the grid's own end, its scope box + annotation offset, in the right-hand view carries a head)
+                    if os.environ.get('RVT_GRID_CLIPHEAD', '1') == '1' and v.get('kind') == 'plan' and _scoped_():
+                        # a scope-box grid's extents are locked to its box: an end the crop really cuts short gets no head (Revit 2024 Snowdon P101:
+                        # grids A-E, scope box 1411098, run through three side-by-side plan viewports; only the grid's own end, box + annotation offset,
+                        # in the right-hand view carries a head). Grids without a scope box keep the head pulled in to the crop (Structural S101 / S102)
                         for q_, p_ in ((seg[0], uv0), (seg[1], uv1)):
                             if float(np.linalg.norm(np.asarray(q_) - np.asarray(p_))) > 0.5: cut_.append(np.asarray(q_, float))
                     uv0, uv1 = seg
