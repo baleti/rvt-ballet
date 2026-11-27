@@ -18,6 +18,39 @@ def require_year(base, allowed, what):
     if y not in allowed: raise SystemExit('REFUSED: %s is only judge-verified for Revit %s (this base is %s); nothing written' % (what, '/'.join(allowed), y))
 def same_year(base, tf):
     a, b = year_of(base), year_of(tf); assert a and a == b, ('base and template are from different Revit years (or unknown)', a, b)
+def _elemtable(path):
+    """(rows {id: raw row}, counter) of Global/ElemTable; raises when the table does not parse (count/row width inconsistent)"""
+    import os, sys, struct, zlib
+    sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]
+    import cfb, rvtw
+    st = cfb.CFB(open(path, 'rb').read()).streams()['Global/ElemTable']; P = bytes(rvtw.Stream(st.data).payload); i = P.find(rvtw.GZ)
+    a = zlib.decompressobj(-15).decompress(P[i + 10:]); n = struct.unpack_from('<I', a, 2)[0]
+    RW, W = next(((rw, w) for rw, w in ((28, 4), (40, 8)) if 0 <= len(a) - 6 - rw * n < 64), (None, None))
+    if RW is None and len(a) - 6 - 28 * n >= 0: RW, W = 28, 4      # 28-byte rows with a large trailer (real files)
+    if RW is None: raise ValueError('ElemTable count %d does not fit the table (%d bytes)' % (n, len(a)))
+    rows = {int.from_bytes(a[6 + RW * q:6 + RW * q + W], 'little'): bytes(a[6 + RW * q:6 + RW * (q + 1)]) for q in range(n)}
+    if len(rows) != n: raise ValueError('ElemTable has %d duplicate row id(s)' % (n - len(rows)))
+    o = len(a) - (8 if W == 4 else 12); c = struct.unpack_from('<I' if W == 4 else '<Q', a, o)[0]      # trailing next-id counter (rvtgen CTR)
+    return rows, c
+
+
+def elemtable_add_bad(base, out):
+    """c2x-opusadds 2026-11-27: an ADD output's ElemTable must be the base table plus new rows: no base row gone or changed, no duplicate ids,
+    counter >= every row id and never below the base counter. ElemTable-only mutants of Autodesk rst_basic 2023 (row dropped, counter lowered)
+    passed the output-only damage gate and the frame check; the full savegate pair gate refuses them but the lab ADD path never ran it."""
+    try: ta, ca = _elemtable(base)
+    except Exception: return []      # base itself not parseable here: the other gates decide
+    try: tb, cb = _elemtable(out)
+    except Exception as x: return ['output ElemTable unreadable: %s' % str(x)[:120]]
+    bad = []
+    gone = sorted(set(ta) - set(tb)); ch = sorted(k for k in set(ta) & set(tb) if ta[k] != tb[k])
+    if gone: bad.append('%d base row(s) gone (e.g. %s)' % (len(gone), gone[:3]))
+    if ch: bad.append('%d base row(s) changed (e.g. %s)' % (len(ch), ch[:3]))
+    if tb and cb < max(tb): bad.append('id counter %d below the largest row id %d' % (cb, max(tb)))
+    if cb < ca: bad.append('id counter went down (%d -> %d)' % (ca, cb))
+    return bad
+
+
 def atomic_commit(g, out, base=None):
     """commit to OUT.part, re-read it with the reader, then rename; a crash or failure leaves no OUT and no .part"""
     import os, sys
@@ -41,6 +74,9 @@ def atomic_commit(g, out, base=None):
             from rvtballet import save as _sv
             try: _sv._refuse_bad_output(open(part, 'rb').read())
             except Exception as _x: raise SystemExit('REFUSED: output fails the product damage gate (%s); nothing written' % str(_x)[:200])
+        if base is not None and os.environ.get('RVT_ADD_ETPAIR_GATE', '1') == '1':
+            _bad = elemtable_add_bad(base, part)
+            if _bad: raise SystemExit('REFUSED: Global/ElemTable is not the base table plus new rows (%s); nothing written' % '; '.join(_bad)[:300])
         os.replace(part, out)
     finally:
         if os.path.exists(part): os.remove(part)
