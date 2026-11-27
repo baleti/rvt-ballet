@@ -36,3 +36,35 @@ def test_lab_add_commit_refuses_elemtable_mutant(monkeypatch, mode):
         LG.atomic_commit(_mutant(mode), out, SRC)
         assert os.path.exists(out)
     assert open(SRC, 'rb').read() == h0
+
+
+@pytest.mark.skipif(not os.path.exists(SRC), reason='Autodesk rst_basic 2023 sample not present')
+def test_lab_add_commit_refuses_dangling_latest_id(monkeypatch):
+    """one member of a Global/Latest id list replaced by an in-gap id that is no element: output-only gate and frame check accept it"""
+    monkeypatch.setenv('RVT_CORE_NOCACHE', '1'); os.environ['RVT_GEOM'] = '1'
+    import zlib, cfb, rvtw, rvtgen, rvt_layout_guard as LG
+    known = set(LG._elemtable(SRC)[0])
+    S = cfb.CFB(open(SRC, 'rb').read()).streams(); P = bytes(rvtw.Stream(S['Global/Latest'].data).payload); i = P.find(rvtw.GZ)
+    raw = bytearray(zlib.decompressobj(-15).decompress(P[i + 10:])); hit = None
+    for k in range(len(raw) - 16):
+        c = struct.unpack_from('<I', raw, k)[0]
+        if 3 <= c <= 60000 and k + 4 + 4 * c <= len(raw) and struct.unpack_from('<I', raw, k + 4)[0] in known:
+            ids = struct.unpack_from('<%dI' % c, raw, k + 4)
+            if all(x < y for x, y in zip(ids, ids[1:])):
+                for j in range(1, c - 1):
+                    v = next((v for v in range(ids[j - 1] + 1, ids[j + 1]) if v not in known and v != ids[j]), None)
+                    if v is not None: struct.pack_into('<I', raw, k + 4 + 4 * j, v); hit = v; break
+            if hit: break
+    assert hit
+    def mut():
+        g = rvtgen.Gen(SRC); g.e.global_edit('Global/Latest', lambda r: bytes(raw)); return g
+    h0 = open(SRC, 'rb').read()
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, 'm.rvt')
+        with pytest.raises(SystemExit, match='dangling Global/Latest'):
+            LG.atomic_commit(mut(), out, SRC)
+        assert not os.path.exists(out) and not os.path.exists(out + '.part')
+        monkeypatch.setenv('RVT_ADD_LATEST_GATE', '0')
+        LG.atomic_commit(mut(), out, SRC)
+        assert os.path.exists(out)
+    assert open(SRC, 'rb').read() == h0

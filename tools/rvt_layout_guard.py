@@ -51,6 +51,40 @@ def elemtable_add_bad(base, out):
     return bad
 
 
+def _latest_unknown(path, known):
+    """members of Global/Latest id lists ([count u32][ascending ids], >= 3 ids, first id known; 8- then 4-byte ids, as savegate latest_ids) not in KNOWN"""
+    import os, sys, struct, zlib
+    sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]
+    import cfb, rvtw
+    S = cfb.CFB(open(path, 'rb').read()).streams()
+    if 'Global/Latest' not in S: return set()
+    P = bytes(rvtw.Stream(S['Global/Latest'].data).payload); i = P.find(rvtw.GZ)
+    if i < 0: return set()
+    raw = zlib.decompressobj(-15).decompress(P[i + 10:]); n = len(raw); out = set()
+    for W, ch in ((8, 'Q'), (4, 'I')):
+        k = 0; found = 0
+        while k + 4 + 3 * W <= n:
+            c = struct.unpack_from('<I', raw, k)[0]
+            if 3 <= c <= 60000 and k + 4 + W * c <= n and struct.unpack_from('<' + ch, raw, k + 4)[0] in known:
+                ids = struct.unpack_from('<%d%s' % (c, ch), raw, k + 4)
+                if ids[-1] < 1 << 40 and all(x < y for x, y in zip(ids, ids[1:])): out.update((W, x) for x in ids if x not in known); found += 1; k += 4 + W * c; continue
+            k += 1
+        if found >= 20: break
+    return out
+
+
+def latest_add_bad(base, out):
+    """c2x-opusadds 2026-11-27: an ADD output's Global/Latest id lists may not gain ids that are not ElemTable rows (dangling registration; savegate's
+    product rule latest_ids, here with the ElemTable as the id set so it needs no reader dump). A one-id Latest mutant of rst_basic 2023 passed the
+    output-only damage gate and the frame check. 0 hits on 26 VM-judged lab ADD builds (2021-2023 rst_basic, 2025/2026 Structural)."""
+    try: ka = set(_elemtable(base)[0]); ua = _latest_unknown(base, ka)
+    except Exception: return []
+    try: ub = _latest_unknown(out, set(_elemtable(out)[0]))
+    except Exception as x: return ['output Global/Latest or ElemTable unreadable: %s' % str(x)[:120]]
+    new = sorted(x for _, x in ub - ua)
+    return ['%d id(s) in Global/Latest id lists are not elements (e.g. %s)' % (len(new), new[:3])] if new else []
+
+
 def atomic_commit(g, out, base=None):
     """commit to OUT.part, re-read it with the reader, then rename; a crash or failure leaves no OUT and no .part"""
     import os, sys
@@ -77,6 +111,9 @@ def atomic_commit(g, out, base=None):
         if base is not None and os.environ.get('RVT_ADD_ETPAIR_GATE', '1') == '1':
             _bad = elemtable_add_bad(base, part)
             if _bad: raise SystemExit('REFUSED: Global/ElemTable is not the base table plus new rows (%s); nothing written' % '; '.join(_bad)[:300])
+        if base is not None and os.environ.get('RVT_ADD_LATEST_GATE', '1') == '1':
+            _bad = latest_add_bad(base, part)
+            if _bad: raise SystemExit('REFUSED: dangling Global/Latest registration (%s); nothing written' % '; '.join(_bad)[:300])
         os.replace(part, out)
     finally:
         if os.path.exists(part): os.remove(part)
