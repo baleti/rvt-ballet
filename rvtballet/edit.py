@@ -998,6 +998,20 @@ def _move_stair(ed, o):
     for st, ln, z in zones: g.edits = getattr(g, 'edits', []) + [(st + ln + 0.25, lambda st=st, ln=ln, z=z: pt.replace(st, ln, z))]
 
 
+FLOOR_4B_YEARS = (2021, 2022, 2023)      # c2x-opusmoves 2026-11-27: 4-byte floor move VM PASS on 3 files per year (Arch_Link j33/j36, Technical school j40/j44, Revit-made API floor j52/j55)
+
+
+def _floor_4b_ok(ed, eid):
+    """4-byte floor move allowed without RVTBALLET_SKETCHMOVE_4B: a Floor, in a 2021-2023 file, under the 2020-2023 opt-in RVTBALLET_PRE2024_OPS=1"""
+    if os.environ.get('RVTBALLET_PRE2024_OPS') != '1': return False
+    try:
+        if ed.g.e.trace(eid)[2].get('class') != 'Floor': return False
+        import re as _r, cfb as _c
+        fy = int(_r.search(r'(20[12]\d)', bytes(_c.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
+    except Exception: return False
+    return fy in FLOOR_4B_YEARS
+
+
 def _move_roof(ed, o):
     """Footprint roof move by rule (opt-in RVTBALLET_ENABLE_ROOFMOVE=1), learnt from Revit twin opm_romv1248098 (Facades 2024, MoveElement +1 ft x):
     exactly 6 elements change, numerically: the roof (footprint GLine.m_origin +d), its VarSketch (every Plane.m_origin and GLine.m_origin +d, its one
@@ -1007,7 +1021,8 @@ def _move_roof(ed, o):
     import re as _re, struct as _st
     eid = o['eid']; g = ed.g
     if o['dz']: raise EditError('roof/floor %d: only a plan move (dz 0) is witnessed; refused, nothing changed' % eid)
-    if g.W != 8 and os.environ.get('RVTBALLET_SKETCHMOVE_4B') != '1': raise EditError('roof/floor %d: the move rule is Revit-verified on 2024-2026 files only (8-byte ids); refused, nothing changed' % eid)
+    if g.W != 8 and os.environ.get('RVTBALLET_SKETCHMOVE_4B') != '1' and not _floor_4b_ok(ed, eid):
+        raise EditError('roof/floor %d: the move rule is Revit-verified on 2024-2026 files, and for floors on 2021-2023 (with RVTBALLET_PRE2024_OPS=1); refused, nothing changed' % eid)
     _lim = 0xFFFFFF00 if g.W == 4 else 2 ** 40      # 4-byte ids read unsigned: -1..-256 are not element references
     if _hosted_on(ed, eid): raise EditError('roof/floor %d hosts elements (skylights, openings): their co-move is not witnessed; refused, nothing changed' % eid)
     ids = lambda e: {int(x) for l in g.e.trace(e)[3] if l[1] == 'ElementId.m_id' for x in _re.findall(r'(\d+)', str(l[4]))[-1:] if int(x) < _lim}      # leaf ids one per field: a logged list value is cut at 60 chars (rvt_decode), never parse lists
