@@ -222,7 +222,7 @@ class Gen:
         for _ in range(int(os.environ.get('REC_SKIP','0'))):          # experiment: Revit saves recently touched elements first (GCSTracker, then new ones)
             ins=ins-4+hs+struct.unpack_from('<I',bj,ins-4+4+W+4)[0]+4
         hpos=0      # c2x-opusadds 2026-11-27: HDR_SKIP was only honoured by the front-new guard above (it disabled the refusal) while the headers still went to offset 0 = the silent mispair of VM 374/384; place them after HDR_SKIP headers as edit-lab rvtgen_e does (VM 379/381 PASS layout)
-        for _ in range(int(os.environ.get('HDR_SKIP','0'))): hpos+=W+4+struct.unpack_from('<I',bj,hpos+W)[0]+4
+        for _ in range(int(os.environ.get('HDR_SKIP','0')) if os.environ.get('RVTGEN_HDRSKIP_POS','1')!='0' else 0): hpos+=W+4+struct.unpack_from('<I',bj,hpos+W)[0]+4      # RVTGEN_HDRSKIP_POS=0: pre-fix behaviour (headers at 0), test only
         _ins=(lambda p,d: (inplace_guard(pt,p),pt.replace(p,0,d))[1]) if os.environ.get('RVTGEN_INPLACE') else pt.insert_at      # c4x-rvtdiff 370: refuse early when the target member is a piece of a record cut mid-record      # c4x-rvtdiff EXPERIMENT: insert INTO the existing member and let cascade() carry the overflow forward (Revit's own layout: +1 member, not +2 new tiny ones); default unchanged
         ops=[(q_item+4,lambda: _ins(q_item+4,items)),(ins,lambda: _ins(ins,recs)),(hpos,lambda: _ins(hpos,hdrs))]+list(getattr(self,'edits',[]))
         for off,fn in sorted(ops,key=lambda x:-x[0]): fn()
