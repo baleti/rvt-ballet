@@ -42,6 +42,25 @@ class T(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn('1175187', r.stdout)
             a, b = rvtgen.Gen(out).template(1175187), rvtgen.Gen(X).template(1175187)
             self.assertEqual(bytes(a['hdr']), bytes(b['hdr'])); self.assertEqual(bytes(a['rec'])[4:], bytes(b['rec'])[4:])
+    def test_carried_record_keeps_this_files_predecessor_link(self):
+        """RVT_REPLAY4_EXIST on the vendor Arch_Link_Model 2023 roof: Revit's witness rewrites Room 223201 + LevelRoomPlan 222955. Bytes 0..4 of a
+        record are the PREDECESSOR's length; the witness copy carried the witness file's predecessor (A=338 / 82558) and Revit SILENTLY DROPPED
+        the vendor predecessors 222953/223200 (+ their room tags) (VM ar23x, 2026-11-27). rvtgen.replace_existing must keep this file's link."""
+        D = os.path.expanduser('~/c2x-opusadds-work/wit6/w2023'); V = '%s/2023/38_Arch_Link_Model.rvt' % C
+        A, X = '%s/A.rvt' % D, '%s/roof.rvt' % D
+        if not all(map(os.path.exists, (A, X, V))): self.skipTest('no 2023 Arch sample / roof witness')
+        import struct, rvtgen
+        h0 = h(V)
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, 'o.rvt')
+            env = dict(os.environ, RVT_REPLAY4_EXIST='1', RVT_REPLAY4_CF='1', RVT_REPLAY4_GAP='1', RVT_CORE_NOCACHE='1')
+            r = subprocess.run([sys.executable, os.path.join(TOOLS, 'rvt_add_replay4.py'), V, A, X, '422427', '17', out], capture_output=True, text=True, timeout=3600, env=env)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn('223201', r.stdout)
+            tr, wh = rvtgen.row_partitions(out); g = rvtgen.Gen(out, part=wh[223201])
+            for prev, cur in ((222953, 222955), (223200, 223201)):
+                p, c = bytes(g.template(prev)['rec']), bytes(g.template(cur)['rec'])
+                self.assertEqual(struct.unpack_from('<I', c, 0)[0], struct.unpack_from('<I', p, 12)[0], (prev, cur))
+        self.assertEqual(h(V), h0)
     def test_sheet_vendor_matches_rule(self):
         A, X = '%s/w2023/A.rvt' % WIT, '%s/w2023/sheet.rvt' % WIT
         if not all(map(os.path.exists, (A, X, V23))): self.skipTest('no 2023 sample / witness')
