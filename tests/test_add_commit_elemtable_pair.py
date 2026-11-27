@@ -68,3 +68,23 @@ def test_lab_add_commit_refuses_dangling_latest_id(monkeypatch):
         LG.atomic_commit(mut(), out, SRC)
         assert os.path.exists(out)
     assert open(SRC, 'rb').read() == h0
+
+
+@pytest.mark.skipif(not os.path.exists(SRC), reason='Autodesk rst_basic 2023 sample not present')
+@pytest.mark.parametrize('stream', ['Global/History', 'Global/DocumentIncrementTable'])
+def test_lab_add_commit_refuses_other_stream_change(monkeypatch, stream):
+    """a lab ADD may change only ElemTable, Latest and Partitions/* (all VM-passed lab ADDs); a one-byte change in the middle of History / DIT (the damage gate catches a damaged terminator, not this) is refused"""
+    monkeypatch.setenv('RVT_CORE_NOCACHE', '1'); os.environ['RVT_GEOM'] = '1'
+    import rvtgen, rvt_layout_guard as LG
+    def mut():
+        g = rvtgen.Gen(SRC); g.e.global_edit(stream, lambda r: bytes(r[:len(r) // 2]) + bytes([r[len(r) // 2] ^ 1]) + bytes(r[len(r) // 2 + 1:])); return g
+    h0 = open(SRC, 'rb').read()
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, 'm.rvt')
+        with pytest.raises(SystemExit, match='stream no verified ADD changes'):
+            LG.atomic_commit(mut(), out, SRC)
+        assert not os.path.exists(out) and not os.path.exists(out + '.part')
+        monkeypatch.setenv('RVT_ADD_FROZEN_GATE', '0')
+        LG.atomic_commit(mut(), out, SRC)
+        assert os.path.exists(out)
+    assert open(SRC, 'rb').read() == h0

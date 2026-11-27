@@ -85,6 +85,24 @@ def latest_add_bad(base, out):
     return ['%d id(s) in Global/Latest id lists are not elements (e.g. %s)' % (len(new), new[:3])] if new else []
 
 
+ADD_STREAMS = ('Global/ElemTable', 'Global/Latest')      # + Partitions/*: the only streams a VM-passed lab ADD changes
+
+
+def frozen_add_bad(base, out):
+    """c2x-opusadds 2026-11-27: a lab ADD may change only Global/ElemTable, Global/Latest and Partitions/* (measured on ~60 VM-judged lab ADD
+    builds, 2020-2023 rst_basic, 2023 Arch, 2025/2026 Structural: no other stream ever differs). Global/History or DocumentIncrementTable
+    edits that disagree with the element set make Revit refuse the file (c5x-opusdiag cases25), and no gate pinned the other streams here."""
+    import os, sys
+    sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]
+    import cfb
+    try: a = {k: bytes(v.data) for k, v in cfb.CFB(open(base, 'rb').read()).streams().items()}
+    except Exception: return []
+    try: b = {k: bytes(v.data) for k, v in cfb.CFB(open(out, 'rb').read()).streams().items()}
+    except Exception as x: return ['output container unreadable: %s' % str(x)[:120]]
+    ch = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k) and k not in ADD_STREAMS and not k.startswith('Partitions/'))
+    return ['%d stream(s) outside ElemTable/Latest/Partitions changed: %s' % (len(ch), ', '.join(ch[:6]))] if ch else []
+
+
 def atomic_commit(g, out, base=None):
     """commit to OUT.part, re-read it with the reader, then rename; a crash or failure leaves no OUT and no .part"""
     import os, sys
@@ -114,6 +132,9 @@ def atomic_commit(g, out, base=None):
         if base is not None and os.environ.get('RVT_ADD_LATEST_GATE', '1') == '1':
             _bad = latest_add_bad(base, part)
             if _bad: raise SystemExit('REFUSED: dangling Global/Latest registration (%s); nothing written' % '; '.join(_bad)[:300])
+        if base is not None and os.environ.get('RVT_ADD_FROZEN_GATE', '1') == '1':
+            _bad = frozen_add_bad(base, part)
+            if _bad: raise SystemExit('REFUSED: the ADD changed a stream no verified ADD changes (%s); nothing written' % '; '.join(_bad)[:300])
         os.replace(part, out)
     finally:
         if os.path.exists(part): os.remove(part)
