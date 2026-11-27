@@ -1351,6 +1351,7 @@ class RvtAdapter:
                     _bad = [_i for _i in range(len(_pa.gaps)) if bytes(_pa.gaps[_i]) != bytes(_pb.gaps[_i]) and not ({_i - 1, _i, _i + 1} & _md)]
                     if _bad: pre = pre + [('gap_framing', '%s: framing record(s) %s changed though no neighbouring member did' % (_k, _bad[:5]))]
             except Exception: pass
+        if len(bufs) == 2 and os.environ.get('SAVEGATE_FRAME_MODEL', '1') == '1': pre = pre + self._frame_model(bufs)      # c9x-codexfeed 2026-11-27, see _frame_model
         if len(bufs) == 2 and (manifest.get('modified') or manifest.get('deleted')) and not manifest.get('added'):      # c3x-rvtread 388: header-list entries of elements the op does not name stay byte-identical (0 changed on 5 rename, 2 no-edit, 1 move, 1 delete real pairs; 8 of 8 flips refused)
             try:
                 _x = [k for kind in ('modified', 'deleted') for k in manifest.get(kind, ())]
@@ -1549,6 +1550,40 @@ class RvtAdapter:
         are tolerated only when something is declared and the element keys (strict) cover the content. Identity stays byte-strict."""
         if not self.elements_fn or not any(manifest.get(k) for k in ('modified', 'added', 'deleted')): return set()
         return {k for k in getattr(self, '_keys', ()) if k.startswith(('stream:Partitions/', 'stream:Global/'))}
+
+    def _frame_model(self, bufs):
+        """c9x-codexfeed 2026-11-27: every changed Partitions stream must not gain a frame whose piece code / X1 / X2 disagrees with the payload-derived
+        model (write-lab framegen.derive, same rules as rvt-ballet save._frame_check; X1 of a last piece tolerated, VM-proven). Set-based: a frame index
+        that already mismatched in the source with the same values is tolerated, any other mismatch is refused (a count rule would let a save swap one
+        mismatch for another). Before this, savegate alone accepted a wrong piece code next to a re-written member (only rvt-ballet's own pre-check
+        caught it); Revit rejects wrong piece codes (CArchiveException 105, PATTERNS cases13) and stale X1/X2 (e25c 2025, cp 2024). Fails closed."""
+        out = []
+        try:
+            import cfb as _c, rvtw as _w, wlpart as _wl, framegen as _fg, zlib as _z, struct
+            A, B = (_c.CFB(bytes(x)).streams() for x in bufs)
+            def _width(S):
+                P = _w.Stream(S['Global/ElemTable'].data).payload; i = P.find(_w.GZ)
+                et = _z.decompressobj(-15).decompress(P[i + 10:]); n = struct.unpack_from('<I', et, 2)[0]
+                return 8 if 0 <= len(et) - 6 - 40 * n < 32 else 4
+            W = _width(B)
+            def _mm(data):
+                pt = _wl.Partition(_w.Stream(data), 12 + W)
+                if pt.n <= 3: return set()
+                exp = _fg.derive([m['raw'] for m in pt.mem], [len(g) for g in pt.gaps], W); r = set()
+                for k, v in exp.items():
+                    if k < 0 or len(pt.gaps[k]) != 32: continue
+                    u = struct.unpack('<8I', bytes(pt.gaps[k])); got = (u[2], u[3], u[5]); m = v[:3]
+                    if got != m and not (m[0] == 5 and got[0] == 5 and got[2] == m[2]): r.add((k, got, m))
+                return r
+            for n, e in B.items():
+                if not n.startswith('Partitions/') or (n in A and bytes(A[n].data) == bytes(e.data)): continue
+                mo = _mm(bytes(e.data))
+                if not mo: continue
+                new = sorted(mo - (_mm(bytes(A[n].data)) if n in A else set()))
+                if new: out.append(('frame_model', '%s: %d member frame(s) disagree with the payload (frame, file code/X1/X2, model): %s' % (n, len(new), new[:3])))
+        except Exception as ex:
+            out.append(('frame_model', 'frame model could not run (%s: %s); refusing' % (type(ex).__name__, str(ex)[:80])))
+        return out
 
     def validate(self, buf):
         import cfb, struct
