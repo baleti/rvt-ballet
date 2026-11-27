@@ -107,12 +107,14 @@ def owned_share(path,new_ids,rowset,W,cap=200):
     tr,wh=rvtgen.row_partitions(path); fmt='<Q' if W==8 else '<I'; out=[]; refs=_co.defaultdict(set); recs={}
     by=_co.defaultdict(list); newset=set(new_ids)
     for n in new_ids: by[wh.get(n)].append(n)
+    ncls={}; ocls={}; ogen={}
     for p,ns in by.items():
         if not p: continue
         g=rvtgen.Gen(path,part=p)
         for n in ns:
             try: T0=g.template(n)
             except Exception: continue
+            ncls[n]=T0['cls']
             for nm,o,e,_ in T0['log']:      # decoded id-sized fields only (a raw byte scan hits small ids by chance)
                 if e-o==W and not nm.startswith('Element.m_id'):
                     v=int.from_bytes(T0['rec'][o:e],'little')
@@ -124,6 +126,15 @@ def owned_share(path,new_ids,rowset,W,cap=200):
     for p,pairs in cand.items():
         if not p: continue
         g=rvtgen.Gen(path,part=p); seen={}
+        def _owner_cls(ow):
+            if ow not in ocls:
+                po=wh.get(ow); ocls[ow]=None
+                if po:
+                    try:
+                        if po not in ogen: ogen[po]=g if po==p else rvtgen.Gen(path,part=po)
+                        ocls[ow]=ogen[po].template(ow)['cls']
+                    except Exception: pass
+            return ocls[ow]
         for n,v in pairs:
             if v not in seen:
                 try:
@@ -132,9 +143,83 @@ def owned_share(path,new_ids,rowset,W,cap=200):
             for nm,ow in seen[v]:
                 if ow in (n,(1<<(8*W))-1): continue
                 if v in newset and ow in newset: continue      # c5x-opusdiag 2026-11-23: cascade clone (type + its own new sub-elements, like Revit's Duplicate twin)
+                if ow in refs[n] and ncls.get(n)!=_owner_cls(ow):  # c2x-opusadds 2026-11-27: an INSTANCE that references its type directly and the type's
+                    continue                                       # sub-categories (Revit's own sketch LinearDimString -> DimensionStyle 16 + CategoryElem 17/19, VM-clean)
                 if True: out.append('new element %d references %d (%s = %d): a sub-element owned by another element; a record-only clone of an owner type is silently dropped by Revit (VM cases41)'%(n,v,nm,ow))
-        del g; _gc.collect()
+        del g; ogen.clear(); _gc.collect()
     return out
+def viewport_backref(path,new_ids,W):
+    """c2x-opusadds 2026-11-27 (Revit Viewport.Create witnesses 2021/2022/2023 rst_basic): placing view V on a sheet makes Revit set
+    V's DBView.m_sheetViewportElemId to the NEW Viewport id (and list it in V's header m_deletion/m_regenOnly). A Viewport ADD that leaves
+    V pointing at -1 opens clean but is semantically wrong (the view does not know it is placed). Returns error strings."""
+    import struct as _st
+    try: import rvtgen
+    except ImportError: return []
+    out=[]; tr,wh=rvtgen.row_partitions(path); gens={}
+    def T(i):
+        p=wh.get(i)
+        if not p: return None
+        if p not in gens: gens[p]=rvtgen.Gen(path,part=p)
+        try: return gens[p].template(i)
+        except Exception: return None
+    for n in new_ids:
+        t=T(n)
+        if not t or t['cls']!='Viewport': continue
+        f={nm:bytes(t['rec'][o:e]) for nm,o,e,_ in t['log'] if e-o==W}
+        if 'Viewport.m_dbViewId' not in f: continue
+        v=int.from_bytes(f['Viewport.m_dbViewId'],'little')
+        if v in new_ids: continue
+        tv=T(v)
+        if not tv: out.append('new Viewport %d places view %d, which has no record'%(n,v)); continue
+        bv=[int.from_bytes(bytes(tv['rec'][o:e]),'little') for nm,o,e,_ in tv['log'] if nm=='DBView.m_sheetViewportElemId' and e-o==W]
+        if bv and bv[0]!=n: out.append('new Viewport %d places view %d but the view\'s DBView.m_sheetViewportElemId is %d, not %d: Revit sets it (and lists the viewport in the view header); semantically wrong placement'%(n,v,bv[0],n))
+    gens.clear(); return out
+def wall_cutout(path,new_ids,W):
+    """c2x-opusadds 2026-11-27 (Revit 2023 Arch_Link_Model window witness): a new instance hosted on an existing wall
+    (InsertableInst.m_hostId = H) makes Revit add a WallCutoutGStep for it to H's geometry steps (WallCutoutGStepBase.m_instId gains
+    the new id, GeomStepList.m_bRepCutOutGList grows). Without it the wall is not cut: semantically wrong. Returns error strings."""
+    try: import rvtgen
+    except ImportError: return []
+    out=[]; tr,wh=rvtgen.row_partitions(path); gens={}
+    def T(i):
+        p=wh.get(i)
+        if not p: return None
+        if p not in gens: gens[p]=rvtgen.Gen(path,part=p)
+        try: return gens[p].template(i)
+        except Exception: return None
+    for n in sorted(new_ids):
+        t=T(n)
+        if not t: continue
+        hs=[int.from_bytes(bytes(t['rec'][o:e]),'little') for nm,o,e,_ in t['log'] if nm=='InsertableInst.m_hostId' and e-o==W]
+        if not hs or hs[0] in new_ids or hs[0]==(1<<(8*W))-1: continue
+        th=T(hs[0])
+        if not th or 'Wall' not in str(th['cls']): continue
+        cut=[int.from_bytes(bytes(th['rec'][o:e]),'little') for nm,o,e,_ in th['log'] if nm=='WallCutoutGStepBase.m_instId' and e-o==W]
+        if n not in cut: out.append('new hosted instance %d (host wall %d) is not in the wall\'s WallCutoutGStepBase.m_instId list %s: Revit adds the cutout step, so the wall is left uncut (semantically wrong)'%(n,hs[0],cut[:6]))
+    gens.clear(); return out
+def room_plan_topology(path,new_ids,W):
+    """c2x-opusadds 2026-11-27 (Revit NewRoom witnesses 2021-2023 rst_basic): a new LevelRoomPlan is registered by Revit as a new
+    PlanTopology entry (m_levelRoomPlanId, m_levelId) in the AllPlanTopologies element; a room ADD that leaves it out opens clean
+    (the topology holder is API-invisible) but the plan is not in the document's topology set. Returns error strings."""
+    try: import rvtgen
+    except ImportError: return []
+    out=[]; tr,wh=rvtgen.row_partitions(path); gens={}
+    def T(i):
+        p=wh.get(i)
+        if not p: return None
+        if p not in gens: gens[p]=rvtgen.Gen(path,part=p)
+        try: return gens[p].template(i)
+        except Exception: return None
+    for n in sorted(new_ids):
+        t=T(n)
+        if not t or t['cls']!='LevelRoomPlan': continue
+        hp=[int.from_bytes(bytes(t['rec'][o:e]),'little') for nm,o,e,_ in t['log'] if nm=='LevelRoomPlan.m_planId' and e-o==W]
+        if not hp or hp[0] in new_ids: continue
+        th=T(hp[0])
+        if not th: out.append('new LevelRoomPlan %d points at plan holder %d, which has no record'%(n,hp[0])); continue
+        reg={int.from_bytes(bytes(th['rec'][o:e]),'little') for nm,o,e,_ in th['log'] if nm=='PlanTopology.m_levelRoomPlanId' and e-o==W}
+        if n not in reg: out.append('new LevelRoomPlan %d is not registered in its holder %s %d (PlanTopology.m_levelRoomPlanId): Revit adds a PlanTopology entry for it'%(n,th['cls'],hp[0]))
+    gens.clear(); return out
 def family_absorbed(path,new_ids,W):
     """c5x-opusdiag 2026-11-23 (Revit Duplicate twin + VM cases46): a NEW CategoryElem/GStyleElem/FontElem owned by a NEW type must be
     listed in the absorbed (id, index) set (ElementIdIndexPairSet) of that type's Family; Revit 2025 silently dropped a cascade
@@ -466,6 +551,9 @@ def main():
             if new and not os.environ.get('VCHECK_NO_OWNED'):
                 for _m in owned_share(a.file,sorted(new),set(rows),Wd): E(_m)
                 for _m in family_absorbed(a.file,sorted(new),Wd): E(_m)
+                for _m in viewport_backref(a.file,set(new),Wd): E(_m)
+                for _m in wall_cutout(a.file,set(new),Wd): E(_m)
+                for _m in room_plan_topology(a.file,set(new),Wd): E(_m)
                 for _m in family_foreign_refs(a.file,sorted(new),set(hid),max(sh),Wd): E(_m)
                 try:
                     for _m in sheet_registry(a.seed,a.file,Wd): E(_m)
