@@ -165,6 +165,11 @@ def group_rows(out, d, nf):
     # unit and decimals (Revit 2024 PDF Snowdon HVAC M002 Space Schedule 'Parking: 6 .. 0 SF', Electrical E010 'Commercial Tenant: 8 .. 332664 VA')
     tot = [i for i, fd in enumerate(d.get('fields') or []) if fd.get('total')] if os.environ.get('RVT_SCHED_TOTALS', '1') == '1' else []
     fmt = {i: column_format([r[2][i] for r in out if i < len(r[2])]) for i in tot}
+    # a totals column without one numeric cell still prints its group sum, 0 in the field's own unit (Revit 2024 PDF Snowdon HVAC M002 Space
+    # Schedule: every Area cell 'Not Enclosed', every group footer '0 SF'); d['zero'] = the field's formatted 0.0 (RVT_SCHED_ZEROTOT=0: no total)
+    if os.environ.get('RVT_SCHED_ZEROTOT', '1') == '1':
+        for i in tot:
+            if fmt[i] is None and (d.get('zero') or {}).get(i): fmt[i] = column_format([d['zero'][i]])
     grp = []
     def footer(title, n):
         txt = (title if gf & 16 else '') + ((': ' if gf & 16 else '') + str(n) if gf & 64 else '')
@@ -355,6 +360,7 @@ class Schedules:
         out.sort(key=lambda r: r[0])
         for i in reversed(range(max((len(r[1]) for r in out), default=0))):
             out.sort(key=lambda r: r[1][i][0] if i < len(r[1]) else (2, 0.0, ''), reverse=bool(out and i < len(out[0][1]) and out[0][1][i][1]))
+        d['zero'] = {i: self.fmt(0.0, fd.get('pname') or fd.get('heading') or '') for i, fd in enumerate(d['fields']) if fd.get('total')}
         return group_rows(out, d, len(d['fields']))
 
     def level_elevations(self):
