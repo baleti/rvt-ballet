@@ -919,6 +919,8 @@ def _move_viewport(ed, o):
     """Viewport (a view placed on a sheet): the placement is Viewport.m_offset (sheet coordinates, ft) and the label origin Viewport.m_labelOrigin moves with it. Measured in the Revit 2024 VM (Snowdon Structural, API SetBoxCenter +0.25,+0.125): exactly these two fields shifted by (dx,dy,0), nothing else of the Viewport/Viewer/sheet records changed. Opt-in (RVTBALLET_ENABLE_VIEWPORTMOVE=1) until our own output is VM-verified."""
     import struct
     if o['dz']: raise EditError('element %d: a viewport moves in the sheet plane only (dz must be 0)' % o['eid'])
+    _own = _field64(ed, o['eid'], 'Element.m_ownerDBViewId')      # c2x-rvtdiff 2026-11-27: rst_basic 2021 196654 is a DEFAULT Viewport record (no owner view, m_scale 0, zero placement); Revit's SetBoxCenter says 'not on a sheet'. The move was accepted and wrote a meaningless shift. A placed viewport is owned by its sheet view
+    if _own is None or _noid(_own): raise EditError('element %d: a Viewport record that is not placed on a sheet (no owner view); nothing was changed' % o['eid'])
     log = ed.g.e.trace(o['eid'])[3]; B = _body(ed, o['eid']); edits = []
     for nm in ('Viewport.m_offset', 'Viewport.m_labelOrigin'):
         f = [l for l in log if l[1] == nm and l[3] - l[2] == 24]
@@ -2008,6 +2010,7 @@ def _delete_level(ed, lv):
         if not sp: raise EditError('level %d: survivor %d (%s) names the level but no rule edit applies; refused, nothing changed' % (lv, s, c))
         plan.append((s, ed.g.e.trace(s)[1], sp))
     hdrs = _level_survivor_headers(ed, gone, lv, detached, swaps)
+    ROOM_HOLDERS.extend(s for s, _, _ in plan)      # c2x-opusmoves 2026-11-27: survivors rewritten by the twin rules A-F are declared modified (the product gate refused every level delete: 'changed el:2309 ...' undeclared)
     for s, base, sp in plan: ed._rec_edit(s, [(base + o, n, b) for o, n, b in sp])
     ed.delete(*sorted(gone))
     for s, h in hdrs: ed.g.replace_existing(s, hdr=h)
@@ -2078,6 +2081,8 @@ def _level_survivor_headers(ed, gone, lv, detached=(), swaps=None):
         else: nh = _hdr_drop_ids(T['hdr'], T['hlog'], gone, g.W)
         if nh is None: raise EditError('level %d: survivor %d names a removed id in its header but not in a plain id list; refused, nothing changed' % (lv, s))
         if s in detached: nh = _hdr_or_flag(nh, g, lv, s, 0x2000)
+        if s in detached or s in (swaps or {}): ROOM_HOLDERS.append(int(s))      # not a pure parent-list drop: declared modified (its record changes too)
+        else: HDR_DROPS[int(s)] = sorted(int(h[2]) for h in hits if h[0] == s)      # header-only survivor: savegate checks the exact drop
         out.append((s, nh))
     for s in sorted(set(detached) - {h[0] for h in hits}): raise EditError('level %d: SketchPlane %d is re-pointed but its header does not name the level; not the witnessed layout, refused, nothing changed' % (lv, s))
     return out
