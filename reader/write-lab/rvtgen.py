@@ -145,7 +145,11 @@ class Gen:
         rec = full record as template()['rec'] (A,id,stamp,L,..; restamped here); the next header/record's A link is rewritten"""
         W=self.W; pt=self.pt; L=self.locate(tid); ops=[]
         if rec is not None:
-            i,ln=L['rec']; r=self.stamp(bytes(rec)); old=bytes(self.bj[i:i+ln])
+            i,ln=L['rec']; old=bytes(self.bj[i:i+ln])
+            # c2x-opusadds 2026-11-27: bytes 0..4 of a record are the PREDECESSOR's length link (A == previous L). A record carried from
+            # another file (Revit witness) holds THAT file's predecessor length; keeping it made Revit drop the predecessor element
+            # (VM ar23x: rooms 222953/223200 before carried 223201/222955, plus their tags). Keep this file's own link.
+            r=self.stamp(old[:4]+bytes(rec)[4:])
             def f(i=i,ln=ln,r=r,old=old):
                 pt.replace(i+ln,4,struct.pack('<I',len(r)-self.hs))      # next record's A (may sit in the next member)
                 _spans(pt,i,old,r)
