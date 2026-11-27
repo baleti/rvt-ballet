@@ -503,6 +503,41 @@ def _hl_entries(buf):
 def _hl_bad(ea, eb, declared):
     """ids whose header-list entry differs between source and output (changed, added or removed) and is not declared edited"""
     return sorted(k for k in set(ea) | set(eb) if ea.get(k) != eb.get(k) and k not in declared)
+def _hl_parent_drop_ok(a, b, drops, W=8):
+    """c2x-opusmoves 2026-11-27: True only when header-list entry b is EXACTLY entry a with every id of DROPS removed from a u32-counted W-byte id
+    list and that list's count lowered accordingly (Revit's own delete does this to a survivor whose header parent lists named a deleted element:
+    twin opus_delroom26, survivor 76001, record unchanged). Anything else (other bytes changed, an id not removed, a count not matching) is False."""
+    import itertools, struct as _st
+    a, b = bytes(a or b''), bytes(b or b''); drops = sorted(int(d) for d in drops or ())      # one entry per occurrence (an id named in two lists is dropped twice)
+    if not drops or len(a) - len(b) != W * len(drops): return False
+    occ = []
+    for d in drops:
+        try: n = d.to_bytes(W, 'little')
+        except OverflowError: return False
+        ps = [p for p in range(len(a) - W + 1) if a[p:p + W] == n]
+        if not ps: return False
+        occ.append(ps)
+    combos = 1
+    for ps in occ: combos *= len(ps)
+    if combos > 256: return False
+    for pick in itertools.product(*occ):
+        if len(set(pick)) != len(pick) or any(abs(x - y) < W for x in pick for y in pick if x != y): continue
+        cnt = {}
+        for p in pick:
+            q = None
+            for k in range(0, (p - 4) // W + 1):
+                c_at = p - 4 - k * W
+                if c_at < 0: break
+                c = _st.unpack_from('<I', a, c_at)[0]
+                if k < c and c_at + 4 + c * W <= len(a): q = c_at; break
+            if q is None: break
+            cnt[q] = cnt.get(q, 0) + 1
+        else:
+            x = bytearray(a)
+            for q, n in cnt.items(): _st.pack_into('<I', x, q, _st.unpack_from('<I', a, q)[0] - n)
+            for p in sorted(pick, reverse=True): del x[p:p + W]
+            if bytes(x) == b: return True
+    return False
 def _et_episode_bad(ta, tb):
     """c1x-rvtread 264: the ElemTable episode changes only together with a Global/ContentDocuments rewrite (0 exceptions in 63 writer/Revit outputs vs sources: 37 both equal, 26 both changed). Episode changed alone = refused."""
     ea, eb = getattr(ta, 'episode', None), getattr(tb, 'episode', None); ca, cb = getattr(ta, 'cd', None), getattr(tb, 'cd', None)
@@ -1299,6 +1334,9 @@ class RvtAdapter:
             if B is None:      # the source parsed but the output does not: a damaged length or id field (seed 20 of the flip test raised struct.error and was waved through)
                 bad.append(('record_identity', '%s parses in the source but not in the output' % k)); continue
             diff = {i for i in A.keys() | B.keys() if A.get(i) != B.get(i)}
+            _hp = {int(x): v for x, v in (manifest.get('header_parent_drops') or {}).items()}      # c2x-opusmoves: a delete survivor's H record may lose exactly the deleted ids from its parent lists (byte-exact check), nothing else
+            _gone = {int(str(x).split(':')[-1]) for x in manifest.get('deleted') or ()}
+            diff = {i for i in diff if not (i[0] == 'H' and i[2] in _hp and set(_hp[i[2]]) <= _gone and i in A and i in B and _hl_parent_drop_ok(A[i], B[i], _hp[i[2]]))}
             und = sorted(i[2] for i in diff if i[2] not in want and not (adds and i not in A))
             if und: bad.append(('record_identity', '%s: %d record(s) changed, added or removed that are not declared (ids %s)' % (k, len(und), und[:5])))
         return bad
@@ -1357,10 +1395,14 @@ class RvtAdapter:
                 _x = [k for kind in ('modified', 'deleted') for k in manifest.get(kind, ())]
                 _d = {k if isinstance(k, int) else int(k[3:]) for k in _x if isinstance(k, int) or (isinstance(k, str) and k.startswith('el:') and k[3:].isdigit())}
                 if _d and len(_d) == len(_x):      # every declared id understood, else stay silent
-                    _ea, _eb = _hl_entries(bufs[0]), _hl_entries(bufs[1]); _ba = _hl_bad(_ea, _eb, _d)
+                    _ea, _eb = _hl_entries(bufs[0]), _hl_entries(bufs[1])
+                    _gone = {k if isinstance(k, int) else int(k[3:]) for k in manifest.get('deleted', ()) if isinstance(k, int) or (isinstance(k, str) and k[3:].isdigit())}
+                    _hp = {int(k): [int(i) for i in v] for k, v in (manifest.get('header_parent_drops') or {}).items()}      # c2x-opusmoves: a survivor whose header parent lists lose deleted ids (exactly that, nothing else) is explained
+                    _hpok = {k for k, v in _hp.items() if v and set(v) <= _gone and k in _ea and k in _eb and _hl_parent_drop_ok(_ea[k], _eb[k], v)}
+                    _ba = _hl_bad(_ea, _eb, _d | _hpok)
                     if self.elements_fn and not _ba:      # item 392: a DECLARED id whose header-list entry changed must be an element whose decoded content changed too (8 of 8 entry flips on a declared id were accepted otherwise)
                         _la, _lb = self.elements_fn(bufs[0]), self.elements_fn(bufs[1])
-                        _ba = sorted(k for k in _d if _ea.get(k) != _eb.get(k) and k in _ea and k in _eb and _la.get(k) == _lb.get(k))
+                        _ba = sorted(k for k in _d if k not in _hpok and _ea.get(k) != _eb.get(k) and k in _ea and k in _eb and _la.get(k) == _lb.get(k))
                     if _ba: pre = pre + [('header_list', 'header-list entries of %d id(s) changed without a declared edit that explains them (ids %s)' % (len(_ba), _ba[:5]))]
             except Exception: pass
         if len(bufs) == 2 and (manifest.get('added') or manifest.get('deleted') or manifest.get('modified')):      # c7x-fam2020 11-15 item 369: framing records of a changed partition stay self-consistent: u32 at +2 and +20 = adjacent member length + 8 (0 bad in 598 modify and 3 add partitions, 2024+2025), and every column constant across the SOURCE's 32-byte records keeps that value in the output; closes the add-edit side of gap_framing (Revit 2024 refused a flipped framing byte)
