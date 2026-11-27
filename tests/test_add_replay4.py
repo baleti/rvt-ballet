@@ -72,6 +72,25 @@ class T(unittest.TestCase):
             self.assertEqual(r1.returncode, 0, r1.stderr); self.assertEqual(r2.returncode, 0, r2.stderr)
             self.assertEqual(adiff.graw(o1, 'Global/Latest'), adiff.graw(o2, 'Global/Latest'))
         self.assertEqual(h(V23), h0)
+    def test_chained_add_headers_after_previous_add(self):
+        """second ADD on an ADD output (sheet, 5 new elements at the header front, then fill pattern) with HDR_SKIP=REC_SKIP=5: the new header
+        must come AFTER the 5 (Revit's order, VM 379/381). write-lab rvtgen used HDR_SKIP only to switch off its front-new refusal and still
+        inserted at offset 0 (the silent-mispair layout of VM 374/384) until c2x-opusadds 2026-11-27."""
+        A, S, F = '%s/w2023/A.rvt' % WIT, '%s/w2023/sheet.rvt' % WIT, os.path.expanduser('~/c2x-opusadds-work/wit2/w2023/fillpat.rvt')
+        if not all(map(os.path.exists, (V23, A, S, F))): self.skipTest('local witnesses absent')
+        import rvtgen, frontnew
+        with tempfile.TemporaryDirectory() as d:
+            s1, s2 = os.path.join(d, 's.rvt'), os.path.join(d, 'sf.rvt')
+            env = dict(os.environ, RVT_CORE_NOCACHE='1', RVT_REPLAY4_GAP='1')
+            r = subprocess.run([sys.executable, os.path.join(TOOLS, 'rvt_add_replay4.py'), V23, A, S, '1480130', '5', s1], capture_output=True, text=True, timeout=3600, env=env)
+            self.assertTrue(os.path.exists(s1), r.stdout[-300:] + r.stderr[-300:])
+            env.update(HDR_SKIP='5', REC_SKIP='5')
+            r = subprocess.run([sys.executable, os.path.join(TOOLS, 'rvt_add_replay4.py'), s1, os.path.expanduser('~/c2x-opusadds-work/wit2/w2023/A.rvt'), F, '1480130', '1', s2], capture_output=True, text=True, timeout=3600, env=env)
+            self.assertTrue(os.path.exists(s2), r.stdout[-300:] + r.stderr[-300:])
+            tr, wh = rvtgen.row_partitions(s2); g = rvtgen.Gen(s2, part=sorted(set(wh.values()))[-1])
+            ids = frontnew.header_ids(g.bj, g.W, 7)
+            sheet = frontnew.header_ids(rvtgen.Gen(s1, part=sorted(set(wh.values()))[-1]).bj, g.W, 5)
+            self.assertEqual(ids[:5], sheet); self.assertGreater(ids[5], max(sheet))      # the 5 sheet headers first, then the new one
     def test_misaligned_pair_refuses_clean(self):
         A, X = '%s/w2023/A.rvt' % WIT, '%s/w2023/sheet.rvt' % WIT
         if not all(map(os.path.exists, (A, X, V23))): self.skipTest('no 2023 sample / witness')
