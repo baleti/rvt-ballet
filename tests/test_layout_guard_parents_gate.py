@@ -14,10 +14,12 @@ class G:
 def _run(tmp_path, bad):
     sys.modules['rvt_geometry'] = types.SimpleNamespace(file_geometry_index=lambda p: [1])
     sys.modules['rvt_parents_check'] = types.SimpleNamespace(check=lambda base, out: ([7], bad))
+    from rvtballet import save as _S; _ws0 = _S.worksharing_state; _S.worksharing_state = lambda buf: 'Not enabled'      # synthetic base bytes: atomic_commit's workshared refusal fails closed on unreadable files
     base = tmp_path / 'base.rvt'; base.write_bytes(b'b'); out = tmp_path / 'out.rvt'
     os.environ.pop('RVT_ADD_PARENTS_FORCE', None)
     try: LG.atomic_commit(G(), str(out), str(base)); return out, None
     except SystemExit as e: return out, str(e)
+    finally: _S.worksharing_state = _ws0
 
 
 def test_bad_parents_refused_nothing_written(tmp_path):

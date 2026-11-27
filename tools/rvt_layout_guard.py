@@ -109,6 +109,13 @@ def atomic_commit(g, out, base=None):
     sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]; os.environ['RVT_GEOM'] = '1'
     import rvt_geometry as G
     if base is not None and (os.path.realpath(base) == os.path.realpath(out) or (os.path.exists(out) and os.path.samefile(base, out))): raise SystemExit('REFUSED: output is the base file or a link to it (never in place); nothing written')      # was an assert: skipped under python -O (c3x-opusjudge 2026-11-23)
+    if base is not None:      # c2x-opusadds 2026-11-27: 7 of the 11 lab ADD tools had no workshared refusal (only replay4/sheet_gen4/level_gen4/grid_gen4 checked); fail closed for all here
+        _r = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if _r not in sys.path: sys.path.insert(0, _r)
+        from rvtballet.save import worksharing_state as _wst
+        try: _ws = _wst(open(base, 'rb').read())
+        except Exception as _x: _ws = 'unreadable (%s)' % str(_x)[:60]
+        if not (_ws or '').startswith('Not enabled'): raise SystemExit('REFUSED: workshared model (%r): ADD would lack worksets/central bookkeeping; nothing written' % (_ws,))
     part = out + '.part'
     if os.path.exists(out) and os.environ.get('RVT_ADD_OVERWRITE') != '1': raise SystemExit('REFUSED: output file already exists, refusing to overwrite it (delete it first or set RVT_ADD_OVERWRITE=1)')
     try:

@@ -88,3 +88,20 @@ def test_lab_add_commit_refuses_other_stream_change(monkeypatch, stream):
         LG.atomic_commit(mut(), out, SRC)
         assert os.path.exists(out)
     assert open(SRC, 'rb').read() == h0
+
+
+@pytest.mark.skipif(not os.path.exists(SRC), reason='Autodesk rst_basic 2023 sample not present')
+@pytest.mark.parametrize('state', ['Enabled', None, 'Central'])
+def test_lab_add_commit_refuses_workshared_base(monkeypatch, state):
+    """every lab ADD tool commits through atomic_commit; 7 of 11 had no workshared refusal. No Autodesk sample is workshared, so the state is
+    injected: anything but 'Not enabled' (incl. unknown/None) must refuse before anything is written"""
+    import rvt_layout_guard as LG
+    from rvtballet import save as S
+    monkeypatch.setattr(S, 'worksharing_state', lambda buf: state)
+    class G:
+        def commit(self, p): raise AssertionError('commit reached on a workshared base')
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, 'm.rvt')
+        with pytest.raises(SystemExit, match='workshared model'):
+            LG.atomic_commit(G(), out, SRC)
+        assert not os.path.exists(out) and not os.path.exists(out + '.part')
