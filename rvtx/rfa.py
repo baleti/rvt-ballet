@@ -511,10 +511,24 @@ class Builder:
         return not (int(dec(hb)['m_abFlags4Bytes']) >> 24) & 1 and int(dec(rb)['m_allowResetLineEndConstr']) == 1
 
     def nested_depth(self, k, _path=frozenset()):
-        """nesting depth of the families inside document k: 0 = none, 1 = nests families that nest nothing, ... A document already on the current path (A nests B nests A, a corrupt or hostile project) is not followed again."""
-        path = _path | {k}
-        nd = [kn for kn, _g in self.nested_docs(k) if kn not in path]
-        return 0 if not nd else 1 + max(self.nested_depth(kn, path) for kn in nd)
+        """nesting depth of the families inside document k: 0 = none, 1 = nests families that nest nothing, ... A document already on the current path
+        (mutual nesting) is not followed. Memoised per call (a result is reused only when no cycle cut was made below it): the plain recursion re-walked every
+        descendant chain and took exponential time on a 50-deep nesting chain."""
+        nd_cache, memo = {}, {}
+
+        def kids(x):
+            if x not in nd_cache: nd_cache[x] = [kn for kn, _g in self.nested_docs(x)]
+            return nd_cache[x]
+
+        def go(x, path):
+            if x in memo: return memo[x], True
+            path = path | {x}; allk = kids(x); ch = [c for c in allk if c not in path]
+            clean = len(ch) == len(allk); best = 0
+            for c in ch:
+                d, cl = go(c, path); clean = clean and cl; best = max(best, 1 + d)
+            if clean: memo[x] = best
+            return best, clean
+        return go(k, frozenset(_path))[0]
 
     def nested_docs(self, k, seen=None):
         """[(project doc index, content GUID hex)] of the families nested in document k (depth first): Family records inside the document that carry their own m_oFamDoc"""
