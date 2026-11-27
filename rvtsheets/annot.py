@@ -567,6 +567,16 @@ class Annotations:
         return out
 
 
+
+def tag_of_link_room(f, tagged):
+    """a room tag whose tagged room lives in a linked model resolves here to the RvtLinkInstance itself, whose parameters would print the link's
+    name ('Architecture Model' x11 on 2024 Snowdon Electrical E205). The linked room is not readable from this file and Revit's PDFs of the
+    sample set (link not loaded) print nothing for these tags, so they are skipped. RVT_TAG_LINKROOM_SKIP=0 prints them (old)."""
+    if os.environ.get('RVT_TAG_LINKROOM_SKIP', '1') != '1' or tagged in (None, INVALID, -1): return False
+    try: r = f.rec(tagged)
+    except Exception: return False
+    return bool(r) and r.get('class') == 'RvtLinkInstance'
+
 class Tags:
     """IndependentTag / RoomTag / SpaceTag / AreaTag: tag family symbol (saved graphics + labels) at the head position, paper size x scale,
     labels filled with the tagged element's parameter values (instance, then type)."""
@@ -758,10 +768,17 @@ class Tags:
                     if t_ not in (None, INVALID, -1): tagged = t_; break
         else:
             pos = fl.get('m_point'); tagged = self.f.eid(path(fl, 'm_taggedRoomElemId', 'm_linkInstOrHostId'))
+            headloc = pos is None
             if pos is None: pos = (ob(fl.get('m_oTagOrientationCell')) or {}).get('m_headLocation')      # 2024 layout (Snowdon area tags)
             off = fl.get('m_tagOffset')
+            if headloc and os.environ.get('RVT_TAG_HEADLOC_NOOFF', '1') == '1' and not (fl.get('m_bLeader') and os.environ.get('RVT_TAG_HEADLOC_LEADER', '1') == '1'): off = None
+            # the 2024 head location already includes the offset when the tag has no leader (Snowdon Plumbing P402 room tag 109: m_tagOffset 5.25 ft,
+            # Revit prints at the head location); a tag with a leader still adds it (P103 / P404 'Stair S4' / 'S2', m_bLeader 1: Revit prints 5.25 / 8.34 ft
+            # above the head location = head + offset)
             if off and pos: pos = (np.asarray(pos, float) + np.asarray(off, float)).tolist()
         if pos is None: return []
+        if tag_of_link_room(self.f, tagged):
+            self.d.stats['tag_link_room_skipped'] += 1; return []
         vs = getattr(self.d, '_vis_elems', None)
         if r['class'] in ('IndependentTag', 'BeamSystemTag') and vs is not None and tagged not in (None, INVALID, -1) and tagged not in vs and self.f.rec(tagged):
             self.d.stats['tag_hidden_host'] += 1; return []           # the tagged element is not shown in this view (outside the range / crop volume, hidden)

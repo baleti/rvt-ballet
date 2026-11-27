@@ -129,6 +129,18 @@ def column_totals(rows, tot):
     return out
 
 
+
+def cell_text_size(st, sched_font=None):
+    """schedule cell text size (feet): the cell style's m_textSize (hundredths of an inch) only when its helper flags the size as overridden
+    (m_oHelper.m_fontSize); otherwise the schedule's own font (m_fontIds; 2022 rst_basic S001 note rows: stored 12.0 = 0.12 in, flag 0, schedule
+    font 1/8 in, Revit prints 12.5 pt = 1/8 in / 0.72). RVT_CELL_FONTSIZE_FLAG=0: always m_textSize (old)."""
+    from .reader import ob
+    ts = (st.get('m_textSize') or 12.0) / 100 / 12
+    if os.environ.get('RVT_CELL_FONTSIZE_FLAG', '1') != '1' or not sched_font or not sched_font.get('size'): return ts
+    hp = ob(st.get('m_oHelper')) or {}
+    if 'm_fontSize' not in hp or hp.get('m_fontSize'): return ts
+    return float(sched_font['size'])
+
 class Row(list):
     """a generated schedule row (group footer / blank line / grand total): text runs across the columns, never wraps"""
     kind = 'footer'
@@ -270,17 +282,18 @@ class Schedules:
         fids = [(ob(x) or {}).get('m_id') for x in sch.get('m_fieldIds') or []]
         # header section rows after the title row: merged note rows ('To learn more about ...' in the Commercial 'How Do I' schedule)
         hdr_rows = []; title_size = None
+        sched_font = next((self.doc['fonts'].get(self.f.eid(x)) for x in fl.get('m_fontIds') or [] if self.doc['fonts'].get(self.f.eid(x))), None)
         try:
             sd0 = ob(secs[0])
             c00 = ob(ob(ob(sd0['m_tableCells'][0])['m_arrCells'][0]).get('m_oTableCellStyle')) or {}
-            title_size = (c00.get('m_textSize') or 0) / 100 / 12 or None
+            title_size = (cell_text_size(c00, sched_font) if c00.get('m_textSize') else None) if os.environ.get('RVT_TITLE_FONTSIZE_FLAG', '1') == '1' else ((c00.get('m_textSize') or 0) / 100 / 12 or None)      # same size-override flag as the header rows (S001 How Do I title 12.5 pt)
             for ri, tc in enumerate(sd0.get('m_tableCells') or []):
                 if ri == 0: continue
                 cells = [ob(c) for c in ob(tc).get('m_arrCells') or []]
                 txt = next((str(c.get('m_text')) for c in cells if c.get('m_text')), '')
                 if not txt: continue
                 c = next(c for c in cells if c.get('m_text')); st = ob(c.get('m_oTableCellStyle')) or {}
-                hdr_rows.append({'text': txt, 'size': (st.get('m_textSize') or 12.0) / 100 / 12, 'font': st.get('m_fontName') or 'Arial',
+                hdr_rows.append({'text': txt, 'size': cell_text_size(st, sched_font), 'font': st.get('m_fontName') or 'Arial',
                                  'halign': (ob(st.get('m_oHelper')) or {}).get('m_horAlignment') or 0, 'height': rowh_i(sd0, ri)})
         except Exception: hdr_rows = []
         return {'name': fl.get('m_viewName'), 'title': sch.get('m_altScheduleTitle') or fl.get('m_viewName'), 'fields': fields,
@@ -564,7 +577,7 @@ class Schedules:
         from .viewdraw import wrap_text
         for hr in d.get('header_rows') or []:                                # merged note rows under the title (clipped to the row height with '...' like Revit)
             em = hr['size'] / 0.72; pitch = em * LINE_K; hh = hr['height'] or pitch
-            lines = wrap_text(hr['text'], W - float(os.environ.get('RVT_SCHED_HDRINSET', '0.025')), em, hr['font']).split('\n')
+            lines = wrap_text(hr['text'], W - float(os.environ.get('RVT_SCHED_HDRINSET', '0.0178')), em, hr['font']).split('\n')
             maxl = max(1, int(hh / pitch + 0.05))
             if len(lines) > maxl:
                 lines = lines[:maxl]; lines[-1] = lines[-1].rstrip() + '...'
