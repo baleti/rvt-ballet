@@ -878,7 +878,9 @@ class Edit:
         if not text.strip(): raise SystemExit('REFUSED: empty text note (zero-width note; Revit deletes or rejects it)')
         if any(ord(c)<32 for c in text): raise SystemExit('REFUSED: control characters/newlines in text note text are not supported (a bare LF is dropped by RTF, silently merging lines)')
         import genlib,genlib2,struct,re
-        g=self.g; T=self._tgen(tid).template(tid); L={n:(o,e,v) for n,o,e,v in T['log']}; nid=g.nextid; g.nextid+=1; m={tid:nid}
+        g=self.g; T=self._tgen(tid).template(tid); L={n:(o,e,v) for n,o,e,v in T['log']}
+        if str(T.get('cls'))!='TextNote' or 'RtfData.m_arrRtfStream' not in L: raise SystemExit('REFUSED: template %d is %s, not a TextNote with RTF text; nothing written'%(tid,T.get('cls')))
+        nid=g.nextid; g.nextid+=1; m={tid:nid}
         hdr=bytearray(genlib2.rep_many(T['hdr'],m,self.g.W)); rec=bytearray(genlib2.rep_many(T['rec'],m,self.g.W)); item=bytearray(genlib2.rep_many(T['item'],m,self.g.W)); rec[4:4+self.g.W]=nid.to_bytes(self.g.W,'little')
         o,e,_=L['RtfData.m_arrRtfStream']; rtf=bytes(rec[o+4:e]); mt=re.search(rb'\\fs\d+ (.*?)\\par',rtf,re.S); assert mt,'not a single-run text note'; old=mt.group(1).decode('cp1252')
         esc=''.join('\\'+c if c in '\\{}' else (c if ord(c)<128 else "\\'%02x"%ord(c.encode('cp1252'))) for c in text).encode('ascii')
