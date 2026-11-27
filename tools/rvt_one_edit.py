@@ -20,6 +20,15 @@ async def main(src, op, keep):
         models.m['c0'] = {'dir': md, 'name': 'f', 'src': work}
         info = await (await c.get('/api/m/c0/saveinfo')).json()
         if not info.get('open'): print('NOT_OPEN', info.get('error')); return
+        if isinstance(op, dict) and 'eids' in op:      # c2x-rvtdiff: try each candidate id until the editor accepts one (a refused edit changes nothing), then continue with it
+            _tried = []
+            for _e in op['eids']:
+                _o = dict(op); _o.pop('eids'); _o['eid'] = _e
+                r = await c.post('/api/m/c0/edit', json=_o); await r.json(); _tried.append(_e)
+                if r.status == 200: op = _o; break
+            print('SWEEP tried', len(_tried), 'accepted' if r.status == 200 else 'none accepted', _tried[-1])
+            if r.status != 200: return
+            op = []; row['accepted_eid'] = _tried[-1]
         for o1 in (op if isinstance(op, list) else [op]):
             r = await c.post('/api/m/c0/edit', json=o1); j = await r.json(); row['edit'] = r.status
             if r.status != 200: break
