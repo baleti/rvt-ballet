@@ -1006,10 +1006,20 @@ def _floor_4b_ok(ed, eid):
     if os.environ.get('RVTBALLET_PRE2024_OPS') != '1': return False
     try:
         if ed.g.e.trace(eid)[2].get('class') != 'Floor': return False
-        import re as _r, cfb as _c
-        fy = int(_r.search(r'(20[12]\d)', bytes(_c.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
+        fy = _src_year(ed.src)
     except Exception: return False
     return fy in FLOOR_4B_YEARS
+
+
+def _src_year(path):
+    """Revit year of a file from BasicFileInfo, anchored on 'Autodesk Revit NNNN' / 'Format: NNNN' (as segedit.file_version): a bare first
+    20xx can come from a central-file path or a build string. None when not found."""
+    import re as _r, cfb as _c
+    d = bytes(_c.CFB(open(path, 'rb').read()).streams()['BasicFileInfo'].data)
+    for off in (0, 1):
+        m = _r.search(r'(?:Autodesk Revit|Format:)\s*(20[12]\d)', d[off:].decode('utf-16le', 'ignore'))
+        if m: return int(m.group(1))
+    return None
 
 
 def _move_roof(ed, o):
@@ -1993,8 +2003,7 @@ def _delete_level(ed, lv):
     if w not in (4, 8): raise EditError('level %d: element id width unknown; refused, nothing changed' % lv)
     if w == 4 and os.environ.get('RVTBALLET_PRE2024_OPS') != '1': raise EditError('level %d: level delete on 4-byte-id files (Revit 2020-2023) needs RVTBALLET_PRE2024_OPS=1 until Revit-VM proof; refused, nothing changed' % lv)
     if w == 4 and os.environ.get('RVTBALLET_LEVEL_DELETE_ANY_4B') != '1':      # c7x-opusmoves 2026-11-23: Revit VM (j20/j20r) on Construction templates: 2023 5/5 PASS; 2021 level 5943 CorruptModelException and 5877 open hangs (5 timeouts on the same bytes), 2022 5877/5913 no result, although every offline check passed. Cause unknown: only 2023 accepted
-        import re as _re2, cfb as _cfb2
-        try: fy = int(_re2.search(r'(20[12]\d)', bytes(_cfb2.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
+        try: fy = _src_year(ed.src)
         except Exception: fy = None
         if fy != 2023: raise EditError('level %d: level delete on Revit %s files failed in the Revit VM on some levels (corrupt or hang on open) although every offline check passed; only 2023 and 2024-2026 are accepted; refused, nothing changed' % (lv, fy or 'unknown'))
     cls = lambda i: ed.g.e.trace(i)[2].get('class')
