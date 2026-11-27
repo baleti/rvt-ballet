@@ -1668,9 +1668,19 @@ def _buf_year(buf):
     from .edit import WL      # cfb lives in write-lab; edit.py only adds it to sys.path lazily, so a fresh process (open of a 2020-2023 file) had ModuleNotFoundError here
     if WL not in sys.path: sys.path.insert(0, WL)
     import cfb
-    try: t = cfb.CFB(bytes(buf)).streams()['BasicFileInfo'].data.decode('utf-16le', 'ignore')
+    try: d = bytes(cfb.CFB(bytes(buf)).streams()['BasicFileInfo'].data)
     except Exception: return None
-    m = re.search(r'(20[12]\d)', t); return m.group(1) if m else None
+    for off in (0, 1):      # the UTF-16 text can start at an odd byte (as segedit.file_version)
+        y = _bfi_year(d[off:].decode('utf-16le', 'ignore'))
+        if y: return y
+    return None
+def _bfi_year(t):
+    """year string from BasicFileInfo text, anchored on 'Autodesk Revit NNNN' / 'Format: NNNN' (as segedit.file_version); c2x-opusmoves 2026-11-27:
+    the bare first 20xx can be a central-file path ('\\2026\\') or a build string, which widened RVT_WRITABLE with the wrong year (savegate reads its own anchored year, so a misread was a refusal, never an escape)"""
+    import re
+    m = re.search(r'(?:Autodesk Revit|Format:)\s*(20[12]\d)', t)
+    if m: return m.group(1)
+    return None      # no anchored year: the open is not widened (savegate then refuses a 2020-2023 save)
 def _release_frozen(fn):
     """c5x-opusyears: gc.freeze() calls inside a save (rvt_fast extract, fastquery Engine before its worker fork) move every object of that save, cyclic
     garbage included, into the permanent generation, which is never collected: a long-lived viewer grew ~0.22 GB per 5 MB save (0.72 -> 2.71 GB over 10).
