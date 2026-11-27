@@ -867,7 +867,7 @@ def _pending_core(ss, mid, d, new_bytes, manifest, light=False):
     e = ss.edits(mid); ops = list(e.ops); ss.applied[mid] = len(ops)
     from . import edit as _ed
     _ed.MOVE_EXTRA[:] = []
-    _ed.ROOM_HOLDERS[:] = []      # c3x-opusjudge: filled by the room-delete cascade during apply_full
+    _ed.HDR_DROPS.clear(); _ed.ROOM_HOLDERS[:] = []      # c3x-opusjudge: filled by the room-delete cascade during apply_full
     nb, deleted = apply_full(d.buf, ops)
     if _ed.ASM_MOVED:      # c4x-rvtdiff 144: the writer moved a whole nested assembly (parent + sub-components) for one move op: declare every other member as its own move so the gate checks each one
         ops = ops + [{'op': 'move', 'eid': _m, 'dx': _dx, 'dy': _dy, 'dz': _dz, 'via_assembly': True} for _m, _dx, _dy, _dz in _ed.ASM_MOVED if _m not in {o.get('eid') for o in ops}]
@@ -878,6 +878,7 @@ def _pending_core(ss, mid, d, new_bytes, manifest, light=False):
     mf = m.manifest(deleted); echoes = [] if light else derived_echoes(d.buf, nb, cops)
     if _ed.MOVE_EXTRA: mf['modified'] = sorted(set(mf['modified']) | {'el:%d' % h for h in _ed.MOVE_EXTRA})      # c7x-opusmoves: roof/floor move rewrites its sketch and boundary lines (Revit twin: exactly these)
     if _ed.ROOM_HOLDERS: mf['modified'] = sorted(set(mf['modified']) | {'el:%d' % h for h in _ed.ROOM_HOLDERS})      # room-delete cascade rewrote the plan holder's PlanTopology list (one validated 73-byte entry; member digests still pin the bytes)
+    if _ed.HDR_DROPS: mf['header_parent_drops'] = {str(k): v for k, v in _ed.HDR_DROPS.items()}      # c2x-opusmoves: survivors whose header parent lists lose exactly the deleted ids (savegate _hl_parent_drop_ok checks the bytes)
     from .edit import last_dirty_members, BACKEND
     dm = last_dirty_members() if BACKEND() == 'rvtedit' and os.environ.get('RVTBALLET_DIRTY_MEMBERS', '1') == '1' else None
     _drop_reader_caches()

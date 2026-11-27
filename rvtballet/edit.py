@@ -1919,6 +1919,7 @@ def _dangling_net(ed, eid, ids):
 
 
 MOVE_EXTRA = []      # c7x-opusmoves: sketch + boundary lines that a roof/floor move rewrites with its element (declared modified by the save path)
+HDR_DROPS = {}      # c2x-opusmoves 2026-11-27: {survivor: removed ids dropped from its header parent lists} (header-only change, Revit twin opus_delroom26 76001); the save path declares it as manifest header_parent_drops, which savegate verifies byte-exactly
 ROOM_HOLDERS = []      # c3x-opusjudge 2026-11-22: plan holders (AreaSchemePlanTopologies 2024 / AllPlanTopologies 2026) whose PlanTopology entry _delete_room removed in this apply; the save path declares them modified (Revit 2026 twin opus_delroom26 changes exactly that entry of 441)
 
 
@@ -2129,10 +2130,33 @@ def _delete_room(ed, eid):
             if e - o != 4 + c * W: continue
             keep = [hdr[o + 4 + j * W:o + 4 + (j + 1) * W] for j in range(c)]; kept = [x for x in keep if bytes(x) not in drop]
             if len(kept) != c: hdr[o:e] = _st.pack('<I', len(kept)) + b''.join(kept)
+        surv = _room_survivor_headers(ed, ids, eid, skip={int(holder)})
         ed.delete(*ids); g.replace_existing(holder, hdr=bytes(hdr) if bytes(hdr) != T['hdr'] else None, rec=bytes(nrec))
+        for s, h in surv: g.replace_existing(s, hdr=h)
         ROOM_HOLDERS.append(int(holder))
-    else: ed.delete(*ids)
+    else:
+        surv = _room_survivor_headers(ed, ids, eid)
+        ed.delete(*ids)
+        for s, h in surv: ed.g.replace_existing(s, hdr=h)
     return ids
+
+
+def _room_survivor_headers(ed, ids, eid, skip=()):
+    """(survivor, new header) for surviving elements whose header parent lists name a removed room-cascade id: the list minus those ids, as
+    Revit does (twin opus_delroom26: survivor 76001 loses room 303693 from its header, record unchanged). Without it the survivor-parents gate
+    refuses the save (Revit would delete the survivor on load). Survivors in another partition or with an unrecognised list are refused."""
+    tl = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools')
+    if tl not in sys.path: sys.path.insert(0, tl)
+    import rvt_survivor_parents as SP
+    g = ed.g; alive = set(int(i) for i in g.e.m.ids) - set(ids)
+    out = []; hits = SP.header_hits(g, sorted(ids), alive)
+    for s in sorted({h[0] for h in hits} - set(skip)):
+        if g.e.trace(s)[0] != g.pn: raise EditError('room %d: survivor %d that names the room in its header lives in another partition; refused, nothing changed' % (eid, s))
+        if s in getattr(ed, 'ex_hdr', {}): raise EditError('room %d: survivor %d header is already being rewritten by another op of this save; refused, nothing changed' % (eid, s))
+        T = g.template(s); nh = _hdr_drop_ids(T['hdr'], T['hlog'], ids, g.W)
+        if nh is None: raise EditError('room %d: survivor %d names a removed id in its header but not in a plain id list; refused, nothing changed' % (eid, s))
+        out.append((s, nh)); HDR_DROPS[int(s)] = sorted(int(h[2]) for h in hits if h[0] == s)      # one entry per (list, id) occurrence
+    return out
 
 
 def _is_sheet(ed, eid):
