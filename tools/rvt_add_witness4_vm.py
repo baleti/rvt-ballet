@@ -9,7 +9,7 @@ YEAR = int(os.environ['WIT_YEAR']); base = sys.argv[1]; out = os.path.expanduser
 TAGS = [t for t in os.environ.get('WIT_TAGS', 'A').split(',') if t]
 HEAD = r'''using Autodesk.Revit.DB; using Autodesk.Revit.DB.Structure; using Autodesk.Revit.DB.Architecture; using System.Linq; using System.Collections.Generic;
 var app = UIApp.Application;
-app.FailuresProcessing += (s0, e0) => { var fa = e0.GetFailuresAccessor(); fa.DeleteAllWarnings(); };
+app.FailuresProcessing += (s0, e0) => { var fa = e0.GetFailuresAccessor(); fa.DeleteAllWarnings(); if (fa.GetSeverity() >= FailureSeverity.Error) { Console.WriteLine("FAILMSG " + string.Join("|", fa.GetFailureMessages().Select(m => m.GetDescriptionText()))); e0.SetProcessingResult(FailureProcessingResult.ProceedWithRollBack); } else e0.SetProcessingResult(FailureProcessingResult.Continue); };      // c2x-opusadds 2026-11-27: an error-severity failure (Revit 2020 rst_basic geometry witnesses) opened a modal dialog that blocked the whole session (w2020b: every tag skipped); roll that job back and log it instead
 Action<string, Action<Document>> job = (tag, act) => {
   try {
     var d = app.OpenDocumentFile(@"C:\wl\wit_base.rvt");
