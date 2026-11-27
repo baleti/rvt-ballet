@@ -403,6 +403,7 @@ def judge_batch(cases, wd):
                     if newvol and set(newvol) >= set(ids) and volatile_flip_ok(why):      # every differing id is proven volatile on the unedited control AND nothing else failed (no missing, no new element)
                         vf = os.path.join(CAC, 'volatile_%s_%s_%s.txt' % (c['year'], c['osha'][:24], cshash)); open(vf, 'a').write(''.join('VOLATILE %d\n' % k for k in newvol))
                         code, why = 0, 'control and output open clean, readback exact, differing ids %s proven volatile on the unedited control (added to the noise floor)' % newvol
+            want_strict = os.environ.get('RVT_JUDGE1_TWIN_STRICT', '1') == '1' and any(e.get('kind') in ('move', 'rotate') or e.get('strict') or (e.get('kind') == 'param' and e.get('type') == 'Changed') for e in c['exp'])      # c3x-opusjudge 2026-11-28: also applied when an 'untouched' FAIL was turned into PASS by the twin below (that path skipped the strict rules: non-derived change_type 671837 PASSed with the old bbox)
             strict = os.environ.get('RVT_JUDGE1_TWIN_STRICT', '1') == '1' and code == 0 and any(e.get('kind') in ('move', 'rotate') or e.get('strict') or (e.get('kind') == 'param' and e.get('type') == 'Changed') for e in c['exp'])      # c4x-opusyears 78 (+120: an expectation with strict=true, e.g. a type parameter edit whose instances Revit may regenerate): move/rotate PASS needs the Revit twin
             force_twin = (os.environ.get('RVT_JUDGE1_TWIN_FORCE') == '1' or strict) and code == 0      # FORCE alone is evidence only; STRICT can turn a PASS into a FAIL (see twin_strict_verdict)
             tt = None
@@ -423,7 +424,7 @@ def judge_batch(cases, wd):
                 dep, tra, bad = classify_extra(rest, pc, po, pe, pt, volcls)
                 lines.append('TWIN: %d differing ids: %d Revit-derived dependents %s, %d transient first-open %s, %d unexplained %s; control noise classes %s' % (len(rest), len(dep), dep[:8], len(tra), tra[:8], len(bad), bad[:8], sorted(volcls)))
                 if rest and not bad: code, why = 0, 'control and output open clean, readback exact; extra differing ids all proven: %d Revit-derived dependents (equal the Revit-made twin), %d transient first-open (settled hash equals control and twin, class flaps in the unedited control)' % (len(dep), len(tra))
-                if strict and code == 0:
+                if (strict or want_strict) and code == 0:
                     sv = twin_strict_verdict(tt, pt, pc['eh'], po['eh'], c['allowed'], vol)
                     if not sv and pt is not None: sv = twin_bbox_verdict(tt, txt, bb_ids(c['exp']))      # c3x-opusjudge 2026-11-28
                     if sv: code, why = 1, sv

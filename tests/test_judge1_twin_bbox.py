@@ -32,3 +32,14 @@ if __name__ == '__main__':
     for n, f in list(globals().items()):
         if n.startswith('test_'): f()
     print('OK judge1 twin bbox')
+
+
+def test_strict_rules_also_after_untouched_recode():
+    """c3x-opusjudge 2026-11-28 (VM, Structural 2024 non-derived change_type 671837): the first verdict was an 'untouched' FAIL, the twin proved the
+    dependent and set PASS, but `strict` had been computed while code was 1, so neither the strict rules nor the bbox check ran and the output
+    with the OLD bbox (z -44..-19, Revit twin -23.5..-17.5) PASSed. The strict block must also run for want_strict."""
+    src = open(os.path.join(os.path.dirname(J.__file__), 'rvt_judge1.py')).read()
+    assert 'if (strict or want_strict) and code == 0:' in src
+    t = 'TWIN applied\nBB 671837 -92.2917 -29.7500 -23.5000 -89.2917 -26.7500 -17.5000\n'
+    o = 'BB 671837 -92.0417 -29.5000 -44.0000 -89.5417 -27.0000 -19.0000\n'
+    assert J.twin_bbox_verdict(t, o, ['671837']).startswith('geometry differs')
