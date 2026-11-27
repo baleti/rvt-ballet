@@ -240,7 +240,7 @@ def twin_tiny_only(t2, o2, ids):
 def bb_ids(exp):
     """ids whose instance bbox must equal the Revit-made twin's: type changes (c3x-opusjudge 2026-11-28 VM proof: Structural 2024 588559 retyped with a stale
     derived symbol opened clean with the new type id but kept the OLD bbox, 3.33 ft wide vs 4.17 in Revit's own ChangeTypeId twin)"""
-    return sorted({str(e['eid']) for e in exp if e['kind'] == 'param' and e.get('type') == 'Changed'}, key=int)
+    return sorted({str(e['eid']) for e in exp if (e['kind'] == 'param' and e.get('type') == 'Changed') or e['kind'] in ('move', 'rotate')}, key=int)      # move/rotate too (item 176): the BB line is emitted for FamilyInstances only
 
 def parse_bb(txt):
     return {int(m[0]): [float(x) for x in m[1:]] for m in re.findall(r'^BB (\d+) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+)\s*$', txt or '', re.M)}

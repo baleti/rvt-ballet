@@ -12,6 +12,7 @@ TWIN = 'TWIN applied\nBB 588559 -101.7433 19.7917 -5.9167 -99.6250 23.9583 1.333
 
 def test_type_change_ids_are_read_back():
     assert J.bb_ids(EXP) == ['588559']
+    assert J.bb_ids([{'kind': 'move', 'eid': 7, 'd': [1, 0, 0]}, {'kind': 'param', 'eid': 9, 'name': 'Mark', 'type': 'String', 'value': 'x'}]) == ['7']
     assert '588559' in J.ids_for(EXP)[0]
 
 def test_stale_geometry_fails():
