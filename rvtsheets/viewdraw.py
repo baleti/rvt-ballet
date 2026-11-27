@@ -1822,6 +1822,20 @@ class ViewDrawer:
             self._symcb = c
         return c
 
+    def _stick_refs(self, eid):
+        """ids a framing member's ends are joined to (m_refs [{m_endStructId, m_endIdx}], free ends dropped), or None when the record has no m_refs"""
+        try: refs = ((self.dec.f.rec(eid) or {}).get('fields') or {}).get('m_refs')
+        except Exception: return None
+        if not isinstance(refs, list): return None
+        out = []
+        for r in refs:
+            o = (r or {}).get('obj') if isinstance(r, dict) else None
+            if not isinstance(o, dict) or 'm_endStructId' not in o: return None
+            try: i = int(o['m_endStructId'])
+            except Exception: return None
+            if 0 < i < 2 ** 31: out.append(i)
+        return out
+
     def _stick_trim(self, eid, curves_, v, elems):
         """beam stick symbols in plans stop at the face of the member that supports each end (structural column, or framing whose end it meets),
         then the symbolic cutback further back (paper distance x view scale). Revit 2024 PDF Snowdon Structural S106 (1:96): W18x55 girder lines end
@@ -1842,6 +1856,13 @@ class ViewDrawer:
             sup = self._stick_sup = (key, lst)
         cb = self._sym_cutback() * float(v.get('scale') or 100)
         zlo, zhi = float(bb[0][2]), float(bb[1][2]); tol = 0.02
+        cand = sup[1]
+        refs = self._stick_refs(eid)
+        if refs is not None:
+            # the member stores what each end is joined to (m_refs m_endStructId, -1 = free end): only those elements trim it, whatever their category
+            # or size. Snowdon S106: 6 girder ends lie inside a bearing-wall bbox with a FREE end ref and Revit draws them to the end; the wall-joined ones it trims.
+            cand = [(r, self.vis.info.bbox(r)) for r in refs if r != eid]
+            cand = [(r, b_) for r, b_ in cand if b_ is not None and float(min(b_[1][:2] - b_[0][:2])) < 2.0 and (os.environ.get('RVT_STICK_WALLS', '1') == '1' or self.vis.info.info.get(r, {}).get('cat') in (-2001330, -2001320))]
         out = []
         for c in curves_:
             q = c.get('pts')
@@ -1852,7 +1873,7 @@ class ViewDrawer:
             u = dv / L; ends = [a_.copy(), b_.copy()]; done = False
             for k_, (P, uo) in enumerate(((a_, -u), (b_, u))):
                 best = None
-                for e, sb in sup[1]:
+                for e, sb in cand:
                     if e == eid or sb[0][2] > zhi + 0.1 or sb[1][2] < zlo - 0.1: continue
                     if not (sb[0][0] - tol <= P[0] <= sb[1][0] + tol and sb[0][1] - tol <= P[1] <= sb[1][1] + tol): continue
                     ts = []
