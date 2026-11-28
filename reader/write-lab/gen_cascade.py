@@ -150,6 +150,22 @@ def group_insert(raw,root,new):
     ids=sorted([struct.unpack_from('<q',raw,st+8*x)[0] for x in range(n)]+[new])
     if len(set(ids))!=n+1: die('new id %d already in the group list'%new)
     return raw[:st-4]+struct.pack('<I',n+1)+b''.join(struct.pack('<q',x) for x in ids)+raw[st+8*n:]
+def counter_lookalikes(raw,t):
+    """c3x-opusdiag 11-28: positions where the 8 bytes of a SMALL id t are only a byte-shifted view of a run of consecutive u32 counters
+    (2025 Structural sample: u32 100000..100003 at stride 20 read one byte later give the u64 390 = GStyleElem 390 four times, so the
+    count check refused type 388 as 'unknown registration'; the run is not monotonic: 100001, 100000, 100002, 100003). A hit at k is a
+    look-alike iff the u32 at k-1 is v with v & 0xff != 0 and some stride d in 4..64 holds, at k-1-d or k-1+d, another u32 with the same
+    upper 24 bits and a different value (a counter table). A real 8-byte id registration has no such neighbour."""
+    pb=struct.pack('<q',t); out=[]; k=raw.find(pb)
+    while k>=0:
+        if k>=1 and k+3<=len(raw):
+            v=struct.unpack_from('<I',raw,k-1)[0]
+            if v&0xff and (v>>8)==(t&0xffffff):
+                for d in range(4,65):
+                    a=k-1-d; b=k-1+d
+                    if any(0<=x and x+4<=len(raw) and (struct.unpack_from('<I',raw,x)[0]>>8)==(v>>8) and struct.unpack_from('<I',raw,x)[0]!=v for x in (a,b)): out.append(k); break
+        k=raw.find(pb,k+1)
+    return out
 def latest_edit(raw,cats,W,closure_ids=(),extra_ok=None):
     """cats = [(src_cat, new_cat, [(src_gs,new_gs)])]; inserts the pair-list and gstyle-map entries (formats: module doc)"""
     def q(x,o): return struct.unpack_from('<q',x,o)[0]
@@ -158,7 +174,7 @@ def latest_edit(raw,cats,W,closure_ids=(),extra_ok=None):
         want[sc]=1+len(gs)      # one pair-list entry + one map entry per gstyle
         for x,_ in gs: want[x]=want.get(x,0)+1
     for t in closure_ids:      # every closure id must occur in Latest exactly as the two structures explain (else: unknown registration)
-        c=raw.count(struct.pack('<q',t))-(extra_ok or {}).get(t,0)
+        c=raw.count(struct.pack('<q',t))-(extra_ok or {}).get(t,0)-len(counter_lookalikes(raw,t))
         if c!=want.get(t,0): die('closure id %d occurs %d times in Latest, expected %d (unknown registration)'%(t,c,want.get(t,0)))
     out=bytearray(raw)
     for sc,nc,gs in cats:
