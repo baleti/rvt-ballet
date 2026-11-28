@@ -213,6 +213,14 @@ def twin_strict_verdict(tt, pt, ch, oh, allowed, vol):
     if miss: return 'Revit-made twin also changes %d element(s) that our output leaves unchanged: %s' % (len(miss), miss[:10])
     return ''
 
+def twin_flap_ids(t2, ch, ids):
+    """c3x-opusjudge 2026-11-28: ids whose hash in a SECOND Revit-made twin of the same edit equals the control: Revit's first twin changed them,
+    the second did not, so the 'Revit also changes' miss is twin-side noise, not something Revit recomputes. VM: rst_basic 2020 door copy, joist
+    AnalyticalModelStick 1315695 twin hashes e5010b8d / 0b5ccada / eda20078 / e5010b8d over 4 twins of one edit (control e5010b8d), params equal."""
+    if not twin_usable(t2): return []      # an unapplied / rolled-back twin trivially equals the control
+    e2 = parse(t2)['eh']
+    return sorted(k for k in ids if k in e2 and k in ch and e2[k] == ch[k])
+
 def twin_explain(t2, o2, ids):
     """'TWINEXPLAIN id: param: ours -> Revit' lines (output value first, twin value second) from two ED-dumped logs"""
     out = []
@@ -472,6 +480,10 @@ def judge_batch(cases, wd):
                             t2 = guest_run(guest, c['year'], c['orig'], [], [], 'j1u%s' % osha[:8], wd, tries=1, twin=tw, timeout=420, ed=mi)
                             o2 = guest_run(guest, c['year'], c['out'], [], [], 'j1v%s' % osha[:8], wd, tries=1, ed=mi, ext=doc_ext(c['out'], c['orig']))
                             lines.extend(twin_explain(t2, o2, mi))
+                            _fl = twin_flap_ids(t2, pc['eh'], mi)      # c3x-opusjudge 2026-11-28
+                            if len(mi) == len([int(x) for x in re.findall(r'\d+', sv.split(':', 1)[1])]) and _fl == sorted(mi) and os.environ.get('RVT_JUDGE1_TWIN_FLAP', '1') == '1':
+                                code, why = 0, 'control and output open clean, readback exact; the Revit-made twin change on %s did not reproduce (second twin of the same edit equals the control: twin-side hash noise)' % mi
+                                lines.append('TWINFLAP %s' % mi)
                             if len(mi) == len([int(x) for x in re.findall(r'\d+', sv.split(':', 1)[1])]) and twin_tiny_only(t2, o2, mi):      # every missed id explained and every difference is float recomputation noise
                                 code, why = 0, 'control and output open clean, readback exact; Revit-made twin differs only by float recomputation noise (<= 1e-9 relative) on %s' % mi
                         except Exception as x: lines.append('TWINEXPLAIN failed: %s' % x)
