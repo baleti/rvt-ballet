@@ -33,7 +33,7 @@ def renderer(monkeypatch):
     helper.EM = 1.0
     helper.LINE_PITCH = 1.25
     helper.line_pitch = Mock(return_value=1.25)
-    helper.revit_pt = lambda size: size
+    helper.revit_pt = lambda size, font=None: size
     helper.first_baseline = Mock(return_value=7.0)
     helper.rtf_first = Mock(return_value=3.0)
     helper.box_slack = Mock(return_value=0.25)

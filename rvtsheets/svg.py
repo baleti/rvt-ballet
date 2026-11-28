@@ -36,7 +36,7 @@ def tbx_pitch_ok(lh, size_mm, font):
     return abs(lh / (size_mm * win) - 1) <= 0.12
 
 
-def revit_pt(size_mm):
+def revit_pt(size_mm, font=None):
     """rendered font size (paper mm) as Revit's PDF export prints it: the em (type size x EM) in points rounded UP to the next 0.5 pt (3/32" 9.375 -> 9.5,
     3/16" 18.75 -> 19.0), exact half points stay (1/8" 12.5, 1/4" 25.0, Arial 3/8" 37.5) except from 45 pt up where they move up by 0.5 (1/2" 50 -> 50.5,
     5/8" 62.5 -> 63.0, 1" 100 -> 100.5): measured on the Snowdon and Commercial PDFs (likely single-precision noise in Revit's conversion)"""
@@ -44,7 +44,9 @@ def revit_pt(size_mm):
     if os.environ.get('RVT_PTSNAP', '1') != '1' or not size_mm: return size_mm
     pt = size_mm / (25.4 / 72)
     x2 = pt * 2
-    if abs(x2 - round(x2)) < 2e-3: q = round(x2) / 2 + (0.5 if pt >= 45 else 0.0)
+    up_ = 45
+    if font and 'trebuchet' in str(font).lower() and os.environ.get('RVT_PTSNAP_TREB30', '1') == '1': up_ = 30      # Trebuchet MS 3/8" (37.5) prints 38.0 (Snowdon 2024-26 title blocks, 423 of 423 words); Arial 3/8" stays 37.5 (rst / rme 2022-23)
+    if abs(x2 - round(x2)) < 2e-3: q = round(x2) / 2 + (0.5 if pt >= up_ else 0.0)
     else: q = math.ceil(x2) / 2
     return q * 25.4 / 72
 
@@ -198,7 +200,7 @@ class SVG:
 
     def text(self, p, da=''):
         if not p.get('text') or p.get('origin') is None: return
-        size_mm = revit_pt((p.get('size') or 0.0098) * FT_MM * EM)
+        size_mm = revit_pt((p.get('size') or 0.0098) * FT_MM * EM, p.get('font'))
         x, y = self.P(p['origin'])
         if os.environ.get('RVT_DBG_TEXT') and os.environ['RVT_DBG_TEXT'] in p['text']: print('DBGTEXT',{a:b for a,b in p.items() if a!='uri'},flush=True)
         ang = 0.0
