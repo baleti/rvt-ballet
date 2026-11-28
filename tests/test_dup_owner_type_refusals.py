@@ -2,7 +2,7 @@
 writes nothing in each case. Cheap: no model build (refusals come before any decode). Autodesk samples; skipped when absent."""
 import glob, os, subprocess, sys, tempfile, pytest
 H = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T = os.path.join(H, 'tools', 'rvt_dup_owner_type.py')
-S25 = sorted(glob.glob(os.path.expanduser('~/rvt-research/corpus/2025/*Electrical.rvt'))); S24 = sorted(glob.glob(os.path.expanduser('~/rvt-research/corpus/2024/*HVAC.rvt')))
+S25 = sorted(glob.glob(os.path.expanduser('~/rvt-research/corpus/2025/*Electrical.rvt'))); S26 = sorted(glob.glob(os.path.expanduser('~/rvt-research/corpus/2026/*Electrical.rvt')))
 def run(seed, out, env=None):
     e = dict(os.environ); e.pop('RVTBALLET_DUP_OWNER_TYPE', None); e.update(env or {})
     return subprocess.run([sys.executable, T, seed, out, '729643', 'X dim'], capture_output=True, text=True, env=e)
@@ -10,10 +10,10 @@ def run(seed, out, env=None):
 def test_off_by_default():
     o = tempfile.mktemp(suffix='.rvt'); r = run(S25[0], o)
     assert r.returncode and 'RVTBALLET_DUP_OWNER_TYPE' in r.stderr and not os.path.exists(o)
-@pytest.mark.skipif(not S24, reason='sample absent')
+@pytest.mark.skipif(not S26, reason='sample absent')
 def test_other_year_refused():
-    o = tempfile.mktemp(suffix='.rvt'); r = run(S24[0], o, {'RVTBALLET_DUP_OWNER_TYPE': '1'})
-    assert r.returncode and 'Revit 2025 only' in r.stderr and not os.path.exists(o)
+    o = tempfile.mktemp(suffix='.rvt'); r = run(S26[0], o, {'RVTBALLET_DUP_OWNER_TYPE': '1'})
+    assert r.returncode and '2024 and 2025 only' in r.stderr and not os.path.exists(o)
 @pytest.mark.skipif(not S25, reason='sample absent')
 def test_existing_output_refused():
     fd, o = tempfile.mkstemp(suffix='.rvt'); os.write(fd, b'keep'); os.close(fd)

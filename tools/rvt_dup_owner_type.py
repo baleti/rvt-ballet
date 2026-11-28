@@ -10,7 +10,9 @@ Recipe proven in the offline Revit 2025 VM (c3x-opusdiag, VM cases67, full readb
      lacks the copy drops the Family + its types; a copy without the row change is ignored by Revit).
 Gates on the copy before it is renamed into place: header parents check, write-lab vcheck --seed must give RESULT PASS
 (its superseding()/row rules encode the VM verdicts above), the reader must read the output back.
-OFF by default: RVTBALLET_DUP_OWNER_TYPE=1 enables it; Revit 2025 only (2024/2026 not VM-proven for this recipe)."""
+Revit 2024 single-partition files use the IN-PLACE variant (VM cases69b tc24n, 0/10154 untouched differ): the Family is patched
+in its only partition, no row change, no new episode.
+OFF by default: RVTBALLET_DUP_OWNER_TYPE=1 enables it; Revit 2024 (single partition) and 2025 (multi-partition) only."""
 import os, re, subprocess, sys, tempfile, argparse, shutil
 WL = os.path.expanduser('~/rvt-research/write-lab'); HERE = os.path.dirname(os.path.abspath(__file__))
 def refuse(msg): sys.exit('REFUSED: %s; nothing written' % msg)
@@ -23,7 +25,7 @@ sys.path[:0] = [WL, os.path.join(HERE, '..'), HERE]
 import cfb as _cfb
 try: yr = int(re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(a.seed, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
 except Exception: refuse('cannot read the Revit version of the file')
-if yr != 2025: refuse('owner-type duplicate is VM-proven on Revit 2025 only (this file is %d)' % yr)
+if yr not in (2024, 2025): refuse('owner-type duplicate is VM-proven on Revit 2024 and 2025 only (this file is %d)' % yr)
 from rvtballet import save as _sv, edit as _ed
 _ws = _sv.worksharing_state(open(a.seed, 'rb').read())
 if not (_ws or '').startswith('Not enabled'): refuse('workshared model (%r)' % (_ws,))
@@ -33,20 +35,25 @@ newest = R.newest_element_partition(a.seed)
 if not newest: refuse('no element partition found')
 tr, where = rvtgen.row_partitions(a.seed)
 if a.eid not in where: refuse('element %d not found' % a.eid)
+inplace = len(R.header_partitions(a.seed)) == 1
+if inplace != (yr == 2024): refuse('Revit %d file with %d element partition(s): only 2024 single-partition and 2025 multi-partition layouts are VM-proven' % (yr, len(R.header_partitions(a.seed))))
+if inplace and where[a.eid] != newest: refuse('type %d is not in the build partition %s' % (a.eid, newest))
 ep = max((t[1] for i, t in tr.items() if where.get(i) == newest and t[1] < 0xffffffff), default=None)
 if ep is None: refuse('episode of %s not found' % newest)
 tmp = tempfile.mkdtemp(prefix='dupown_', dir=os.path.dirname(os.path.abspath(a.out)) or '.')
 try:
     s1, s2 = os.path.join(tmp, 's1.rvt'), os.path.join(tmp, 's2.rvt')
-    cmd = [sys.executable, os.path.join(WL, 'gen_cascade.py'), a.seed, s1, '--src', str(a.eid), '--tmpl-part', where[a.eid], '--part', newest, '--supersede', 'family+src', '--name', a.name]
+    cmd = [sys.executable, os.path.join(WL, 'gen_cascade.py'), a.seed, s1, '--src', str(a.eid), '--tmpl-part', where[a.eid], '--part', newest, '--name', a.name] + ([] if inplace else ['--supersede', 'family+src'])
     if a.first_id: cmd += ['--first-id', str(a.first_id)]
     r = subprocess.run(cmd, capture_output=True, text=True, cwd=WL)
     if r.returncode or not os.path.exists(s1): refuse('cascade builder: %s' % (r.stdout + r.stderr).strip().splitlines()[-1:])
-    fam = re.search(r'superseding copies \[(\d+)', r.stdout)
-    if not fam: refuse('cascade builder reported no superseding Family copy')
-    fam = int(fam.group(1))
-    r2 = subprocess.run([sys.executable, os.path.join(WL, 'exp_rowbump.py'), s1, s2, '--id', str(fam), '--ep', str(ep), '--part', newest], capture_output=True, text=True, cwd=WL)
-    if r2.returncode or not os.path.exists(s2) or 'row before' not in r2.stdout: refuse('Family row update failed: %s' % (r2.stdout + r2.stderr).strip().splitlines()[-1:])
+    if inplace: os.replace(s1, s2)
+    else:
+      fam = re.search(r'superseding copies \[(\d+)', r.stdout)
+      if not fam: refuse('cascade builder reported no superseding Family copy')
+      fam = int(fam.group(1))
+      r2 = subprocess.run([sys.executable, os.path.join(WL, 'exp_rowbump.py'), s1, s2, '--id', str(fam), '--ep', str(ep), '--part', newest], capture_output=True, text=True, cwd=WL)
+      if r2.returncode or not os.path.exists(s2) or 'row before' not in r2.stdout: refuse('Family row update failed: %s' % (r2.stdout + r2.stderr).strip().splitlines()[-1:])
     import rvt_parents_check as _pc
     bad = _pc.check(a.seed, s2)[1]
     if bad: refuse('new element header parents invalid (%s)' % '; '.join('%d: %s' % b for b in bad[:3]))
