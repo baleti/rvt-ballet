@@ -76,7 +76,7 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
     col = np.clip(colors * (shade * g_)[:, None], 0, 255).astype(np.uint8)
     _dbg = os.environ.get('RVT_SHADE_DEBUG')      # analysis aid: 'normal' paints the (viewer-facing) unit normal as colour, 'flat' the unshaded base colour
     if _dbg == 'normal': col = np.clip((n + 1) * 127.5, 0, 255).astype(np.uint8)
-    elif _dbg == 'flat': col = np.clip(colors, 0, 255).astype(np.uint8)
+    elif _dbg in ('flat', 'id'): col = np.clip(colors, 0, 255).astype(np.uint8)
     elif _dbg == 'mask': col = np.full((len(colors), 3), 1, np.uint8)
     # near-plane clipping: drop triangles with any vertex behind 0.1 ft (cheap; entourage rarely crosses the eye)
     keep = (D > 0.1).all(1)
@@ -304,7 +304,7 @@ def collect(drawer, vid, max_tris=2_000_000):
     ctx = ViewCtx(Z, detail=ev.get('detail_level') or 2, kind='3d', scale=1)
     W = Walker(drawer.f, ctx); W.is_2d = lambda e: False; W.invisible_gs = set()
     mats = drawer.materials(); elems = drawer.vis.elements(vid)
-    T = []; C = []; A = []; K = []; MT = []; ext_mat = {}
+    T = []; C = []; A = []; K = []; MT = []; ext_mat = {}; EI = []      # EI: element id per triangle (analysis: RVT_SHADE_DEBUG=id)
     for eid in elems:
         info = drawer.vis.info.info[eid]
         if info['cls'] in ('Grid', 'Level', 'RefPlane', 'IndependentTag', 'RoomTag', 'LinearDimString', 'TextNote', 'InteriorElev', 'InteriorElevArrow', 'Section') or info['cls'] in ('RoomElem',): continue
@@ -331,7 +331,7 @@ def collect(drawer, vid, max_tris=2_000_000):
                 except Exception: pass
                 mt_ = m.get('mat') or []
                 MT.append(np.asarray([(-1 if x is None else int(x)) for x in mt_], int) if len(mt_) == len(tr) else np.full(len(tr), -1))
-                T.append(tr); C.append(cc); A.append(np.ones(len(tr))); K.append(np.full(len(tr), cid))
+                T.append(tr); C.append(cc); A.append(np.ones(len(tr))); K.append(np.full(len(tr), cid)); EI.append(np.full(len(tr), eid))
             continue
         for s in pieces['solids']:
             if not drawer.drawable_gs(s.get('gs')): continue
@@ -361,10 +361,12 @@ def collect(drawer, vid, max_tris=2_000_000):
                 if tr: al[i] = max(0.15, 1 - float(tr))
             keep = al > 0
             if not keep.any(): continue
-            MT.append(mids_[keep]); T.append(tris[keep]); C.append(cols[keep]); A.append(al[keep]); K.append(np.full(int(keep.sum()), cid))
+            MT.append(mids_[keep]); T.append(tris[keep]); C.append(cols[keep]); A.append(al[keep]); K.append(np.full(int(keep.sum()), cid)); EI.append(np.full(int(keep.sum()), eid))
     if not T: return None
-    T = np.concatenate(T); C = np.concatenate(C); A = np.concatenate(A); K = np.concatenate(K); MTa = np.concatenate(MT)
-    if len(T) > max_tris: sel = np.random.default_rng(0).choice(len(T), max_tris, replace=False); T, C, A, K, MTa = T[sel], C[sel], A[sel], K[sel], MTa[sel]
+    T = np.concatenate(T); C = np.concatenate(C); A = np.concatenate(A); K = np.concatenate(K); MTa = np.concatenate(MT); EIa = np.concatenate(EI)
+    if len(T) > max_tris: sel = np.random.default_rng(0).choice(len(T), max_tris, replace=False); T, C, A, K, MTa, EIa = T[sel], C[sel], A[sel], K[sel], MTa[sel], EIa[sel]
+    if os.environ.get('RVT_SHADE_DEBUG') == 'id':      # element id as a 24-bit colour, opaque: tools/shade_attrib.py decodes it from the sheet PDF
+        C = np.stack([(EIa >> 16) & 255, (EIa >> 8) & 255, EIa & 255], 1).astype(float); A = np.ones(len(T))
     drawer._collect_mt = MTa
     res = (T, C, A, (O, X, Y, Z, c, persp), K)
     drawer._collect_cache = ((vid, max_tris), res)
@@ -514,7 +516,7 @@ def ortho3d_image(drawer, vid, width_px=2400, max_tris=2_000_000, rect=None):
     vs = view_sun_model(drawer, vid)
     png, w, h = render(T, C, A, eye, X, Y, Z, None, None, width_px, False, ortho_half=half, centre=ctr, sky=((255, 255, 255), (255, 255, 255)), view_sun=vs)
     k = float(os.environ.get('RVT_ORTHO3D_LIGHT', '0.45'))
-    if k < 1.0 and vs is None:
+    if k < 1.0 and vs is None and not os.environ.get('RVT_SHADE_DEBUG'):
         # Revit's PDF shading of isometrics is much lighter than our lit material colour: distance from white x 0.45 (rme M601 ducts 190 / 177 vs
         # 85 / 61; rst_basic S001 piles 210 vs 155, pile cap 160 vs 89)
         png = lighten_png(png, k)
