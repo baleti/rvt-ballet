@@ -21,7 +21,7 @@ async def run():
             r = await c.post('/api/m/m/edit', json=op); j = await r.json()
             if r.status != 200: print(name, 'refused at edit', r.status, json.dumps(j)[:400]); assert sha(src) == h0; continue
             r = await c.post('/api/m/m/save', json={}); j = await r.json()
-            if r.status != 200: print(name, 'refused at save', r.status, j.get('code')); assert sha(src) == h0, 'refused save changed the file'
+            if r.status != 200: print(name, 'refused at save', r.status, j.get('code'), json.dumps(j)[:3000]); assert sha(src) == h0, 'refused save changed the file'
             else:
 
                 print(name, 'saved, unexpected diffs', j['verify']['n_unexpected']); assert j['verify']['n_unexpected'] == 0 and j['verify']['objects_src'] == j['verify']['objects_out'], j['verify']

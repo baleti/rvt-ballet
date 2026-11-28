@@ -2074,15 +2074,25 @@ def _delete(ed, eid):
                 if v not in ids and v < 2**40 and any(l[1] == 'DBView.m_sheetViewportElemId' for l in ed.g.e.trace(v)[3]): un.append(v)
         ivs = [i for i in allids if cl(i) == 'InitialViewSettings' and any(l[1] == 'InitialViewSettings.m_initialViewId' and int(_re.search(r'\d+', str(l[4])).group(0)) == int(eid) for l in ed.g.e.trace(i)[3])]
         _gone = set(int(x) for x in ids); _pt = _re.compile(r'EID\((\d+)\)')      # c7x-opusmoves 2026-11-28 (ESCAPE, j68): HVAC 2024 sheet 1363532 was accepted as 18 ids while ViewSheetSets 1365990/1521819 still listed the deleted DBDrawing 1363535 (Revit drops it from the set; not reproduced). Net over EVERY deleted id, not only the sheet's own; the fields this branch rewrites (un-placed views' m_sheetViewportElemId, InitialViewSettings) are excluded
-        _left2 = []
+        _left2 = []; _vss = []
         for k2, r2 in _xc.get_x(ed.src)['recs'].items():
             i2 = int(k2[0])
-            if i2 in _gone or k2[1] in ('InitialViewSettings', 'ScheduleInstanceBaseOnSheetsTracker'): continue
+            if i2 in _gone or k2[1] == 'InitialViewSettings': continue
+            if k2[1] == 'ScheduleInstanceBaseOnSheetsTracker':      # twin c1xdel_sheetS000 925078: Revit removes the (sheet -> placed instances) entry; before 2026-11-28 this class was skipped here and left dangling
+                t2 = str(r2.get('fields'))
+                if ed.g.W == 8 and _gone & set(int(x) for x in _pt.findall(t2)): _vss.append((i2, 'TRACKER'))
+                t2 = _re.sub(r"'m_sheetToCloudsMap': \[.*?\}\}\]|'m_sheetToCloudsMap': \[\]", '', t2) if ed.g.W == 8 else t2
+                if _gone & set(int(x) for x in _pt.findall(t2)): _left2.append((i2, k2[1]))
+                continue
             t2 = str(r2.get('fields'))
             if i2 in un: t2 = _re.sub(r"'m_sheetViewportElemId': EID\(\d+\)", '', t2)
+            if k2[1] in SHEET_LIST_DROPS and ed.g.W == 8:
+                _fk = SHEET_LIST_DROPS[k2[1]].split('.')[-1]; t2 = _re.sub(r"'%s': \[[^\]]*\]" % _fk, '', t2)
+                if _gone & set(int(x) for x in _pt.findall(str(r2.get('fields')))): _vss.append((i2, SHEET_LIST_DROPS[k2[1]]))
             if _gone & set(int(x) for x in _pt.findall(t2)): _left2.append((i2, k2[1]))
         if _left2: raise EditError('element %d: surviving record(s) %s still name elements of the sheet delete set (Revit removes or rewrites those, e.g. drops the drawing from a ViewSheetSet); this editor does not reproduce that; nothing was changed' % (eid, _left2[:5]))
         ed.delete(*ids)
+        for v, _fl in _vss: (_drop_tracker_entry if _fl == 'TRACKER' else _drop_from_sheet_set)(ed, v, _gone, *([] if _fl == 'TRACKER' else [_fl]))
         for v in un: ed.set_field(v, 'DBView.m_sheetViewportElemId', b'\xff' * 8, '8s')
         for i in ivs: ed.set_field(i, 'InitialViewSettings.m_initialViewId', b'\xff' * 8, '8s')
         return ids
@@ -2090,6 +2100,67 @@ def _delete(ed, eid):
         _t = _delete_tracked_column(ed, eid)
         if _t is not None: return _t
     ids = ed.owned_set(eid); ids = sorted(set(ids) | _orphan_followers(ed, ids)); ed.delete(*ids); _dangling_net(ed, eid, ids); return list(ids)
+
+
+SHEET_LIST_DROPS = {'ViewSheetSet': 'OrderedViewSheetList.m_dbDrawingIds', 'DBViewSchedule': 'DBViewSchedule.m_mainScheduleInstanceIds'}
+
+
+def _drop_from_sheet_set(ed, t, gone, field='OrderedViewSheetList.m_dbDrawingIds'):
+    """c7x-opusmoves 2026-11-28: Revit's own sheet delete removes the deleted ids from survivor id lists (twins c3xdel_sheet1363532: ViewSheetSets
+    1365990/1521819 drop DBDrawing 1363535 from OrderedViewSheetList.m_dbDrawingIds; c1xdel_sheetS000: ViewSheetSets 924989/595944 drop 921488,
+    DBViewSchedule 921662 drops ScheduleInstance 921491 from m_mainScheduleInstanceIds): the list (u32 count + 8-byte ids) minus the deleted ids,
+    the same ids dropped from the header parent lists; nothing else changes (name, timestamp kept). 8-byte ids only (SHEET_LIST_DROPS)."""
+    import struct as _st
+    g = ed.g; T = g.template(t); rec = bytes(T['rec']); W = g.W
+    m = [(o, e) for n, o, e, v in T['log'] if n == field]
+    if W != 8 or len(m) != 1: raise EditError('element %d: id list %s not in the witnessed layout; sheet delete refused, nothing was changed' % (t, field))
+    o, e = m[0]; c = _st.unpack_from('<I', rec, o)[0]
+    if e - o != 4 + 8 * c: raise EditError('element %d: id list %s length mismatch; sheet delete refused, nothing was changed' % (t, field))
+    ids = [_st.unpack_from('<q', rec, o + 4 + 8 * j)[0] for j in range(c)]; kept = [i for i in ids if i not in gone]
+    if len(kept) == c: return
+    nrec = rec[:o] + _st.pack('<I', len(kept)) + b''.join(_st.pack('<q', i) for i in kept) + rec[e:]
+    nh = _hdr_drop_ids(T['hdr'], T['hlog'], [i for i in ids if i in gone], W)
+    if field == 'DBViewSchedule.m_mainScheduleInstanceIds':      # twin c1xdel_sheetS000 921662: the list goes EMPTY and Revit clears bit 0x10000 of ElementHeader.m_abFlags4Bytes (65546 -> 10); only that witnessed form
+        if kept: raise EditError('schedule %d keeps %d other placed instance(s) after the sheet delete: not the witnessed form (list emptied); refused, nothing was changed' % (t, len(kept)))
+        fl = [(o2, e2) for n2, o2, e2, v2 in T['hlog'] if n2 == 'ElementHeader.m_abFlags4Bytes']
+        if len(fl) != 1 or fl[0][1] - fl[0][0] != 4: raise EditError('schedule %d: header flags not in the witnessed layout; refused, nothing was changed' % t)
+        h = bytearray(nh if nh is not None else bytes(T['hdr'])); f0 = _st.unpack_from('<I', h, fl[0][0])[0]
+        if not f0 & 0x10000: raise EditError('schedule %d: header flag 0x10000 not set (not the witnessed form); refused, nothing was changed' % t)
+        _st.pack_into('<I', h, fl[0][0], f0 & ~0x10000); nh = bytes(h)
+    g.replace_existing(t, hdr=nh, rec=nrec) if nh is not None else g.replace_existing(t, rec=nrec)
+    ROOM_HOLDERS.append(int(t))      # declared modified by the save path (same list the room cascade uses)
+
+
+def _drop_tracker_entry(ed, t, gone):
+    """c7x-opusmoves 2026-11-28: Revit's sheet delete removes the deleted sheet's entry from ScheduleInstanceBaseOnSheetsTracker.m_sheetToCloudsMap
+    (twin c1xdel_sheetS000, Snowdon Structural 2024 tracker 925078: entry (921485 -> {921491}) removed, map count 1 -> 0, both ids dropped from the
+    header deletion list; nothing else). Witnessed form only: an entry whose key AND every listed instance are deleted; any other entry that names a
+    deleted id, or another layout, is refused. 8-byte ids only."""
+    import struct as _st
+    g = ed.g; T = g.template(t); rec = bytes(T['rec']); W = g.W; log = T['log']
+    mp = [(o, e) for n, o, e, v in log if n == 'ElementsOnSheetsTrackerBase.m_sheetToCloudsMap']
+    fi = sorted((o, e, v) for n, o, e, v in log if n == 'std::pair< ElementId, ElementIdSetWrapperClass >.first')
+    se = sorted((o, e, v) for n, o, e, v in log if n == 'std::pair< ElementId, ElementIdSetWrapperClass >.second')
+    if W != 8 or len(mp) != 1 or len(fi) != len(se): raise EditError('sheets tracker %d: not the witnessed layout; sheet delete refused, nothing was changed' % t)
+    o0, e0 = mp[0]; c = _st.unpack_from('<I', rec, o0)[0]
+    if c != len(fi) or (fi and fi[0][0] != o0 + 4): raise EditError('sheets tracker %d: map count %d does not match its entries; refused, nothing was changed' % (t, c))
+    cut = []; drop = set()
+    for (fo, fe, fv), (so, sv_e, sv) in zip(fi, se):
+        if so != fe: raise EditError('sheets tracker %d: entry layout not witnessed; refused, nothing was changed' % t)
+        k = _st.unpack_from('<q', rec, fo)[0]; n2 = _st.unpack_from('<I', rec, so)[0]
+        if sv_e - so != 4 + 8 * n2: raise EditError('sheets tracker %d: entry set length mismatch; refused, nothing was changed' % t)
+        mem = [_st.unpack_from('<q', rec, so + 4 + 8 * j)[0] for j in range(n2)]
+        hit = ({k} | set(mem)) & gone
+        if not hit: continue
+        if k not in gone or not set(mem) <= gone: raise EditError('sheets tracker %d: entry %d names deleted and surviving ids; not the witnessed form, refused, nothing was changed' % (t, k))
+        cut.append((fo, sv_e)); drop |= {k} | set(mem)
+    if not cut: return
+    nrec = bytearray(rec)
+    for a0, b0 in sorted(cut, reverse=True): del nrec[a0:b0]
+    _st.pack_into('<I', nrec, o0, c - len(cut))
+    nh = _hdr_drop_ids(T['hdr'], T['hlog'], sorted(drop), W)
+    g.replace_existing(t, hdr=nh, rec=bytes(nrec)) if nh is not None else g.replace_existing(t, rec=bytes(nrec))
+    ROOM_HOLDERS.append(int(t))
 
 
 def _orphan_followers(ed, ids):
