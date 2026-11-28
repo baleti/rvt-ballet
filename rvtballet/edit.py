@@ -918,10 +918,28 @@ def _change_type_joined_refuse(ed, eid, cur):
             raise EditError('element %d is joined with %s %d (each names the other as a header deletion parent): Revit regenerates the joined geometry on a type change (wall foundation volume in the Revit twin), this op cannot; change_type refused' % (eid, cls, x))
 
 
+def _roombound_rooms_refuse(ed):
+    """refuse a Room Bounding change when the file has rooms / spaces / areas. Strict VM twin (c7x j131, Autodesk 2020 Residential, wall 146475
+    Yes -> No; explained by c3x-opusjudge 2026-11-28): Revit's own edit recomputes the rooms the wall bounded (Room 159906 Area 74.41 -> 0,
+    Room 194972 Area 1220.37 -> 0, perimeter and volume too); our byte write leaves them at the old values, a semantically wrong file that
+    opens clean. An unreadable census counts as 'has rooms' (refuse)."""
+    if os.environ.get('RVTBALLET_ROOMBOUND_WITH_ROOMS') == '1': return      # research bypass only
+    from . import fastquery as _fq
+    n = 0
+    for c in ('Room', 'Space'):      # Areas are bounded by area boundary lines, not by Room Bounding (Revit pair on Structural 2024 wall 585072: only that byte changed; 7 Areas in that file)
+        try: n += len(_fq.collect(ed.src, cls=c, names=False))
+        except ValueError as x:
+            if 'no schema class matches' in str(x): continue
+            raise EditError('set_room_bounding refused: cannot count the rooms of this file (%s); nothing was changed' % x)
+        except Exception as x: raise EditError('set_room_bounding refused: cannot count the rooms of this file (%s); nothing was changed' % x)
+    if n: raise EditError('this file has %d room/space element(s): Revit recomputes their boundaries, area and volume when Room Bounding changes, a byte write leaves them stale; change Room Bounding in Revit. Nothing was changed' % n)
+
+
 def _set_room_bounding(ed, o):
     """Room Bounding yes/no on a host object (wall/floor/...): one byte HostObj.m_roomBounding (paired Revit experiment, Structural 2024 wall: 01 -> 00, only that byte plus regenerated caches changed). Refused unless the field is exactly 1 byte holding 0 or 1."""
     try: log = ed.g.e.trace(o['eid'])[3]
     except (IndexError, KeyError): raise EditError('element %d does not exist in this file: set_room_bounding refused' % o['eid'])
+    _roombound_rooms_refuse(ed)
     f = [l for l in log if l[1] == 'HostObj.m_roomBounding']
     if len(f) != 1 or f[0][3] - f[0][2] != 1: raise EditError('element %d has no single-byte HostObj.m_roomBounding: refused' % o['eid'])
     cur = _body(ed, o['eid'])[f[0][2]]
