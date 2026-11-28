@@ -215,7 +215,7 @@ class Up:
     def contents(s, data):
         """Contents = 91-byte plain header + a fixed slot holding one gzip member (DocumentStorageIndexImpl) + old slot bytes (rvt_contents_episode.py layout)"""
         i = data.find(b'\x1f\x8b\x08')
-        if i not in (24, 91): raise Refuse('Contents header size %d' % i)
+        if not 16 <= i <= 256: raise Refuse('Contents header size %d' % i)      # plain header varies per file (24, 91, 92 measured)
         x = zlib.decompressobj(31).decompress(data[i:])
         nb, q = s.obj(x, 0, (1,), exact_end=False)
         if x[q:] != b'\0' * len(x[q:]): raise Refuse('Contents object trailer')
@@ -242,6 +242,9 @@ class Up:
         rest = rest.replace(('Format: ' + ya).encode('utf-16le'), ('Format: ' + yb).encode('utf-16le'))
         rest = rest.replace(ba.encode('utf-16le'), bb.encode('utf-16le'))
         return head + rest
+    def page(s, st, payload):
+        """ECC pages: full pages + the smallest last page that holds the rest (the layout of the VM-proven product writers, wledit.py)"""
+        return st.build(payload, N_last=rvtw.min_last_page(len(payload) % rvtw.PAGE_PAYLOAD) if len(payload) % rvtw.PAGE_PAYLOAD else None, keep_spare=False)
     # ---------------------------------------------------------------- file
     def build(s, out):
         c = cfb.CFB(open(s.src, 'rb').read()); S = c.streams(); R = cfb.CFB(open(s.ref, 'rb').read()).streams()
@@ -250,12 +253,12 @@ class Up:
         for n in names:
             if n.startswith('Partitions/'):
                 payload, pt = s.partition(S[n].data); st = pt.st
-                S[n].data = st.build(payload + b'\0' * ((-len(payload)) % rvtw.PAGE_PAYLOAD) if len(payload) > st.full * rvtw.PAGE_PAYLOAD + st.cap_last else payload, keep_spare=False); done.add(n)
+                S[n].data = s.page(st, payload); done.add(n)
         G = {'Global/Latest': s.g_single, 'Global/DocumentIncrementTable': s.g_single, 'Global/ElemTable': s.g_single, 'Global/PartitionTable': s.g_single,
              'Global/History': s.g_history, 'Global/ContentDocuments': s.g_content}
         for n, fn in G.items():
             st, payload, new = s.gstream(S[n].data, fn)
-            S[n].data = st.build(payload + b'\0' * ((-len(payload)) % rvtw.PAGE_PAYLOAD) if len(payload) > st.full * rvtw.PAGE_PAYLOAD + st.cap_last else payload, keep_spare=False); done.add(n)
+            S[n].data = s.page(st, payload); done.add(n)
         # Formats/Latest = the target year's schema (per-year constant, identical in Revit-written files of that year)
         fa = rvtw.Stream(R['Formats/Latest'].data); S['Formats/Latest'].data = R['Formats/Latest'].data; done.add('Formats/Latest')
         S['Contents'].data = s.contents(S['Contents'].data); done.add('Contents')
