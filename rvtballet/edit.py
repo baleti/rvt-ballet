@@ -76,6 +76,9 @@ def _discipline_ok(v):
 # material Class / Behavior: the reader shows the material asset's value, the stored ParamValueInt is a different field, so the edit never reads back (save-time read-back refuses it with 422 'unchanged by the edit'); refuse at /edit instead
 READBACK_NEVER_MATCHES_INT = {'Class', 'Behavior'}
 REVIT_IGNORES_STORED_INT = {'Return Airflow', 'Power Load Units', 'Lighting Load Units'}
+_WL3 = {'Witness Line Extension', 'Witness Line Gap to Element', 'Witness Line Length'}; _SPOT_HIDDEN = _WL3 | {'Center Mark Size', 'Dimension Line Extension', 'Flipped Dimension Line Extension', 'Text Offset'}
+DIMSTYLE_UNEXPOSED = {0: {'Center Mark Size'}, 1: {'Center Mark Size'}, 2: _WL3, 9: _WL3, 4: _SPOT_HIDDEN, 5: _SPOT_HIDDEN, 8: _SPOT_HIDDEN}      # c3x-opusjudge 243 (Revit 2026 VM judge1 readback census, Autodesk Structural 2026, one style per m_dimensionStyleType: 0 linear 578740, 1 angular 578664, 2 radial 19034, 9 diameter 247166, 4/5/8 spot 11807/68707/155083): stored Doubles Revit reports 'parameter missing' for on that style kind; a write there is accepted yet has no visible effect. Style kinds not in this table: only DIMSTYLE_UNMEASURED_OK is written
+DIMSTYLE_UNMEASURED_OK = {'Width Factor'}
 
 
 def validate_op(op):
@@ -1712,6 +1715,8 @@ def _set_num_by_pid(ed, o):
     import struct
     pid = _resolve_pid(ed, o); log = ed.g.e.trace(o['eid'])[3]
     _check_wall_height_pid(o, pid, log)
+    _st = [int(l[4]) for l in log if l[1] == 'DimensionStyle.m_dimensionStyleType' and str(l[4]).lstrip('-').isdigit()]      # trace values are text
+    if _st and o.get('param') in (DIMSTYLE_UNEXPOSED[_st[0]] if _st[0] in DIMSTYLE_UNEXPOSED else {o.get('param')} - DIMSTYLE_UNMEASURED_OK): raise EditError('parameter %r is stored on dimension style %d but Revit does not show it for this kind of dimension style, or it is not measured for this kind (style type %d, Revit 2026 readback census): the edit would be accepted yet have no effect; nothing was changed' % (o['param'], o['eid'], _st[0]))
     if o.get('kind') == 'Int' and (ed.g.e.trace(o['eid'])[2].get('class') or '') == 'Level':      # c1x-rvttype 2026-11-16 (Revit 2024 pair c1xlvl3, Structural Level 329 Building Story Yes -> No: the Level record is unchanged, element 13 grows by 20 bytes and 2 id tables change): not an in-place int patch
         raise EditError('element %d is a Level: its integer parameters (e.g. Building Story) are stored outside the level record (Revit grows element 13 and updates id tables), a bare write would not match; refused, nothing was changed' % o['eid'])
     _cls0 = ed.g.e.trace(o['eid'])[2].get('class') or ''
