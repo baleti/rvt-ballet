@@ -95,6 +95,8 @@ try {
     if (edIds.Contains(e.Id.ToString())) outp.AppendLine("ED " + e.Id.ToString() + " " + sb.ToString().Replace("\r", " ").Replace("\n", " "));
   }
   log.AppendLine("COUNT " + n);
+  phase = "typeinst";
+  foreach (var itT in parItems) { try { var qT = itT.Split('|'); var eT = d.GetElement(new ElementId((__IDT__)long.Parse(qT[0]))) as ElementType; if (eT == null) continue; int kT = 0; foreach (var fT in new FilteredElementCollector(d).WhereElementIsNotElementType().ToElements()) { if (fT.GetTypeId() != eT.Id) continue; outp.AppendLine("TYPEINST " + eT.Id + " " + fT.Id); if (!locIds.Contains(fT.Id.ToString())) locIds = locIds.Concat(new[] { fT.Id.ToString() }).ToArray(); if (++kT >= 20) break; } } catch (Exception) { } }      // c3x-opusjudge 2026-11-28 (215): placed instances of an edited TYPE get BB lines too (type-driven geometry vs the Revit twin)
   phase = "locreadback";
   foreach (var s in locIds) {
     var e = d.GetElement(new ElementId((__IDT__)long.Parse(s)));
