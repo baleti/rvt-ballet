@@ -170,8 +170,21 @@ def main(argv, rvt_lookup=None):
             le = lab[y0:y0 + T, x0:x0 + T][e_]; ce = tally(np.where(dist[y0:y0 + T, x0:x0 + T][e_] <= 3, near[y0:y0 + T, x0:x0 + T][e_], 0), key_cat).most_common(2)
             cm = tally(np.where(dist[y0:y0 + T, x0:x0 + T][m_] <= 15 / 25.4 * DPI, near[y0:y0 + T, x0:x0 + T][m_], 0), key_cat).most_common(2)
             mm = 25.4 / DPI
-            tiles.append({'x': round(x0 * mm), 'y': round(y0 * mm), 'w': round(T * mm), 'h': round(T * mm), 'extra': ne, 'missing': nm, 'extra_top': ce, 'missing_near': cm})
+            tiles.append({'x': round(x0 * mm), 'y': round(y0 * mm), 'w': round(T * mm), 'h': round(T * mm), 'extra': ne, 'missing': nm, 'extra_top': ce, 'missing_near': cm, '_px': (x0, y0)})
     tiles.sort(key=lambda t: -(t['extra'] + t['missing'])); res['tiles'] = tiles[:a.top]
+    for t in res['tiles']:
+        # local displacement: best shift of our ink inside the tile (+-20 px = 3.4 mm); 'left' = wrong + missing px after it
+        x0, y0 = t.pop('_px'); pad = 20
+        Ot = Ou[max(0, y0 - pad):y0 + T + pad, max(0, x0 - pad):x0 + T + pad]; Rt = Rv[max(0, y0 - pad):y0 + T + pad, max(0, x0 - pad):x0 + T + pad]
+        Rd = binary_dilation(Rt, ST); best = (-1, 0, 0)
+        for sy in range(-pad, pad + 1, 2):
+            for sx in range(-pad, pad + 1, 2):
+                o_ = np.roll(Ot, (sy, sx), (0, 1)); sc_ = (o_ & Rd).sum() - (o_ & ~Rd).sum()
+                if sc_ > best[0]: best = (sc_, sx, sy)
+        o_ = np.roll(Ot, (best[2], best[1]), (0, 1))
+        t['local_shift_px'] = [int(best[1]), int(best[2])]
+        t['left_after_shift'] = int((o_ & ~binary_dilation(Rt, ST)).sum() + (Rt & ~binary_dilation(o_, ST)).sum())
+        t['left_before'] = int((Ot & ~Rd).sum() + (Rt & ~binary_dilation(Ot, ST)).sum())
     if a.json: json.dump(res, open(a.json, 'w'), indent=1)
     print('P %.4f R %.4f shift %s ink ours %d revit %d | extra %d px, missing %d px' % (res['P'], res['R'], res['shift_px'], res['ink_ours'], res['ink_revit'], res['extra_px'], res['missing_px']))
     for nm in ('extra_by_cat', 'extra_by_type', 'extra_by_view', 'missing_by_view', 'missing_by_nearcat'):
@@ -179,7 +192,7 @@ def main(argv, rvt_lookup=None):
     print('extra_share_by_cat (extra px, our px, share):', '; '.join('%s %d/%d %.2f' % t for t in res['extra_share_by_cat'][:12]))
     print('extra_by_elem:', '; '.join('%s/%s %d' % (e, k, n) for e, k, n in res['extra_by_elem'][:10]))
     for t in res['tiles']:
-        print('tile x %4d y %4d w %d: extra %6d %s | missing %6d near %s' % (t['x'], t['y'], t['w'], t['extra'], ', '.join('%s %d' % kv for kv in t['extra_top']), t['missing'], ', '.join('%s %d' % kv for kv in t['missing_near'])))
+        print('tile x %4d y %4d w %d: extra %6d %s | missing %6d near %s | shift %s: %d -> %d' % (t['x'], t['y'], t['w'], t['extra'], ', '.join('%s %d' % kv for kv in t['extra_top']), t['missing'], ', '.join('%s %d' % kv for kv in t['missing_near']), t['local_shift_px'], t['left_before'], t['left_after_shift']))
     return res
 
 
