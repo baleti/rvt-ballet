@@ -96,9 +96,16 @@ def model_lookup(rvt):
     from rvtsheets.decode import Decoder
     from rvtsheets.visibility import Visibility
     dec = Decoder(rvt); doc = dec.doc(); vis = Visibility(dec, doc)
+    from rvtsheets.reader import ob
     def f(eid):
         e = vis.info.info.get(eid) or {}
-        return {'cls': e.get('cls'), 'cat': (doc['categories'].get(e.get('cat')) or {}).get('name') or str(e.get('cat'))}
+        r = dec.f.rec(eid); fl = (r or {}).get('fields', {}) or {}; tn = None
+        try:
+            sk = 'm_symbolId' if fl.get('m_symbolId') is not None else 'm_masterSymbolId'; sid = dec.f.eid(fl.get(sk)) if fl.get(sk) is not None else None
+            sr = dec.f.rec(sid) if sid is not None else None
+            tn = (ob((sr or {}).get('fields', {}).get('m_symbolInfo')) or {}).get('m_name')
+        except Exception: pass
+        return {'cls': e.get('cls'), 'cat': (doc['categories'].get(e.get('cat')) or {}).get('name') or str(e.get('cat')), 'type': tn}
     return f
 
 
@@ -144,6 +151,11 @@ def main(argv, rvt_lookup=None):
            'extra_px': int(extra.sum()), 'missing_px': int(missing.sum())}
     res['extra_by_cat'] = tally(ext_lab, key_cat).most_common(15)
     res['extra_by_elem'] = [(codes[k][0] if k else None, codes[k][2] if k else None, n) for k, n in tally(ext_lab, lambda k: k).most_common(15)]
+    def key_type(k):
+        if k == 0 or codes[k][0] is None: return key_cat(k)
+        i = info.get(codes[k][0]); return ('%s / %s' % (i['cat'], i.get('type'))) if i else '(elem)'
+    res['extra_by_type'] = tally(ext_lab, key_type).most_common(25)
+    res['extra_by_elem'] = [(codes[k][0] if k else None, codes[k][2] if k else None, n) for k, n in tally(ext_lab, lambda k: k).most_common()]
     res['extra_by_view'] = tally(ext_lab, lambda k: codes[k][1] if k else None).most_common(10)
     res['missing_by_view'] = tally(mis_lab, lambda k: codes[k][1] if k else None).most_common(10)
     res['missing_by_nearcat'] = tally(mis_lab, key_cat).most_common(10)
@@ -159,7 +171,7 @@ def main(argv, rvt_lookup=None):
     tiles.sort(key=lambda t: -(t['extra'] + t['missing'])); res['tiles'] = tiles[:a.top]
     if a.json: json.dump(res, open(a.json, 'w'), indent=1)
     print('P %.4f R %.4f shift %s ink ours %d revit %d | extra %d px, missing %d px' % (res['P'], res['R'], res['shift_px'], res['ink_ours'], res['ink_revit'], res['extra_px'], res['missing_px']))
-    for nm in ('extra_by_cat', 'extra_by_view', 'missing_by_view', 'missing_by_nearcat'):
+    for nm in ('extra_by_cat', 'extra_by_type', 'extra_by_view', 'missing_by_view', 'missing_by_nearcat'):
         print(nm + ':', '; '.join('%s %d' % (k, n) for k, n in res[nm][:8]))
     print('extra_by_elem:', '; '.join('%s/%s %d' % (e, k, n) for e, k, n in res['extra_by_elem'][:10]))
     for t in res['tiles']:
