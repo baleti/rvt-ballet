@@ -958,6 +958,21 @@ def _roombound_rooms_refuse(ed):
     if n: raise EditError('this file has %d room/space element(s): Revit recomputes their boundaries, area and volume when Room Bounding changes, a byte write leaves them stale; change Room Bounding in Revit. Nothing was changed' % n)
 
 
+def _delete_roombounding_refuse(ed, eid, cls):
+    """refuse deleting a room-bounding element (HostObj.m_roomBounding = 1) in a file with rooms or spaces: Revit recomputes the rooms it
+    bounded (same mechanism as the Room Bounding toggle, strict VM twin c7x j131: bounded room areas 74.41 / 1220.37 -> 0); a byte delete
+    would leave them at the old area. Not reachable on the 2024 Autodesk samples today (the files with rooms are 2020-2023, where wall delete
+    is year-gated); this keeps the gap closed when years are enabled (c3x-opusjudge 2026-11-28)."""
+    if os.environ.get('RVTBALLET_DELETE_ROOMBOUNDING') == '1': return      # research bypass only
+    try: log = ed.g.e.trace(eid)[3]
+    except Exception: return
+    f = [l for l in log if l[1] == 'HostObj.m_roomBounding' and l[3] - l[2] == 1]
+    if not f or _body(ed, eid)[f[0][2]] != 1: return
+    try: _roombound_rooms_refuse(ed)
+    except EditError as e:
+        raise EditError('element %d (%s) bounds rooms and %s' % (eid, cls, str(e).replace('Revit recomputes their boundaries, area and volume when Room Bounding changes', 'Revit recomputes their boundaries, area and volume when a bounding element is deleted').replace('change Room Bounding in Revit', 'delete it in Revit')))
+
+
 def _set_room_bounding(ed, o):
     """Room Bounding yes/no on a host object (wall/floor/...): one byte HostObj.m_roomBounding (paired Revit experiment, Structural 2024 wall: 01 -> 00, only that byte plus regenerated caches changed). Refused unless the field is exactly 1 byte holding 0 or 1."""
     try: log = ed.g.e.trace(o['eid'])[3]
@@ -1897,6 +1912,7 @@ def _delete(ed, eid):
         try: fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
         except Exception: raise EditError('delete refused: cannot read the Revit version of the file')
         if fy != 2024 and os.environ.get('RVTBALLET_DELETE_YEAR_ANY') != '1' and not (fy == 2026 and cls in ('SWall', 'FamilyInstance', 'Floor', 'IndependentTag')) and not (fy == 2025 and cls in ('SWall', 'FamilyInstance', 'IndependentTag')): raise EditError('delete of a %s is not VM-verified on Revit %d files (verified: 2024; 2025 only SWall/FamilyInstance/IndependentTag (6 column tags, Structural 2025 judge PASS), ledger PASS rows Snowdon Structural column/beam/wall and Facades window, Revit 2025 VM open clean + readback; 2026 only SWall/FamilyInstance/Floor/IndependentTag): refused, nothing changed' % (cls, fy))
+    _delete_roombounding_refuse(ed, eid, cls)
     if cls not in DELETE_VM_VERIFIED and UNIQUE_CLASS.search(cls): raise EditError('element %d is a %s: a project-wide settings / tracker / table element that Revit expects to exist exactly once (deleting AllProjectRevisions made Revit show "Repair Missing Unique Elements"); not deleted' % (eid, cls))
     if cls == 'RoomElem' and os.environ.get('RVTBALLET_DELETE_ROOM_CASCADE') == '1': return _delete_room(ed, eid)      # c3x-opusmoves: Revit's witnessed cascade (opt-in until the Revit VM verdict)
     if cls == 'RoomElem' and os.environ.get('RVTBALLET_DELETE_ROOM_TAGGED') != '1':
