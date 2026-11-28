@@ -19,3 +19,9 @@ def test_existing_output_refused():
     fd, o = tempfile.mkstemp(suffix='.rvt'); os.write(fd, b'keep'); os.close(fd)
     r = run(S25[0], o, {'RVTBALLET_DUP_OWNER_TYPE': '1'})
     assert r.returncode and 'already exists' in r.stderr and open(o, 'rb').read() == b'keep'
+@pytest.mark.skipif(not S25, reason='sample absent')
+def test_2025_suspended_after_cases74():
+    """VM cases74 (2025 HVAC, d48_Text): an untouched type of the edited Family lost Height/Width although every offline gate passed;
+    the 2025 superseding mode is refused (nothing written) until a fix is VM-proven"""
+    o = tempfile.mktemp(suffix='.rvt'); r = run(S25[0], o, {'RVTBALLET_DUP_OWNER_TYPE': '1'})
+    assert r.returncode and 'suspended' in r.stderr and not os.path.exists(o)

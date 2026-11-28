@@ -40,6 +40,11 @@ tr, where = rvtgen.row_partitions(a.seed)
 if a.eid not in where: refuse('element %d not found' % a.eid)
 inplace = len(R.header_partitions(a.seed)) == 1
 if inplace != (yr == 2024): refuse('Revit %d file with %d element partition(s): only 2024 single-partition and 2025 multi-partition layouts are VM-proven' % (yr, len(R.header_partitions(a.seed))))
+if not inplace and os.environ.get('RVTBALLET_DUP_OWNER_TYPE_2025_UNSAFE') != '1':
+    # c3x-opusdiag 11-28 SEVERITY 1 (gate escape): VM cases74 d48_Text, 2025 HVAC sample, text type 96035: every offline gate passed, Revit
+    # opened clean, but the untouched FamilySymbol 55629 of the edited Family 96031 lost its Height/Width values. Cause open; the 2025
+    # superseding mode stays refused until a fix is VM-proven (the variable is only for the lab reproduction)
+    refuse('Revit 2025 owner-type duplicate is suspended: VM cases74 found an untouched type of the edited Family losing parameter values (open bug)')
 if inplace and where[a.eid] != newest: refuse('type %d is not in the build partition %s' % (a.eid, newest))
 ep = max((t[1] for i, t in tr.items() if where.get(i) == newest and t[1] < 0xffffffff), default=None)
 if ep is None: refuse('episode of %s not found' % newest)
@@ -48,8 +53,10 @@ try:
     s1, s2 = os.path.join(tmp, 's1.rvt'), os.path.join(tmp, 's2.rvt')
     cmd = [sys.executable, os.path.join(WL, 'gen_cascade.py'), a.seed, s1, '--src', str(a.eid), '--tmpl-part', where[a.eid], '--part', newest, '--name', a.name] + ([] if inplace else ['--supersede', 'family+src'])
     if a.first_id: cmd += ['--first-id', str(a.first_id)]
+    if not inplace: cmd += ['--allow-no-family']      # family-less type (m_famId=-1): Revit 2025 twin changes no existing element (queue 39); 2024 untested -> refused there
     r = subprocess.run(cmd, capture_output=True, text=True, cwd=WL)
     if r.returncode or not os.path.exists(s1): refuse('cascade builder: %s' % (r.stdout + r.stderr).strip().splitlines()[-1:])
+    nofam = bool(re.search(r'^family none$', r.stdout, re.M))
     vargs = []
     if inplace:
         # 2024 in place: the Family absorbed-set record is patched in its only copy (VM cases69b tc24n); declare exactly that id as edited
@@ -61,6 +68,8 @@ try:
         # vcheck with a manifest also requires the EXACT set of new ids (any non-reserved key lists them)
         mf = os.path.join(tmp, 'manifest.json'); json.dump({'edited': [int(famm.group(1))], 'new': [[int(x)] for x in nidm.group(1).split(',')]}, open(mf, 'w')); vargs = ['--manifest', mf]
         os.replace(s1, s2)
+    elif nofam:
+        os.replace(s1, s2)      # no existing element edited: no superseding copy, no row change; vcheck --seed must still PASS
     else:
       fam = re.search(r'superseding copies \[(\d+)', r.stdout)
       if not fam: refuse('cascade builder reported no superseding Family copy')
