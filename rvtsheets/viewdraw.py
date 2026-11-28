@@ -1029,6 +1029,8 @@ class ViewDrawer:
                 pr = {'t': 'line', 'pts': pts[:, :2].tolist(), 'style': st, 'elem': eid, 'layer': lay}
                 if v['kind'] == '3d' and not anno and len(pts) > 1: pr['_b'] = np.stack([pts[:-1], pts[1:]], 1)
                 if cid == -2001300 and fnd_hidden_dashed(v): pr['_fz'] = pts[:, 2].tolist()      # judged against the foundation buffer after the edges
+                if v['kind'] == '3d' and not anno and len(pts) > 1 and info['cls'] in ('Rebar', 'RebarInSystem', 'RebarSystem') and os.environ.get('RVT_REBAR3D_OCC', '1') == '1' and self._rebar3d_occ_year() and not self._rebar_unobscured(eid, v):
+                    pr['_w'] = pts; pr['_eps_abs'] = 0.02      # 3D: a bar set is hidden by its concrete unless its cells list the view ('View unobscured'; 2022 rst_basic S001 'Structure (Complete)' 346 sets, none listed)
                 if is_section and not anno and len(pts) > 1 and (cid not in UNOBSCURED_CATS or (v.get('view_type') == -1 and os.environ.get('RVT_REBAR_OCC', '1') == '1')):
                     pr['_w'] = pts             # depth-tested below (elevations/sections)
                     if cid in (-2000023, -2000014): pr['_eps'] = 1.5      # doors/windows sit recessed inside the wall thickness
@@ -1561,7 +1563,8 @@ class ViewDrawer:
             P = p.pop('_w', None)
             if P is None: out.append(p); continue
             E = np.stack([P[:-1], P[1:]], 1)
-            vis = [(a, b) for a, b in db.visible_parts(E, max(eps_s, p.pop('_eps', 0.0))) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
+            ea = p.pop('_eps_abs', None)
+            vis = [(a, b) for a, b in db.visible_parts(E, ea if ea is not None else max(eps_s, p.pop('_eps', 0.0))) if np.hypot(*(b[:2] - a[:2])) > px * 0.5]
             if vis: out.append(dict(p, t='segs', segs=[[a[:2].tolist(), b[:2].tolist()] for a, b in vis], pts=None))
         prims = out
         if v['kind'] == 'plan' and os.environ.get('RVT_SHADED_PLAN', '1') == '1':
@@ -2726,6 +2729,30 @@ class ViewDrawer:
                     tt = np.zeros((len(idx), 3, 3)); tt[:, :, :2] = verts[idx]; tt[:, :, 2] = float(t[:, 2].mean())
                     out.append(tt)
         return np.concatenate([T[keep]] + out) if out else T[keep]
+
+    def _rebar3d_occ_year(self):
+        """3D rebar occlusion is a Revit 2021+ behaviour: the same rst_basic data (no cell lists 'Structure (Complete)') prints every bar in the
+        Revit 2020 PNG export (S001 R .912 with bars, .815 hidden) and none in the 2022 / 2023 PDFs (P .809 -> .904 hidden). 2021 untested
+        (no 2021 rst oracle); RVT_REBAR3D_OCC_MINYEAR overrides the first year"""
+        if not hasattr(self, '_file_year_'):
+            from .gcsched import file_year
+            self._file_year_ = file_year(getattr(self.f, 'fn', None) or '')
+        return self._file_year_ is None or self._file_year_ >= int(os.environ.get('RVT_REBAR3D_OCC_MINYEAR', '2021'))
+
+    def _rebar_unobscured(self, eid, v):
+        """the view is in one of the bar set's cell m_detailViewIds lists (Revit 'View Visibility States: view unobscured')"""
+        c = self.__dict__.setdefault('_rebar_unobs', {})
+        if eid not in c:
+            ids = set()
+            try:
+                cl = (self.f.rec(eid) or {'fields': {}})['fields'].get('m_cellList')
+                cl = cl.get('obj') if isinstance(cl, dict) and 'obj' in cl else cl
+                for cell in (cl or {}).get('m_cells') or []:
+                    cell = cell.get('obj') if isinstance(cell, dict) and 'obj' in cell else cell
+                    ids.update(int(x) for x in re.findall(r'EID\((\d+)\)', str((cell or {}).get('m_detailViewIds') or [])))
+            except Exception: ids = None
+            c[eid] = ids
+        return c[eid] is None or int(v['id']) in c[eid]
 
     def _rebar_plan_visible(self, eid, v):
         rg = v['range']; bb = self.vis.info.bbox(eid)
