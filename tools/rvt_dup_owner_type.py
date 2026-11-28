@@ -1,6 +1,9 @@
 """DUPLICATE an owner type (text type TextNoteAttributes, dimension type DimensionStyle: a type that owns private
 CategoryElem/GStyleElem/FontElem sub-elements) of a Revit 2025 multi-partition project, writing a COPY.
 usage: rvt_dup_owner_type.py SEED.rvt OUT.rvt TYPE_EID NEWNAME [--first-id N]   (Autodesk samples / synthetic only)
+--first-id: default = the file's next-id counter. Revit then shifts its load-time generated block up by the ids we took (VM cases71/72:
+new type present, 0 untouched differ; only the judge's id-set comparison reports it). For strict VM verdicts pass Revit's own next id
+(max element id of the judge CONTROL readback + 1; cases73b/73c).
 
 Recipe proven in the offline Revit 2025 VM (c3x-opusdiag, VM cases67, full readback incl. GetElement by id, 0 untouched differ):
   1. write-lab gen_cascade --supersede family+src: the type + every element of its deletion closure are cloned with new ids;
