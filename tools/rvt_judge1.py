@@ -200,6 +200,15 @@ def twin_usable(tt):
     used as evidence for 'Revit-derived dependent' or 'transient first-open'. 47 twin logs on disk: only those 2 carried a FAILURE Error line."""
     return bool(tt) and 'TWIN applied' in tt and not any(l.startswith('FAILURE Error') for l in tt.splitlines())
 
+def twin_refused(tt):
+    """c3x-opusjudge 237 (Revit 2026 VM, Structural sample TextNoteType 388 Width Factor 0): Revit's own Parameter.Set of the SAME value returned false
+    ('twin parameter set refused') or threw an argument exception, while our saved file opened clean and read the value back: a value Revit itself
+    cannot store. Was reported 'no usable twin, PASS kept (infra)'. Returns a FAIL reason or ''. 'twin parameter unusable' (read-only in the API) stays infra."""
+    for l in (tt or '').splitlines():
+        if l.startswith('RESULT fail phase=twin') and ('twin parameter set refused' in l or 'ArgumentOutOfRangeException' in l or 'ArgumentException' in l):
+            return 'Revit refuses the same edit (its own Parameter.Set of this value fails: %s): the saved file holds a value Revit cannot store' % l.split('Exception:', 1)[-1].strip()[:160]
+    return ''
+
 def twin_strict_verdict(tt, pt, ch, oh, allowed, vol):
     """c4x-opusyears 78 (j86/j87): a move/rotate PASS compares our output with the unedited control only, so elements Revit ALSO changes when it makes the same edit
     (framing attached to a moved column, analytical nodes, loads) were invisible: our file kept them unchanged, opened clean, PASS. Returns a FAIL reason or ''.
@@ -480,6 +489,7 @@ def judge_batch(cases, wd):
                 dep, tra, bad = classify_extra(rest, pc, po, pe, pt, volcls)
                 lines.append('TWIN: %d differing ids: %d Revit-derived dependents %s, %d transient first-open %s, %d unexplained %s; control noise classes %s' % (len(rest), len(dep), dep[:8], len(tra), tra[:8], len(bad), bad[:8], sorted(volcls)))
                 if rest and not bad: code, why = 0, 'control and output open clean, readback exact; extra differing ids all proven: %d Revit-derived dependents (equal the Revit-made twin), %d transient first-open (settled hash equals control and twin, class flaps in the unedited control)' % (len(dep), len(tra))
+                if (strict or want_strict) and code == 0 and tw and twin_refused(tt) and os.environ.get('RVT_JUDGE1_TWIN_REFUSED', '1') == '1': code, why = 1, twin_refused(tt)
                 if (strict or want_strict) and code == 0:
                     sv = twin_strict_verdict(tt, pt, pc['eh'], po['eh'], c['allowed'], vol)
                     if not sv and pt is not None: sv = twin_bbox_verdict(tt, txt, bb_ids(c['exp'], txt))      # c3x-opusjudge 2026-11-28
