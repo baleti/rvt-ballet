@@ -201,5 +201,7 @@ if os.environ.get('RVT_ADD_OUTLINE_GATE','1')=='1':      # c3x-opusjudge 2026-11
         _bad=_fo.check(a.out,_new_ids)      # header outline AND zone item box pairs (gen3 shape: header right, item stale; VM 2026-11-28)
     except Exception as _x3: os.remove(a.out); sys.exit('REFUSED: outline check failed (%s); output removed' % _x3)
     if _bad: os.remove(a.out); sys.exit('REFUSED: new element(s) carry a cached outline that does not contain their origin %s (stale template box: Revit would show the geometry at the template); output removed' % _bad[:3])
-os.replace(a.out, _final)
+import rvt_publish as _pb      # c3x-opusdiag 11-28: the exists check above ran before the build; never replace a file created meanwhile
+try: _pb.publish_new(a.out, _final, overwrite=os.environ.get('RVT_ADD_OVERWRITE') == '1')
+except _pb.OutputExists: sys.exit('REFUSED: output file %s appeared while building; not overwritten' % _final)
 print('ok',_final,'new id',nid)

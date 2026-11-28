@@ -142,6 +142,9 @@ def atomic_commit(g, out, base=None):
         if base is not None and os.environ.get('RVT_ADD_FROZEN_GATE', '1') == '1':
             _bad = frozen_add_bad(base, part)
             if _bad: raise SystemExit('REFUSED: the ADD changed a stream no verified ADD changes (%s); nothing written' % '; '.join(_bad)[:300])
-        os.replace(part, out)
+        if os.path.dirname(os.path.abspath(__file__)) not in sys.path: sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import rvt_publish as _pb      # c3x-opusdiag 11-28: never replace an output created during the build
+        try: _pb.publish_new(part, out, overwrite=os.environ.get('RVT_ADD_OVERWRITE') == '1')
+        except _pb.OutputExists: raise SystemExit('REFUSED: output file %s appeared while building; not overwritten' % out)
     finally:
         if os.path.exists(part): os.remove(part)

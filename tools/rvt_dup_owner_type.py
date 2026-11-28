@@ -86,7 +86,9 @@ try:
     sys.path[:0] = [os.path.expanduser('~/rvt-research')]; os.environ['RVT_GEOM'] = '1'
     import rvt_geometry as G
     if not G.file_geometry_index(s2): refuse('output does not read back')
-    os.replace(s2, a.out)
+    import rvt_publish as _pb
+    try: _pb.publish_new(s2, a.out)      # an output created during the build is never replaced (c3x-opusdiag 11-28)
+    except _pb.OutputExists: refuse('output file %s appeared while building; not overwritten' % a.out)
     nid = re.search(r'new ids (\[[^\]]*\])', r.stdout)
     fm = re.search(r'^family (\d+|none)$', r.stdout, re.M)
     print('ok', a.out, 'new ids', nid.group(1) if nid else '?', 'family', fm.group(1) if fm else '?')
