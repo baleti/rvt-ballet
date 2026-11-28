@@ -26,7 +26,7 @@ def test_same_geometry_passes_and_missing_line_is_no_verdict():
 
 def test_guest_script_emits_bb_line():
     cs = open(os.path.join(os.path.dirname(J.__file__), 'rvt_judge1.cs')).read()
-    assert 'outp.AppendLine("BB " + s' in cs
+    assert 'outp.AppendLine("BB " + s' in cs and 'CategoryType.Model' in cs
 
 if __name__ == '__main__':
     for n, f in list(globals().items()):
