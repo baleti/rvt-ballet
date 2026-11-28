@@ -941,6 +941,9 @@ class Tags:
                 if isinstance(v, float) and prm.get('fmt'):
                     v = units.fmt_length(v, dict(prm['fmt'], m_displayUnits=units.du_of(prm['fmt'])), units.length_format(self.f))      # the label's own number format (CW12")
                     if (ob(prm['fmt'].get('m_symbolTypeId') if isinstance(prm['fmt'].get('m_symbolTypeId'), dict) else {}) or {}).get('m_typeId', '') == '': pass
+                if isinstance(v, float) and tr and nm in ('Diameter', 'Width', 'Height', 'Outside Diameter', 'Inside Diameter') and os.environ.get('RVT_MEP_SIZEFMT', '1') == '1':
+                    fm_ = units.mep_size_format(self.f, tr['class'])      # MEP curve sizes in the project's Duct / Pipe / Conduit / Cable Tray Size units (Snowdon HVAC flex duct tags '6"ø', not '0.5ø')
+                    if fm_: v = units.fmt_length(v, fm_)
                 if isinstance(v, float):
                     if any(w in nm for w in ('Length', 'Width', 'Height', 'Elevation', 'Offset', 'Thickness', 'Depth', 'Perimeter')): v = units.fmt_length(v, {'m_bUseDefault': 1}, units.length_format(self.f))
                     elif 'Area' in nm: v = (('{:,} SF' if units.area_grouping(self.f) else '{} SF').format(int(round(v)))) if units.is_imperial(self.f) else ('%.2f m²' % (v * 0.09290304))
