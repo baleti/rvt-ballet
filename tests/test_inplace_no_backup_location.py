@@ -24,4 +24,14 @@ finally:
         try: os.chmod(d, 0o755)
         except OSError: pass
     shutil.rmtree(T, ignore_errors=True)
+# journal dir unwritable: the refusal must blame the directory, not the file or build
+T = tempfile.mkdtemp()
+try:
+    P = T + "/ip.rte"; shutil.copy(S, P); h0 = sha(P); open(T + "/gate.json", "w").write('{"rvt": {"2024": "open"}}'); os.makedirs(T + "/j"); os.chmod(T + "/j", 0o555)
+    env = dict(os.environ, SAVEGATE_JOURNAL=T + "/j", SAVEGATE_CACHE=T + "/c", RVTBALLET_ALLOW_OVERWRITE="1", SAVEGATE_GATE=T + "/gate.json", RVTPLAT_MEM_GB="3", RVT_CORE_NOCACHE="1")
+    r = subprocess.run([BIN, "edit", P, "--in-place", "--set-string", "24", "Comments", "xs"], capture_output=True, text=True, env=env, timeout=1500)
+    out = r.stdout + r.stderr; print("journal rc", r.returncode, out[-220:].replace("\n", " "))
+    assert r.returncode == 3 and sha(P) == h0 and "cannot be saved by this build" not in out and "journal" in out, out[-300:]
+finally:
+    os.chmod(T + "/j", 0o755); shutil.rmtree(T, ignore_errors=True)
 print("no backup location ok")

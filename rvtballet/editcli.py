@@ -110,6 +110,7 @@ async def _run(src, ops, out, in_place, say, overwrite_output=False):
             si = await (await c.get('/api/m/m/saveinfo')).json()
             if not si.get('available'): say('saving is not available here (savegate not installed)'); return 3
             if si.get('workshared'): say('refused: workshared (central/local) models cannot be saved; the file was not touched'); return 3
+            if not si.get('open') and si.get('error') and ('Errno' in str(si.get('error')) or 'Permission' in str(si.get('error'))): say('refused: saving is not possible here because a savegate working directory (journal/backup) cannot be written [%s]; the file was not touched' % str(si.get('error'))[:200]); return 3
             if not si.get('open'): say('refused: this Revit file cannot be saved by this build (supported: 2024, 2025, 2026)%s; the file was not touched' % ((' [' + str(si.get('error'))[:200] + ']') if si.get('error') else (' [Revit %s]' % si.get('version')))); return 3
             for kind, v in ops:
                 op = build_op(kind, v); st = _status_of(kind)
