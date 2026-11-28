@@ -277,10 +277,13 @@ def twin_add_bbox_verdict(tt, out_txt, exp, tol=1e-3):
     (TWINCOPY like -> new) and reads the copy back; our new element's bbox must equal that copy's bbox. Without it an ADD clone whose cached geometry
     stayed at the template position PASSed on location alone. No verdict when the copy made more than one element or a BB line is missing."""
     cp = {int(m[0]): [int(x) for x in m[1].split(',') if x] for m in re.findall(r'^TWINCOPY (\d+) -> ([\d,]*)\s*$', tt or '', re.M)}
+    pl = {int(m[0]): [int(m[1])] for m in re.findall(r'^TWINPLACE (\d+) -> (\d+)\s*$', tt or '', re.M)}
     bt, bo = parse_bb(tt), parse_bb(out_txt); bad = []
     for e in exp:
-        if e.get('kind') != 'at' or not isinstance(e.get('like'), int) or len(cp.get(e['like'], [])) != 1: continue
-        k, y = int(e['eid']), cp[e['like']][0]
+        if e.get('kind') != 'at': continue
+        if isinstance(e.get('place'), dict) and len(pl.get(e['place'].get('symbol'), [])) == 1: k, y = int(e['eid']), pl[e['place']['symbol']][0]
+        elif isinstance(e.get('like'), int) and len(cp.get(e['like'], [])) == 1: k, y = int(e['eid']), cp[e['like']][0]
+        else: continue
         if k in bo and y in bt and any(abs(a - b) > tol for a, b in zip(bo[k], bt[y])): bad.append((k, y, bo[k], bt[y]))
     if not bad: return ''
     k, y, o, t = bad[0]
@@ -306,6 +309,7 @@ def twin_string(exp):
         if e['kind'] == 'move': out.append('move|%d|%r|%r|%r' % (e['eid'], *[float(x) for x in e['d']]))
         elif e['kind'] == 'rotate': out.append('rotate|%d|%r' % (e['eid'], float(e['deg'])))
         elif e["kind"] in ("delete", "absent"): out.append('delete|%d' % e['eid'])
+        elif e['kind'] == 'at' and isinstance(e.get('place'), dict) and e.get('pos') and len(e['pos']) == 3: out.append('place|%d|%d|%r|%r|%r|%s' % (e['place']['symbol'], e['place']['level'], *[float(x) for x in e['pos']], e['place'].get('stype', 'Column')))      # c3x-opusjudge 2026-11-28: generated ADD twin (NewFamilyInstance)
         elif e['kind'] == 'at' and isinstance(e.get('like'), int) and e.get('pos') and len(e['pos']) == 3: out.append('copyto|%d|%r|%r|%r' % (e['like'], *[float(x) for x in e['pos']]))      # c3x-opusjudge 2026-11-28: ADD twin, Revit copies template e['like'] onto e['pos']
         elif e['kind'] == 'param' and e.get('type') in ('Integer', 'Double', 'String') and '|' not in str(e['value']) and RS not in str(e['value']): out.append('param|%d|%s|%s' % (e['eid'], e['name'], e['value']))
         elif e['kind'] == 'param' and e.get('type') == 'ElementId' and isinstance(e.get('value'), int): out.append('param|%d|%s|%d' % (e['eid'], e['name'], e['value']))      # c4x-opusyears 120
@@ -484,6 +488,8 @@ def judge_batch(cases, wd):
                             if len(mi) == len([int(x) for x in re.findall(r'\d+', sv.split(':', 1)[1])]) and _fl == sorted(mi) and os.environ.get('RVT_JUDGE1_TWIN_FLAP', '1') == '1':
                                 code, why = 0, 'control and output open clean, readback exact; the Revit-made twin change on %s did not reproduce (second twin of the same edit equals the control: twin-side hash noise)' % mi
                                 lines.append('TWINFLAP %s' % mi)
+                                _gv = twin_bbox_verdict(tt, txt, bb_ids(c['exp'])) or twin_add_bbox_verdict(tt, txt, c['exp'])      # the flap override must not skip the geometry checks
+                                if _gv: code, why = 1, _gv
                             if len(mi) == len([int(x) for x in re.findall(r'\d+', sv.split(':', 1)[1])]) and twin_tiny_only(t2, o2, mi):      # every missed id explained and every difference is float recomputation noise
                                 code, why = 0, 'control and output open clean, readback exact; Revit-made twin differs only by float recomputation noise (<= 1e-9 relative) on %s' % mi
                         except Exception as x: lines.append('TWINEXPLAIN failed: %s' % x)

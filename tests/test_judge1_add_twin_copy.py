@@ -27,3 +27,13 @@ def test_guest_reads_back_the_copy():
     cs = open(os.path.join(os.path.dirname(J.__file__), 'rvt_judge1.cs')).read()
     i = cs.index('TWINCOPY')
     assert 'locIds = locIds.Concat(nC.Select' in cs[i:i + 400]
+
+def test_place_twin_for_generated_adds():
+    exp = [{'kind': 'at', 'eid': 1028040, 'pos': [10.0, 10.0, 0.0], 'place': {'symbol': 606050, 'level': 680325}}]
+    assert J.twin_string(exp) == 'place|606050|680325|10.0|10.0|0.0|Column'
+    tw = 'TWIN applied\nTWINPLACE 606050 -> 1028100\nBB 1028100 9.5830 9.5830 -22.9170 10.4170 10.4170 -17.5000\n'
+    ours_ok = 'BB 1028040 9.5830 9.5830 -22.9170 10.4170 10.4170 -17.5000\n'
+    assert J.twin_add_bbox_verdict(tw, ours_ok, exp) == ''
+    assert J.twin_add_bbox_verdict(tw, ours_ok.replace('-17.5000', '-10.0000'), exp).startswith('ADD geometry differs')
+    cs = open(os.path.join(os.path.dirname(J.__file__), 'rvt_judge1.cs')).read()
+    assert 'TWINPLACE' in cs and 'NewFamilyInstance' in cs
