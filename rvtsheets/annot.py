@@ -1115,6 +1115,24 @@ def view_extents(drawer, vid):
     return c[vid]
 
 
+def section_extent_record(drawer, vid, eid):
+    """the plan's extent record of section `eid` (ExtentElem m_oExtentData); without one, the record of another plan of the SAME level, reduced
+    to its uncropped m_horzExtents (it is cropped to that other view's crop; ours clips later). Revit 2024 PDFs, Snowdon Plumbing 'Working EW'
+    1537815: P103 / P203 print the L3 water plan's 39.8 .. 62.6 ft, P102 / P202 the L2 one, P105 / P205 the L5 one (RVT_SECTION_LEVELEXT,
+    RVT_SECTION_LEVELEXT_UNCROP)"""
+    xe = view_extents(drawer, vid).get(eid) or {}
+    if xe or os.environ.get('RVT_SECTION_LEVELEXT', '1') != '1': return xe
+    doc = drawer.doc; lv = (doc['views'].get(vid) or {}).get('level')
+    if lv in (None, -1): return xe
+    for ov, w in sorted(doc['views'].items()):
+        if ov != vid and w.get('kind') == 'plan' and w.get('level') == lv:
+            xe = view_extents(drawer, ov).get(eid) or {}
+            if xe:
+                if os.environ.get('RVT_SECTION_LEVELEXT_UNCROP', '1') == '1' and xe.get('m_horzExtents'): xe = {'m_horzExtents': xe['m_horzExtents']}
+                return xe
+    return {}
+
+
 def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
     """section marker in a plan: the section line (Section.m_frontCut polyline, jogs included), the type's head symbol at the first point and
     tail symbol at the last (SectionAttributes.m_sectionHeadFamilyTagId / m_sectionTailFamilyTagId), labels = detail / sheet number of the
@@ -1137,7 +1155,7 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
         # the plan's own extent record of this section: line ends at front-cut start + t * front-cut direction for t in m_croppedHorzExtents
         # (Snowdon Plumbing riser sections: the same section ends 4.9 ft apart on P100 and P102, Revit heads at these ends)
         try:
-            xe_ = view_extents(drawer, vid).get(eid) or {}
+            xe_ = section_extent_record(drawer, vid, eid)
             hz_ = xe_.get('m_croppedHorzExtents') or xe_.get('m_horzExtents')
             if hz_ and len(hz_) == 2 and abs(float(hz_[1]) - float(hz_[0])) > 1e-6:
                 F0 = np.asarray(pts[0], float); dF = np.asarray(pts[1], float) - F0; dF = dF / (np.linalg.norm(dF) or 1.0)
