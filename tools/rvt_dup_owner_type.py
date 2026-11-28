@@ -19,6 +19,8 @@ OFF by default: RVTBALLET_DUP_OWNER_TYPE=1 enables it; Revit 2024 and 2026 (sing
 import json, os, re, subprocess, sys, tempfile, argparse, shutil
 WL = os.path.expanduser('~/rvt-research/write-lab'); HERE = os.path.dirname(os.path.abspath(__file__))
 def refuse(msg): sys.exit('REFUSED: %s; nothing written' % msg)
+import signal as _sig      # c3x-opusdiag 11-28: a SIGTERM (timeout, service stop) skipped the finally clause and left the dupown_* build dir behind
+_sig.signal(_sig.SIGTERM, lambda *_: refuse('interrupted (SIGTERM)'))
 ap = argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('eid', type=int); ap.add_argument('name')
 ap.add_argument('--first-id', type=int); a = ap.parse_args()
 if os.environ.get('RVTBALLET_DUP_OWNER_TYPE') != '1': refuse('owner-type duplicate is experimental (set RVTBALLET_DUP_OWNER_TYPE=1)')

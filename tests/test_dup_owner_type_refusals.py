@@ -36,3 +36,14 @@ def test_existing_type_name_refused():
     d = tempfile.mkdtemp(); o = os.path.join(d, 'o.rvt')
     r = run(S25[0], o, {'RVTBALLET_DUP_OWNER_TYPE': '1'}, eid='96035', name='3/32"')
     assert r.returncode and 'already exists' in r.stderr and not os.path.exists(o), r.stdout + r.stderr
+@pytest.mark.skipif(not S25 or os.environ.get('RVT_SLOW') != '1', reason='slow (RVT_SLOW=1) or sample absent')
+def test_sigterm_cleans_build_dir():
+    """c3x-opusdiag 11-28: SIGTERM during the build (timeout, service stop) must leave neither the output nor the dupown_* temp dir"""
+    import time, signal
+    d = tempfile.mkdtemp(); o = os.path.join(d, 'o.rvt'); e = dict(os.environ); e['RVTBALLET_DUP_OWNER_TYPE'] = '1'
+    p = subprocess.Popen([sys.executable, T, S25[0], o, '96035', 'X sig'], env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    t0 = time.time()
+    while not glob.glob(os.path.join(d, 'dupown_*')) and p.poll() is None and time.time() - t0 < 900: time.sleep(0.5)
+    assert p.poll() is None, 'tool ended before building: ' + p.stderr.read()
+    time.sleep(3); p.send_signal(signal.SIGTERM); err = p.communicate(timeout=300)[1]
+    assert p.returncode and not os.path.exists(o) and not glob.glob(os.path.join(d, 'dupown_*')), (os.listdir(d), err[-300:])
