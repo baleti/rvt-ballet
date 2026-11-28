@@ -454,6 +454,14 @@ def framing_symbolic_3d_hidden(v, cls, cid, flags):
             and ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces') in (1, 2) and os.environ.get('RVT_FRAMEGATE3D', '1') == '1')
 
 
+def family_lines_below_depth(kind, is_rcp, wf, z):
+    """plan (not ceiling plan) family curves wholly below the view depth plane wf (view z, up) are not drawn, even when the instance box reaches
+    into the range: rme 2023 E201 '2400mm - 277V' pendants hang 1-2 ft under Level 2 (box top 0.07 ft over the bottom), Revit prints nothing.
+    RVT_FAMLINES_BELOW_DEPTH=0: old (drawn)."""
+    if kind != 'plan' or is_rcp or wf is None or not -1e8 < wf or os.environ.get('RVT_FAMLINES_BELOW_DEPTH', '1') != '1': return False
+    return bool((np.asarray(z, float) < wf - 1e-3).all())
+
+
 class ViewDrawer:
     def __init__(self, dec, doc, vis=None):
         self.dec = dec; self.doc = doc; self.f = dec.f
@@ -1010,6 +1018,8 @@ class ViewDrawer:
                 if cid == -2001300 and v['kind'] == 'plan' and not anno and info['cls'] == 'FamilyInstance' and (c.get('flags') or 0) == 0x1088004 \
                         and os.environ.get('RVT_FND_FLAG1088', '1') == '1':
                     self.stats['foundation_1088_lines_skipped'] += 1; continue      # pile cap family lines flagged 0x1088004 (no 0x200): the cross lines through the piles are not in Revit's plans (rst_advanced S-1.0 'M_Pile Cap-4 Pile')
+                if not anno and info['cls'] == 'FamilyInstance' and family_lines_below_depth(v['kind'], is_rcp, wf, pts[:, 2]):
+                    self.stats['family_lines_below_depth'] += 1; continue      # family curves wholly below the plan's view depth are not in Revit's plan, even when the instance box reaches into the range (rme 2023 E201: '2400mm - 277V' pendants hang 1-2 ft under Level 2, box top 0.07 ft over the bottom; Revit prints nothing)
                 lay = 'symbolic'
                 if c.get('frame') and v['kind'] == 'plan' and info['cls'] == 'FamilyInstance' and cid not in (-2001330, -2001320, -2001300) and os.environ.get('RVT_PLAN_FACE_FRAMES', '0') != '1':
                     self.stats['plan_face_frames_skipped'] += 1; continue      # per-direction face outlines of non-structural families: not in Revit's plans (Snowdon Site A101 'Union Station')
