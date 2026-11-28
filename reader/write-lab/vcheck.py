@@ -421,6 +421,25 @@ def superseding(fpath,spath):
         elif po[pn]['rec'].get(i) is not None and po[pn]['rec'].get(i)==srec.get(i) and tr_o.get(i)==tr_s.get(i): legal[i]=pn
         else: bad.append((i,pn,'row f1 %s != partition episode %s and record differs from the seed (Revit reads the OLD copy: VM cases61 sf25)'%(tr_o.get(i,(None,None))[1],ep)))
     _SUP[k]=(legal,bad); return _SUP[k]
+def family_members_missing(fpath,spath,legal):
+    """c3x-opusdiag 2026-11-28 (VM cases74/80/85 FAIL, cases86 PASS, Revit 2025 HVAC sample): when an edited Family gets a superseding copy in a
+    newer partition, Revit also writes byte-identical copies of every element whose Element.m_famId is that Family and that lives in the
+    Family's seed partition; without them an UNTOUCHED FamilySymbol of the Family read Height/Width = None (every other gate passed).
+    Returns [(family, seed partition, copy partition, [missing member ids])]."""
+    import rvtgen
+    po,ps=_parts(fpath),_parts(spath); num=lambda pn:int(pn.split('/')[1]); out=[]
+    for i,pn in legal.items():
+        q=max((x for x in ps if i in ps[x]['rec']),key=num,default=None)
+        if q is None or q==pn or po[pn]['rec'].get(i)==ps[q]['rec'].get(i): continue      # same partition, or an unchanged re-save (not an edited owner)
+        pb=struct.pack('<q',i); cands=[m for m,b in ps[q]['rec'].items() if m!=i and any(pb in x for x in b)]
+        if not cands: continue
+        g=rvtgen.Gen(spath,part=q); mem=[]
+        for m in cands:
+            f=[x for x in g.template(m)['log'] if x[0]=='Element.m_famId']
+            if f and f[0][3]=='EID(%d)'%i: mem.append(m)
+        miss=sorted(m for m in mem if m not in po[pn]['hdr'])
+        if miss: out.append((i,q,pn,miss))
+    return out
 def walk_all(info):
     k=id(info)
     if k not in _WCACHE: _WCACHE[k]=(info,_walk_all(info))
@@ -490,6 +509,8 @@ def main():
             _smax=max((max(t[1],t[2]) for t in tr_s.values() if max(t[1],t[2])<0xffffffff),default=0)
             _lg,_bd=superseding(a.file,a.seed) if len(element_partitions(S))>1 else ({},[])      # c3x-opusdiag 11-28: VM-proven superseding copies
             for _i,_p,_y in _bd: E('superseding copy of existing element %d in %s is not legal: %s'%(_i,_p,_y))
+            for _f,_q,_p,_m in (family_members_missing(a.file,a.seed,_lg) if _lg else []):      # c3x-opusdiag 11-28: VM cases74/86
+                E('Family %d copied into %s without copies of its %d members in %s (e.g. %s): Revit 2025 then loses parameter values of untouched types of the Family (VM cases74/85; cases86 with the copies PASS)'%(_f,_p,len(_m),_q,_m[:4]))
             for _i,_p,_c in (stale_copy_edits(a.file,a.seed) if len(element_partitions(S))>1 else []):      # c3x-opusdiag 11-28 queue 6 (rule from VM cases61/62 f1 binding; this exact layout not yet VM-tested)
                 E('existing element %d was edited in its OLD copy %s while its current copy %s is unchanged: Revit reads the current copy, the edit is lost'%(_i,_p,_c))
             _rb=[(i,tr_s[i],tr_o[i]) for i in set(tr_o)&set(tr_s) if tuple(tr_o[i])!=tuple(tr_s[i]) and not min(tr_o[i][1],tr_o[i][2])>_smax and i not in _lg]

@@ -150,6 +150,21 @@ def group_insert(raw,root,new):
     ids=sorted([struct.unpack_from('<q',raw,st+8*x)[0] for x in range(n)]+[new])
     if len(set(ids))!=n+1: die('new id %d already in the group list'%new)
     return raw[:st-4]+struct.pack('<I',n+1)+b''.join(struct.pack('<q',x) for x in ids)+raw[st+8*n:]
+def family_members(seed,gv,fam,pn,skip):
+    """ids in partition pn whose Element.m_famId == fam (candidates: records containing the 8-byte id, then the decoded field); refuses
+    when a record OUTSIDE pn and the newest element partition carries fam as m_famId (layout not seen in a Revit twin)"""
+    import vcheck, gen_fill_rules as R
+    P=vcheck._parts(seed); pb=struct.pack('<q',fam); out=[]
+    newest=R.newest_element_partition(seed)
+    for q,d in P.items():
+        for i,b in d['rec'].items():
+            if i in skip or not any(pb in x for x in b): continue
+            if q!=pn:
+                if q==newest: continue      # a member in a newer partition (HVAC 55629 in /24): Revit's twin does not copy it
+                die('family %d member candidate %d lives in %s (neither the Family partition %s nor the newest): not modelled'%(fam,i,q,pn))
+            t=gv.template(i); f=[x for x in t['log'] if x[0]=='Element.m_famId']
+            if f and f[0][3]=='EID(%d)'%fam: out.append(i)
+    return sorted(out)
 def counter_lookalikes(raw,t):
     """c3x-opusdiag 11-28: positions where the 8 bytes of a SMALL id t are only a byte-shifted view of a run of consecutive u32 counters
     (2025 Structural sample: u32 100000..100003 at stride 20 read one byte later give the u64 390 = GStyleElem 390 four times, so the
@@ -206,7 +221,7 @@ if __name__=='__main__':
     ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('--src',type=int,required=True)
     ap.add_argument('--allow-no-family',action='store_true',help='c3x-opusdiag 11-28: a root with Element.m_famId=-1 is cloned with NO Family edit/copy/row change (Revit 2025 twin of family-less text type 10352: no existing element changes beyond session churn)')
     ap.add_argument('--tmpl-part',required=True); ap.add_argument('--part',required=True,help='build partition (must be the newest element partition)')
-    ap.add_argument('--name'); ap.add_argument('--bump-family-row',action='store_true',help='set the edited Family ElemTable row triple f1,f2 to the newest episode (Revit incremental-save twin: 111028 (534,1240,1007) -> (534,1253,1253))'); ap.add_argument('--triple-src',action='store_true',help='experiment: keep each source ElemTable row triple (like rvt_dup_type_gen) instead of the newest'); ap.add_argument('--episode',type=int,help='experiment: regen-history EpisodeId of the new type header (Revit twin: its new save episode)'); ap.add_argument('--keep-flag10',action='store_true',help='keep the source header flag bit 0x10 (Revit clears it on a fresh duplicate)'); ap.add_argument('--first-id',type=int); ap.add_argument('--supersede',choices=('family','family+src'),help='experiment (c3x-opusdiag 2026-11-23, Revit incremental twin): write the edited Family (and with family+src also unchanged copies of the source type + subs) as SUPERSEDING COPIES in the build partition, before the new elements, instead of patching the old-partition record; no ElemTable row change'); ap.add_argument('--twin'); ap.add_argument('--twin-part')
+    ap.add_argument('--supersede-extra',help='lab: comma list of further existing ids copied byte-identical into the build partition with --supersede (rows unchanged)'); ap.add_argument('--name'); ap.add_argument('--bump-family-row',action='store_true',help='set the edited Family ElemTable row triple f1,f2 to the newest episode (Revit incremental-save twin: 111028 (534,1240,1007) -> (534,1253,1253))'); ap.add_argument('--triple-src',action='store_true',help='experiment: keep each source ElemTable row triple (like rvt_dup_type_gen) instead of the newest'); ap.add_argument('--episode',type=int,help='experiment: regen-history EpisodeId of the new type header (Revit twin: its new save episode)'); ap.add_argument('--keep-flag10',action='store_true',help='keep the source header flag bit 0x10 (Revit clears it on a fresh duplicate)'); ap.add_argument('--first-id',type=int); ap.add_argument('--supersede',choices=('family','family+src','family+src+members'),help='experiment (c3x-opusdiag 2026-11-23, Revit incremental twin): write the edited Family (and with family+src also unchanged copies of the source type + subs) as SUPERSEDING COPIES in the build partition, before the new elements, instead of patching the old-partition record; no ElemTable row change'); ap.add_argument('--twin'); ap.add_argument('--twin-part')
     a=ap.parse_args(); ROOT=a.src
     import gen_fill_rules as R
     yr=R.rvt_year(a.seed)
@@ -272,8 +287,19 @@ if __name__=='__main__':
     if a.supersede and FAM is not None:
         if a.part==a.tmpl_part: die('--supersede needs a build partition other than the template partition')
         tf=gv.template(FAM); g.new.append((fh,g.stamp(fr),tf['item'],FAM))      # Revit twin /35 order: Family copy, source copies, then the new elements
-        if a.supersede=='family+src':
+        if a.supersede in ('family+src','family+src+members'):
             for s_ in [ROOT]+sorted(t for t in T if t!=ROOT): g.new.append((T[s_]['hdr'],g.stamp(T[s_]['rec']),T[s_]['item'],s_))
+        if a.supersede=='family+src+members':
+            # c3x-opusdiag 11-28 (VM cases74/80/85 FAIL -> cases86 PASS, Revit 2025 HVAC twin): with the Family, Revit re-saves byte-identical
+            # copies (rows unchanged) of every element whose Element.m_famId is that Family and that lives in the Family's partition; without
+            # them an untouched FamilySymbol of the Family read Height/Width = None after open
+            mem=family_members(a.seed,gv,FAM,a.tmpl_part,set(T)|{FAM})
+            for s_ in mem:
+                te=gv.template(s_); g.new.append((te['hdr'],g.stamp(te['rec']),te['item'],s_))
+            print('family members copied',len(mem),mem[:8])
+        for s_ in [int(x) for x in (a.supersede_extra or '').split(',') if x.strip()]:      # c3x-opusdiag 11-28 lab: Revit's HVAC twin also re-saves every element referencing the superseded Family (byte-identical copies, rows unchanged)
+            if s_ in T or s_==FAM: die('--supersede-extra %d is already copied'%s_)
+            te=gv.template(s_); g.new.append((te['hdr'],g.stamp(te['rec']),te['item'],s_))
         print('superseding copies',[x[3] for x in g.new])
     for hdr,rec,item,row,nid in built: g.new.append((hdr,rec,item,nid)); g.rows.append(row)
     if FAM is not None and not os.environ.get('WL_CASCADE_NO_FAMILY') and not a.supersede:      # experiment switch only
