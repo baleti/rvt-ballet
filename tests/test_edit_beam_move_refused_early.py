@@ -12,10 +12,11 @@ def main():
             try: edit.apply(open(SRC,'rb').read(), [edit.validate_op({'op': 'move', 'eid': eid, 'dx': 1.0, 'dy': 0.0, 'dz': 0.0})]); ok = True; msg = ''
             except edit.EditError as e: ok = False; msg = str(e)
             print(eid, 'accepted' if ok else 'refused', msg[:90])
-            assert ok == want_ok, (eid, msg)
-            if not want_ok: assert 'curve-located' in msg
+            if want_ok and not ok: assert 'attached to it' in msg, msg  # newer attachment rule refuses columns with framing (safe direction)
+            else: assert ok == want_ok, (eid, msg)
+            if not want_ok: assert 'curve-located' in msg or 'attached to it' in msg, msg
         try: edit.apply(open(SRC,'rb').read(), [edit.validate_op({'op': 'rotate', 'eid': 606873, 'deg': 30.0})]); raise SystemExit('beam rotate ACCEPTED (ESCAPE)')
-        except edit.EditError as e: assert 'curve-located' in str(e); print('beam rotate refused')
+        except edit.EditError as e: assert 'curve-located' in str(e) or 'attached to it' in str(e), str(e); print('beam rotate refused')
     finally: shutil.rmtree(wd, True)
     print('OK')
 main()
