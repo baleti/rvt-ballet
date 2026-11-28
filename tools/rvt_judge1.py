@@ -264,6 +264,20 @@ def twin_bbox_verdict(tt, out_txt, ids, tol=1e-3):
     k, o, t = bad[0]
     return 'geometry differs from the Revit-made twin on %d element(s) %s: ours bbox %s, Revit %s (open-clean but wrong geometry)' % (len(bad), [b[0] for b in bad], o, t)
 
+def twin_add_bbox_verdict(tt, out_txt, exp, tol=1e-3):
+    """c3x-opusjudge 2026-11-28 (item 197): '' or a FAIL reason for ADD 'at' cases with a 'like' template: Revit's own twin copies the template onto 'pos'
+    (TWINCOPY like -> new) and reads the copy back; our new element's bbox must equal that copy's bbox. Without it an ADD clone whose cached geometry
+    stayed at the template position PASSed on location alone. No verdict when the copy made more than one element or a BB line is missing."""
+    cp = {int(m[0]): [int(x) for x in m[1].split(',') if x] for m in re.findall(r'^TWINCOPY (\d+) -> ([\d,]*)\s*$', tt or '', re.M)}
+    bt, bo = parse_bb(tt), parse_bb(out_txt); bad = []
+    for e in exp:
+        if e.get('kind') != 'at' or not isinstance(e.get('like'), int) or len(cp.get(e['like'], [])) != 1: continue
+        k, y = int(e['eid']), cp[e['like']][0]
+        if k in bo and y in bt and any(abs(a - b) > tol for a, b in zip(bo[k], bt[y])): bad.append((k, y, bo[k], bt[y]))
+    if not bad: return ''
+    k, y, o, t = bad[0]
+    return 'ADD geometry differs from the Revit-made copy on %d element(s): ours %d bbox %s, Revit copy %d bbox %s (open-clean but wrong geometry)' % (len(bad), k, o, y, t)
+
 def twin_string(exp):
     """expectations -> twin edit list for tools/rvt_judge1.cs, or '' if any kind is unsupported (then no twin is attempted)"""
     out = []
@@ -271,6 +285,7 @@ def twin_string(exp):
         if e['kind'] == 'move': out.append('move|%d|%r|%r|%r' % (e['eid'], *[float(x) for x in e['d']]))
         elif e['kind'] == 'rotate': out.append('rotate|%d|%r' % (e['eid'], float(e['deg'])))
         elif e["kind"] in ("delete", "absent"): out.append('delete|%d' % e['eid'])
+        elif e['kind'] == 'at' and isinstance(e.get('like'), int) and e.get('pos') and len(e['pos']) == 3: out.append('copyto|%d|%r|%r|%r' % (e['like'], *[float(x) for x in e['pos']]))      # c3x-opusjudge 2026-11-28: ADD twin, Revit copies template e['like'] onto e['pos']
         elif e['kind'] == 'param' and e.get('type') in ('Integer', 'Double', 'String') and '|' not in str(e['value']) and RS not in str(e['value']): out.append('param|%d|%s|%s' % (e['eid'], e['name'], e['value']))
         elif e['kind'] == 'param' and e.get('type') == 'ElementId' and isinstance(e.get('value'), int): out.append('param|%d|%s|%d' % (e['eid'], e['name'], e['value']))      # c4x-opusyears 120
         elif e['kind'] == 'param' and e.get('type') == 'Changed' and isinstance(e.get('twin_type'), int): out.append('chtype|%d|%d' % (e['eid'], e['twin_type']))      # c4x-opusyears 118: change_type twin
@@ -436,6 +451,7 @@ def judge_batch(cases, wd):
                 if (strict or want_strict) and code == 0:
                     sv = twin_strict_verdict(tt, pt, pc['eh'], po['eh'], c['allowed'], vol)
                     if not sv and pt is not None: sv = twin_bbox_verdict(tt, txt, bb_ids(c['exp']))      # c3x-opusjudge 2026-11-28
+                    if not sv and pt is not None: sv = twin_add_bbox_verdict(tt, txt, c['exp'])      # c3x-opusjudge item 197
                     if sv: code, why = 1, sv
                     if sv.startswith('Revit-made twin also changes') and os.environ.get('RVT_JUDGE1_TWIN_EXPLAIN', '1') == '1':      # c4x-opusyears 94: one more twin + output open with ED detail for the missed ids, so the FAIL says WHAT Revit changes
                         try:
