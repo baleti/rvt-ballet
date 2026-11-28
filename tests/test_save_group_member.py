@@ -1,5 +1,6 @@
 """In-place SAVE of an edit on a group member / group instance / design-option element is refused ('group_or_option', file untouched); membership() flags the real
 group members of the Autodesk 2024 HVAC sample (ElementGroup.m_pElemIdsPairSet) and not a plain FamilyInstance; SAVE AS is not affected by the check."""
+# RVT_TEST_TIMEOUT=3000 (loads a 22 MB sample and scans group membership; 900 s default is too short on a loaded host)
 import atexit, shutil as _sh, tempfile as _tf
 _made = []
 _mkd0 = _tf.mkdtemp
