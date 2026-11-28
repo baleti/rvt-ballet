@@ -117,6 +117,7 @@ if os.environ.get('RVT_ADD_TRIPLE_FROM_SRC'):      # experiment (c1x-rvtadd 2026
 g.latest_edits=[]      # old code replaced whatever the generator held; keep that for count=1 (byte-identical)
 for _k in range(a.count):      # --count N: N clones in ONE build (ids ascending, offsets dx*(k+1))
     nid=g.nextid; g.nextid+=1; idN=struct.pack(g.IDF,nid)
+    _new_ids=globals().setdefault('_new_ids',[]); _new_ids.append(nid)
     rec=bytearray(T['rec']); print('src id occurrences in rec',rec.count(idS)); genlib.rep(rec,idS,idN)
     nmv=0
     for n,o,e,v in T['log']:
@@ -124,8 +125,20 @@ for _k in range(a.count):      # --count N: N clones in ONE build (ids ascending
             x,y,z=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x+a.dx*(_k+1),y+a.dy*(_k+1),z+a.dz*(_k+1)); nmv+=1
     print('moved fields',nmv)
     rec=g.stamp(bytes(rec))
-    hdr=bytearray(T['hdr']); genlib.rep(hdr,idS,idN)
-    item=bytearray(T['item']); genlib.rep(item,idS,idN)
+    _hdr0,_item0=T['hdr'],T['item']
+    if os.environ.get('RVT_ADD_CLONE_SHIFT_OUTLINE','1')=='1' and (a.dx,a.dy,a.dz)!=(0.0,0.0,0.0):
+        # c3x-opusjudge 2026-11-28 (VM, strict ADD twin f8d9848): the header Outline.m_minmax and the zone item's cached box/origin kept the TEMPLATE's
+        # coordinates while only the record moved: 2020+2022 door clones of 975217 opened clean with the right Location, but Revit's bbox stayed 3 ft
+        # back (5.18 vs 8.18 in Revit's own CopyElement). Shift hdr+item (and re-key the item) with the move op's Revit-learnt rule (rvtedit._shifted).
+        sys.path.insert(0,os.path.expanduser('~/rvt-research/edit-lab'))
+        import rvtedit as _rvE
+        class _Sh: pass
+        _sh=_Sh(); _sh.g=g; _sh._wall_host_dir=lambda T_: _rvE.Edit._wall_host_dir(_sh,T_)
+        try: _hdr0,_r_unused,_item0,_cnt=_rvE.Edit._shifted(_sh,T,a.dx*(_k+1),a.dy*(_k+1),a.dz*(_k+1))
+        except NotImplementedError as _x: sys.exit('REFUSED: the clone cannot be placed (%s); nothing written' % _x)
+        print('outline shifted (hdr,rec,item)',_cnt)
+    hdr=bytearray(_hdr0); genlib.rep(hdr,idS,idN)
+    item=bytearray(_item0); genlib.rep(item,idS,idN)
     import zlib
     assert struct.unpack_from('<I',item,W+4)[0]==len(item)-(W+8),'item layout'
     struct.pack_into('<I',item,W,zlib.adler32(bytes(item[W+8:]))&0xffffffff)
@@ -182,5 +195,17 @@ try:      # the OUTPUT must itself be free of damaged gzip members / ECC-bad pag
     if _b2 or _e2: os.remove(a.out); sys.exit('REFUSED: the built output is damaged (gzip members %s, ECC-bad pages %d); output removed' % (_b2, len(_e2)))
 except SystemExit: raise
 except Exception as _x: os.remove(a.out); sys.exit('REFUSED: output integrity check failed (%s); output removed' % _x)
+if os.environ.get('RVT_ADD_OUTLINE_GATE','1')=='1':      # c3x-opusjudge 2026-11-28: every new FamilyInstance's cached header outline must contain its own origin (a clone that kept the template's box opened clean in Revit 2020/2022 with the right Location but a bbox at the template: VM strict ADD twin)
+    try:
+        import rvtgen as _rg3
+        _go=_rg3.Gen(a.out); _bad=[]
+        for _nid in _new_ids:
+            _T3=_go.template(_nid); _hl={n:(o,e) for n,o,e,_ in _T3['hlog']}; _L={n:(o,e) for n,o,e,_ in _T3['log']}
+            if _T3['cls']!='FamilyInstance' or 'Outline.m_minmax' not in _hl or 'Trf.m_or' not in _L or _L['Trf.m_or'][1]-_L['Trf.m_or'][0]!=24: continue
+            _bb=struct.unpack_from('<6d',_T3['hdr'],_hl['Outline.m_minmax'][0]); _p=struct.unpack_from('<3d',_T3['rec'],_L['Trf.m_or'][0])
+            if not all(_bb[i]-0.5<=_p[i]<=_bb[i+3]+0.5 for i in (0,1)): _bad.append((_nid,[round(v,3) for v in _p],[round(v,3) for v in _bb]))
+        del _go
+    except Exception as _x3: os.remove(a.out); sys.exit('REFUSED: outline check failed (%s); output removed' % _x3)
+    if _bad: os.remove(a.out); sys.exit('REFUSED: new element(s) carry a cached outline that does not contain their origin %s (stale template box: Revit would show the geometry at the template); output removed' % _bad[:3])
 os.replace(a.out, _final)
 print('ok',_final,'new id',nid)

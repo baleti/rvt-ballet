@@ -1,6 +1,8 @@
 """Pre-2024 hosted door ADD (tools/rvt_add_clone.py, clone of door 975217 moved 3 ft in x) on the Autodesk rst_basic
 2020 and 2022 samples rebuilds BYTE-IDENTICAL to the outputs that passed the offline Revit VM judge (judge1, c3x-opusjudge rj4,
 2026-11-22: open clean in Revit 2020 / 2022, door present at (8.184885, -37.570846, 0) exact, only allowed ids differ).
+Re-pinned 2026-11-28 (c3x-opusjudge): the clone now also shifts the header outline + zone item (stale template bbox, VM strict ADD twin
+FAIL before); the new bytes passed judge1 strict + bbox in Revit 2022 (and 2020, twin-flap rule).
 Any writer change that alters these bytes must be re-judged in the VM before the pinned hash is updated.
 Also checks: the source stays byte-identical, and Global/Latest content grows by exactly one 4-byte id (the new id is
 registered, so the 2020 'unchanged Latest re-stored' CorruptModel trigger does not apply). Autodesk samples only."""
@@ -8,8 +10,8 @@ import hashlib, os, struct, subprocess, sys, tempfile, unittest
 C = os.path.expanduser('~/rvt-research/corpus')
 TOOL = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'rvt_add_clone.py')
 CASES = {   # year: (sample, new id, sha256 of the VM-passed output)
-    2020: ('2020/18_rst_basic_sample_project.rvt', 1474096, '20b2f932f54b34fc67eb16c9f9783e588b5b1d6f3ffca5b269421ddb31a0ce7c'),
-    2022: ('2022/30_rst_basic_sample_project.rvt', 1474603, 'a9e5820ecdac819100417da37d692e9d2226f5f549177e0c2381c96dbde08f44'),
+    2020: ('2020/18_rst_basic_sample_project.rvt', 1474096, 'de8bd9f4b19922a3ed07534dbd3fb79918e4a062c64f9ae406d2204b166286de'),
+    2022: ('2022/30_rst_basic_sample_project.rvt', 1474603, 'a6696d9649ad2062eec813f0a925951b7b10ba970f976943331f98b42ecc2ac1'),
 }
 
 def _sha(p):
