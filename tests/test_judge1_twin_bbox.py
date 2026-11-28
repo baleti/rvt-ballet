@@ -53,3 +53,10 @@ def test_strict_twin_default_for_all_kinds_and_delete_cascade_skip():
     assert src.count("os.environ.get('RVT_JUDGE1_STRICT_ALL', '1') == '1'") == 2
     cs = open(os.path.join(os.path.dirname(J.__file__), 'rvt_judge1.cs')).read()
     assert 'if (e == null && (q[0] == "delete" || q[0] == "absent")) continue;' in cs
+
+def test_type_edit_instances_join_bbox_set():      # c3x-opusjudge 215: a type parameter edit compares the placed instances' bbox with the twin
+    out = 'TYPEINST 1379030 1379181\nBB 1379181 0.0000 0.0000 0.0000 1.0000 1.0000 1.0000\n'
+    exp = [{'kind': 'param', 'eid': 1379030, 'name': 'Slot Width', 'type': 'Double', 'value': 0.2}]
+    assert J.bb_ids(exp, out) == ['1379181']
+    tw = 'TWIN applied\nBB 1379181 0.0000 0.0000 0.0000 1.2000 1.0000 1.0000\n'
+    assert J.twin_bbox_verdict(tw, out, J.bb_ids(exp, out)).startswith('geometry differs')

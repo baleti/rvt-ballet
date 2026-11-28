@@ -254,10 +254,10 @@ def twin_tiny_only(t2, o2, ids):
         if not d or not all(_tiny(fa.get(n), fb.get(n)) for n in d): return False
     return True
 
-def bb_ids(exp):
+def bb_ids(exp, out_txt=''):
     """ids whose instance bbox must equal the Revit-made twin's: type changes (c3x-opusjudge 2026-11-28 VM proof: Structural 2024 588559 retyped with a stale
     derived symbol opened clean with the new type id but kept the OLD bbox, 3.33 ft wide vs 4.17 in Revit's own ChangeTypeId twin)"""
-    return sorted({str(e['eid']) for e in exp if (e['kind'] == 'param' and e.get('type') == 'Changed') or e['kind'] in ('move', 'rotate')}, key=int)      # move/rotate too (item 176); the BB line is emitted for every model-category element (walls, floors, FIs; c3x-opusjudge 2026-11-28)
+    return sorted({str(e['eid']) for e in exp if (e['kind'] == 'param' and e.get('type') == 'Changed') or e['kind'] in ('move', 'rotate')} | set(re.findall(r'^TYPEINST \d+ (\d+)\s*$', out_txt or '', re.M)), key=int)      # c3x-opusjudge 215: + placed instances of an edited type (guest TYPEINST lines in our output)      # move/rotate too (item 176); the BB line is emitted for every model-category element (walls, floors, FIs; c3x-opusjudge 2026-11-28)
 
 def parse_bb(txt):
     return {int(m[0]): [float(x) for x in m[1:]] for m in re.findall(r'^BB (\d+) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+)\s*$', txt or '', re.M)}
@@ -464,7 +464,7 @@ def judge_batch(cases, wd):
                 pc, po = parse(ctl_t), parse(txt); pe = parse(eo) if eo else None; pt = None
                 tw = twin_string(fill_twin_type(c['exp'], po['par']))      # c3x-opusjudge 199: a 'Changed' Type case without twin_type gets it from our output readback
                 if tw:
-                    tt = guest_run(guest, c['year'], c['orig'], bb_ids(c['exp']), [], 'j1t%s' % osha[:8], wd, tries=2, twin=tw, timeout=420)
+                    tt = guest_run(guest, c['year'], c['orig'], bb_ids(c['exp'], txt), [], 'j1t%s' % osha[:8], wd, tries=2, twin=tw, timeout=420)
                     if twin_usable(tt) and parse(tt)['opened']: pt = parse(tt)['eh']
                     else: lines.append('TWIN: no usable twin (%s)' % ((tt or '')[:150].replace(chr(10), ' ') if tt else 'no output'))
                 if force_twin: lines.append('TWINFORCE: twin %s; ids differing output vs twin (outside allowed, not volatile): %s' % ('usable' if pt is not None else 'NOT usable', sorted(k for k in (pt or {}).keys() & po['eh'].keys() if pt[k] != po['eh'][k] and k not in c['allowed'] and k not in pc['volatile'])[:10] if pt is not None else 'n/a'))
@@ -475,7 +475,7 @@ def judge_batch(cases, wd):
                 if rest and not bad: code, why = 0, 'control and output open clean, readback exact; extra differing ids all proven: %d Revit-derived dependents (equal the Revit-made twin), %d transient first-open (settled hash equals control and twin, class flaps in the unedited control)' % (len(dep), len(tra))
                 if (strict or want_strict) and code == 0:
                     sv = twin_strict_verdict(tt, pt, pc['eh'], po['eh'], c['allowed'], vol)
-                    if not sv and pt is not None: sv = twin_bbox_verdict(tt, txt, bb_ids(c['exp']))      # c3x-opusjudge 2026-11-28
+                    if not sv and pt is not None: sv = twin_bbox_verdict(tt, txt, bb_ids(c['exp'], txt))      # c3x-opusjudge 2026-11-28
                     if not sv and pt is not None: sv = twin_add_bbox_verdict(tt, txt, c['exp'])      # c3x-opusjudge item 197
                     if sv: code, why = 1, sv
                     if sv.startswith('Revit-made twin also changes') and os.environ.get('RVT_JUDGE1_TWIN_EXPLAIN', '1') == '1':      # c4x-opusyears 94: one more twin + output open with ED detail for the missed ids, so the FAIL says WHAT Revit changes
@@ -488,7 +488,7 @@ def judge_batch(cases, wd):
                             if len(mi) == len([int(x) for x in re.findall(r'\d+', sv.split(':', 1)[1])]) and _fl == sorted(mi) and os.environ.get('RVT_JUDGE1_TWIN_FLAP', '1') == '1':
                                 code, why = 0, 'control and output open clean, readback exact; the Revit-made twin change on %s did not reproduce (second twin of the same edit equals the control: twin-side hash noise)' % mi
                                 lines.append('TWINFLAP %s' % mi)
-                                _gv = twin_bbox_verdict(tt, txt, bb_ids(c['exp'])) or twin_add_bbox_verdict(tt, txt, c['exp'])      # the flap override must not skip the geometry checks
+                                _gv = twin_bbox_verdict(tt, txt, bb_ids(c['exp'], txt)) or twin_add_bbox_verdict(tt, txt, c['exp'])      # the flap override must not skip the geometry checks
                                 if _gv: code, why = 1, _gv
                             if len(mi) == len([int(x) for x in re.findall(r'\d+', sv.split(':', 1)[1])]) and twin_tiny_only(t2, o2, mi):      # every missed id explained and every difference is float recomputation noise
                                 code, why = 0, 'control and output open clean, readback exact; Revit-made twin differs only by float recomputation noise (<= 1e-9 relative) on %s' % mi
