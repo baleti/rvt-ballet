@@ -256,8 +256,13 @@ class Datums:
                         # a scope-box grid's extents are locked to its box: an end the crop really cuts short gets no head (Revit 2024 Snowdon P101:
                         # grids A-E, scope box 1411098, run through three side-by-side plan viewports; only the grid's own end, box + annotation offset,
                         # in the right-hand view carries a head). Grids without a scope box keep the head pulled in to the crop (Structural S101 / S102)
+                        # Only a cut that lands inside the box itself counts: a crop that trims the grid within the box + offset extension keeps the head
+                        # at the crop (Revit 2024 Snowdon P106 roof plans: grids 1-9 trimmed 4.6 ft of the 8 ft extension, heads drawn at the crop in both views)
+                        lim_ = 0.5
+                        if os.environ.get('RVT_GRID_CLIPHEAD_INBOX', '1') == '1':
+                            lim_ = max(lim_, max((v.get('crop') or {}).get('annotation_offsets') or [1 / 12.0]) * scale + 0.02)
                         for q_, p_ in ((seg[0], uv0), (seg[1], uv1)):
-                            if float(np.linalg.norm(np.asarray(q_) - np.asarray(p_))) > 0.5: cut_.append(np.asarray(q_, float))
+                            if float(np.linalg.norm(np.asarray(q_) - np.asarray(p_))) > lim_: cut_.append(np.asarray(q_, float))
                     uv0, uv1 = seg
             cid = self.d.vis.info.info.get(eid, {}).get('cat', -2000220)
             try: ov_ = res.overrides(eid, cid, [], None)      # view category / element overrides (officeC: Grids halftone -> grey 0xAA lines and heads)
