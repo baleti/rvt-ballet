@@ -2120,6 +2120,7 @@ def _delete(ed, eid):
         for v in un: ed.set_field(v, 'DBView.m_sheetViewportElemId', b'\xff' * 8, '8s')
         VP_UNPLACED.extend(int(v) for v in un if int(v) not in VP_UNPLACED)      # c7x-opusmoves: the save path declares the un-placed views only when their readout change is exactly the sheet readouts going empty (save._sheet_unplace_only), as for a single viewport delete
         for i in ivs: ed.set_field(i, 'InitialViewSettings.m_initialViewId', b'\xff' * 8, '8s')
+        ROOM_HOLDERS.extend(int(i) for i in ivs if int(i) not in ROOM_HOLDERS)      # c7x-opusmoves: declared modified (Structural 2024 921485 product save: InitialViewSettings 246117 was an undeclared change; Revit's twin changes it the same way)
         return ids
     if cls == 'FamilyInstance' and os.environ.get('RVTBALLET_DELETE_TRACKED') == '1':
         _t = _delete_tracked_column(ed, eid)
