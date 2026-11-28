@@ -89,6 +89,8 @@ class Editor:
         for pn,pt in self.parts.items():
             payload=pt.rebuild()
             st_=self.m.parts[pn]['stream']
+            if payload==st_.payload and os.environ.get('WLEDIT_RESTORE_NOOP')!='1':      # c3x-opusdiag 2026-11-28: a partition only OPENED (template reads) was re-encoded with keep_spare=False: the last page's spare data bits (Revit writes non-zero ones) were zeroed and its parity changed, in partitions Revit's twin keeps byte-identical (2025 HVAC /23, 2026 Electrical /38)
+                c.streams()[pn].data=st_.orig; continue
             payload=_shrinkpad(payload,st_,partition=True)
             if os.environ.get('FULLPAD','1')=='1' and len(payload)>st_.full*rvtw.PAGE_PAYLOAD+getattr(st_,'cap_last',0):
                 payload=payload+b'\0'*((-len(payload))%rvtw.PAGE_PAYLOAD)      # last page becomes a full page (N=65249): the one page size known to be valid
