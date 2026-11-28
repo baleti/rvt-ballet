@@ -16,9 +16,10 @@ log = rvtgen.Gen(P).e.trace(579392)[3]
 k = [j for j, l in enumerate(log) if l[1] == 'NamedParam.m_elemId' and edit._eid_val(l[4]) == 579117][0]
 PID = next(edit._eid_val(log[j][4]) for j in range(k - 12, k + 12) if log[j][1] == 'NamedParam.m_paramId')
 buf = open(P, 'rb').read(); op = lambda: [edit.validate_op({'op': 'set_type_eid', 'eid': 579392, 'pid': PID, 'target': 579118})]
-os.environ.pop('RVTBALLET_TYPEEID_ANY_YEAR', None)
-try: edit.apply_full(buf, op()); print('FAIL 2025 accepted without bypass'); sys.exit(1)
-except edit.EditError as e: print('refused by default:', str(e)[:60])
-os.environ['RVTBALLET_TYPEEID_ANY_YEAR'] = '1'
+os.environ.pop('RVTBALLET_TYPEEID_ANY_YEAR', None)   # 2025 is accepted by default since the Revit 2025 VM readback (2026-11-22)
+try: edit.apply_full(buf, op()); print('FAIL: referenced symbol edit accepted'); sys.exit(1)
+except edit.EditError as e:
+    assert 'only verified on Revit' not in str(e) and 'referred to by' in str(e), str(e)[:120]   # year gate passes on 2025; the shared-reference guard refuses this particular type (InteriorElevAttributes points at it)
+    print('ok: 2025 passes the year gate; refused by the referenced-symbol guard:', str(e)[:60]); sys.exit(0)
 out = edit.apply_full(buf, op()); t = tempfile.mkdtemp() + '/o.rvt'; open(t, 'wb').write(out[0] if isinstance(out[0], (bytes, bytearray)) else out[1])
 a, b = val(P), val(t); assert a == [579117] and b == [579118], (a, b); print('ok: 2025 Arrow Type', a, '->', b, 'out', t)

@@ -12,10 +12,7 @@ buf = open(P, 'rb').read()
 op = lambda: [edit.validate_op({'op': 'set_type_material', 'eid': 378, 'target': 751})]
 def mat(f):
     l = [x for x in rvtgen.Gen(f).e.trace(378)[3] if x[1] == 'Symbol.m_renderStyleId']; assert len(l) == 1; return l[0][4]
-os.environ.pop('RVTBALLET_TYPEMAT_ANY_YEAR', None)
-try: edit.apply_full(buf, op()); print('FAIL 2025 accepted without bypass'); sys.exit(1)
-except edit.EditError as e: print('refused by default:', str(e)[:60])
-os.environ['RVTBALLET_TYPEMAT_ANY_YEAR'] = '1'
+os.environ.pop('RVTBALLET_TYPEMAT_ANY_YEAR', None)   # 2025 is accepted by default since the Revit 2025 VM readback (2026-11-22)
 out = edit.apply_full(buf, op()); t = tempfile.mkdtemp() + '/o.rvt'; open(t, 'wb').write(out[0])
 a, b = mat(P), mat(t)
 assert str(a) == 'EID(1075)' and str(b) == 'EID(751)', (a, b)
