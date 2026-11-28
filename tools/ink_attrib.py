@@ -154,6 +154,9 @@ def main(argv, rvt_lookup=None):
     def key_type(k):
         if k == 0 or codes[k][0] is None: return key_cat(k)
         i = info.get(codes[k][0]); return ('%s / %s' % (i['cat'], i.get('type'))) if i else '(elem)'
+    all_lab = np.where(dist <= 3, near, 0)[Ou]
+    ic = tally(all_lab, key_cat); res['ink_by_cat'] = ic.most_common(40); ec = tally(ext_lab, key_cat)
+    res['extra_share_by_cat'] = sorted(((k, ec[k], ic[k], round(ec[k] / max(ic[k], 1), 3)) for k in ec), key=lambda t: -t[1])[:25]
     res['extra_by_type'] = tally(ext_lab, key_type).most_common(25)
     res['extra_by_elem'] = [(codes[k][0] if k else None, codes[k][2] if k else None, n) for k, n in tally(ext_lab, lambda k: k).most_common()]
     res['extra_by_view'] = tally(ext_lab, lambda k: codes[k][1] if k else None).most_common(10)
@@ -173,6 +176,7 @@ def main(argv, rvt_lookup=None):
     print('P %.4f R %.4f shift %s ink ours %d revit %d | extra %d px, missing %d px' % (res['P'], res['R'], res['shift_px'], res['ink_ours'], res['ink_revit'], res['extra_px'], res['missing_px']))
     for nm in ('extra_by_cat', 'extra_by_type', 'extra_by_view', 'missing_by_view', 'missing_by_nearcat'):
         print(nm + ':', '; '.join('%s %d' % (k, n) for k, n in res[nm][:8]))
+    print('extra_share_by_cat (extra px, our px, share):', '; '.join('%s %d/%d %.2f' % t for t in res['extra_share_by_cat'][:12]))
     print('extra_by_elem:', '; '.join('%s/%s %d' % (e, k, n) for e, k, n in res['extra_by_elem'][:10]))
     for t in res['tiles']:
         print('tile x %4d y %4d w %d: extra %6d %s | missing %6d near %s' % (t['x'], t['y'], t['w'], t['extra'], ', '.join('%s %d' % kv for kv in t['extra_top']), t['missing'], ', '.join('%s %d' % kv for kv in t['missing_near'])))
