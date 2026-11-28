@@ -1,0 +1,61 @@
+"""DUPLICATE an owner type (text type TextNoteAttributes, dimension type DimensionStyle: a type that owns private
+CategoryElem/GStyleElem/FontElem sub-elements) of a Revit 2025 multi-partition project, writing a COPY.
+usage: rvt_dup_owner_type.py SEED.rvt OUT.rvt TYPE_EID NEWNAME [--first-id N]   (Autodesk samples / synthetic only)
+
+Recipe proven in the offline Revit 2025 VM (c3x-opusdiag, VM cases67, full readback incl. GetElement by id, 0 untouched differ):
+  1. write-lab gen_cascade --supersede family+src: the type + every element of its deletion closure are cloned with new ids;
+     the owning Family (absorbed set gains the new subs) and unchanged copies of the source type + subs are written as
+     SUPERSEDING COPIES into the NEWEST element partition (Revit reads an element from the partition its row names);
+  2. the Family's ElemTable row f1,f2 := the newest partition's episode (VM cases61/62: a row naming an episode whose partition
+     lacks the copy drops the Family + its types; a copy without the row change is ignored by Revit).
+Gates on the copy before it is renamed into place: header parents check, write-lab vcheck --seed must give RESULT PASS
+(its superseding()/row rules encode the VM verdicts above), the reader must read the output back.
+OFF by default: RVTBALLET_DUP_OWNER_TYPE=1 enables it; Revit 2025 only (2024/2026 not VM-proven for this recipe)."""
+import os, re, subprocess, sys, tempfile, argparse, shutil
+WL = os.path.expanduser('~/rvt-research/write-lab'); HERE = os.path.dirname(os.path.abspath(__file__))
+def refuse(msg): sys.exit('REFUSED: %s; nothing written' % msg)
+ap = argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('eid', type=int); ap.add_argument('name')
+ap.add_argument('--first-id', type=int); a = ap.parse_args()
+if os.environ.get('RVTBALLET_DUP_OWNER_TYPE') != '1': refuse('owner-type duplicate is experimental (set RVTBALLET_DUP_OWNER_TYPE=1)')
+if os.path.exists(a.out): refuse('output file already exists')
+if os.path.realpath(a.seed) == os.path.realpath(a.out): refuse('output path equals the input file; this tool writes a copy only')
+sys.path[:0] = [WL, os.path.join(HERE, '..'), HERE]
+import cfb as _cfb
+try: yr = int(re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(a.seed, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
+except Exception: refuse('cannot read the Revit version of the file')
+if yr != 2025: refuse('owner-type duplicate is VM-proven on Revit 2025 only (this file is %d)' % yr)
+from rvtballet import save as _sv, edit as _ed
+_ws = _sv.worksharing_state(open(a.seed, 'rb').read())
+if not (_ws or '').startswith('Not enabled'): refuse('workshared model (%r)' % (_ws,))
+_ed._check_element_name(a.name)
+import gen_fill_rules as R, rvtgen
+newest = R.newest_element_partition(a.seed)
+if not newest: refuse('no element partition found')
+tr, where = rvtgen.row_partitions(a.seed)
+if a.eid not in where: refuse('element %d not found' % a.eid)
+ep = max((t[1] for i, t in tr.items() if where.get(i) == newest and t[1] < 0xffffffff), default=None)
+if ep is None: refuse('episode of %s not found' % newest)
+tmp = tempfile.mkdtemp(prefix='dupown_', dir=os.path.dirname(os.path.abspath(a.out)) or '.')
+try:
+    s1, s2 = os.path.join(tmp, 's1.rvt'), os.path.join(tmp, 's2.rvt')
+    cmd = [sys.executable, os.path.join(WL, 'gen_cascade.py'), a.seed, s1, '--src', str(a.eid), '--tmpl-part', where[a.eid], '--part', newest, '--supersede', 'family+src', '--name', a.name]
+    if a.first_id: cmd += ['--first-id', str(a.first_id)]
+    r = subprocess.run(cmd, capture_output=True, text=True, cwd=WL)
+    if r.returncode or not os.path.exists(s1): refuse('cascade builder: %s' % (r.stdout + r.stderr).strip().splitlines()[-1:])
+    fam = re.search(r'superseding copies \[(\d+)', r.stdout)
+    if not fam: refuse('cascade builder reported no superseding Family copy')
+    fam = int(fam.group(1))
+    r2 = subprocess.run([sys.executable, os.path.join(WL, 'exp_rowbump.py'), s1, s2, '--id', str(fam), '--ep', str(ep), '--part', newest], capture_output=True, text=True, cwd=WL)
+    if r2.returncode or not os.path.exists(s2) or 'row before' not in r2.stdout: refuse('Family row update failed: %s' % (r2.stdout + r2.stderr).strip().splitlines()[-1:])
+    import rvt_parents_check as _pc
+    bad = _pc.check(a.seed, s2)[1]
+    if bad: refuse('new element header parents invalid (%s)' % '; '.join('%d: %s' % b for b in bad[:3]))
+    v = subprocess.run([sys.executable, os.path.join(WL, 'vcheck.py'), '--seed', a.seed, s2], capture_output=True, text=True, cwd=WL)
+    if 'RESULT PASS' not in v.stdout: refuse('offline validator: %s' % [l for l in v.stdout.splitlines() if l.startswith(('FAIL', 'RESULT'))][:4])
+    sys.path[:0] = [os.path.expanduser('~/rvt-research')]; os.environ['RVT_GEOM'] = '1'
+    import rvt_geometry as G
+    if not G.file_geometry_index(s2): refuse('output does not read back')
+    os.replace(s2, a.out)
+    print('ok', a.out, (r.stdout.strip().splitlines() or [''])[-1])
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
