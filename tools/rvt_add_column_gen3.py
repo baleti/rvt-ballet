@@ -39,4 +39,8 @@ else:   # chained add: the companion gets a fresh id; single-pass remap of its o
     row = bytearray(S['row']); row[0:8] = struct.pack('<Q', sid); row[20:28] = struct.pack('<Q', sid)
     g.new.append((bytes(sh), bytes(sr), bytes(si), sid)); g.rows.append(bytes(row))
 g.latest_edits = [('Latest', lambda raw: P.patch(raw, did, nid, ix)[0])]; g.edits = []
-import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote', out, 'column id', nid, 'symbol', dsym, 'instsym', dinst, 'donor', did, 'rec len', len(rec2))
+import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base)
+import rvt_fi_outline      # c3x-opusjudge 219: the new column's header outline and zone item boxes must contain its origin (VM: stale item box drawn at the template)
+_st = rvt_fi_outline.check(out, [nid])
+if _st and os.environ.get('RVT_COLGEN3_ANYPOS') != '1': os.remove(out); sys.exit('REFUSED: the built column carries cached extents that do not contain its origin %s; output removed' % _st[:2])
+print('wrote', out, 'column id', nid, 'symbol', dsym, 'instsym', dinst, 'donor', did, 'rec len', len(rec2))
