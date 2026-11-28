@@ -278,6 +278,19 @@ def twin_add_bbox_verdict(tt, out_txt, exp, tol=1e-3):
     k, y, o, t = bad[0]
     return 'ADD geometry differs from the Revit-made copy on %d element(s): ours %d bbox %s, Revit copy %d bbox %s (open-clean but wrong geometry)' % (len(bad), k, o, y, t)
 
+def fill_twin_type(exp, par):
+    """c3x-opusjudge 2026-11-28 (item 199): a 'Changed' expectation on the Type parameter without twin_type had no Revit-made twin (title block
+    2024, item 196), so its PASS was not strict. The new type id is what our output reads back (ElementId storage), so Revit's own ChangeTypeId to
+    that id is the twin. Returns a new list; other expectations unchanged."""
+    out = []
+    for e in exp:
+        if e.get('kind') == 'param' and e.get('type') == 'Changed' and e.get('name') == 'Type' and not isinstance(e.get('twin_type'), int):
+            v = par.get((int(e['eid']), 'Type'))
+            m = re.fullmatch(r'(?:eid:)?(\d+)', str(v[1]).strip()) if v and v[0] == 'ElementId' else None      # readback form 'value=eid:589760'
+            if m: e = dict(e, twin_type=int(m.group(1)))
+        out.append(e)
+    return out
+
 def twin_string(exp):
     """expectations -> twin edit list for tools/rvt_judge1.cs, or '' if any kind is unsupported (then no twin is attempted)"""
     out = []
@@ -437,7 +450,7 @@ def judge_batch(cases, wd):
                 #  (b) TRANSIENT first-open: our output's two opens disagree on it, its settled (second-open) hash equals the control's (and the twin's), and its element class is one that
                 #      also flaps in the unedited control of this sample (the control noise floor). Anything else keeps the FAIL.
                 pc, po = parse(ctl_t), parse(txt); pe = parse(eo) if eo else None; pt = None
-                tw = twin_string(c['exp'])
+                tw = twin_string(fill_twin_type(c['exp'], po['par']))      # c3x-opusjudge 199: a 'Changed' Type case without twin_type gets it from our output readback
                 if tw:
                     tt = guest_run(guest, c['year'], c['orig'], bb_ids(c['exp']), [], 'j1t%s' % osha[:8], wd, tries=2, twin=tw, timeout=420)
                     if twin_usable(tt) and parse(tt)['opened']: pt = parse(tt)['eh']
