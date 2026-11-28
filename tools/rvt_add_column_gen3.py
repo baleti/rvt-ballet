@@ -18,6 +18,9 @@ best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12
 ea, eb, _ = struct.unpack_from("<3I", et, 6 + 40 * best + 8); tr = (eb, eb, eb)  # Revit own column row is (0x421,0x421,0x421); v2 used (0x41b,..) and was dropped
 nid = g.nextid; g.nextid += 1
 oz = struct.unpack_from('<3d', T['rec'], LT['FamilyInstance.m_instOrigin'][0])[2]
+_tx, _ty = struct.unpack_from('<3d', T['rec'], LT['FamilyInstance.m_instOrigin'][0])[:2]
+if (abs(x - _tx) > 1e-6 or abs(y - _ty) > 1e-6) and os.environ.get('RVT_COLGEN3_ANYPOS') != '1':      # c3x-opusjudge 2026-11-28 (VM, strict 'place' twin 7616ba1): coladd24f at (10,10) from a template at (5,5) opened clean with the exact Location, but Revit's bbox stayed at (5,5): the zone item and the verbatim companion symbol carry template-position geometry
+    sys.exit('REFUSED: column position (%g, %g) differs from the template column (%g, %g): the copied companion symbol keeps its geometry at the template, so Revit would draw the column there (VM 2026-11-28); nothing written. RVT_COLGEN3_ANYPOS=1 for experiments' % (x, y, _tx, _ty))
 sid = nid + 1
 if tinst != sid:   # chained add: point the template's companion refs at the fresh companion id BEFORE the own id is written (the new column id may equal the template's companion id)
     for k in ('rec', 'hdr', 'item'): T[k] = rvt_idremap.remap_ids(T[k], {tinst: sid})
