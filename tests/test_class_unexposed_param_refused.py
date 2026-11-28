@@ -39,4 +39,25 @@ class TH(unittest.TestCase):
             with self.subTest(refuse=(e, p)):
                 with self.assertRaises(edit.EditError) as cm: edit._set_num_by_pid(ed, edit.validate_op({'op': 'set_num', 'eid': e, 'param': p, 'kind': k, 'value': v}))
                 self.assertIn('does not show this stored value', str(cm.exception))
+R23 = os.path.expanduser('~/rvt-research/corpus/2023/36_rst_basic_sample_project.rvt')
+def _ed(path):
+    from rvtballet import edit
+    for p in (edit.EL, edit.WL, os.path.expanduser('~/rvt-research')):
+        if p not in sys.path: sys.path.insert(0, p)
+    os.environ.setdefault('RVT_GEOM', '1'); import rvtedit
+    ed = rvtedit.Edit(path)
+    if not hasattr(ed, 'src'): ed.src = open(path, 'rb').read()
+    return edit, ed
+class T23(unittest.TestCase):
+    def test_internal_dimstyle_and_asset(self):      # c3x-opusjudge 250: Revit 2023 readback census of rst_basic 2023
+        if not os.path.exists(R23) or not os.path.exists(F): self.skipTest('sample not present')
+        os.environ['RVTBALLET_PRE2024_OPS'] = '1'
+        edit, ed = _ed(R23)
+        for e, p, v in ((288, 'Width Factor', 1.5), (174475, 'Shear perpendicular to grain', 800.0)):
+            with self.subTest(refuse=(e, p)):
+                with self.assertRaises(edit.EditError) as cm: edit._set_num_by_pid(ed, edit.validate_op({'op': 'set_num', 'eid': e, 'param': p, 'kind': 'Double', 'value': v}))
+                self.assertRegex(str(cm.exception), 'internal dimension styles|does not show this stored value')
+        edit._set_num_by_pid(ed, edit.validate_op({'op': 'set_num', 'eid': 174475, 'param': 'Bending', 'kind': 'Double', 'value': 26517601.0}))      # shown by Revit: still editable
+        edit, ed = _ed(F)
+        with self.assertRaises(edit.EditError): edit._set_num_by_pid(ed, edit.validate_op({'op': 'set_num', 'eid': 865839, 'param': 'Width Factor', 'kind': 'Double', 'value': 1.5}))      # 2026 SecretInternalLinAngDimStyle
 if __name__ == '__main__': unittest.main()
