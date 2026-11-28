@@ -289,6 +289,10 @@ def twin_add_bbox_verdict(tt, out_txt, exp, tol=1e-3):
     k, y, o, t = bad[0]
     return 'ADD geometry differs from the Revit-made copy on %d element(s): ours %d bbox %s, Revit copy %d bbox %s (open-clean but wrong geometry)' % (len(bad), k, o, y, t)
 
+def stale_case(exp):
+    """True when the expectations declare an edit (anything but an identity / no-op case): such a case cannot have an output equal to the original"""
+    return any(e.get('kind') in ('move', 'rotate', 'absent', 'at', 'present', 'param', 'delete') for e in exp)
+
 def fill_twin_type(exp, par):
     """c3x-opusjudge 2026-11-28 (item 199): a 'Changed' expectation on the Type parameter without twin_type had no Revit-made twin (title block
     2024, item 196), so its PASS was not strict. The new type id is what our output reads back (ElementId storage), so Revit's own ChangeTypeId to
@@ -414,6 +418,9 @@ def judge_batch(cases, wd):
             loc, par = ids_for(c['exp'], c['allowed']); ctl_t = ctltxt.get((c['year'], c['osha']))
             if not ctl_t: res.append((c, 3, 'INFRA control produced no output')); continue
             t0 = time.time(); osha = sha(c['out'])
+            if osha == c['osha'] and stale_case(c['exp']):      # c3x-opusjudge 218: a mutable in-place output restored to the original (s207 p5_inplace_mix_2024) is not a verdict on the writer
+                why = 'NOORACLE case stale: the output file is byte-identical to the original but the case declares %d edit expectation(s) (file restored/overwritten after the case was made)' % len(c['exp'])
+                print('CASE', c['name'], 'NOORACLE', why, flush=True); res.append((c, 2, why)); continue
             txt = guest_run(guest, c['year'], c['out'], loc, par, 'j1o%s' % osha[:8], wd, ext=doc_ext(c['out'], c['orig']))
             if not txt:      # c3x-opusjudge 2026-11-22: was silent (no CASE line, no ledger row): 7 of 22 b9 cases vanished this way. Still INFRA (never a verdict), but reported: the control opened, so a file that crashes/hangs Revit on every fresh try shows up here
                 why = 'INFRA no Revit output for the output file (control opened clean; fresh retries gave no result: suspected Revit crash/hang on this file OR a lane fault; re-run before reading it as a file verdict) [sha %s]' % osha[:12]
