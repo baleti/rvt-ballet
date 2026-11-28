@@ -15,7 +15,7 @@ Gates on the copy before it is renamed into place: header parents check, write-l
 (its superseding()/row rules encode the VM verdicts above), the reader must read the output back.
 Revit 2024 single-partition files use the IN-PLACE variant (VM cases69b tc24n, 0/10154 untouched differ): the Family is patched
 in its only partition, no row change, no new episode.
-OFF by default: RVTBALLET_DUP_OWNER_TYPE=1 enables it; Revit 2024 (single partition) and 2025 (multi-partition) only."""
+OFF by default: RVTBALLET_DUP_OWNER_TYPE=1 enables it; Revit 2024 and 2026 (single partition, in place) and 2025 (multi-partition) only."""
 import json, os, re, subprocess, sys, tempfile, argparse, shutil
 WL = os.path.expanduser('~/rvt-research/write-lab'); HERE = os.path.dirname(os.path.abspath(__file__))
 def refuse(msg): sys.exit('REFUSED: %s; nothing written' % msg)
@@ -28,7 +28,7 @@ sys.path[:0] = [WL, os.path.join(HERE, '..'), HERE]
 import cfb as _cfb
 try: yr = int(re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(a.seed, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
 except Exception: refuse('cannot read the Revit version of the file')
-if yr not in (2024, 2025): refuse('owner-type duplicate is VM-proven on Revit 2024 and 2025 only (this file is %d)' % yr)
+if yr not in (2024, 2025, 2026): refuse('owner-type duplicate is VM-proven on Revit 2024, 2025 and 2026 (single partition) only (this file is %d)' % yr)
 from rvtballet import save as _sv, edit as _ed
 _ws = _sv.worksharing_state(open(a.seed, 'rb').read())
 if not (_ws or '').startswith('Not enabled'): refuse('workshared model (%r)' % (_ws,))
@@ -39,7 +39,10 @@ if not newest: refuse('no element partition found')
 tr, where = rvtgen.row_partitions(a.seed)
 if a.eid not in where: refuse('element %d not found' % a.eid)
 inplace = len(R.header_partitions(a.seed)) == 1
-if inplace != (yr == 2024): refuse('Revit %d file with %d element partition(s): only 2024 single-partition and 2025 multi-partition layouts are VM-proven' % (yr, len(R.header_partitions(a.seed))))
+# c3x-opusdiag 11-28: Revit 2026 single-partition files take the 2024 in-place layout (lab VM cases82/84 PASS on the HVAC + Plumbing samples);
+# 2026 multi-partition saves MOVE the newest partition's content into a new one (Revit twin), not modelled -> refused
+if yr == 2026 and not inplace: refuse('Revit 2026 file with %d element partitions: Revit moves the newest partition on this save, not modelled (single-partition 2026 files are supported)' % len(R.header_partitions(a.seed)))
+if inplace != (yr in (2024, 2026)): refuse('Revit %d file with %d element partition(s): only 2024/2026 single-partition and 2025 multi-partition layouts are VM-proven' % (yr, len(R.header_partitions(a.seed))))
 if inplace and where[a.eid] != newest: refuse('type %d is not in the build partition %s' % (a.eid, newest))
 ep = max((t[1] for i, t in tr.items() if where.get(i) == newest and t[1] < 0xffffffff), default=None)
 if ep is None: refuse('episode of %s not found' % newest)

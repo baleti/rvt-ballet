@@ -1,4 +1,4 @@
-"""rvt_dup_owner_type (c3x-opusdiag 2026-11-28): fails closed. Off by default, refuses non-2025 files, refuses an existing output,
+"""rvt_dup_owner_type (c3x-opusdiag 2026-11-28): fails closed. Off by default, refuses unsupported years / 2026 multi-partition files, refuses an existing output,
 writes nothing in each case. Cheap: no model build (refusals come before any decode). Autodesk samples; skipped when absent."""
 import glob, os, subprocess, sys, tempfile, pytest
 H = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T = os.path.join(H, 'tools', 'rvt_dup_owner_type.py')
@@ -11,9 +11,10 @@ def test_off_by_default():
     o = tempfile.mktemp(suffix='.rvt'); r = run(S25[0], o)
     assert r.returncode and 'RVTBALLET_DUP_OWNER_TYPE' in r.stderr and not os.path.exists(o)
 @pytest.mark.skipif(not S26, reason='sample absent')
-def test_other_year_refused():
+def test_2026_multipartition_refused():
+    # the 2026 Electrical sample has several element partitions: Revit 2026 moves the newest one on this save (twin), not modelled
     o = tempfile.mktemp(suffix='.rvt'); r = run(S26[0], o, {'RVTBALLET_DUP_OWNER_TYPE': '1'})
-    assert r.returncode and '2024 and 2025 only' in r.stderr and not os.path.exists(o)
+    assert r.returncode and 'Revit moves the newest partition' in r.stderr and not os.path.exists(o)
 @pytest.mark.skipif(not S25, reason='sample absent')
 def test_existing_output_refused():
     fd, o = tempfile.mkstemp(suffix='.rvt'); os.write(fd, b'keep'); os.close(fd)
