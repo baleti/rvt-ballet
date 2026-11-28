@@ -920,25 +920,36 @@ class Edit:
         if os.environ.get('TRIP')!='tmpl': struct.pack_into('<3I',r,8,*self._trip())      # TRIP=tmpl: keep the template row's own triple (the episode of the partition that holds the template)
         return bytes(r)
     def latest_partition(self,eid):
-        """partition whose record of eid is the one Revit reads: an element can have a record in several partitions (older copy in an earlier partition, the newest save in a later one);
-        pick the partition with the highest episode (most common ElemTable triple of its elements). Single record: that partition."""
-        import struct,collections
+        """partition whose record of eid is the one Revit reads. An element can have records in several partitions; Revit reads the copy in the
+        partition whose episode equals the element's OWN ElemTable row f1 (c3x-opusdiag, VM cases61/62/64/67 on 2025: f1 names the partition of the
+        current copy). The old rule (partition with the highest most-common episode) picked the other copy for 3 ids of the 2023 Arch_Link_Model
+        sample and 52 of the 2017 rst_basic sample (queue 26 survey): an edit there would patch a copy Revit does not read. Single record: that
+        partition. Several or no partition carrying the row's f1 among its single-copy elements: ValueError (refuse, nothing written)."""
+        import struct
         ps=list(dict.fromkeys(pn for pn,*_ in self.g.e.m.find(eid)))
         if len(ps)<=1: return ps[0] if ps else None
-        et=self.g._et(); n=struct.unpack_from('<I',et,2)[0]
-        S=min((s for s in (40,28,32,36,44) if 0<=len(et)-6-n*s<256),default=40 if self.g.W==8 else 28); po=self._part_of_rows(et,n,S)
-        def ep(pn):
-            c=collections.Counter(struct.unpack_from('<3I',et,6+S*k+8) for k in range(n) if po[k]==pn)
-            return max((t[1] for t in c),default=0) if not c else c.most_common(1)[0][0][1]
-        return max(ps,key=lambda pn:(ep(pn),-ps.index(pn)))
+        et=self.g._et(); n=struct.unpack_from('<I',et,2)[0]; W=self.g.W
+        S=min((s for s in (40,28,32,36,44) if 0<=len(et)-6-n*s<256),default=40 if W==8 else 28); po=self._part_of_rows(et,n,S)
+        if getattr(self,'_lp_eps',None) is None:
+            eps={}; own={}
+            for k in range(n):
+                i=int.from_bytes(et[6+S*k:6+S*k+W],'little'); f1=struct.unpack_from('<I',et,6+S*k+12)[0]; own[i]=f1
+                if po[k] is not None and i not in self._multi: eps.setdefault(po[k],set()).add(f1)
+            self._lp_eps=(eps,own)
+        eps,own=self._lp_eps
+        if eid not in own: raise ValueError('element %d has records in %s but no ElemTable row: refused'%(eid,', '.join(ps)))
+        cand=[pn for pn in ps if own[eid] in eps.get(pn,())]
+        if len(cand)!=1: raise ValueError('element %d has records in %s and its row episode %d names %s: copy Revit reads is ambiguous, refused'%(eid,', '.join(ps),own[eid],cand or 'no partition'))
+        return cand[0]
     def _part_of_rows(self,et,n,S):
         """partition name of every ElemTable row (cached): header candidates per partition (numpy), id at i+4"""
         import struct,rvt_scan
         if getattr(self,'_por',None) is None or len(self._por)!=n:
-            m=self.g.e.m; W=self.g.W; owner={}
+            m=self.g.e.m; W=self.g.W; owner={}; self._multi=set()
             for pn,p in m.parts.items():
                 for i in rvt_scan.header_candidates_tagged(p['joined'],m.idarr,W,m.etags):
-                    owner.setdefault(int.from_bytes(p['joined'][int(i)+4:int(i)+4+W],'little'),pn)
+                    _id=int.from_bytes(p['joined'][int(i)+4:int(i)+4+W],'little')
+                    if owner.setdefault(_id,pn)!=pn: self._multi.add(_id)      # ids with headers in several partitions (latest_partition's episode sets skip them)
             self._por=[owner.get(int.from_bytes(et[6+S*k:6+S*k+W],'little')) for k in range(n)]
         return self._por
     def _trip(self):
