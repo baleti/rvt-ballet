@@ -37,7 +37,7 @@ def _raster(tx, ty, tz, col, alpha, W, H, zb, img):
 
 
 def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, perspective=True, ortho_half=None, centre=(0.0, 0.0), sun=(-0.4, -0.5, 0.75),
-           sky=((176, 197, 218), (232, 238, 244)), ground=(150, 150, 150), gain=1.0, plan=False, caster=None, horizon=False, soft=None):
+           sky=((176, 197, 218), (232, 238, 244)), ground=(150, 150, 150), gain=1.0, plan=False, caster=None, horizon=False, soft=None, view_sun=None):
     """tris (n,3,3) world feet, colors (n,3) 0..255 base colours. tan_x/tan_y: half field of view tangents (perspective) or None.
     Returns (png bytes, width, height). Camera looks along fwd; right/up orthonormal."""
     if perspective:
@@ -58,6 +58,11 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
         _p = [float(x) for x in os.environ.get('RVT_CAMLIGHT_P', '-0.77,0.64,-0.03,0.37,1.05,1.25').split(',')]
         Lc = _p[0] * np.asarray(right, float) + _p[1] * np.asarray(up, float) + _p[2] * np.asarray(fwd, float); Lc = Lc / np.linalg.norm(Lc)
         shade = _p[3] + _p[4] * np.clip((n * Lc).sum(1), 0, 1) ** _p[5]
+    if view_sun is not None:
+        # view-relative sun (ortho 3D, lighting on): ambient + intensity-scaled diffuse, light fixed to the camera (see view_sun_model)
+        (lr, lu, le), a_, k_ = view_sun
+        Lc = lr * np.asarray(right, float) + lu * np.asarray(up, float) - le * np.asarray(fwd, float); Lc = Lc / np.linalg.norm(Lc)
+        shade = a_ + k_ * np.clip((n * Lc).sum(1), 0, 1)
     if plan:                                                                     # near-vertical light: flat faces brightest (x1.5), roof facets away from the sun darker (x1.17), as in Revit's shaded plan
         L2 = np.array([-0.19, 0.10, 0.975]); L2 /= np.linalg.norm(L2)
         shade = 0.2 + 0.8 * np.clip((n * L2).sum(1), 0, 1) ** 1.5
@@ -468,6 +473,23 @@ def lighten_png(png, k):
     except Exception: return png
 
 
+SUN_CAM = (0.57, 0.46, 0.68)      # (right, up, toward eye): altitude ~27 deg, 50 deg from the view's right toward the viewer
+
+
+def view_sun_model(drawer, vid):
+    """((lr, lu, le), ambient, diffuse gain) for a 3D view whose display has lighting on (ViewDisplayMgr m_lighting 1), else None.
+    Fitted on Revit 2022 PDFs of rst_basic (S202 'Structure 3D box Wall' sunlight 30, S001 'Structure (Complete)' 73; display 8, ambient 0,
+    sun relative to view): face colour = material x (0.74 + k x max(0, n.L)), k = 0.337 + 0.0062 x sunlight intensity; 7 face / view
+    clusters within 0.032 of Revit's colour ratio. RVT_VIEW_SUN=0 keeps the old fixed sun + lighten."""
+    if os.environ.get('RVT_VIEW_SUN', '1') != '1': return None
+    try:
+        dm = ((drawer.f.rec(vid) or {}).get('fields') or {}).get('m_pViewDisplayMgr') or {}; dm = dm.get('obj') or dm
+        if dm.get('m_lighting') != 1: return None
+        I = float((dm.get('m_lights') or {}).get('m_sunlightIntensity'))
+    except Exception: return None
+    return SUN_CAM, 0.74, 0.337 + 0.0062 * I
+
+
 def ortho3d_image(drawer, vid, width_px=2400, max_tris=2_000_000, rect=None):
     """shaded image of an orthographic 3D view (isometric) covering its crop rectangle, drawn under the view's linework like section_image:
     (png, w, h, rect) or None. Revit 2022 PDF rme_basic M601 'Typical Make Up Air Isometric Detail': the ducts are filled, we drew edges only."""
@@ -485,9 +507,10 @@ def ortho3d_image(drawer, vid, width_px=2400, max_tris=2_000_000, rect=None):
         half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2); ctr = ((b[0][0] + b[0][1]) / 2, (b[1][0] + b[1][1]) / 2)
     Zs = -Z
     eye = O + Zs * (float(((T - O) @ Zs).max()) + 10.0)
-    png, w, h = render(T, C, A, eye, X, Y, Z, None, None, width_px, False, ortho_half=half, centre=ctr, sky=((255, 255, 255), (255, 255, 255)))
+    vs = view_sun_model(drawer, vid)
+    png, w, h = render(T, C, A, eye, X, Y, Z, None, None, width_px, False, ortho_half=half, centre=ctr, sky=((255, 255, 255), (255, 255, 255)), view_sun=vs)
     k = float(os.environ.get('RVT_ORTHO3D_LIGHT', '0.45'))
-    if k < 1.0:
+    if k < 1.0 and vs is None:
         # Revit's PDF shading of isometrics is much lighter than our lit material colour: distance from white x 0.45 (rme M601 ducts 190 / 177 vs
         # 85 / 61; rst_basic S001 piles 210 vs 155, pile cap 160 vs 89)
         png = lighten_png(png, k)
