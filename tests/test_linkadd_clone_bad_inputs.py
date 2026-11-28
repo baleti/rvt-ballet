@@ -19,3 +19,9 @@ def test_missing_output_dir(tmp_path):
     s = tmp_path / 's.rvt'; s.write_bytes(b'x')
     r = run(tmp_path, s, tmp_path / 'nodir' / 'o.rvt')
     assert r.returncode == 1 and 'REFUSED' in r.stdout and not (tmp_path / 'nodir').exists()
+def test_2021_2023_layout_refused_with_clear_message(tmp_path):
+    import pytest
+    s = os.path.expanduser('~/c5x-link/fl/la23_noop.rvt')
+    if not os.path.exists(s): pytest.skip('local Revit-made 2023 file absent')
+    o = tmp_path / 'o.rvt'; r = run(tmp_path, s, o)
+    assert r.returncode == 1 and '4-byte element-id partition layout' in r.stdout + r.stderr and not o.exists()

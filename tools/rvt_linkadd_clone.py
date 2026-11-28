@@ -45,6 +45,7 @@ def lists(j, W=8):
     return H, R, Z, o1, o2
 pa = pnum(a.before)
 part = cat(rvtw.Stream(olefile.OleFileIO(a.before).openstream('Partitions/' + pa).read()).payload)
+if not (int.from_bytes(part[:8], 'little') < 2 ** 31 and int.from_bytes(part[8:12], 'little') < 4096): sys.exit('REFUSED: this file uses the 4-byte element-id partition layout of Revit 2021-2023; link add is implemented for the 8-byte layout (2024, 2026) only; nothing written')
 H, R, Z, OFF1, OFF2 = lists(part)
 I1, I2 = a.inst, a.inst + 1
 for k in (I1, I2):
