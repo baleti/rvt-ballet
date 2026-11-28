@@ -295,8 +295,8 @@ def fill_twin_type(exp, par):
     that id is the twin. Returns a new list; other expectations unchanged."""
     out = []
     for e in exp:
-        if e.get('kind') == 'param' and e.get('type') == 'Changed' and e.get('name') == 'Type' and not isinstance(e.get('twin_type'), int):
-            v = par.get((int(e['eid']), 'Type'))
+        if e.get('kind') == 'param' and e.get('type') == 'Changed' and e.get('name') in ('Type', 'Family and Type') and not isinstance(e.get('twin_type'), int):
+            v = par.get((int(e['eid']), e['name']))      # 'Family and Type' (title block 2024 rt_ours, item 196) is the same type reference
             m = re.fullmatch(r'(?:eid:)?(\d+)', str(v[1]).strip()) if v and v[0] == 'ElementId' else None      # readback form 'value=eid:589760'
             if m: e = dict(e, twin_type=int(m.group(1)))
         out.append(e)

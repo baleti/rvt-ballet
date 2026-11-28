@@ -16,3 +16,7 @@ def test_other_cases_unchanged():
     keep = [{'kind': 'param', 'eid': 588559, 'name': 'Type', 'type': 'Changed', 'twin_type': 7}, {'kind': 'param', 'eid': 588559, 'name': 'Mark', 'type': 'Changed'}, {'kind': 'move', 'eid': 1, 'd': [1, 0, 0]}]
     assert J.fill_twin_type(keep, PAR) == keep
     assert J.fill_twin_type([{'kind': 'param', 'eid': 5, 'name': 'Type', 'type': 'Changed'}], PAR) == [{'kind': 'param', 'eid': 5, 'name': 'Type', 'type': 'Changed'}]
+
+def test_family_and_type_name():
+    par = X.parse_par('RB 1363537|Family and Type storage=ElementId value=eid:1363600 shown=x')
+    assert J.twin_string(J.fill_twin_type([{'kind': 'param', 'eid': 1363537, 'name': 'Family and Type', 'type': 'Changed'}], par)) == 'chtype|1363537|1363600'
