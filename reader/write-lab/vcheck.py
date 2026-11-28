@@ -472,6 +472,22 @@ def frames(info):
             pos.append(q)
         out.append((k,x1,x2,len(pos),len(raw)-hs*x1))
     return out
+def reencoded_streams(fpath,spath):
+    """c3x-opusdiag 2026-11-28: paged streams whose stored bytes differ from the seed although the payload is identical: re-encoded
+    without an edit (wledit zeroed the last page's spare data bits, so its parity changed; Revit's own save keeps such streams
+    byte-identical). ecc.check passes both versions, so only this comparison sees it."""
+    import cfb, rvtw
+    A={n:bytes(x.data) for n,x in cfb.CFB(open(fpath,'rb').read()).streams().items()}
+    B={n:bytes(x.data) for n,x in cfb.CFB(open(spath,'rb').read()).streams().items()}
+    out=[]
+    for n in sorted(set(A)&set(B)):
+        a,b=A[n],B[n]
+        if a==b or len(a)<137 or a[:2]==b'\x1f\x8b' or a[:5]==b'<?xml': continue
+        try:
+            if rvtw.Stream(a).payload==rvtw.Stream(b).payload: out.append(n)
+        except Exception: pass
+    return out
+
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('file'); ap.add_argument('--seed'); ap.add_argument('--manifest'); ap.add_argument('--quiet',action='store_true'); a=ap.parse_args()
     _c,_S0=load(a.file)
@@ -495,6 +511,11 @@ def main():
             _sm={(x[0],x[1]) for x in _fr.mismatches(a.seed)}; _mm=[x for x in _mm if (x[0],x[1]) not in _sm]
         if _mm: E('%d frames disagree with the payload-derived model (piece code / X1 / X2 stale; c5x-opusdiag 2026-11-22), e.g. %s'%(len(_mm),_mm[:2]))
     except ImportError: W('rvt_frames_regen not importable: frame model skipped')
+    if a.seed:
+        try:
+            _re=reencoded_streams(a.file,a.seed)
+            if _re: W('%d stream(s) re-encoded without a content change (page spare bits / parity differ from the seed; Revit keeps them byte-identical): %s'%(len(_re),_re[:4]))
+        except Exception as _x: W('re-encode check skipped: %s'%str(_x)[:80])
     if a.seed and not os.environ.get('VCHECK_NO_TRIPLE'):
         # c5x-opusdiag 2026-11-22: a NEW element's ElemTable increment f0 must be one the seed already uses in the partition that holds
         # the record. Layout hygiene only: cases30 showed it is NOT what makes Revit 2025 drop the fp25 fill pattern.
