@@ -13,7 +13,7 @@ Gates on the copy before it is renamed into place: header parents check, write-l
 Revit 2024 single-partition files use the IN-PLACE variant (VM cases69b tc24n, 0/10154 untouched differ): the Family is patched
 in its only partition, no row change, no new episode.
 OFF by default: RVTBALLET_DUP_OWNER_TYPE=1 enables it; Revit 2024 (single partition) and 2025 (multi-partition) only."""
-import os, re, subprocess, sys, tempfile, argparse, shutil
+import json, os, re, subprocess, sys, tempfile, argparse, shutil
 WL = os.path.expanduser('~/rvt-research/write-lab'); HERE = os.path.dirname(os.path.abspath(__file__))
 def refuse(msg): sys.exit('REFUSED: %s; nothing written' % msg)
 ap = argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('eid', type=int); ap.add_argument('name')
@@ -47,7 +47,17 @@ try:
     if a.first_id: cmd += ['--first-id', str(a.first_id)]
     r = subprocess.run(cmd, capture_output=True, text=True, cwd=WL)
     if r.returncode or not os.path.exists(s1): refuse('cascade builder: %s' % (r.stdout + r.stderr).strip().splitlines()[-1:])
-    if inplace: os.replace(s1, s2)
+    vargs = []
+    if inplace:
+        # 2024 in place: the Family absorbed-set record is patched in its only copy (VM cases69b tc24n); declare exactly that id as edited
+        # so vcheck still compares every OTHER seed record byte for byte (without it the gate refused the VM-proven layout)
+        famm = re.search(r'^family (\d+)$', r.stdout, re.M)
+        if not famm: refuse('cascade builder reported no Family')
+        nidm = re.search(r'new ids \[([^\]]*)\]', r.stdout)
+        if not nidm: refuse('cascade builder reported no new ids')
+        # vcheck with a manifest also requires the EXACT set of new ids (any non-reserved key lists them)
+        mf = os.path.join(tmp, 'manifest.json'); json.dump({'edited': [int(famm.group(1))], 'new': [[int(x)] for x in nidm.group(1).split(',')]}, open(mf, 'w')); vargs = ['--manifest', mf]
+        os.replace(s1, s2)
     else:
       fam = re.search(r'superseding copies \[(\d+)', r.stdout)
       if not fam: refuse('cascade builder reported no superseding Family copy')
@@ -57,12 +67,14 @@ try:
     import rvt_parents_check as _pc
     bad = _pc.check(a.seed, s2)[1]
     if bad: refuse('new element header parents invalid (%s)' % '; '.join('%d: %s' % b for b in bad[:3]))
-    v = subprocess.run([sys.executable, os.path.join(WL, 'vcheck.py'), '--seed', a.seed, s2], capture_output=True, text=True, cwd=WL)
+    v = subprocess.run([sys.executable, os.path.join(WL, 'vcheck.py'), '--seed', a.seed, s2] + vargs, capture_output=True, text=True, cwd=WL)
     if 'RESULT PASS' not in v.stdout: refuse('offline validator: %s' % [l for l in v.stdout.splitlines() if l.startswith(('FAIL', 'RESULT'))][:4])
     sys.path[:0] = [os.path.expanduser('~/rvt-research')]; os.environ['RVT_GEOM'] = '1'
     import rvt_geometry as G
     if not G.file_geometry_index(s2): refuse('output does not read back')
     os.replace(s2, a.out)
-    print('ok', a.out, (r.stdout.strip().splitlines() or [''])[-1])
+    nid = re.search(r'new ids (\[[^\]]*\])', r.stdout)
+    fm = re.search(r'^family (\d+)$', r.stdout, re.M)
+    print('ok', a.out, 'new ids', nid.group(1) if nid else '?', 'family', fm.group(1) if fm else '?')
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
