@@ -25,4 +25,18 @@ class T(unittest.TestCase):
                 self.assertIn('does not show this stored value', str(cm.exception))
         for e, p, k, v in ALLOW:
             with self.subTest(allow=(e, p)): edit._set_num_by_pid(ed, edit.validate_op({'op': 'set_num', 'eid': e, 'param': p, 'kind': k, 'value': v}))
+H = os.path.expanduser('~/rvt-research/corpus/2026/54_Snowdon_Towers_Sample_HVAC.rvt')
+class TH(unittest.TestCase):
+    def test_hvac(self):      # c3x-opusjudge 245: room heat gain / specified loads shown from the space type, material Lightweight not exposed
+        if not os.path.exists(H): self.skipTest('sample not present')
+        from rvtballet import edit
+        for p in (edit.EL, edit.WL, os.path.expanduser('~/rvt-research')):
+            if p not in sys.path: sys.path.insert(0, p)
+        os.environ.setdefault('RVT_GEOM', '1'); import rvtedit
+        ed = rvtedit.Edit(H)
+        if not hasattr(ed, 'src'): ed.src = open(H, 'rb').read()
+        for e, p, k, v in ((1410856, 'Specified Lighting Load', 'Double', 10.0), (1410856, 'Sensible Heat Gain per person', 'Double', 1.0), (18435, 'Lightweight', 'Int', 1)):
+            with self.subTest(refuse=(e, p)):
+                with self.assertRaises(edit.EditError) as cm: edit._set_num_by_pid(ed, edit.validate_op({'op': 'set_num', 'eid': e, 'param': p, 'kind': k, 'value': v}))
+                self.assertIn('does not show this stored value', str(cm.exception))
 if __name__ == '__main__': unittest.main()
