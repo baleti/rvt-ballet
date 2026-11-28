@@ -2015,9 +2015,12 @@ def _delete(ed, eid):
             _cl = lambda x: tr(x)[2]['class']      # c6x-rvtwrite 136c (ESCAPE): Snowdon Electrical 2024 Floor 1484949: delete_floor's dependents included DBViewPlan 1391061 (8 ids) while Viewer, SunAndShadowSettings, Viewport and SketchGrid still named it (34 raw-dangling). Revit's own cascade for a view that depends on a floor is unverified: refuse
             _v = [i for i in ids if int(i) != int(eid) and (_cl(i).startswith('DBView') or _cl(i) in ('Viewport', 'Viewer'))]
             if _v: raise EditError('floor %d: its delete set contains view(s) %s that other elements (viewport, viewer, sun settings) still name; deleting them would leave dangling references; nothing was changed' % (eid, _v[:5]))
-            ed.g.e.trace = tr0; ed.delete = d0; return d0(*ids)      # no cache once records change
+            ed.g.e.trace = tr0; ed.delete = d0
+            _f = sorted(_orphan_followers(ed, ids) - {int(i) for i in ids}); _extra.extend(_f)      # radial dims / warnings whose refs all go (twin opm_fldelw25_935216)
+            return d0(*(list(ids) + _f))      # no cache once records change
+        _extra = []
         ed.g.e.trace = tr; ed.delete = dele
-        try: return list(ed.delete_floor(eid))
+        try: _r = list(ed.delete_floor(eid)); return sorted(set(_r) | set(_extra))
         finally: ed.g.e.trace = tr0; ed.delete = d0
     if cls.startswith('DBView') and cls not in ('DBViewType',) and _is_sheet(ed, eid): cls = 'DBDrawing'      # c1x-rvtdel 132: a sheet can read as DBViewDrafting; it is a sheet when some Viewport names it in m_dbDrawingId or m_ownerDBViewId
     if cls.startswith('DBView') and cls not in ('DBViewType',):
@@ -2070,6 +2073,15 @@ def _delete(ed, eid):
                 m = [l for l in ed.g.e.trace(i)[3] if l[1] == 'Viewport.m_dbViewId']; v = int(_re.search(r'\d+', str(m[0][4])).group(0))
                 if v not in ids and v < 2**40 and any(l[1] == 'DBView.m_sheetViewportElemId' for l in ed.g.e.trace(v)[3]): un.append(v)
         ivs = [i for i in allids if cl(i) == 'InitialViewSettings' and any(l[1] == 'InitialViewSettings.m_initialViewId' and int(_re.search(r'\d+', str(l[4])).group(0)) == int(eid) for l in ed.g.e.trace(i)[3])]
+        _gone = set(int(x) for x in ids); _pt = _re.compile(r'EID\((\d+)\)')      # c7x-opusmoves 2026-11-28 (ESCAPE, j68): HVAC 2024 sheet 1363532 was accepted as 18 ids while ViewSheetSets 1365990/1521819 still listed the deleted DBDrawing 1363535 (Revit drops it from the set; not reproduced). Net over EVERY deleted id, not only the sheet's own; the fields this branch rewrites (un-placed views' m_sheetViewportElemId, InitialViewSettings) are excluded
+        _left2 = []
+        for k2, r2 in _xc.get_x(ed.src)['recs'].items():
+            i2 = int(k2[0])
+            if i2 in _gone or k2[1] in ('InitialViewSettings', 'ScheduleInstanceBaseOnSheetsTracker'): continue
+            t2 = str(r2.get('fields'))
+            if i2 in un: t2 = _re.sub(r"'m_sheetViewportElemId': EID\(\d+\)", '', t2)
+            if _gone & set(int(x) for x in _pt.findall(t2)): _left2.append((i2, k2[1]))
+        if _left2: raise EditError('element %d: surviving record(s) %s still name elements of the sheet delete set (Revit removes or rewrites those, e.g. drops the drawing from a ViewSheetSet); this editor does not reproduce that; nothing was changed' % (eid, _left2[:5]))
         ed.delete(*ids)
         for v in un: ed.set_field(v, 'DBView.m_sheetViewportElemId', b'\xff' * 8, '8s')
         for i in ivs: ed.set_field(i, 'InitialViewSettings.m_initialViewId', b'\xff' * 8, '8s')
@@ -2077,7 +2089,26 @@ def _delete(ed, eid):
     if cls == 'FamilyInstance' and os.environ.get('RVTBALLET_DELETE_TRACKED') == '1':
         _t = _delete_tracked_column(ed, eid)
         if _t is not None: return _t
-    ids = ed.owned_set(eid); ed.delete(*ids); _dangling_net(ed, eid, ids); return list(ids)
+    ids = ed.owned_set(eid); ids = sorted(set(ids) | _orphan_followers(ed, ids)); ed.delete(*ids); _dangling_net(ed, eid, ids); return list(ids)
+
+
+def _orphan_followers(ed, ids):
+    """elements Revit deletes because EVERY element they reference is in the delete set (c2x-opusmoves 2026-11-27, Revit twins
+    opm_fldelw25_935216 = Snowdon Structural 2025 floor 935216: + PostedWarningElem 935542 (m_ids [floor]) + RadialDims 935540/935541
+    (GeomRef.m_elemId = one sketch curve each); opm_rmdel25_302644: room warning). Only these two classes and only when all their
+    references go; a warning or radial dimension that also names a survivor is left for _dangling_net to refuse."""
+    import re as _re, rvt_xcache as _xc
+    gone = {int(i) for i in ids}; out = set(); num = lambda t: {int(x) for x in _re.findall(r'EID\((\d+)\)', t)}
+    for k, r in _xc.get_x(ed.src)['recs'].items():
+        c = k[1]; i = int(k[0])
+        if i in gone or c not in ('PostedWarningElem', 'RadialDim'): continue
+        s = str(r.get('fields'))
+        if c == 'PostedWarningElem':
+            m = _re.search(r"'m_(?:room)?[iI]ds': \[([^\]]*)\]", s); refs = num(m.group(1)) if m else set()
+        else: refs = {int(x) for x in _re.findall(r"'m_elemId': EID\((\d+)\)", s)}
+        refs = {x for x in refs if not _noid(x)}
+        if refs and refs <= gone: out.add(i)
+    return out
 
 
 def _dangling_net(ed, eid, ids):
