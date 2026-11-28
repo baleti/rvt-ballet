@@ -41,4 +41,15 @@ class T(unittest.TestCase):
         self.assertEqual(self._apply(HV, 1379030, param='Slot Width', value=0.2), 'ACCEPTED')
 
 
+    def test_placed_types_refused_2025_2026(self):      # c3x-opusjudge 2026-11-28 (item 208): the guard is year-independent; same Autodesk Snowdon samples in 2025 and 2026
+        n = 0
+        for y in (2025, 2026):
+            for pat, eid, prm, v in (('*Snowdon*Structural*', 605926, 'h', 3.0), ('*Snowdon*HVAC*', 1379030, 'Slot Width', 0.2)):
+                f = (glob.glob(os.path.expanduser('~/rvt-research/corpus/%d/%s.rvt' % (y, pat))) or [''])[0]
+                if not f: continue
+                r = self._apply(f, eid, param=prm, value=v); n += 1
+                self.assertTrue(r.startswith('REFUSED') and 'placed element' in r, (y, eid, r[:200]))
+        if not n: self.skipTest('no 2025/2026 samples')
+
+
 if __name__ == '__main__': unittest.main()
