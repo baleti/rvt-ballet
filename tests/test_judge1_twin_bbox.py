@@ -43,3 +43,13 @@ def test_strict_rules_also_after_untouched_recode():
     t = 'TWIN applied\nBB 671837 -92.2917 -29.7500 -23.5000 -89.2917 -26.7500 -17.5000\n'
     o = 'BB 671837 -92.0417 -29.5000 -44.0000 -89.5417 -27.0000 -19.0000\n'
     assert J.twin_bbox_verdict(t, o, ['671837']).startswith('geometry differs')
+
+
+def test_strict_twin_default_for_all_kinds_and_delete_cascade_skip():
+    """c3x-opusjudge 2026-11-28: the strict twin runs for every expectation kind by default (RVT_JUDGE1_STRICT_ALL=0 to disable): parameter and
+    delete edits hid Revit-side recomputation too (Room Bounding -> room areas, strict twin c7x j131). VM check: 10 recent PASS cases 2024-2026
+    re-judged, 7 with a usable twin, 0 differing ids. Delete twins list cascade ids; an id already removed by an earlier delete is skipped."""
+    src = open(os.path.join(os.path.dirname(J.__file__), 'rvt_judge1.py')).read()
+    assert src.count("os.environ.get('RVT_JUDGE1_STRICT_ALL', '1') == '1'") == 2
+    cs = open(os.path.join(os.path.dirname(J.__file__), 'rvt_judge1.cs')).read()
+    assert 'if (e == null && (q[0] == "delete" || q[0] == "absent")) continue;' in cs

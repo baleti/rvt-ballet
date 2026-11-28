@@ -51,7 +51,7 @@ try {
       foreach (var it0 in twin.Split(new[] { (char)30 }, System.StringSplitOptions.RemoveEmptyEntries)) { var q0 = it0.Split('|'); if (q0[0] != "move") continue; var k0 = q0[2] + "|" + q0[3] + "|" + q0[4]; if (!mvGroups.ContainsKey(k0)) mvGroups[k0] = new List<ElementId>(); mvGroups[k0].Add(new ElementId((__IDT__)long.Parse(q0[1]))); }
       foreach (var it in twin.Split(new[] { (char)30 }, System.StringSplitOptions.RemoveEmptyEntries)) {
         var q = it.Split('|'); var e = d.GetElement(new ElementId((__IDT__)long.Parse(q[1])));
-        if (e == null) throw new Exception("twin element missing " + q[1]);
+        if (e == null && (q[0] == "delete" || q[0] == "absent")) continue; if (e == null) throw new Exception("twin element missing " + q[1]);      // c3x-opusjudge 2026-11-28: a cascade id already deleted with an earlier delete of the same twin
         if (q[0] == "move") { var k1 = q[2] + "|" + q[3] + "|" + q[4]; if (mvDone.Contains(k1)) continue; mvDone.Add(k1);
           var v1 = new XYZ(double.Parse(q[2], System.Globalization.CultureInfo.InvariantCulture), double.Parse(q[3], System.Globalization.CultureInfo.InvariantCulture), double.Parse(q[4], System.Globalization.CultureInfo.InvariantCulture));
           if (mvGroups[k1].Count == 1) ElementTransformUtils.MoveElement(d, e.Id, v1); else ElementTransformUtils.MoveElements(d, mvGroups[k1], v1); }
