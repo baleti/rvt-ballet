@@ -80,6 +80,8 @@ _WL3 = {'Witness Line Extension', 'Witness Line Gap to Element', 'Witness Line L
 DIMSTYLE_UNEXPOSED = {0: {'Center Mark Size'}, 1: {'Center Mark Size'}, 2: _WL3, 9: _WL3, 4: _SPOT_HIDDEN, 5: _SPOT_HIDDEN, 8: _SPOT_HIDDEN}      # c3x-opusjudge 243 (Revit 2026 VM judge1 readback census, Autodesk Structural 2026, one style per m_dimensionStyleType: 0 linear 578740, 1 angular 578664, 2 radial 19034, 9 diameter 247166, 4/5/8 spot 11807/68707/155083): stored Doubles Revit reports 'parameter missing' for on that style kind; a write there is accepted yet has no visible effect. Style kinds not in this table: only DIMSTYLE_UNMEASURED_OK is written
 DIMSTYLE_UNMEASURED_OK = {'Width Factor'}
 _MAT_STRUCT_HIDDEN = {'Bending', 'Shear perpendicular to grain', 'Shear parallel to grain', 'Compression perpendicular to grain', 'Compression parallel to grain', 'Resistance calculation strength', 'Reduction factor for shear', 'Minimum tensile strength', 'Minimum yield stress', 'Shear strength modification', 'Shear reinforcement yield stress', 'Bending reinforcement', 'Concrete compression', 'Lightweight'}
+STRING_CLASS_UNEXPOSED = {'PropertySetLibrary': None, 'MaterialElem': {'Subclass', 'Grade', 'Species'}}      # c3x-opusjudge 247 (Revit 2026 judge1 readback census of 177 stored strings, one element per class, Autodesk Structural 2026): PropertySetLibrary 142/142 and material Subclass/Grade/Species are 'parameter missing' in Revit; set_string accepted them with no visible effect. None = every parameter of the class
+STRING_NAME_DERIVED = {'Assembly Description'}      # read-only in Revit (from the Assembly Code table): StairsType 253391 stores 'Stair Construction', Revit shows ''
 _ROOM_COMPUTED = {'Sensible Heat Gain per person', 'Latent Heat Gain per person', 'Total Heat Gain per person', 'Area per Person', 'Specified Lighting Load', 'Specified Power Load'}      # c3x-opusjudge 245 (Revit 2026 readback, Autodesk HVAC 2026 room 1410856, occupancy 'By Space Type'): stored 0 shown 250/200/450 Btu and 308 SF from the space type; stored 161/209 shown 0 W
 CLASS_UNEXPOSED = {'PropertySetLibrary': None, 'MaterialElem': _MAT_STRUCT_HIDDEN, 'SpanDirectionSymbol': {'Left', 'Right', 'Top', 'Bottom'}, 'BeamSystemTag': {'Left', 'Right'}, 'SpotElevation': {'Leader'}, 'LeaderStyle': {'Heavy End Pen Weight'}, 'RoomElem': _ROOM_COMPUTED}      # c3x-opusjudge 244 (Revit 2026 VM judge1 readback census of 1017 stored built-in values, first element of each of 289 classes, Autodesk Structural 2026): stored values Revit does not show on that class ('parameter missing': PropertySetLibrary 839/839, material structural leftovers 13 names that PropertySetElement does show; tag/symbol extents) or shows from another field (SpotElevation Leader stored 1 shown No; LeaderStyle Heavy End Pen Weight stored 1 shown 7). None = every parameter of the class. A write there is accepted yet has no visible effect
 
@@ -1859,6 +1861,8 @@ def _set_string_by_pid(ed, o):
         if os.environ.get('RVTBALLET_CREATE_ASTRING') == '1' and o.get('pid') is None and o.get('param') in _CREATE_BIP and not o.get('expect'): _create_astring(ed, o); return      # opt-in, default stays a refusal
         raise
     log = ed.g.e.trace(o['eid'])[3]
+    _scls = ed.g.e.trace(o['eid'])[2].get('class') or ''; _scu = STRING_CLASS_UNEXPOSED.get(_scls, ())
+    if _scu is None or o.get('param') in _scu or o.get('param') in STRING_NAME_DERIVED: raise EditError('parameter %r is stored on element %d (%s) but Revit does not show this stored text (it is hidden on that kind of element or derived, measured in Revit 2026): the edit would be accepted yet have no effect; nothing was changed' % (o.get('param') or pid, o['eid'], _scls))
     for k, l in enumerate(log):
         if l[1] == 'ParamValueAString.m_paramId' and _eid_val(l[4]) == pid:
             # the value entry is the one whose bytes are CONTIGUOUS with this id entry (directly after, else directly before): never 'the nearest value' (that picked the neighbouring parameter)
@@ -2111,6 +2115,7 @@ def _delete(ed, eid):
         for s_, h_ in _sh.items(): ed.g.replace_existing(s_, hdr=h_)
         for v, _fl in _vss: (_drop_tracker_entry if _fl == 'TRACKER' else _drop_from_sheet_set)(ed, v, _gone, *([] if _fl == 'TRACKER' else [_fl]))
         for v in un: ed.set_field(v, 'DBView.m_sheetViewportElemId', b'\xff' * 8, '8s')
+        VP_UNPLACED.extend(int(v) for v in un if int(v) not in VP_UNPLACED)      # c7x-opusmoves: the save path declares the un-placed views only when their readout change is exactly the sheet readouts going empty (save._sheet_unplace_only), as for a single viewport delete
         for i in ivs: ed.set_field(i, 'InitialViewSettings.m_initialViewId', b'\xff' * 8, '8s')
         return ids
     if cls == 'FamilyInstance' and os.environ.get('RVTBALLET_DELETE_TRACKED') == '1':

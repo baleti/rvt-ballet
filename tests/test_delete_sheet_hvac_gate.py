@@ -4,7 +4,7 @@ import os, sys, asyncio, tempfile, hashlib, shutil, json, sqlite3
 _T = tempfile.mkdtemp(); os.environ['SAVEGATE_JOURNAL'] = _T + '/j'; os.environ['SAVEGATE_CACHE'] = _T + '/c'; os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
 os.environ['RVTBALLET_ALLOW_OVERWRITE'] = '1'; os.environ['RVTBALLET_ENABLE_DELETE'] = '1'; json.dump({'rvt': {'2024': 'open', '2026': 'open'}}, open(_T + '/gate.json', 'w')); os.environ['SAVEGATE_GATE'] = _T + '/gate.json'
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, HERE)
-SRC = os.path.expanduser('~/c3x-tmp-port5/hvac2024.rvt'); EID = 1363532
+SRC = os.path.expanduser(os.environ.get('SHEET_SRC', '~/c3x-tmp-port5/hvac2024.rvt')); EID = int(os.environ.get('SHEET_EID', '1363532')); NDEL = int(os.environ.get('SHEET_NDEL', '18'))      # env: same check on another sheet (c7x-opusmoves: Structural 2024 921485, 24 ids)
 from rvtballet import server, save
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 async def run():
@@ -24,7 +24,7 @@ async def run():
             if r.status != 200: print(name, 'refused at save', r.status, j.get('code'), json.dumps(j)[:3000]); assert sha(src) == h0, 'refused save changed the file'
             else:
 
-                print(name, 'saved, unexpected diffs', j['verify']['n_unexpected']); assert j['verify']['n_unexpected'] == 0 and j['verify']['objects_src'] == j['verify']['objects_out'], j['verify']
+                print(name, 'saved, unexpected diffs', j['verify']['n_unexpected']); assert j['verify']['n_unexpected'] == 0 and j['verify']['objects_src'] - j['verify']['objects_out'] == NDEL, j['verify']      # c7x-opusmoves 2026-11-28: a delete removes objects (Revit's own delete of this sheet = 18 ids); the equal-count assertion came from the link test
                 assert j.get('backup') and sha(j['backup']) == h0, 'backup is not the original'; assert sha(src) != h0
                 if os.environ.get('KEEP_DIR'): shutil.copy(src, os.path.join(os.environ['KEEP_DIR'], name + '.rvt'))
                 r = await c.post('/api/m/m/restore', json={'n': 0, 'confirm': True}); assert r.status == 200, await r.text(); assert sha(src) == h0, 'restore not byte-identical'

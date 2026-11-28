@@ -907,7 +907,8 @@ def _pending_core(ss, mid, d, new_bytes, manifest, light=False):
     _declare_bucket0(mf)
     if _ed.VP_UNPLACED and not light:      # c6x-opusyears: the view of a deleted Viewport leaves its sheet; declare it ONLY when its reader change is exactly the sheet readouts going empty
         _g = lambda x: (x.get('params', x) if isinstance(x, dict) else {}); _a, _b = _read_params(d.buf), _read_params(nb); _dl = {int(str(x).replace('el:', '')) for x in deleted}
-        echoes = list(echoes) + [v for v in _ed.VP_UNPLACED if v not in _dl and v in _a and v in _b and _g(_a[v]) != _g(_b[v]) and _sheet_unplace_only(_g(_a[v]), _g(_b[v]), True, v)]
+        _cand = set(_ed.VP_UNPLACED) | ({v for v in _a if v in _b and v not in _dl} if _ed.ROOM_HOLDERS or _ed.HDR_DROPS else set())      # c7x-opusmoves: a SHEET delete un-places several views and their related elements (HVAC 2024 1363532: 1363465/1363468 readouts only); every survivor whose change is exactly the sheet readouts going empty is declared, as the delete drift check (_sheet_unplace_only) already accepts
+        echoes = list(echoes) + sorted(v for v in _cand if v not in _dl and v in _a and v in _b and _g(_a[v]) != _g(_b[v]) and _sheet_unplace_only(_g(_a[v]), _g(_b[v]), True, v))
     if echoes: mf['modified'] = sorted(set(mf['modified']) | {'el:%d' % i for i in echoes}); ss.derived[mid] = len(echoes)
     else: ss.derived.pop(mid, None)
     return nb, mf
