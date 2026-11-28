@@ -27,3 +27,12 @@ def test_present_id_counts_for_add_check():
 def test_getelement_missing_line_is_not_present():
     code, why = J.verdict(_doc(EH), _doc(EH, loc=X.parse_loc('RB 500 missing')), [], {500}, emit=lambda *a: None)
     assert code == 1 and 'ADD: expected new element' in why, why      # parse_loc maps a missing id to None: must not count as present
+def test_declared_ids_are_probed_by_id():
+    loc, _ = J.ids_for([], {500, 501, 0})
+    assert loc == ['500', '501']
+    assert J.ids_for([], set(range(1, 200)))[0] == []      # over the cap: not probed (delete cases list hundreds of internal rows)
+def test_control_missing_line_keeps_add_check():
+    # the control's probe of a new id prints 'RB 500 missing' (None): it must not count as 'existed before', else the ADD check is skipped
+    ctl = _doc(EH, loc=X.parse_loc('RB 500 missing'))
+    assert J.verdict(ctl, _doc(EH, loc=X.parse_loc('RB 500 missing')), [], {500}, emit=lambda *a: None)[0] == 1
+    assert J.verdict(ctl, _doc(EH, loc=X.parse_loc('RB 500 loc=noloc')), [], {500}, emit=lambda *a: None)[0] == 0

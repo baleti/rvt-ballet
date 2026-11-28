@@ -3,6 +3,7 @@ Before: the record pointed at the new type but ElementParents m_deletion / m_app
 (2020 Autodesk Residential door 147540: 59780 kept after the change to 59772), so deleting or purging the old, now unused
 type would delete the instance with it. Synthetic test of _hdr_swap_id, plus the real door when the local sample exists."""
 import os, struct, subprocess, sys, tempfile
+os.environ['RVTBALLET_CHANGETYPE_RESEARCH'] = '1'      # change_type is research-only since 2026-11-28 (stale geometry, VM); this test exercises the op's own guards/machinery
 import pytest
 
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -45,7 +46,7 @@ SRC = os.path.expanduser('~/rvt-research/corpus/2020/20_Residential_Sample_Proje
 
 @pytest.mark.skipif(not os.path.exists(SRC), reason='local Autodesk Residential 2020 sample not present')
 def test_real_door_header_follows_type():
-    env = dict(os.environ, RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ENABLE_CHANGETYPE='1', RVTBALLET_CHANGETYPE_ANY_YEAR='1', RVTBALLET_CHANGETYPE_DERIVED_INST='1', RVTBALLET_CHANGETYPE_HOSTED='1')
+    env = dict(os.environ, RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ENABLE_CHANGETYPE='1', RVTBALLET_CHANGETYPE_ANY_YEAR='1', RVTBALLET_CHANGETYPE_DERIVED_INST='1', RVTBALLET_CHANGETYPE_JOINED='1', RVTBALLET_CHANGETYPE_HOSTED='1')
     code = ("import sys,os; sys.path.insert(0,%r); sys.path.insert(0,os.path.expanduser('~/rvt-research/write-lab')); sys.path.insert(0,%r)\n"
             "from rvtballet import edit; import rvtgen, rvt_parents_check as P\n"
             "nb=edit.apply(open(%r,'rb').read(),[edit.validate_op({'op':'change_type','eid':147540,'type_eid':59772})]); o=%r; open(o,'wb').write(nb)\n"

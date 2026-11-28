@@ -1,5 +1,6 @@
 """c3x-rvtdiff: change_type to a derived/surrogate FamilySymbol (FamilySymbol.m_masterId set, empty name) must be refused: Revit 2024 API ChangeTypeId rejected 1379181 -> 1530089 on the HVAC sample ('type not valid for this element'). Fails without the m_masterId gate."""
 import os, sys
+os.environ['RVTBALLET_CHANGETYPE_RESEARCH'] = '1'      # change_type is research-only since 2026-11-28 (stale geometry, VM); this test exercises the op's own guards/machinery
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; os.environ['RVTBALLET_ENABLE_CHANGETYPE'] = '1'
 d = os.path.expanduser('~/rvt-research/corpus/2024')

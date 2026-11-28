@@ -22,8 +22,11 @@ def sha(f):
         for b in iter(lambda: fh.read(1 << 20), b''): h.update(b)
     return h.hexdigest()
 
-def ids_for(exp):
-    loc = sorted({str(e['eid']) for e in exp if e['kind'] in ('move', 'rotate', 'absent', 'at', 'present') or (e['kind'] == 'param' and e.get('type') == 'Changed')}, key=int)      # c3x-opusjudge: a type change gets the location + BB readback
+def ids_for(exp, allowed=()):
+    # c3x-opusdiag 2026-11-28: every declared (allowed) id is also probed by GetElement, so an ADD of an API-hidden class (in no collector) is
+    # seen as present (VM cases66/67) without a hand-written 'present' expectation; capped so the guest script stays small (RVT_JUDGE1_PROBE_MAX)
+    _cap = int(os.environ.get('RVT_JUDGE1_PROBE_MAX', '64')); _al = sorted(i for i in allowed if isinstance(i, int) and i > 0)
+    loc = sorted({str(e['eid']) for e in exp if e['kind'] in ('move', 'rotate', 'absent', 'at', 'present') or (e['kind'] == 'param' and e.get('type') == 'Changed')} | ({str(i) for i in _al} if len(_al) <= _cap else set()), key=int)      # c3x-opusjudge: a type change gets the location + BB readback
     par = sorted({'%d|%s' % (e['eid'], e['name']) for e in exp if e['kind'] == 'param'})
     return loc, par
 
@@ -104,7 +107,7 @@ def verdict(c, o, exp, allowed, emit=print):
     if len(_cg) >= 3 and len(_og) == len(_cg) and _og[0] > max(set(a) | _decl) and all(k not in b or k in _decl for k in _cg) and any(k not in b for k in _cg):
         _gone = {k for k in _cg if k not in b}
         emit('load-time generated block of %d relocated to %d..%d (above a reserved id range), tolerated' % (len(_cg), _og[0], _og[-1])); only_b = only_b - set(_og); only_a = only_a - _gone; bad_a = only_a - allowed
-    pre = {k[0] if isinstance(k, tuple) else k for src in (c.get('par') or {}, c.get('loc') or {}) for k in src}      # c5x-opusyears: ids the CONTROL's own readback found existed before the edit (types are not in the EH dump: a Width Factor edit on a text type read as a dropped ADD)
+    pre = {k[0] if isinstance(k, tuple) else k for src in (c.get('par') or {}, {k: v for k, v in (c.get('loc') or {}).items() if v is not None}) for k in src}      # c3x-opusdiag 11-28: 'RB id missing' (None) is not 'existed before'      # c5x-opusyears: ids the CONTROL's own readback found existed before the edit (types are not in the EH dump: a Width Factor edit on a text type read as a dropped ADD)
     delete_only = bool(exp) and all(isinstance(x, dict) and x.get('kind') == 'absent' for x in exp)      # c3x-opusjudge 2026-11-22: a pure DELETE case's allowed list holds every id removed from the ElemTable, incl. internal rows Revit never lists (2026 sheet/schedule/view deletes failed as 'ADD ... silently dropped' with a clean file): no ADD inference there
     added_exp = set() if delete_only else {i for i in allowed - set(a) - pre if isinstance(i, int) and i > 0}; missing_new = added_exp - set(b); only_b = only_b - allowed      # (id 0 = a case-file slip, '0' written for an empty allowed field: 8 rows on 11-22 incl. of_fl2_v2/v3; never a new element) ADD: an allowed id absent from the control is an expected new element and must be present in the output
     # c3x-opusdiag 2026-11-28 (VM cases65/66, Revit 2025 Electrical sample): some classes are API-HIDDEN (a family's TextNoteAttributes 111032 and its
@@ -321,7 +324,7 @@ def judge_batch(cases, wd):
     os.environ.setdefault('RVT_WARM', '1')
     ctl = {}      # (year, orig sha) -> (loc ids, par items) union over the batch
     for c in cases:
-        c['osha'] = sha(c['orig']); loc, par = ids_for(c['exp']); k = (c['year'], c['osha'])
+        c['osha'] = sha(c['orig']); loc, par = ids_for(c['exp'], c['allowed']); k = (c['year'], c['osha'])
         u = ctl.setdefault(k, (set(), set())); u[0].update(loc); u[1].update(par)
     res = []; t_enq = time.time()
     with guest.vmlock() as lk:
@@ -368,7 +371,7 @@ def judge_batch(cases, wd):
             ctltxt[(year, osha)] = txt
             if txt and parse(txt)['opened']: open(cf, 'w').write(txt); index_control(CAC, year, osha, cshash, loc, par, cf)      # only a clean control is cached
         for c in cases:
-            loc, par = ids_for(c['exp']); ctl_t = ctltxt.get((c['year'], c['osha']))
+            loc, par = ids_for(c['exp'], c['allowed']); ctl_t = ctltxt.get((c['year'], c['osha']))
             if not ctl_t: res.append((c, 3, 'INFRA control produced no output')); continue
             t0 = time.time(); osha = sha(c['out'])
             txt = guest_run(guest, c['year'], c['out'], loc, par, 'j1o%s' % osha[:8], wd, ext=doc_ext(c['out'], c['orig']))

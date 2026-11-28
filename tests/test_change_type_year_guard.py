@@ -1,5 +1,6 @@
 """c1x-rvttype: change_type is Revit-verified on 2024/2026 only; other years must be refused before any element is touched (2022 / 2025 / 2020 samples), 2024 HVAC still works."""
 import os, sys
+os.environ['RVTBALLET_CHANGETYPE_RESEARCH'] = '1'      # change_type is research-only since 2026-11-28 (stale geometry, VM); this test exercises the op's own guards/machinery
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; os.environ['RVTBALLET_ENABLE_CHANGETYPE'] = '1'
 from rvtballet import edit

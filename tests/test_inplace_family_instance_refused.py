@@ -3,6 +3,7 @@ change_type on every year: Revit deletes or moves the in-place family with its i
 Autodesk 2020 Residential sample: instance 201267 owns symbol 201265. Before the guard, delete reached only the year gate and move the
 origin check (a coincidence: the guard must name the in-place reason). A normal furniture instance must not get this refusal."""
 import os, sys, glob, unittest
+os.environ['RVTBALLET_CHANGETYPE_RESEARCH'] = '1'      # change_type is research-only since 2026-11-28 (stale geometry, VM); this test exercises the op's own guards/machinery
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, R)
 S = (glob.glob(os.path.expanduser('~/rvt-research/corpus/2020/*Residential*.rvt')) or [''])[0]
 ENV = {'RVTBALLET_EDIT_BACKEND': 'rvtedit', 'RVTBALLET_ENABLE_DELETE': '1', 'RVTBALLET_ENABLE_CHANGETYPE': '1', 'RVTBALLET_CHANGETYPE_ANY_YEAR': '1'}

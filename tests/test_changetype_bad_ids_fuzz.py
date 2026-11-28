@@ -1,5 +1,6 @@
 """c3x-rvtdiff: change_type with garbage ids (0, -1, 2**63, 2**64-1, element of non-symbol class, instance as target) must raise EditError, never another exception and never return bytes (2024 HVAC)."""
 import os, sys
+os.environ['RVTBALLET_CHANGETYPE_RESEARCH'] = '1'      # change_type is research-only since 2026-11-28 (stale geometry, VM); this test exercises the op's own guards/machinery
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; os.environ['RVTBALLET_ENABLE_CHANGETYPE'] = '1'
 d = os.path.expanduser('~/rvt-research/corpus/2024')

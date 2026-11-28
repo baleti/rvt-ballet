@@ -9,6 +9,7 @@ def _mk(*a, **k):
     d = _mk0(*a, **k); _made.append(d); return d
 _tf.mkdtemp = _mk; atexit.register(lambda: [_sh.rmtree(d, ignore_errors=True) for d in _made])
 import os, sys
+os.environ['RVTBALLET_CHANGETYPE_RESEARCH'] = '1'      # change_type is research-only since 2026-11-28 (stale geometry, VM); this test exercises the op's own guards/machinery
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
 os.environ['RVTBALLET_ENABLE_CHANGETYPE'] = '1'; os.environ['RVTBALLET_CHANGETYPE_HOSTED'] = '1'
 os.environ.pop('RVTBALLET_CHANGETYPE_DERIVED_INST', None)
@@ -25,7 +26,7 @@ try:
 except edit.EditError as e:
     assert 'derived symbol 984678' in str(e), str(e)
     print('refused:', str(e)[:110])
-os.environ['RVTBALLET_CHANGETYPE_DERIVED_INST'] = '1'      # bypass reproduces the old behaviour (accepted)
+os.environ['RVTBALLET_CHANGETYPE_DERIVED_INST'] = '1'; os.environ['RVTBALLET_CHANGETYPE_JOINED'] = '1'      # bypass reproduces the old behaviour (accepted); 588559 is also joined with wall 586191
 out, _ = edit.apply_full(buf, [edit.validate_op({'op': 'change_type', 'eid': 588559, 'type_eid': 589760})])
 assert out != buf
 print('OK derived-instance change_type refused by default; bypass accepted (old behaviour)')

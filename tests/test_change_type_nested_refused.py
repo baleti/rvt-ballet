@@ -2,6 +2,7 @@
 Revit replaces the sub-instances with the new type's ones, a record-only type swap leaves the old ones. Autodesk Snowdon Facades 2024: window
 593273 (1 nested sub-instance; earlier change_type PASS rows on it, 593871 -> 341490, predate the strict twin). Fails before the guard (accepted)."""
 import os, sys, glob, unittest
+os.environ['RVTBALLET_CHANGETYPE_RESEARCH'] = '1'      # change_type is research-only since 2026-11-28 (stale geometry, VM); this test exercises the op's own guards/machinery
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, R)
 S = (glob.glob(os.path.expanduser('~/rvt-research/corpus/2024/*Snowdon*Facades*.rvt')) or [''])[0]
 ENV = {'RVTBALLET_EDIT_BACKEND': 'rvtedit', 'RVTBALLET_ENABLE_CHANGETYPE': '1'}

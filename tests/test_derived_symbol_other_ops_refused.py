@@ -1,5 +1,6 @@
 """c3x-rvtdiff audit: move/rotate/delete/set_string on a FamilySymbol (derived 1530089 and master 1379030, 2024 HVAC) are all refused."""
 import os, sys
+os.environ['RVTBALLET_CHANGETYPE_RESEARCH'] = '1'      # change_type is research-only since 2026-11-28 (stale geometry, VM); this test exercises the op's own guards/machinery
 sys.path.insert(0,'~/src/rvt-ballet')
 os.environ['RVTBALLET_ENABLE_DELETE']='1'; os.environ['RVTBALLET_EDIT_BACKEND']='rvtedit'; os.environ['RVTBALLET_ENABLE_CHANGETYPE']='1'
 d=os.path.expanduser('~/rvt-research/corpus/2024')

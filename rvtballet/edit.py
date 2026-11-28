@@ -837,6 +837,10 @@ def _set_link_override(ed, o):
 
 def _change_type(ed, o):
     """point a FamilyInstance at another FamilySymbol of the SAME family: overwrite FamilyInstance.m_masterSymbolId (8-byte ElementId) in the instance record. Refused unless the instance has that field, the target has FamilySymbol.m_familyId, and both families are equal (a symbol of another family would need a different geometry / host relation)"""
+    if os.environ.get('RVTBALLET_CHANGETYPE_RESEARCH') != '1':      # c3x-opusjudge 2026-11-28, VM proof (Revit 2024, Autodesk Structural sample)
+        raise EditError('change_type is refused: Revit does not regenerate the instance geometry on open, so a byte-level type change keeps the OLD type geometry '
+                        'under the new type name (instance bbox = unedited file, Revit ChangeTypeId twin differs; for non-derived 671837 even with both symbol ids '
+                        're-pointed, and joined elements such as a wall foundation are not recomputed). Change the type in Revit; nothing was changed')
     if os.environ.get('RVTBALLET_CHANGETYPE_ANY_YEAR') != '1':      # Revit-verified on 2024/2026 only (VM); other years were never gated
         import re as _re, cfb as _cfb
         try: fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
@@ -854,8 +858,12 @@ def _change_type(ed, o):
     mid = _field64(ed, o['type_eid'], 'FamilySymbol.m_masterId')      # surrogate/derived symbol: Revit API ChangeTypeId refused it (2024 HVAC: 1530089, m_masterId=1379030, empty name)
     if mid is not None and not _noid(mid) and os.environ.get('RVTBALLET_TEST_ALLOW_DERIVED_TYPE') != '1': raise EditError('type %d is a derived symbol of type %d (FamilySymbol.m_masterId set), not a user type: change_type refused (Revit rejects it)' % (o['type_eid'], mid))
     if os.environ.get('RVTBALLET_CHANGETYPE_NESTED') != '1': _change_type_nested_refuse(ed, o['eid'])      # research bypass only
-    _change_type_derived_inst_refuse(ed, o['eid'], cur)
+    sym = _change_type_derived_inst_refuse(ed, o['eid'], cur)
+    _change_type_joined_refuse(ed, o['eid'], cur)
     ed.set_field(o['eid'], 'FamilyInstance.m_masterSymbolId', o['type_eid'], fmt='<I' if _field_w(ed, o['eid'], 'FamilyInstance.m_masterSymbolId')[1] == 4 else '<Q')      # 4-byte id slot on 2020-2023
+    if sym is not None:      # c3x-opusjudge 2026-11-28 (VM, Structural 2024 671837): a non-derived instance draws its geometry from m_symbolId == the master; rewriting the master alone kept the OLD geometry (Revit bbox = control, twin differs)
+        import struct
+        ed._rec_edit(o['eid'], [(sym[0], sym[1], struct.pack('<Q' if sym[1] == 8 else '<I', o['type_eid']))])
     _hdr_follow(ed, o['eid'], cur, o['type_eid'], 'change_type')      # c3x-opusjudge 2026-11-23: header m_deletion/m_appearanceParents still named the OLD type (2020 Residential door 147540: 59780 kept after -> 59772); deleting/purging the old type would take the instance with it
 
 
@@ -866,14 +874,48 @@ def _change_type_derived_inst_refuse(ed, eid, cur):
     header m_deletion / m_appearanceParents). Rewriting only m_masterSymbolId leaves m_symbolId on derived symbol 984678 of the OLD
     type (its record references 588556): the instance keeps the old type's geometry under the new type's name. The VM judge's type-id
     readback cannot see this. Creating the derived symbol is an ADD this op does not do, so refuse."""
-    if os.environ.get('RVTBALLET_CHANGETYPE_DERIVED_INST') == '1': return      # research bypass only
+    if os.environ.get('RVTBALLET_CHANGETYPE_DERIVED_INST') == '1': return None      # research bypass only
     import struct
     for l in ed.g.e.trace(eid)[3]:
         if l[1].endswith('.m_symbolId') and l[3] - l[2] in (4, 8):
             sid = struct.unpack_from('<Q' if l[3] - l[2] == 8 else '<I', _body(ed, eid), l[2])[0]
             if not _noid(sid) and sid != cur:
                 raise EditError('element %d draws its geometry from derived symbol %d of type %d (m_symbolId != m_masterSymbolId); Revit creates a new derived symbol on a type change, this op does not: change_type refused' % (eid, sid, cur))
-            return
+            return (l[2], l[3] - l[2]) if sid == cur else None      # (offset, width) of m_symbolId: the caller re-points it with the master
+    return None
+
+
+def _hdr_deletion_ids(ed, eid):
+    """ids in the header ElementParents.m_deletion list of eid (u32 count + W-byte ids), or None if it cannot be read in the edited partition"""
+    import struct
+    g = ed.g
+    try:
+        if g.e.trace(eid)[0] != g.pn: return None
+        T = g.template(eid)
+    except Exception: return None
+    for n, o_, e, v in T['hlog']:
+        if n == 'ElementParents.m_deletion' and e - o_ >= 4:
+            c = struct.unpack_from('<I', T['hdr'], o_)[0]
+            if e - o_ != 4 + c * g.W: return None
+            return {int.from_bytes(T['hdr'][o_ + 4 + j * g.W:o_ + 4 + (j + 1) * g.W], 'little', signed=True) for j in range(c)}
+    return set()
+
+
+def _change_type_joined_refuse(ed, eid, cur):
+    """refuse change_type when the instance is geometry-joined with another element: both list each other as header deletion parents.
+    Revit-made twin (c3x-opusjudge 2026-11-28, Snowdon Structural 2024, ChangeTypeId 671837 671821 -> 677653): Revit also recomputes the
+    joined wall foundation 670988 (Volume 282.375 -> 271.772, Area 188.25 -> 181.18); 671837 and 670988 name each other in m_deletion.
+    A byte writer cannot regenerate join/cut geometry. An unreadable partner header counts as joined (refuse)."""
+    if os.environ.get('RVTBALLET_CHANGETYPE_JOINED') == '1': return      # research bypass only
+    mine = _hdr_deletion_ids(ed, eid)
+    if mine is None: raise EditError('element %d: its header parent list cannot be read, so geometry joins cannot be ruled out: change_type refused' % eid)
+    for x in sorted(mine - {0, eid, cur}):
+        try: cls = ed.g.e.trace(x)[2].get('class') or ''
+        except Exception: continue      # not an element of this file (e.g. a category id)
+        if cls in ('FamilySymbol', 'Level', 'Phase', 'DesignOption', 'Workset', 'SketchPlane', 'View', 'ViewPlan'): continue
+        theirs = _hdr_deletion_ids(ed, x)
+        if theirs is None or eid in theirs:
+            raise EditError('element %d is joined with %s %d (each names the other as a header deletion parent): Revit regenerates the joined geometry on a type change (wall foundation volume in the Revit twin), this op cannot; change_type refused' % (eid, cls, x))
 
 
 def _set_room_bounding(ed, o):
