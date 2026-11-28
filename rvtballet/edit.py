@@ -1691,6 +1691,20 @@ def _setnum_geom_class(cls):
     return cls in _SETNUM_GEOM_CLASSES or any(k in cls for k in ('Ceiling', 'Roof', 'Wall', 'Sweep', 'Floor', 'Railing'))      # SweepHost (wall sweeps/reveals: offsets), CurtainWall, ProfileRoof, ...: instance classes found by the Double-storing class scan of Structural/Facades 2024      # classes whose Double parameters drive stored geometry that Revit regenerates
 
 
+def _int_enum_guard(o, pid, vn):
+    """c3x-opusjudge 2026-11-28 (Autodesk Facades 2026, roofs 1247078..1248098): a BUILT-IN Int parameter is often a choice list whose codes are not
+    0..n (Rafter Cut stores 33615 on all 6 roofs); the writer stored 0 there unchecked. Built-in (negative id) Int writes are accepted only for the
+    VM-measured choice lists (ENUM_INT_RANGE, Discipline, checked in validate_op) or as a 0/1 toggle with a 0/1 old value; user/shared parameters
+    (positive ids) keep any 32-bit value. RVTBALLET_INT_UNMEASURED=1 switches this off for research."""
+    if o.get('kind') != 'Int' or pid is None or pid >= 0 or os.environ.get('RVTBALLET_INT_UNMEASURED') == '1': return
+    if o.get('param') in ENUM_INT_RANGE or o.get('param') == 'Discipline': return
+    import re as _re
+    _nums = _re.findall(r'-?\d+', str(vn[4])) if len(vn) > 4 else []
+    old = vn[4] if len(vn) > 4 and isinstance(vn[4], int) else int(_nums[0]) if len(_nums) == 1 else None      # trace values are text; ambiguous -> None -> refused
+    if old in (0, 1) and o['value'] in (0, 1): return
+    raise EditError('parameter %s on element %d is a built-in whole-number parameter whose stored value (%r) is not a 0/1 toggle: it is most likely a choice list with Revit-internal codes, and no valid range has been measured in Revit for it; writing %r could store a choice Revit does not know. Refused, nothing was changed' % (o.get('param') or pid, o['eid'], old, o['value']))
+
+
 def _set_num_by_pid(ed, o):
     """overwrite the stored Double/Int value of ONE parameter (exact entry, not rvtedit.set_num's 'previous value within 8 entries', which edits the neighbouring Int for every Int but the first)"""
     import struct
@@ -1708,6 +1722,7 @@ def _set_num_by_pid(ed, o):
         if l[1] == 'ParamValue%s.m_paramId' % o['kind'] and _eid_val(l[4]) == pid:
             vn = _value_entry(log, o['kind'], l)
             if vn is None: break
+            _int_enum_guard(o, pid, vn)
             nb = struct.pack('<d' if o['kind'] == 'Double' else '<i', o['value'])
             if len(nb) != vn[3] - vn[2]: raise AssertionError('value size mismatch')
             ed._rec_edit(o['eid'], [(vn[2], vn[3] - vn[2], nb)]); return
