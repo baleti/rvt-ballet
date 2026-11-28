@@ -76,7 +76,14 @@ def clone(before, out, inst, new1=None, new2=None, clock=None, guid=None, force=
     clock = int(time.time()) if clock is None else clock; guid = os.urandom(16) if guid is None else guid
     inc = RI.increment_append(b_in, 2, clock); hi = RI.history_append(b_hi, guid)
     ed = wledit.Editor(before); pn = 'Partitions/' + pa; pt = ed.part(pn)
-    pt.replace(0, 0, stubs); pt.replace(O1, 0, bodies); pt.replace(O2, 0, tab)
+    pt.replace(0, 0, stubs)
+    k1, a1 = pt.locate(O1 + len(stubs))      # members already carry the H insert at 0 (joined coordinates shifted by len(stubs))
+    if a1 == 0 and k1 > 0 and len(pt.mem[k1]['raw']) + len(bodies) > pt.LIMIT:
+        # the R list starts a member whose first record is huge (2021: one 486 KB record spanning 4 members): Revit puts the new records alone in a NEW member before it (la21_added: 369 -> 370 members), the big record stays whole
+        pt.add_member_after(k1 - 1); nm = pt.mem[k1]; nm['raw'][:] = bodies; nm['delta'] = len(bodies); nm['dirty'] = True
+        pt.__dict__.setdefault('elog', []).append((O1, 0, len(bodies)))
+    else: pt.replace(O1, 0, bodies)
+    pt.replace(O2, 0, tab)
     ed.global_edit('Global/ElemTable', lambda r: el); ed.global_edit('Global/Latest', lambda r: lt)
     ed.global_edit('Global/DocumentIncrementTable', lambda r: inc); ed.global_edit('Global/History', lambda r: hi)
     pt.hdr_dn = 2

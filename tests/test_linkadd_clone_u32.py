@@ -24,3 +24,12 @@ def test_hostile_ids_refused(tmp_path):
     for n1 in (1, 1250030, 2 ** 24 + 5):
         o = tmp_path / ('o%d.rvt' % n1); r = run(SRC, o, '--inst', 1250030, '--experimental', '--new1', n1, '--new2', n1 + 1)
         assert r.returncode == 1 and not o.exists()
+def test_2021_giant_first_record_new_member(tmp_path):
+    s = os.path.expanduser('~/c5x-link/fl/la21_noop.rvt')
+    if not os.path.exists(s): pytest.skip('local Revit-made 2021 file absent')
+    o = tmp_path / 'o.rvt'; r = run(s, o, '--inst', 1250030, '--experimental', '--clock', 0)
+    assert r.returncode == 0, r.stdout + r.stderr
+    sys.path[:0] = [os.path.expanduser(x) for x in ('~/rvt-research', '~/rvt-research/write-lab')]
+    import wledit
+    ed = wledit.Editor(str(o)); pt = ed.part([k for k in ed.m.c.streams() if k.startswith('Partitions/')][0])
+    assert pt.n == 370 and len(pt.mem[17]['raw']) == 131084      # Revit's own layout in la21_added: a new member before the member that starts with the giant record
