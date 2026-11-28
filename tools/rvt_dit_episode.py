@@ -49,6 +49,14 @@ def dit_next(x, now, drows=0, newname=None, old_key=0):
         if prev:      # a counter that did not move between the two newest saves does not move now either (twin: counter 408 kept)
             pc = struct.unpack_from('<10I', x, prev[0] + 12 + 4 * nwords(prev[0]) + 24); cc = struct.unpack_from('<10I', x, tops[0] + 12 + 4 * nwords(tops[0]) + 24)
             still = {6 + k for k in range(10) if pc[k] == cc[k]}
+    if not still and len(tops) == 2:
+        # c3x-opusdiag 2026-11-28: same rule against the previous EPISODE's record (Revit 2026 Electrical Duplicate twin: counter 13 = 411 in the
+        # 1258 and 1260 records stays 411 in the new 1261 record; without it dit_next wrote 412, the only byte off from the twin)
+        older = [r for r in recs if epb(r) < best]
+        if older:
+            pe = max(epb(r) for r in older); pr = min(r for r in older if epb(r) == pe)
+            pc = struct.unpack_from('<10I', x, pr + 12 + 4 * nwords(pr) + 24); cc = struct.unpack_from('<10I', x, tops[0] + 12 + 4 * nwords(tops[0]) + 24)
+            still = {6 + k for k in range(10) if pc[k] == cc[k]}
     assert len(tops) == 2, 'expected the mirrored pair, got %d' % len(tops)
     y = bytearray(x); U.pack_into(y, 2, U.unpack_from(x, 2)[0] + 1)      # u32 save counter, not one byte (a low byte 0xff must carry)
     for r in sorted(tops, reverse=True):
