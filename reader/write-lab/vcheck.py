@@ -427,16 +427,21 @@ def family_members_missing(fpath,spath,legal):
     Family's seed partition; without them an UNTOUCHED FamilySymbol of the Family read Height/Width = None (every other gate passed).
     Returns [(family, seed partition, copy partition, [missing member ids])]."""
     import rvtgen
-    po,ps=_parts(fpath),_parts(spath); num=lambda pn:int(pn.split('/')[1]); out=[]
+    po,ps=_parts(fpath),_parts(spath); num=lambda pn:int(pn.split('/')[1]); out=[]; gens={}; famid={}
     for i,pn in legal.items():
         q=max((x for x in ps if i in ps[x]['rec']),key=num,default=None)
         if q is None or q==pn or po[pn]['rec'].get(i)==ps[q]['rec'].get(i): continue      # same partition, or an unchanged re-save (not an edited owner)
+        if q not in gens: gens[q]=rvtgen.Gen(spath,part=q)
+        try: _cls=gens[q].template(i)['cls']
+        except Exception: _cls=None      # unknown class: keep the (slow) full check
+        if _cls is not None and _cls!='Family': continue      # c3x-opusdiag 11-28: the rule is about superseded FAMILIES; the per-copy record scan below ran 19 min on a Revit twin with 2734 legal copies
         pb=struct.pack('<q',i); cands=[m for m,b in ps[q]['rec'].items() if m!=i and any(pb in x for x in b)]
-        if not cands: continue
-        g=rvtgen.Gen(spath,part=q); mem=[]
+        if not cands: continue      # c3x-opusdiag 11-28: one Gen per partition (was one per legal copy: a Revit twin with
+        g=gens[q]; mem=[]                                          # hundreds of superseding copies ran 30+ min on one 1 MB file)
         for m in cands:
-            f=[x for x in g.template(m)['log'] if x[0]=='Element.m_famId']
-            if f and f[0][3]=='EID(%d)'%i: mem.append(m)
+            if (q,m) not in famid:
+                f=[x for x in g.template(m)['log'] if x[0]=='Element.m_famId']; famid[(q,m)]=f[0][3] if f else None
+            if famid[(q,m)]=='EID(%d)'%i: mem.append(m)
         miss=sorted(m for m in mem if m not in po[pn]['hdr'])
         if miss: out.append((i,q,pn,miss))
     return out
