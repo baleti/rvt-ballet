@@ -107,7 +107,13 @@ def verdict(c, o, exp, allowed, emit=print):
     pre = {k[0] if isinstance(k, tuple) else k for src in (c.get('par') or {}, c.get('loc') or {}) for k in src}      # c5x-opusyears: ids the CONTROL's own readback found existed before the edit (types are not in the EH dump: a Width Factor edit on a text type read as a dropped ADD)
     delete_only = bool(exp) and all(isinstance(x, dict) and x.get('kind') == 'absent' for x in exp)      # c3x-opusjudge 2026-11-22: a pure DELETE case's allowed list holds every id removed from the ElemTable, incl. internal rows Revit never lists (2026 sheet/schedule/view deletes failed as 'ADD ... silently dropped' with a clean file): no ADD inference there
     added_exp = set() if delete_only else {i for i in allowed - set(a) - pre if isinstance(i, int) and i > 0}; missing_new = added_exp - set(b); only_b = only_b - allowed      # (id 0 = a case-file slip, '0' written for an empty allowed field: 8 rows on 11-22 incl. of_fl2_v2/v3; never a new element) ADD: an allowed id absent from the control is an expected new element and must be present in the output
-    if missing_new: return 1, 'ADD: expected new element(s) %s missing in the Revit view of the output (silently dropped)' % sorted(missing_new)[:5]
+    # c3x-opusdiag 2026-11-28 (VM cases65/66, Revit 2025 Electrical sample): some classes are API-HIDDEN (a family's TextNoteAttributes 111032 and its
+    # CategoryElem/GStyleElem/FontElem subs are in no FilteredElementCollector, even in the control), so Revit's OWN Duplicate twin 'failed' this check.
+    # An id the output's by-id readback (GetElement: param/location expectations) finds is present; only ids no readback sees count as dropped.
+    _byid = {k[0] if isinstance(k, tuple) else k for k in list((o.get('par') or {}).keys()) + list((o.get('loc') or {}).keys())}
+    _hid = missing_new & _byid
+    if _hid: emit('declared new id(s) %s are in no collector but GetElement reads them in the output: API-hidden class, present' % sorted(_hid)[:5]); missing_new = missing_new - _hid
+    if missing_new: return 1, 'ADD: expected new element(s) %s missing in the Revit view of the output (silently dropped, or an API-hidden class: add a param/at expectation on the id to probe it by GetElement)' % sorted(missing_new)[:5]
     # c4x-opusadds 2026-11-25: an ADD whose new id lies INSIDE the control's load-time generated block (ids Revit makes at open, all with the
     # generic hash, not stored in the file) is not in added_exp (the control has the id). If Revit dropped the element, the block is not shifted
     # and the id still carries the generic hash in the output: no diff, false PASS (2025 vendor text ADDs b72 were caught only by a position
