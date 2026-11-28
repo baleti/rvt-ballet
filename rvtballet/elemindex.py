@@ -18,7 +18,8 @@ def _paths():
         if p and os.path.isdir(p) and p not in sys.path: sys.path.append(p)
 
 
-INDEX_RULE = "newest-copy-v2"      # c3x-opusdiag 2026-11-28: part of the cache key; bump when the copy-choice rule changes (old caches are rebuilt)
+INDEX_RULE = "newest-copy-v3-fullmember"      # c3x-opusdiag 2026-11-28: part of the cache key; bump when the copy-choice or inflate rule changes (old caches are rebuilt)
+INFLATE_MAX = 64 << 20      # one gzip member never inflates near this (segments are ~128 KB); bound against a corrupt or hostile member
 
 
 def part_num(n):
@@ -82,7 +83,10 @@ class Part:
             a += step
         return None
     def inflate(s, seg):
-        off, ln, il = seg; d = zlib.decompressobj(-15); return d.decompress(s.payload(off + 10, ln - 10), il + 64)
+        # the whole gzip member: the header's inflated-length field (il) can be SMALLER than the member (2025 Electrical sample: member 107 of
+        # Partitions/33 inflates to 123761 B, header says 122001); the old il + 64 cap cut the last records (the newest copies of 7 elements,
+        # c3x-opusdiag 2026-11-28 queue 43). Cap only as a bound against a corrupt member.
+        off, ln, il = seg; d = zlib.decompressobj(-15); return d.decompress(s.payload(off + 10, ln - 10), max(il + 64, INFLATE_MAX))
 
 
 def _open(path):

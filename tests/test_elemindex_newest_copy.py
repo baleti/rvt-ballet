@@ -2,7 +2,8 @@
 current copy (row f1 partition, VM-proven on 2025); on the Autodesk 2020-2026 samples that is always the NEWEST partition holding a copy
 (survey2: 0 wrong of 475 ids with a unique f1 copy). The old first-copy rule showed the OLD body for 115 ids of the 2025 Electrical sample
 (copies in Partitions/31 and /33). Now every id with body candidates in both (97) resolves to /33; 7 ids whose /33 copy the candidate
-search does not find remain a known gap (bounded here); the cache key carries the rule version.
+search did not find were cut off by the inflate cap (header inflated-length + 64 < real member length, queue 43): fixed, bound is now 0;
+the cache key carries the rule version.
 Autodesk 2025 Electrical sample; skipped when absent. ~2 GB."""
 import os, shutil, sys, tempfile, glob
 import numpy as np, pytest
@@ -27,7 +28,10 @@ def test_multi_copy_ids_resolve_to_newest_partition():
         both = [k for k in ks if {i31, i33} <= cand[k]]
         assert len(both) >= 90      # 97 on the sample; first-copy picked /31 (the OLD body) for all of them
         assert all(int(ix['part'][k]) == i33 for k in both), [int(ix['id'][k]) for k in both if int(ix['part'][k]) != i33][:5]
-        # known reader gap (open): 7 of the 115 have no body candidate in /33 at all (the /33 copy is not found), so they still show the /31 body
-        assert sum(1 for k in ks if i33 not in cand[k]) <= 7
+        # queue 43: 7 of the 115 (ParamValueSetAString 1465870-873, 1632173/174/176) had no /33 candidate because their /33 copies sit past the
+        # header's inflated length in a member that inflates longer (member 107: 123761 B vs 122001); the old il + 64 inflate cap cut them
+        miss = [int(ix['id'][k]) for k in ks if i33 not in cand[k]]
+        assert not miss, miss
+        assert all(int(ix['part'][k]) == i33 for k in ks), [int(ix['id'][k]) for k in ks if int(ix['part'][k]) != i33][:5]
     finally:
         shutil.rmtree(d, ignore_errors=True)
