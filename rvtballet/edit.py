@@ -2426,6 +2426,8 @@ def _delete_room(ed, eid):
             if e - o != 4 + c * W: continue
             keep = [hdr[o + 4 + j * W:o + 4 + (j + 1) * W] for j in range(c)]; kept = [x for x in keep if bytes(x) not in drop]
             if len(kept) != c: hdr[o:e] = _st.pack('<I', len(kept)) + b''.join(kept)
+        _lastroom = not any(k2[1] == 'RoomElem' and int(k2[0]) not in ids for k2 in X)
+        if _lastroom and W == 8: hdr = _room_holder_last_hdr(T, bytes(hdr), lvl, _src_year(ed.src))
         surv = _room_survivor_headers(ed, ids, eid, skip={int(holder)})
         ed.delete(*ids); g.replace_existing(holder, hdr=bytes(hdr) if bytes(hdr) != T['hdr'] else None, rec=bytes(nrec))
         for s, h in surv: g.replace_existing(s, hdr=h)
@@ -2435,6 +2437,40 @@ def _delete_room(ed, eid):
         ed.delete(*ids)
         for s, h in surv: ed.g.replace_existing(s, hdr=h)
     return ids
+
+
+def _room_holder_last_hdr(T, hdr, lvl, year):
+    """c7x-opusmoves 2026-11-28: when the LAST room of the file goes, Revit also resets the plan holder's regen metadata (twins opm_rmdel24_301553,
+    opm_rmdel25_302644, opus_delroom26, all holder 441 on Construction templates, room on level 5943): ElementParents.m_regenWildcards cut to its
+    first entry, m_hasNonDetermRegenChildren 1 -> 0, ElementHeader.m_abFlags4Bytes bit 0x1000 cleared (6170 -> 2074); 2024/2025 also drop the room's
+    level from m_deletion (2026 keeps it). Applied on the header already stripped of the deleted ids; fields located by re-walking the stripped
+    lists from the template offsets. Other years / layouts: returned unchanged (the earlier, VM-passed behaviour)."""
+    import struct as _st
+    if year not in (2024, 2025, 2026): return hdr
+    hl = {n: (o, e) for n, o, e, v in T['hlog'] if n.startswith('ElementParents.') or n == 'ElementHeader.m_abFlags4Bytes'}
+    need = ('ElementHeader.m_abFlags4Bytes', 'ElementParents.m_deletion', 'ElementParents.m_regenWildcards', 'ElementParents.m_hasNonDetermRegenChildren')
+    if not all(k in hl for k in need): return hdr
+    h = bytearray(hdr); fo = hl['ElementHeader.m_abFlags4Bytes'][0]
+    # walk the (possibly shortened) ElementParents lists in order: u32 count + W-byte ids, wildcards u32 count + u16 refs, final u8 flag
+    order = sorted((o, n) for n, (o, e) in hl.items() if n.startswith('ElementParents.'))
+    p = order[0][0]; pos = {}
+    for o, n in order:
+        pos[n] = p
+        if n == 'ElementParents.m_hasNonDetermRegenChildren': p += 1; continue
+        c = _st.unpack_from('<I', h, p)[0]; p += 4 + c * (2 if n == 'ElementParents.m_regenWildcards' else 8)
+    if p != len(h) or h[pos['ElementParents.m_hasNonDetermRegenChildren']] != 1: return hdr
+    f = _st.unpack_from('<I', h, fo)[0]
+    if not f & 0x1000: return hdr
+    # back to front: flag byte, wildcards, deletion (level), header flags
+    h[pos['ElementParents.m_hasNonDetermRegenChildren']] = 0
+    w = pos['ElementParents.m_regenWildcards']; c = _st.unpack_from('<I', h, w)[0]
+    if c > 1: h[w:w + 4 + 2 * c] = _st.pack('<I', 1) + bytes(h[w + 4:w + 6])
+    if year in (2024, 2025) and lvl is not None:
+        d = pos['ElementParents.m_deletion']; c = _st.unpack_from('<I', h, d)[0]
+        ids = [bytes(h[d + 4 + 8 * j:d + 12 + 8 * j]) for j in range(c)]; kept = [x for x in ids if int.from_bytes(x, 'little') != int(lvl)]
+        h[d:d + 4 + 8 * c] = _st.pack('<I', len(kept)) + b''.join(kept)
+    _st.pack_into('<I', h, fo, f & ~0x1000)
+    return bytes(h)
 
 
 def _room_survivor_headers(ed, ids, eid, skip=()):
