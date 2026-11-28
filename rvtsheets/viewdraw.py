@@ -664,6 +664,7 @@ class ViewDrawer:
         if is_rcp and Z[2] > 0: Z = -Z                                # looking up: depth axis flipped, plan x/y unchanged
         Mv = np.stack([X, Y, Z])                                     # world -> view rows
         self._up_view = Mv @ np.array([0.0, 0.0, 1.0]); self._world_uvw = -O @ Mv.T       # world origin in view coordinates (uvw = (x - O) @ Mv.T)
+        self._O_view, self._Mv_view = np.asarray(O, float), np.asarray(Mv, float)
         wc, wf, _ = self.planes(v, O, Z)
         is_section = v['kind'] == 'section' and v.get('class') == 'DBViewSection'
         cut_w = wc
@@ -3208,6 +3209,33 @@ class ViewDrawer:
                 gl = [g for g in getattr(ln, 'geoms', [ln]) if g.geom_type == 'LineString' and not g.is_empty]
                 if gl: prims.append({'t': 'segs', 'segs': [[list(g.coords[0]), list(g.coords[-1])] for g in gl], 'style': dict(st, w=max(0.08, st['w'] * 0.35)), 'elem': eid, 'layer': 'cut'})
 
+    def _pattern_frame_uv(self, eid):
+        """(A 2x2, origin uv) of the element's surface-pattern frame in view coordinates for faces parallel to the view: the first
+        FaceCell m_PatternPositionMap transform whose z axis is along the view direction (columns of m_3x3 = pattern x / y / z axes, measured;
+        RVT_PAT_TRF_ROWS=1 reads rows: A1 P .759). None without one or with RVT_PAT_TRF=0."""
+        if os.environ.get('RVT_PAT_TRF', '1') != '1' or getattr(self, '_Mv_view', None) is None: return None
+        c = self.__dict__.setdefault('_pat_trf', {})
+        if eid not in c:
+            got = []
+            try:
+                cl = (self.f.rec(eid) or {'fields': {}})['fields'].get('m_cellList')
+                cl = cl.get('obj') if isinstance(cl, dict) and 'obj' in cl else cl
+                for cell in (cl or {}).get('m_cells') or []:
+                    cell = cell.get('obj') if isinstance(cell, dict) and 'obj' in cell else cell
+                    for e_ in (cell or {}).get('m_PatternPositionMap') or []:
+                        t_ = e_.get('second') or {}
+                        if t_.get('m_3x3') is not None and t_.get('m_or') is not None: got.append((np.asarray(t_['m_3x3'], float), np.asarray(t_['m_or'], float)))
+            except Exception: got = []
+            c[eid] = got
+        Mv = self._Mv_view; O = self._O_view
+        for M3, org in c[eid]:
+            ax = M3.T if os.environ.get('RVT_PAT_TRF_ROWS', '0') != '1' else M3
+            if abs(float(np.dot(Mv[2], ax[2]))) < 0.999: continue
+            if np.allclose(M3, np.eye(3), atol=1e-9) and np.allclose(org, 0.0, atol=1e-9): return None
+            A = np.column_stack([(Mv @ ax[0])[:2], (Mv @ ax[1])[:2]])
+            return A, ((org - O) @ Mv.T)[:2]
+        return None
+
     def surface_hatch(self, eid, cid, uvw, frs, db, eps, scale, prims, ov):
         if ov.get('surf_fg_visible') is False: return                    # view override: surface pattern off (Residential first floor)
         mats = self.materials(); by = collections.defaultdict(list)
@@ -3229,7 +3257,20 @@ class ViewDrawer:
                 polys = [patterns.region([uvw[i][:, :2].tolist() + [uvw[i][0, :2].tolist()]]) for i in jdx]
                 reg = unary_union([p for p in polys if p is not None and p.area > 1e-6])
                 if reg.is_empty: continue
-                if M_ is None: segs += patterns.hatch(reg, pat, scale)
+                ptr_ = self._pattern_frame_uv(eid) if M_ is None and pat.get('target', 0) != 0 else None
+                if ptr_ is not None:
+                    # the element's own pattern frame (Align / rotate in Revit: FaceCell m_PatternPositionMap), 2021 Technical school floor 156686
+                    from shapely.affinity import affine_transform
+                    A_, o_ = ptr_; Ai = np.linalg.inv(A_); t_ = -Ai @ o_; clip0_ = patterns.CLIP; wuv0_ = patterns.WORLD_UV
+                    co_ = [Ai[0, 0], Ai[0, 1], Ai[1, 0], Ai[1, 1], float(t_[0]), float(t_[1])]
+                    try:
+                        if clip0_ is not None: patterns.CLIP = affine_transform(clip0_, co_)
+                        patterns.WORLD_UV = (0.0, 0.0)
+                        sg = patterns.hatch(affine_transform(reg, co_), pat, scale)
+                    finally: patterns.CLIP = clip0_; patterns.WORLD_UV = wuv0_
+                    if sg: segs += (np.asarray(sg, float) @ A_.T + o_).tolist()
+                    self.stats['pattern_frame_faces'] += 1
+                elif M_ is None: segs += patterns.hatch(reg, pat, scale)
                 else:
                     from shapely.affinity import affine_transform
                     Mi = np.linalg.inv(M_); co_ = [Mi[0, 0], Mi[0, 1], Mi[1, 0], Mi[1, 1], 0.0, 0.0]; clip0_ = patterns.CLIP; wuv0_ = patterns.WORLD_UV
