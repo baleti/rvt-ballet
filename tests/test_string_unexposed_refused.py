@@ -24,4 +24,16 @@ class T(unittest.TestCase):
                 self.assertIn('does not show this stored text', str(cm.exception))
         for e, p in ALLOW:
             with self.subTest(allow=(e, p)): edit._set_string_by_pid(ed, edit.validate_op({'op': 'set_string', 'eid': e, 'param': p, 'value': 'c3x'}))
+H = os.path.expanduser('~/rvt-research/corpus/2026/54_Snowdon_Towers_Sample_HVAC.rvt')
+class TH(unittest.TestCase):
+    def test_default_zone(self):      # c3x-opusjudge 248: default zone stores Name '0', Revit shows 'Default'
+        if not os.path.exists(H): self.skipTest('sample not present')
+        from rvtballet import edit
+        for p in (edit.EL, edit.WL, os.path.expanduser('~/rvt-research')):
+            if p not in sys.path: sys.path.insert(0, p)
+        os.environ.setdefault('RVT_GEOM', '1'); import rvtedit
+        ed = rvtedit.Edit(H)
+        if not hasattr(ed, 'src'): ed.src = open(H, 'rb').read()
+        with self.assertRaises(edit.EditError) as cm: edit._set_string_by_pid(ed, edit.validate_op({'op': 'set_string', 'eid': 378251, 'param': 'Name', 'value': 'c3x'}))
+        self.assertIn('does not show this stored text', str(cm.exception))
 if __name__ == '__main__': unittest.main()
