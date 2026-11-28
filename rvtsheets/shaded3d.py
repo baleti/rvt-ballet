@@ -37,7 +37,7 @@ def _raster(tx, ty, tz, col, alpha, W, H, zb, img):
 
 
 def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, perspective=True, ortho_half=None, centre=(0.0, 0.0), sun=(-0.4, -0.5, 0.75),
-           sky=((176, 197, 218), (232, 238, 244)), ground=(150, 150, 150), gain=1.0, plan=False, caster=None, horizon=False, soft=None, view_sun=None):
+           sky=((176, 197, 218), (232, 238, 244)), ground=(150, 150, 150), gain=1.0, plan=False, caster=None, horizon=False, soft=None, view_sun=None, flat=False):
     """tris (n,3,3) world feet, colors (n,3) 0..255 base colours. tan_x/tan_y: half field of view tangents (perspective) or None.
     Returns (png bytes, width, height). Camera looks along fwd; right/up orthonormal."""
     if perspective:
@@ -67,9 +67,10 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
         L2 = np.array([-0.19, 0.10, 0.975]); L2 /= np.linalg.norm(L2)
         shade = 0.2 + 0.8 * np.clip((n * L2).sum(1), 0, 1) ** 1.5
         if soft is not None:                                                     # terrain is smooth-shaded in Revit: slopes only tint the flat colour (Residential site: no near-black facets)
-            flat = 0.2 + 0.8 * float(np.clip(L2[2], 0, 1)) ** 1.5
+            flat0 = 0.2 + 0.8 * float(np.clip(L2[2], 0, 1)) ** 1.5
             sm = np.asarray(soft, bool)
-            shade = np.where(sm, flat + 0.3 * (shade - flat), shade)
+            shade = np.where(sm, flat0 + 0.3 * (shade - flat0), shade)
+    if flat: shade = np.ones(len(shade))                                         # 'Consistent Colors' (m_surfaces 7): material colour regardless of the light
     g_ = np.full(len(shade), 1.0) * np.asarray(gain, float)
     if plan and soft is not None and os.environ.get('RVT_PLAN_SOFTGAIN'): g_ = np.where(np.asarray(soft, bool), float(os.environ['RVT_PLAN_SOFTGAIN']), g_)      # terrain: its own gain
     col = np.clip(colors * (shade * g_)[:, None], 0, 255).astype(np.uint8)
@@ -245,14 +246,17 @@ def view_image(drawer, vid, width_px=1600, max_tris=2_000_000):
         cc_ = bg_['m_backgroundColor']; col_ = (cc_ & 255, (cc_ >> 8) & 255, (cc_ >> 16) & 255)
         sky = (col_, col_)            # background type 256 = one solid colour (Revit 2024 PDF Snowdon Site G100 cover view: 242 grey, no sky gradient)
     b = c.get('bounds') or [[1, -1], [1, -1], [0, 0]]
+    # m_surfaces 7 = Consistent Colors: faces print in their flat material colour (Revit 2024 PDF, Snowdon Site G100 cover view: glass 105,187,199 vs flat
+    # 107,190,204, lit 78,139,149; greens within 3-15 levels, the rest from ambient shadows, which only this view enables). RVT_SHADE7_FLAT=0: lit as Shaded
+    flat_ = ((v_.get('display') or {}).get('m_model') or {}).get('m_surfaces') == 7 and os.environ.get('RVT_SHADE7_FLAT', '1') == '1'
     if persp:
         # crop bounds of a perspective view = tangents on the unit-distance plane: [[right, left], [top, bottom], ...]
         pd = c.get('proj_dist') or 0.1                           # distance of the crop plane from the eye (feet)
         png, w, h = render(T, C, A, O, X, Y, Z, (b[0][0] - b[0][1]) / 2 / pd, (b[1][0] - b[1][1]) / 2 / pd, width_px, True, sky=sky, horizon=hlr_sky, ground=(160, 160, 150),
-                           centre=((b[0][0] + b[0][1]) / 2 / pd, (b[1][0] + b[1][1]) / 2 / pd))
+                           centre=((b[0][0] + b[0][1]) / 2 / pd, (b[1][0] + b[1][1]) / 2 / pd), flat=flat_)
     else:
         half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2)
-        png, w, h = render(T, C, A, O, X, Y, Z, None, None, width_px, False, ortho_half=half)
+        png, w, h = render(T, C, A, O, X, Y, Z, None, None, width_px, False, ortho_half=half, flat=flat_)
     return png, w, h
 
 
