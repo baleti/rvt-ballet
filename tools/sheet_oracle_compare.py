@@ -17,8 +17,8 @@ def pdf_time(fn):
     """local export time of a Revit PDF ('YYYY-mm-dd HH:MM:SS' from its creationDate), so our sheet date stamps print the day and AM / PM
     Revit's did (a pass rendered after midnight lost the 'PM' word on every stamped sheet); '' for PNG oracles or no date"""
     if not fn.endswith('.pdf'): return ''
-    try: c = pymupdf.open(fn).metadata.get('creationDate') or ''
-    except Exception: return ''
+    try: md = pymupdf.open(fn).metadata; c = (md.get('modDate') if os.environ.get('RVT_STAMP_MODDATE', '1') == '1' else '') or md.get('creationDate') or ''
+    except Exception: return ''          # modDate: Revit's printed stamp second equals it on 128 of 161 PDF oracles (creationDate: 33; stamp is 0..127 s later)
     c = c[2:] if c.startswith('D:') else c
     if len(c) < 14 or not c[:14].isdigit(): return ''
     return '%s-%s-%s %s:%s:%s' % (c[0:4], c[4:6], c[6:8], c[8:10], c[10:12], c[12:14])
