@@ -953,7 +953,7 @@ class ViewDrawer:
             if info['cls'] in ('Rebar', 'RebarInSystem'):
                 try: curves_ = self.rebar_bars(eid, curves_) or curves_
                 except Exception: self.stats['rebar_error'] += 1
-            if cid == -2001320 and info['cls'] == 'FamilyInstance' and v['kind'] == 'plan' and curves_ and os.environ.get('RVT_STICK_CUTBACK', '0') == '1':
+            if cid == -2001320 and info['cls'] == 'FamilyInstance' and v['kind'] == 'plan' and curves_ and os.environ.get('RVT_STICK_CUTBACK', '1') == '1':
                 try: curves_ = self._stick_trim(eid, curves_, v, elems)
                 except Exception: self.stats['stick_trim_error'] += 1
             if cid == -2001320 and info['cls'] == 'FamilyInstance' and v['kind'] == 'plan' and curves_ and os.environ.get('RVT_BEAM_WIDTH', '1') == '1':
