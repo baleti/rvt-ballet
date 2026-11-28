@@ -23,7 +23,7 @@ def sha(f):
     return h.hexdigest()
 
 def ids_for(exp):
-    loc = sorted({str(e['eid']) for e in exp if e['kind'] in ('move', 'rotate', 'absent', 'at') or (e['kind'] == 'param' and e.get('type') == 'Changed')}, key=int)      # c3x-opusjudge: a type change gets the location + BB readback
+    loc = sorted({str(e['eid']) for e in exp if e['kind'] in ('move', 'rotate', 'absent', 'at', 'present') or (e['kind'] == 'param' and e.get('type') == 'Changed')}, key=int)      # c3x-opusjudge: a type change gets the location + BB readback
     par = sorted({'%d|%s' % (e['eid'], e['name']) for e in exp if e['kind'] == 'param'})
     return loc, par
 
@@ -110,7 +110,7 @@ def verdict(c, o, exp, allowed, emit=print):
     # c3x-opusdiag 2026-11-28 (VM cases65/66, Revit 2025 Electrical sample): some classes are API-HIDDEN (a family's TextNoteAttributes 111032 and its
     # CategoryElem/GStyleElem/FontElem subs are in no FilteredElementCollector, even in the control), so Revit's OWN Duplicate twin 'failed' this check.
     # An id the output's by-id readback (GetElement: param/location expectations) finds is present; only ids no readback sees count as dropped.
-    _byid = {k[0] if isinstance(k, tuple) else k for k in list((o.get('par') or {}).keys()) + list((o.get('loc') or {}).keys())}
+    _byid = {k[0] if isinstance(k, tuple) else k for k in list((o.get('par') or {}).keys()) + [k for k, v in (o.get('loc') or {}).items() if v is not None]}      # 'RB id missing' parses to None
     _hid = missing_new & _byid
     if _hid: emit('declared new id(s) %s are in no collector but GetElement reads them in the output: API-hidden class, present' % sorted(_hid)[:5]); missing_new = missing_new - _hid
     if missing_new: return 1, 'ADD: expected new element(s) %s missing in the Revit view of the output (silently dropped, or an API-hidden class: add a param/at expectation on the id to probe it by GetElement)' % sorted(missing_new)[:5]
