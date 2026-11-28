@@ -11,14 +11,21 @@ class Partition:
         self.st=stream_obj; P=stream_obj.payload
         st0=P.find(rvtw.GZ); self.hdr=bytearray(P[:st0]); self.hdr_len=st0
         pos=st0; self.mem=[]; self.gaps=[]
+        # c3x-opusdiag 2026-11-28: feed each member to zlib in 64 KB windows of a memoryview. The old do.decompress(P[i+10:]) copied the
+        # whole rest of the payload (and again as unused_data) per member: quadratic, 268 s on a 2263-member 2026 partition (now 5.5 s).
+        # Same members/ends/gaps proven on 37 streams of 2017/2020/2024/2026 samples (tests/test_wlpart_scan_equiv.py).
+        mv=memoryview(P); nP=len(P)
         while True:
             i=P.find(rvtw.GZ,pos)
             if i<0: break
-            do=zlib.decompressobj(-15)
-            try: raw=do.decompress(P[i+10:]); ok=do.eof
+            do=zlib.decompressobj(-15); _out=[]; j=i+10
+            try:
+                while not do.eof and j<nP:
+                    c=mv[j:j+65536]; _out.append(do.decompress(c)); j+=len(c)
+                raw=b''.join(_out); ok=do.eof
             except zlib.error: ok=False
             if not ok: pos=i+4; continue
-            end=len(P)-len(do.unused_data)+8
+            end=j-len(do.unused_data)+8
             if self.mem: self.gaps.append(bytearray(P[self.mem[-1]['end']:i]))
             self.mem.append(dict(gzhdr=bytes(P[i:i+10]),raw=bytearray(raw),pos=i,end=end,dirty=False,delta=0,orig=bytes(raw)))
             pos=end
