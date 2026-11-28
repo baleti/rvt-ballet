@@ -220,6 +220,30 @@ def room_plan_topology(path,new_ids,W):
         reg={int.from_bytes(bytes(th['rec'][o:e]),'little') for nm,o,e,_ in th['log'] if nm=='PlanTopology.m_levelRoomPlanId' and e-o==W}
         if n not in reg: out.append('new LevelRoomPlan %d is not registered in its holder %s %d (PlanTopology.m_levelRoomPlanId): Revit adds a PlanTopology entry for it'%(n,th['cls'],hp[0]))
     gens.clear(); return out
+def mep_network(seed,path,new_ids,W):
+    """c2x-opusadds 2026-11-27 (Revit duct/pipe witnesses, Autodesk Snowdon HVAC/Plumbing 2025/2026, exchg2 byte audit): Revit's
+    Duct.Create/Pipe.Create rewrites exactly one existing record, the document's MEPNetworkDataElem (HVAC 1543098, Plumbing 1716771),
+    and bumps its ElemTable row. A replay that adds the curve but leaves that record as in the seed opens clean (API-invisible) but the
+    new curve is not in the MEP network data. Rule: a new RbsDuctCurve/RbsPipeCurve requires an existing MEPNetworkDataElem whose row
+    triple differs from the seed's. Returns error strings."""
+    try: import rvtgen
+    except ImportError: return []
+    tr,wh=rvtgen.row_partitions(path); gens={}
+    def T(i,pth=path,w=wh):
+        p_=w.get(i)
+        if not p_: return None
+        k=(pth,p_)
+        if k not in gens: gens[k]=rvtgen.Gen(pth,part=p_)
+        try: return gens[k].template(i)
+        except Exception: return None
+    curves=[(n,(T(n) or {}).get('cls')) for n in sorted(new_ids)]; curves=[(n,c) for n,c in curves if c in ('RbsDuctCurve','RbsPipeCurve')]
+    if not curves or not seed: gens.clear(); return []
+    st,_sw=rvtgen.row_partitions(seed)
+    bumped=[i for i in tr if i in st and tr[i]!=st[i] and i not in new_ids]
+    ok=[i for i in bumped if (T(i) or {}).get('cls')=='MEPNetworkDataElem']
+    gens.clear()
+    if ok: return []
+    return ['new %s %d but no existing MEPNetworkDataElem was rewritten (%d existing rows bumped): Revit registers every new duct/pipe in the document MEP network data'%(curves[0][1],curves[0][0],len(bumped))]
 def family_absorbed(path,new_ids,W):
     """c5x-opusdiag 2026-11-23 (Revit Duplicate twin + VM cases46): a NEW CategoryElem/GStyleElem/FontElem owned by a NEW type must be
     listed in the absorbed (id, index) set (ElementIdIndexPairSet) of that type's Family; Revit 2025 silently dropped a cascade
@@ -250,8 +274,9 @@ def family_absorbed(path,new_ids,W):
         if own is None or own not in newset or own not in info: continue
         fam=info[own][1].get('Element.m_famId')
         if fam is not None and fam>=0: need[fam].append(n)
+    _sp=getattr(family_absorbed,'bound',{})      # c3x-opusdiag 11-28: a superseded Family is read from its legal copy's partition
     for fam,subs in need.items():
-        p=wh.get(fam)
+        p=_sp.get(fam) or wh.get(fam)
         if not p: out.append('family %d of new owner type not found'%fam); continue
         g=rvtgen.Gen(path,part=p)
         try: T=g.template(fam)
@@ -358,6 +383,68 @@ def sheet_registry(seed,out,W):
     if oc!=1: return ['Global/Latest sheet registry: seed lists all %d DBDrawing ids, output has %d DBDrawing but no unique list of exactly them (new sheet not registered, rule of Revit 2020-2024 ViewSheet.Create)'%(len(sd),len(od))]
     return []
 _WCACHE={}
+_SUP={}
+_PARTS={}
+def _parts(f):
+    """{partition: {'hdr': ids, 'rec': {id: tuple of record bodies}}} over the element partitions of f (cached)."""
+    if f in _PARTS: return _PARTS[f]
+    _c,S=load(f); out={}
+    for pn in element_partitions(S):
+        i=analyse(None,pn,S); w=walk(i)
+        if w is None: continue
+        rec={}
+        for x in w['recs']: rec.setdefault(x[1],[]).append(x[3][4:])      # several records share an element id (zone records): compare them all
+        out[pn]={'hdr':{h[1] for h in w['hdr']},'rec':{i:tuple(v) for i,v in rec.items()}}
+    _PARTS[f]=out; return out
+def stale_copy_edits(fpath,spath):
+    """c3x-opusdiag 2026-11-28 (queue 6): an element with record copies in several partitions is read by Revit from its CURRENT copy
+    (the partition its ElemTable row f1 names; on untouched 2025 samples always the newest holding one, VM cases61/62). An edit that
+    changes an OLDER copy while the newest copy stays byte-equal to the seed is lost on open (Revit reads the unchanged copy).
+    Returns [(id, edited partition, current partition)]."""
+    po,ps=_parts(fpath),_parts(spath)
+    num=lambda pn:int(pn.split('/')[1]); out=[]
+    held={}
+    for pn in sorted(ps,key=num):
+        for i in ps[pn]['hdr']: held.setdefault(i,[]).append(pn)
+    for i,pl in held.items():
+        if len(pl)<2: continue
+        cur=pl[-1]
+        if po.get(cur,{'rec':{}})['rec'].get(i)!=ps[cur]['rec'].get(i): continue      # the current copy was edited: fine
+        for pn in pl[:-1]:
+            if pn in po and po[pn]['rec'].get(i) is not None and po[pn]['rec'].get(i)!=ps[pn]['rec'].get(i): out.append((i,pn,cur))
+    return out
+def superseding(fpath,spath):
+    """c3x-opusdiag 2026-11-28 (VM cases62/64/67, Revit 2025 Electrical sample): Revit edits an element of a multi-partition file by writing a
+    SUPERSEDING copy into the newest partition and pointing its ElemTable row f1 at that partition's episode; unchanged re-saves keep their row.
+    Returns (legal {id: partition}, bad [(id, partition, why)]) for header copies of SEED elements that the output adds in some partition.
+    legal = copy in the output's newest element partition AND (row f1 == that partition's episode OR record byte-equal to the seed record)."""
+    k=(fpath,spath)
+    if k in _SUP: return _SUP[k]
+    import rvtgen
+    parts=_parts
+    po,ps=parts(fpath),parts(spath)
+    seed_ids=set().union(*(v['hdr'] for v in ps.values())) if ps else set()
+    num=lambda pn:int(pn.split('/')[1]); newest=max(po,key=num) if po else None
+    tr_o,_=rvtgen.row_partitions(fpath); tr_s,_=rvtgen.row_partitions(spath)
+    legal={}; bad=[]
+    cand=[(i,pn) for pn,v in po.items() for i in v['hdr'] if i in seed_ids and i not in ps.get(pn,{'hdr':set()})['hdr']]
+    ch={i for i,_ in cand}
+    _c0,_S0=load(spath); _sstreams={x for x in _S0 if x.startswith('Partitions/')}; del _c0,_S0
+    if newest in _sstreams and newest not in ps:      # a stream the seed has as an EMPTY stub (/34): reusing it lost the Family (VM cases64 p34e25 vs p35e25)
+        ep=None
+    elif newest in ps:      # a partition the seed has: its episode is the SEED's (newest f1 there); the output's own new rows must not define it (sfse25)
+        ep=max((tr_s[i][1] for i in ps[newest]['hdr'] if i in tr_s and tr_s[i][1]<0xffffffff),default=None)
+    else:                 # a partition the output adds (Revit's new-episode layout, /35): the episode of its new elements
+        ep=max((tr_o[i][1] for i in po[newest]['hdr'] if i in tr_o and i not in seed_ids and tr_o[i][1]<0xffffffff),default=None) if newest else None
+    srec={}
+    for pn in sorted(ps,key=num):
+        srec.update(ps[pn]['rec'])      # the seed's CURRENT copy = the one in its newest partition
+    for i,pn in cand:
+        if pn!=newest: bad.append((i,pn,'copy not in the newest partition %s'%newest)); continue
+        if i in tr_o and tr_o[i][1]==ep: legal[i]=pn
+        elif po[pn]['rec'].get(i) is not None and po[pn]['rec'].get(i)==srec.get(i) and tr_o.get(i)==tr_s.get(i): legal[i]=pn
+        else: bad.append((i,pn,'row f1 %s != partition episode %s and record differs from the seed (Revit reads the OLD copy: VM cases61 sf25)'%(tr_o.get(i,(None,None))[1],ep)))
+    _SUP[k]=(legal,bad); return _SUP[k]
 def walk_all(info):
     k=id(info)
     if k not in _WCACHE: _WCACHE[k]=(info,_walk_all(info))
@@ -425,7 +512,11 @@ def main():
             # VM cases53 (2025 Electrical): Family 111028 row f1,f2 -> 1252 (= seed max, no new episode) made Revit silently drop the Family,
             # its FamilySymbol and 2 subs; cases54 (2024, same bump WITH a new episode) kept it. Product edits never change existing rows.
             _smax=max((max(t[1],t[2]) for t in tr_s.values() if max(t[1],t[2])<0xffffffff),default=0)
-            _rb=[(i,tr_s[i],tr_o[i]) for i in set(tr_o)&set(tr_s) if tuple(tr_o[i])!=tuple(tr_s[i]) and not min(tr_o[i][1],tr_o[i][2])>_smax]
+            _lg,_bd=superseding(a.file,a.seed) if len(element_partitions(S))>1 else ({},[])      # c3x-opusdiag 11-28: VM-proven superseding copies
+            for _i,_p,_y in _bd: E('superseding copy of existing element %d in %s is not legal: %s'%(_i,_p,_y))
+            for _i,_p,_c in (stale_copy_edits(a.file,a.seed) if len(element_partitions(S))>1 else []):      # c3x-opusdiag 11-28 queue 6 (rule from VM cases61/62 f1 binding; this exact layout not yet VM-tested)
+                E('existing element %d was edited in its OLD copy %s while its current copy %s is unchanged: Revit reads the current copy, the edit is lost'%(_i,_p,_c))
+            _rb=[(i,tr_s[i],tr_o[i]) for i in set(tr_o)&set(tr_s) if tuple(tr_o[i])!=tuple(tr_s[i]) and not min(tr_o[i][1],tr_o[i][2])>_smax and i not in _lg]
             if _rb: E('%d existing elements have a changed ElemTable row triple without a new episode (seed max %d), e.g. %s: Revit 2025 drops such elements (VM cases53)'%(len(_rb),_smax,sorted(_rb)[:2]))
             # c3x-opusdiag 2026-11-27: on a MULTI-partition seed a new episode does not cure it: VM cases61 sfse25/p34e25 (2025 Electrical, Family row
             # -> new episode 1253 with Revit-style DIT/History/BFI, records in seed partitions /33 and empty /34) still lost Family 111028 + type + 2 subs.
@@ -436,7 +527,7 @@ def main():
                 with olefile.OleFileIO(f) as o: return {'/'.join(x) for x in o.listdir() if x and x[0]=='Partitions'}
             _sp=set(wh_s.values()); _np=set(wh_o.values())-_pnames(a.seed)      # a stream absent from the seed (an empty stub such as /34 does not count as new)
             if len(_sp)>1 and not _np:
-                _rb2=[(i,tr_s[i],tr_o[i]) for i in set(tr_o)&set(tr_s) if tuple(tr_o[i])!=tuple(tr_s[i]) and min(tr_o[i][1],tr_o[i][2])>_smax]
+                _rb2=[(i,tr_s[i],tr_o[i]) for i in set(tr_o)&set(tr_s) if tuple(tr_o[i])!=tuple(tr_s[i]) and min(tr_o[i][1],tr_o[i][2])>_smax and i not in _lg]
                 if _rb2: E('%d existing elements have their ElemTable row moved to a new episode in a multi-partition file without a new partition, e.g. %s: Revit 2025 still drops such elements (VM cases61 sfse25/p34e25)'%(len(_rb2),sorted(_rb2)[:2]))
             # c4x-opusadds 2026-11-24 (VM b35/b37 single-variable pair, Snowdon Electrical 2026 /39): a NEW row whose creation episode f0 is OLDER
             # than the partition's newest creation episode while its f1 is a newer modification episode (1236,1260 with max f0 1258) is SILENTLY
@@ -498,9 +589,10 @@ def main():
                 si0=analyse(a.seed); sw0,shc0=walk_all(si0); shid=[i for _,i in sw0['hdr']]
                 srows=[int.from_bytes(si0['et'][6+si0['RW']*k:6+si0['RW']*k+si0['W']],'little') for k in range(si0['n'])]
                 sdup={i for i,c in _c.Counter(shid).items() if c>1}; sx=set(shid)-set(srows)
-                if dup!=sdup: E('multi-partition duplicate header ids differ from the seed (+%s -%s)'%(sorted(dup-sdup)[:3],sorted(sdup-dup)[:3]))
+                _lg=superseding(a.file,a.seed)[0]      # c3x-opusdiag 11-28: legal superseding copies add one header each
+                if dup-set(_lg)!=sdup: E('multi-partition duplicate header ids differ from the seed (+%s -%s)'%(sorted(dup-set(_lg)-sdup)[:3],sorted(sdup-dup)[:3]))
                 if xtra!=sx: E('multi-partition header ids without ElemTable row differ from the seed (+%s -%s)'%(sorted(xtra-sx)[:3],sorted(sx-xtra)[:3]))
-                if hc-n!=shc0-si0['n']: E('sum of partition header counts minus ElemTable rows %d != seed %d'%(hc-n,shc0-si0['n']))
+                if hc-n-len(_lg)!=shc0-si0['n']: E('sum of partition header counts minus ElemTable rows %d != seed %d'%(hc-n,shc0-si0['n']))
             elif dup or xtra or hc!=n: W('multi-partition: %d duplicate header ids, %d header ids without row, header-count surplus %d (seen in untouched Revit files; pass --seed to check)'%(len(dup),len(xtra),hc-n))
         ctr=struct.unpack_from('<I',et,len(et)-(8 if Wd==4 else 12))[0]
         if ctr<max(rows): E('next-id counter %d < max id %d'%(ctr,max(rows)))
@@ -561,10 +653,14 @@ def main():
             sh={i for _,i in sw['hdr']}; new=set(hid)-sh; gone=sh-set(hid)
             if new and not os.environ.get('VCHECK_NO_OWNED'):
                 for _m in owned_share(a.file,sorted(new),set(rows),Wd): E(_m)
+                family_absorbed.bound=superseding(a.file,a.seed)[0] if (a.seed and len(element_partitions(S))>1) else {}
                 for _m in family_absorbed(a.file,sorted(new),Wd): E(_m)
                 for _m in viewport_backref(a.file,set(new),Wd): E(_m)
                 for _m in wall_cutout(a.file,set(new),Wd): E(_m)
                 for _m in room_plan_topology(a.file,set(new),Wd): E(_m)
+                try:
+                    for _m in mep_network(a.seed,a.file,set(new),Wd): E(_m)
+                except Exception as _ex: W('MEP network check could not run (%s)'%str(_ex)[:80])
                 for _m in family_foreign_refs(a.file,sorted(new),set(hid),max(sh),Wd): E(_m)
                 try:
                     for _m in sheet_registry(a.seed,a.file,Wd): E(_m)
@@ -581,6 +677,31 @@ def main():
             nset={id_ for id_ in new}
             # records not belonging to new elements must be identical to the seed's, in order (zone records of new elements share their id)
             seedlist=[x for x in srecs if x[0] not in ren and x[0] not in dele]; got=[x for x in nrecs if x[0] not in nset and x[0] not in ren]
+            if a.seed and len(element_partitions(S))>1:
+                _lg=superseding(a.file,a.seed)[0]
+                if _lg:      # c3x-opusdiag 11-28: the copy (newest partition, walked last) is checked by superseding(); the old copy must stay unchanged
+                    import collections as _cc
+                    _ns=_cc.Counter(_x[0] for _x in seedlist if _x[0] in _lg); _seen=_cc.Counter(); _g2=[]
+                    for _x in got:      # keep the first (old-partition) records of each copied id, as many as the seed has; drop the copy's records
+                        if _x[0] in _lg:
+                            _seen[_x[0]]+=1
+                            if _seen[_x[0]]>_ns[_x[0]]: continue
+                        _g2.append(_x)
+                    got=_g2
+            if a.seed and got!=seedlist and len(element_partitions(S))>len(element_partitions(si['S'])):
+                # c3x-opusdiag 11-28: each partition carries its own null-id (-1) terminator records (2 per partition on 2025 Electrical); a partition
+                # the output adds (Revit's new-episode /35 layout, VM cases67 PASS) brings its own: drop surplus -1 records beyond the seed's count
+                _nul=(1<<(8*Wd))-1; _ns=sum(1 for x in seedlist if x[0]==_nul); _k=0; _g3=[]
+                _per=_ns//max(1,len(element_partitions(si['S']))); _cap=_ns+_per*(len(element_partitions(S))-len(element_partitions(si['S'])))
+                for _x in got:
+                    if _x[0]==_nul:
+                        _k+=1
+                        if _ns<_k<=_cap: continue
+                    _g3.append(_x)
+                got=_g3
+            if got!=seedlist and os.environ.get('VCHECK_DEBUG_RECS'):
+                import collections as _cd
+                _a=_cd.Counter(x[0] for x in got); _b=_cd.Counter(x[0] for x in seedlist); print('DEBUG recs extra',dict((_a-_b).most_common(8)),'missing',dict((_b-_a).most_common(8)))
             if got!=seedlist: E('seed records altered/reordered (%d vs %d)'%(len(got),len(seedlist)))
             if a.manifest:
                 m=json.load(open(a.manifest))
