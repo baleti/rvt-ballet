@@ -135,6 +135,12 @@ class Walker:
                 for c_ in out['curves'][k0:]: c_['frame'] = True
             finally: self._in_frame = False
             return
+        if conds and not self.is_2d(eid) and self._ref_plane(x, conds):
+            # 3D families too: GFilter(dir comp 0) over one 4-direction face-frame GGroup is a family reference plane, never printed
+            # (2022 rst_advanced pile caps 140767: centre / face planes drawn across the caps in plan and down the piles in sections,
+            # S-1.0 'Typical Column Detail' P .665; RVT_REFPLANE3D=0 restores them)
+            self.ref_planes_skipped = getattr(self, 'ref_planes_skipped', 0) + 1
+            return
         if conds and self.is_2d(eid) and any(self.f.tagname(c.get('ptr')) == 'GConditionDir' and (c.get('obj') or {}).get('m_comp') == 0 for c in conds):
             # 2D families: GFilter(dir comp 0) -> GGroup -> 4 x GFilter(comp 10) -> GLine is a reference plane / line, never drawn in a project
             # (2020 Residential section head, break lines, lumber; the visible outlines are filled-region boundaries)
@@ -301,6 +307,15 @@ class Walker:
             pl = gf.get('m_placer') or {}
             out['fills'].append({'t': 'fill', 'loops': T, 'edge_gs': self.f.eid((fo.get('m_GInfo') or {}).get('m_categoryId')), 'pattern': self.f.eid(gf.get('m_patternId')), 'color': gf.get('m_fillColor'),
                                  'placer': pl, 'R': R.tolist(), 'gs': g, 'elem': eid, 'fill_flags': gf.get('m_flags')})
+
+    def _ref_plane(self, x, conds):
+        """one GConditionDir of comparison 0 (view direction perpendicular to the plane normal) over exactly one face-frame GGroup"""
+        if os.environ.get('RVT_REFPLANE3D', '1') != '1' or len(conds) != 1: return False
+        c = conds[0]
+        if self.f.tagname(c.get('ptr')) != 'GConditionDir' or (c.get('obj') or {}).get('m_comp') != 0 or (c.get('obj') or {}).get('m_negateDirCondition'): return False
+        subs = [self._col.deref(q) for q in x.get('m_subNodes') or []]
+        if len(subs) != 1 or not isinstance(subs[0], dict) or self.f.tagname(subs[0].get('ptr')) != 'GGroup': return False
+        return self._face_frame_group(subs[0].get('obj') or {})
 
     def _face_frame_group(self, x):
         """GGroup whose children are all GFilter nodes with one direction condition of comparison 10 over a single GLine"""
