@@ -462,6 +462,19 @@ def family_lines_below_depth(kind, is_rcp, wf, z):
     return bool((np.asarray(z, float) < wf - 1e-3).all())
 
 
+# Structural Framing usage subcategories (Other, Girder, Joist, Purlin, Horizontal / Vertical / Kicker Bracing): they style a member by its
+# structural usage at Coarse detail only; at Medium / Fine the member body takes the Structural Framing category's own pens (rst_advanced 2022
+# S-1.0 'Typical Column Detail', Fine 1:50: girder bodies in OST_Girder (pen 6 = 1.0 mm) print thin in Revit, 0 mm of 2.83 pt strokes)
+FRAMING_USAGE_CATS = (-2001321, -2001322, -2001323, -2001324, -2001325, -2001326, -2001328)
+
+
+def usage_gs(gs, detail, doc):
+    """the graphics style to draw a framing solid / curve with: None (category pens) for a usage subcategory when the detail is not Coarse.
+    RVT_FRAMING_USAGE_COARSE=0: old (usage subcategory pens at every detail level)."""
+    if gs in (None, -1) or detail == 1 or os.environ.get('RVT_FRAMING_USAGE_COARSE', '1') != '1': return gs
+    return None if (doc['gstyles'].get(gs) or {}).get('cat') in FRAMING_USAGE_CATS else gs
+
+
 class ViewDrawer:
     def __init__(self, dec, doc, vis=None):
         self.dec = dec; self.doc = doc; self.f = dec.f
@@ -1038,6 +1051,7 @@ class ViewDrawer:
                     lay = 'underlay'
                 # a model family's nested plan annotation (FamilySymbol m_pretaggingGNodes) prints with annotation pens (Revit 2024 PDF Snowdon E010
                 # device triangles 0.58 pt; the model pen at 1:384 gave 0.22 pt)
+                if not anno: c = dict(c, gs=usage_gs(c.get('gs'), (ov or {}).get('detail_level') or ev.get('detail_level') or 2, self.doc))
                 st = res.line(c.get('gs'), cid, 'proj', eid, ov=dict(ov, halftone=True) if lay == 'underlay' else ov, annotation=anno or (bool(c.get('pretag')) and os.environ.get('RVT_PRETAG_PEN', '1') == '1'))
                 if under_occ is not None and len(pts) > 1:
                     # plan symbols of elements in the underlay range are hidden by floors/roofs/ceilings between them and the view (looking down)
@@ -1152,7 +1166,7 @@ class ViewDrawer:
                 m = self.solid_material(T[2] if len(T) > 2 else None)
                 ov2 = dict(ov, _mat=m) if m is not None else ov
                 if (v['kind'] in ('section', '3d') or (v['kind'] == 'plan' and ((cid == -2000032 and not is_rcp) or (cid == -2000035 and os.environ.get('RVT_PLAN_ROOFPAT', '0') == '1') or plan_mat_solid(cid, is_rcp)))) and len(T) > 2 and T[2] is not None: ov2 = dict(ov2, _frs=T[2])   # plans: floor top surface pattern (Commercial 'Sand' dots under the room colours)
-                solids.append((eid, cid, uvw, fid, s.get('gs'), ov2))
+                solids.append((eid, cid, uvw, fid, usage_gs(s.get('gs'), (ov or {}).get('detail_level') or ev.get('detail_level') or 2, self.doc), ov2))
             if info['cls'] == 'BaseRailing' and v['kind'] in ('section', 'plan') and os.environ.get('RVT_RAILMESH', '1') == '1':
                 # railings: the balusters / rails live in symbol instances that the walker leaves without solids; the reader's element mesh has them (Commercial Building Section A-FLOR-HRAL: the mezzanine railing rails)
                 try:
