@@ -15,6 +15,14 @@ def hist_next(raw, EP, guid):
     assert k >= 0, 'History episode field not found'
     k += 4; raw[k:k+4] = struct.pack('<I', EP + 1) + guid.bytes_le + b'\x28'
     return bytes(raw)
+def _top_nelem(x):
+    """element count (rest[5]) of the newest DIT record (newest epB, then newest save)"""
+    U = struct.Struct('<I'); best = None
+    for r in D._recs(x):
+        nw = D._name_words(U.unpack_from(x, r + 12)[0]); rest = struct.unpack_from('<18I', x, r + 12 + 4 * nw)
+        k = (rest[1], rest[4])
+        if best is None or k > best[0]: best = (k, rest[5])
+    return best[1]
 def main(before, edited, out):
     if os.path.realpath(out) in (os.path.realpath(before), os.path.realpath(edited)): sys.exit('REFUSED: output equals an input')
     dit0 = adiff.graw(before, 'Global/DocumentIncrementTable')
@@ -45,7 +53,22 @@ def main(before, edited, out):
         ed.global_edit('Global/ElemTable', et)
         drows[0] = st['rows'] - n0
         ed.global_edit('Global/History', hist)
-        ed.global_edit('Global/DocumentIncrementTable', lambda x: D.dit_next(x, int(os.environ.get('EP_TIME') or time.time()), int(os.environ.get('EP_DIT_COUNT') or drows[0]), old_key=int(os.environ.get('EP_OLDKEY') or 0), newname=os.environ.get('EP_DIT_USER') or None))      # EP_OLDKEY: lab, new-partition saves
+        # c3x-opusdiag 2026-11-28: a save that ADDS a partition stream has its own DIT shape (both 2025 Revit twins reproduced byte-exact):
+        # newest record = empty stub (0 elements, Electrical /34) -> superseded as dit_next with count = elements of the new partition;
+        # otherwise (HVAC, no stub) -> dit_next_newpart (existing records untouched, one record inserted). The old path (dit_next with the
+        # row delta) wrote the new episode with the OLD partition's element count: VM cases83 abl25 CorruptModel 'too many elements missing'.
+        before_parts = set(n for n in wledit.Editor(before).m.c.streams() if n.startswith('Partitions/'))
+        added = sorted(n for n in S if n.startswith('Partitions/') and n not in before_parts)
+        if added and os.environ.get('EP_NEWPART_DIT', '1') == '1':
+            if len(added) != 1: sys.exit('REFUSED: %d partition streams added (%s); one is modelled' % (len(added), added))
+            nelem = struct.unpack_from('<I', bytes(S[added[0]].data), 14)[0]; now_ = int(os.environ.get('EP_TIME') or time.time()); usr = os.environ.get('EP_DIT_USER') or 'User'
+            def _dit(x):
+                stub = D.top_counters(x) is not None and _top_nelem(x) == 0
+                print('DIT new partition %s: %d elements, %s' % (added[0], nelem, 'stub superseded' if stub else 'record inserted'))
+                return D.dit_next(x, now_, nelem, newname=usr) if stub else D.dit_next_newpart(x, now_, nelem, newname=usr)
+            ed.global_edit('Global/DocumentIncrementTable', _dit)
+        else:
+                ed.global_edit('Global/DocumentIncrementTable', lambda x: D.dit_next(x, int(os.environ.get('EP_TIME') or time.time()), int(os.environ.get('EP_DIT_COUNT') or drows[0]), old_key=int(os.environ.get('EP_OLDKEY') or 0), newname=os.environ.get('EP_DIT_USER') or None))      # EP_OLDKEY: lab, new-partition saves
     parts = [n for n in S if n.startswith('Partitions/')]
     if len(parts) == 1 and not os.environ.get('EP_NO_RENAME'):      # Revit renames the single partition stream to old+1 on every save (42->43, 21->22; = DIT save counter)
         e = S[parts[0]]; new = str(int(parts[0].split('/')[1]) + 1)
