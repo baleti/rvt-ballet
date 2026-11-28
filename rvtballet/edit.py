@@ -650,6 +650,29 @@ def _struct_attached(ed, eid):
     return sorted(_ATTACHMAP[key].get(int(eid), ()))
 
 
+HOST_CUT_CLASSES = ('SWall', 'Wall', 'Floor', 'ProfileRoof', 'ExtrusionRoof', 'Roof', 'Ceiling', 'FootPrintRoof', 'SlabEdge')
+
+
+def _refuse_hosted_insert(ed, o, what):
+    """refuse moving/rotating a family instance that is hosted by (cuts) a wall/floor/roof/ceiling on its own. Strict VM twin
+    (c3x-opusjudge 2026-11-28, Autodesk Facades 2024, window 802675 +0.5 ft in wall 802674): Revit recomputes the host's cut
+    geometry (wall Volume 22.523 -> 22.797, Area 27.03 -> 27.36); our output kept the host at the old values (opening stale).
+    Same class in the ledger: 2020 Commercial/Residential door+window moves, 2021 Arch_Link window move (strict FAIL, host changed).
+    The wall+hosted co-move (_move_wall_with_hosted) is a different path and not affected."""
+    if os.environ.get('RVTBALLET_MOVE_HOSTED_INSERT') == '1': return      # research bypass only
+    try: tr = ed.g.e.trace(o['eid'])
+    except Exception: return
+    if tr[2].get('class') != 'FamilyInstance': return
+    hid = [l for l in tr[3] if l[1] == 'InsertableInst.m_hostId']
+    if not hid: return
+    host = _eid_val(hid[0][4]) if len(hid[0]) > 4 else None
+    if host is None or _noid(host) or host <= 0: return
+    try: hc = ed.g.e.trace(host)[2].get('class') or ''
+    except Exception: hc = ''
+    if hc in HOST_CUT_CLASSES or not hc:
+        raise EditError('element %d is hosted by %s %d: Revit recomputes the host opening/cut when an insert moves (wall volume in the Revit twin), a byte %s leaves it stale; move the host with its inserts or edit in Revit. Nothing was changed' % (o['eid'], hc or 'element', host, what))
+
+
 def _refuse_vertical_workplane(ed, o):
     """rotate about Z of a work-plane-based family instance whose host plane is not horizontal is an error in Revit (the instance would leave its plane); refuse it. Unreadable plane -> refuse too (fail closed)."""
     import struct as _s
@@ -1240,6 +1263,7 @@ def _rvtedit_pass(a, b, ops):
                     if any(str(x[1]).startswith('StructFootingUserData.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: move refused, it is a structural footing (StructFootingUserData / StructAttachInfo): its bounding box does not follow the placement origin (rst_basic 2023 element 512451: box shift 0 for a requested 1 ft move)' % o['eid'])
                     if _o0 == (0.0, 0.0, 0.0) and ed.g.e.trace(o['eid'])[2].get('class') != 'RvtLinkInstance' and not any(str(x[1]).startswith('GLine') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: move refused, its placement origin Trf.m_or is exactly (0,0,0) (host-relative or unplaced), so a move would not change the record; nothing was changed' % o['eid'])
                     _refuse_attached(ed, o, 'move')      # c4x-opusyears 74: attached framing / coupled analytical model (Revit twin moves them too)
+                    _refuse_hosted_insert(ed, o, 'move')
                     if any(str(x[1]).startswith('FamInstCurveDriver.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: move refused, it is a curve-located family instance (beam / brace: FamInstCurveDriver with its own curve, end joins and cached extents); moving only its placement origin makes the box inconsistent (measured on Snowdon Structural 2024 and rst_basic 2023). Columns and point-located instances are supported' % o['eid'])
                     if any(str(x[1]).startswith('LinearDimString') for x in ed.g.e.trace(o['eid'])[3]) or ed.g.e.trace(o['eid'])[2].get('class') == 'LinearDimString': raise EditError('element %d is a dimension: Revit does not honour a moved dimension record, so the move is refused' % o['eid'])
                     _cls = ed.g.e.trace(o['eid'])[2].get('class')
@@ -1286,6 +1310,7 @@ def _rvtedit_pass(a, b, ops):
                 if _is_pinned(ed, o['eid']): raise EditError('element %d is pinned (Element.m_locked): rotating a pinned element is refused, as Revit does; unpin it first' % o['eid'])
                 if any(str(x[1]).startswith('StructFootingUserData.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: rotate refused, it is a structural footing (StructFootingUserData / StructAttachInfo): its box does not follow the placement frame (a 1 ft move measured box shift 0 on rst_basic 2023 512451)' % o['eid'])
                 _refuse_attached(ed, o, 'rotate')
+                _refuse_hosted_insert(ed, o, 'rotate')
                 _refuse_vertical_workplane(ed, o)      # c2x-rvtdiff 2026-11-26: Revit 2022 twin opm_rot22_254131 rolled back the Z rotate of a work-plane-based generic model on a vertical plane ('Can't rotate element into this position'); the writer used to accept it
                 if any(str(x[1]).startswith('FamInstCurveDriver.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: rotate refused, it is a curve-located family instance (beam / brace: FamInstCurveDriver with its own curve, end joins and cached extents); rotating only its placement frame makes the record inconsistent. Columns and point-located instances are supported' % o['eid'])
                 if ed.g.e.trace(o['eid'])[2].get('class') == 'SWall' and _hosted_on(ed, o['eid']) and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # c1x-opusmoves 2026-11-23: the opt-in isolated-wall rotate accepted Facades 2024 wall 802674, which hosts window 802675 + 4 nested GMs (m_hostId only): they would stay at their old position

@@ -1,5 +1,6 @@
 """# RVT_TEST_TIMEOUT=3000 (slow by design: real HVAC sample, many gate runs). c2x-rvtsave regression (severity 1): a one-byte flip on a byte the writer itself changed inside a declared dirty member of a ROTATE output (outside member_diff_ranges was already refused; flips inside the writer runs passed until member_raw_sha256). Autodesk 2024 HVAC sample, window flips, control accepted, all flips refused."""
 import os, sys, subprocess
+os.environ['RVTBALLET_MOVE_HOSTED_INSERT'] = '1'      # hosted-insert moves are refused by default since 2026-11-28 (host opening stale, VM); this test exercises the move machinery
 SRC = os.path.expanduser('~/rvt-research/corpus/2024/42_Snowdon_Towers_Sample_HVAC.rvt')
 if not os.path.exists(SRC): print('skip'); sys.exit(0)
 env = dict(os.environ, EDIT_FLIP_WINDOW='2')

@@ -1,6 +1,7 @@
 """Moving hosted window 301610 (house3) +0.5 ft must shift BOTH stored copies of its world origin (record Trf.m_or and the zone-item copy), like Revit's own MoveElement (VM win_mv: both 12.0 -> 12.5).
 Before the fix the zone-item copy stayed at 12.0 because the origin lies just outside the cached outline box (z=-0.002) (c1x-rvtdiff 2026-11-16). Synthetic scene; skipped when absent."""
 import os, sys, struct, tempfile, subprocess, shutil
+os.environ['RVTBALLET_MOVE_HOSTED_INSERT'] = '1'      # hosted-insert moves are refused by default since 2026-11-28 (host opening stale, VM); this test exercises the move machinery
 for p in ('~/rvt-research/write-lab', '~/rvt-research/edit-lab', '~/rvt-research'): sys.path.insert(0, os.path.expanduser(p))
 SCENE = os.path.expanduser('~/rvt-research/write-lab/scenes/2024_house3.rte')
 if not os.path.exists(SCENE): print('skip: synthetic scene missing'); sys.exit(0)

@@ -2,6 +2,7 @@
 # RVT_TEST_TIMEOUT=3600 (flip tool re-verifies a 22 MB project per flip; the default 900 s is exceeded on a loaded host)
 Runs tools/rvt_edit_flip.py (delete of Viewport 101016 on the Autodesk 2024 HVAC sample, 4 in-member flips per dirty member, no random flips): the true output must be ACCEPTED (control) and every flip refused. Fails without member_pure_cut (savegate adapters + save._pending). Slow (minutes)."""
 import os, sys, subprocess
+os.environ['RVTBALLET_MOVE_HOSTED_INSERT'] = '1'      # hosted-insert moves are refused by default since 2026-11-28 (host opening stale, VM); this test exercises the move machinery
 SRC = os.path.expanduser('~/rvt-research/corpus/2024/42_Snowdon_Towers_Sample_HVAC.rvt')
 if not os.path.exists(SRC): print('skip'); sys.exit(0)
 env = dict(os.environ, EDIT_FLIP_WINDOW='2')
