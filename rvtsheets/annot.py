@@ -620,7 +620,7 @@ class Tags:
             out[pid] = v
         return out
 
-    def instance_labels(self, eid, O, Mv):
+    def instance_labels(self, eid, O, Mv, res=None):
         """labels of an annotation family instance (generic annotations, keynote symbols): symbol labels placed with the instance
         transform; values from the instance's m_pInstParams over the symbol's m_pParams (family params, by id) and built-in params"""
         from . import gfx
@@ -686,7 +686,19 @@ class Tags:
                 x0_, x1_ = {0: (0, w_), 1: (-w_ / 2, w_ / 2), 2: (-w_, 0)}[ha_]; y0_, y1_ = {0: (-h_, 0), 1: (-h_ / 2, h_ / 2), 2: (0, h_)}[va_]
                 cs_ = [(org + ux * a_ + uy * b_).tolist() for a_, b_ in ((x0_, y0_), (x1_, y0_), (x1_, y1_), (x0_, y1_))]
                 out.insert(len(out) - 1, {'t': 'fill', 'loops': [cs_ + [cs_[0]]], 'color': [255, 255, 255], 'elem': eid, 'layer': 'mask'})
-                out.insert(len(out) - 1, {'t': 'line', 'pts': cs_ + [cs_[0]], 'style': {'w': 0.18, 'rgb': [0, 0, 0], 'dash': None, 'pen': 1, 'halftone': False}, 'elem': eid, 'layer': 'annotation', 'part': 'frame'})
+                st_ = {'w': 0.18, 'rgb': [0, 0, 0], 'dash': None, 'pen': 1, 'halftone': False}
+                if os.environ.get('RVT_LABEL_BORDER', '1') == '1':
+                    # the border is the box grown by the type's 'Leader/Border Offset' (paper, x instance scale) in the type's line style, like text notes;
+                    # the opaque mask stays the box (Revit 2024 Snowdon stamp, 3/8" Trebuchet type: white quad = box to 0.1 pt, border 5.7-6.0 pt outside
+                    # at 0.24 pt = pen 1, where we drew the box itself at 0.51 pt). RVT_LABEL_BORDER=0: old frame
+                    mg_ = (tt.get('leader_offset') or 0.0) * k
+                    x0_, x1_, y0_, y1_ = x0_ - mg_, x1_ + mg_, y0_ - mg_, y1_ + mg_
+                    if res is not None:
+                        gs_ = (((self.f.rec(tt.get('cat')) or {}).get('fields') or {}).get('m_gstyleIds') or [None])[0] if tt.get('cat') not in (None, INVALID) else None
+                        try: st_ = res.line(gs_, tt.get('cat') if tt.get('cat') not in (None, INVALID) else -2000150, 'proj', eid, annotation=True) or st_
+                        except Exception: pass
+                    cs_ = [(org + ux * a_ + uy * b_).tolist() for a_, b_ in ((x0_, y0_), (x1_, y0_), (x1_, y1_), (x0_, y1_))]
+                out.insert(len(out) - 1, {'t': 'line', 'pts': cs_ + [cs_[0]], 'style': st_, 'elem': eid, 'layer': 'annotation', 'part': 'frame'})
         return out
 
     def element_props(self, eid):

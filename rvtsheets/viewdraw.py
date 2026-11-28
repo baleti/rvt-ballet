@@ -946,7 +946,7 @@ class ViewDrawer:
             if info['cls'] == 'Toposolid': toposolids.append((eid, cid, ov))
             anno = CAT_TYPES.get(cid) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(cid) or {}).get('parent')) == 'Annotation'
             if anno and info['cls'] == 'FamilyInstance':
-                try: prims += self.tags.instance_labels(eid, O, Mv)
+                try: prims += self.tags.instance_labels(eid, O, Mv, res)
                 except Exception: self.stats['label_error'] += 1
                 try:                                                      # leaders of generic annotations / keynote notes: anchor -> elbow -> end (Residential details 4 and 5 of sheet A-2)
                     for lo_ in (self.f.rec(eid)['fields'].get('m_leaders') or []):
