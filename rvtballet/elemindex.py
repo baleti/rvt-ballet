@@ -18,9 +18,17 @@ def _paths():
         if p and os.path.isdir(p) and p not in sys.path: sys.path.append(p)
 
 
+INDEX_RULE = "newest-copy-v2"      # c3x-opusdiag 2026-11-28: part of the cache key; bump when the copy-choice rule changes (old caches are rebuilt)
+
+
+def part_num(n):
+    """numeric order of 'Partitions/N' (string order puts Partitions/10 before Partitions/9: 2 Autodesk corpus files)"""
+    t = n.rsplit("/", 1)[-1]; return (0, int(t), n) if t.isdigit() else (1, 0, n)
+
+
 def key(path):
     # path, size, mtime AND inode + ctime: ctime cannot be restored with utime, so an in-place edit that keeps size and mtime still invalidates; a copy or touch only forces a rebuild
-    st = os.stat(path); return hashlib.sha1(("%s|%d|%d|%d|%d" % (os.path.abspath(path), st.st_size, st.st_mtime_ns, st.st_ino, st.st_ctime_ns)).encode()).hexdigest()[:20]
+    st = os.stat(path); return hashlib.sha1(("%s|%d|%d|%d|%d|%s" % (os.path.abspath(path), st.st_size, st.st_mtime_ns, st.st_ino, st.st_ctime_ns, INDEX_RULE)).encode()).hexdigest()[:20]
 
 
 class Part:
@@ -106,9 +114,18 @@ def _ids(o, W):
     return np.unique(a)
 
 
+def _apply_chunk(job):
+    fn, chunk = job; return [fn(x) for x in chunk]
+
+
 def imap_failfast(pool, fn, items, chunksize=1, poll=15.0, unordered=False):
     """pool.imap that raises RuntimeError instead of waiting for ever when a worker process dies (OOM kill, memory guard): multiprocessing.Pool respawns the worker silently and the lost task never completes."""
     import multiprocessing as mp
+    if chunksize > 1:      # c3x-opusdiag 11-28: Pool.imap with chunksize > 1 returns a plain generator (no .next(timeout)): elemindex.build always failed
+        items = list(items)      # 'generator object has no attribute next'; run each chunk as ONE task instead, so the dead-worker / stall checks still apply
+        for r in imap_failfast(pool, _apply_chunk, [(fn, items[i:i + chunksize]) for i in range(0, len(items), chunksize)], 1, poll, unordered):
+            yield from r
+        return
     pids = {p.pid for p in pool._pool}; it = (pool.imap_unordered if unordered else pool.imap)(fn, items, chunksize=chunksize)
     stall = float(os.environ.get('RVTBALLET_POOL_STALL_SEC', '120')); last_cpu = None; still = 0.0      # c3x-opusjudge 2026-11-22: a forked worker deadlocked on an inherited lock (futex, 0 CPU) hung an in-place SAVE! for 21 min
     while True:
@@ -227,7 +244,7 @@ def _build(path, workers=None, log=None, force=False):
     t0 = time.time(); say = log or (lambda *a: None)
     cp = os.path.join(CACHE, key(path) + ".npz")
     if os.path.exists(cp) and not force: return load(path)
-    o = _open(path); pns = sorted(n for n in ("/".join(e) for e in o.listdir(streams=True)) if n.startswith("Partitions/"))
+    o = _open(path); pns = sorted((n for n in ("/".join(e) for e in o.listdir(streams=True)) if n.startswith("Partitions/")), key=part_num)
     segtab = {pn: Part(o, pn).segments() for pn in pns}
     say("segment tables: %d partitions, %d segments, %.1fs" % (len(pns), sum(len(v) for v in segtab.values()), time.time() - t0))
     workers = workers or max(1, (os.cpu_count() or 2) - 1)
@@ -247,7 +264,11 @@ def _build(path, workers=None, log=None, force=False):
     a = a[order]
     want = np.array([hdr.get(int(e), (0, 0, 0, -1))[3] for e in a[:, 1]], dtype=np.int64)
     miss = (a[:, 4] != want).astype(np.int64)        # candidates whose class tag equals the header's class tag sort first (removes reference look-alikes)
-    order = np.lexsort((a[:, 3], a[:, 2], a[:, 0], miss, a[:, 1])); a = a[order]
+    # c3x-opusdiag 2026-11-28 (queue 35): an element with records in several partitions is read by Revit from its CURRENT copy (row f1 partition,
+    # VM cases61/62/67); on every Autodesk 2020-2026 sample where f1 names one partition that is the NEWEST one holding a copy (survey2: 0 wrong
+    # of 475; first-copy was wrong for 115 ids on 2025 Electrical, 6 on Plumbing, 13 on rst_basic 2017). Rank: header class tag, NEWEST partition,
+    # then file order inside it
+    order = np.lexsort((a[:, 3], a[:, 2], -a[:, 0], miss, a[:, 1])); a = a[order]
     _, first, cnt = np.unique(a[:, 1], return_index=True, return_counts=True)
     NC = 4; alt = np.full((len(first), NC, 3), -1, dtype=np.int32)        # up to NC ranked candidates per id: (partition, segment, offset); the reader tries them until one decodes
     for c in range(NC):

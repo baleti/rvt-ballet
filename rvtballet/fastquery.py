@@ -1132,7 +1132,7 @@ def _setup(path, log):
     fd = os.open(path, os.O_RDONLY); st0 = _stamp(os.fstat(fd))           # read-only, the only handle: olefile and every forked worker read through it
     _G.update(path=path, fd=fd, st0=st0)                                     # set first: an error while parsing a file that is being saved is reported as a change
     o = (_ole_class(olefile) if FASTFAT else olefile.OleFileIO)(os.fdopen(os.dup(fd), 'rb')); names = ['/'.join(e) for e in o.listdir(streams=True)]
-    pns = sorted(n for n in names if n.startswith('Partitions/'))
+    pns = sorted((n for n in names if n.startswith('Partitions/')), key=lambda n: (0, int(n.rsplit('/', 1)[-1]), n) if n.rsplit('/', 1)[-1].isdigit() else (1, 0, n))      # numeric (c3x-opusdiag 11-28): 'last' = newest copy also when Partitions/9 and /10 coexist
     streams = {pn: Stream(o, pn) for pn in pns}; _G.pop('views', None); _G.pop('groups', None)
     cls, _ = fp.parse(rvtfmt.inflate_stream(o.openstream('Formats/Latest').read())[1])
     W = S.id_size(cls); sch = D.Schema(cls)
