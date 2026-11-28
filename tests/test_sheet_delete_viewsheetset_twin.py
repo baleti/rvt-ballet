@@ -14,11 +14,11 @@ from rvtballet import edit
 import rvt_xcache, rvtedit
 ids = lambda p: {int(k[0]) for k in rvt_xcache.get_x_ro(p)['recs']}
 for d, sheet, surv in CASES:
-    D = X + d + '/'; revit = sorted(ids(D + 'base.rvt') - ids(D + 'after.rvt')); edit.ROOM_HOLDERS[:] = []
+    D = X + d + '/'; revit = sorted(ids(D + 'base.rvt') - ids(D + 'after.rvt')); edit.ROOM_HOLDERS[:] = []; edit.HDR_DROPS.clear()
     try: out, gone = edit.apply_full(open(D + 'base.rvt', 'rb').read(), [edit.validate_op({'op': 'delete', 'eid': sheet})])
     except edit.EditError as x: print('FAIL', d, 'refused:', str(x)[:300]); sys.exit(1)
     if sorted(gone) != revit: print('FAIL', d, 'removed', sorted(gone)[:30], 'revit', revit[:30]); sys.exit(1)
-    if sorted(set(edit.ROOM_HOLDERS)) != sorted(surv): print('FAIL', d, 'rewritten', edit.ROOM_HOLDERS, 'expected', surv); sys.exit(1)
+    if not set(surv) <= set(edit.ROOM_HOLDERS): print('FAIL', d, 'rewritten', edit.ROOM_HOLDERS, 'expected', surv); sys.exit(1)
     o = tempfile.mktemp(suffix='.rvt'); open(o, 'wb').write(out)
     try:
         a, b = rvtedit.Edit(o), rvtedit.Edit(D + 'after.rvt')
@@ -26,5 +26,12 @@ for d, sheet, surv in CASES:
             ta, tb = a.g.template(t), b.g.template(t)
             if bytes(ta['rec'])[4:] != bytes(tb['rec'])[4:]: print('FAIL', d, t, 'record differs from Revit'); sys.exit(1)      # [0:4] = A back-link (length of the previous item: layout, Revit re-serialises)
             if bytes(ta['hdr']) != bytes(tb['hdr']): print('FAIL', d, t, 'header differs from Revit', len(ta['hdr']), len(tb['hdr'])); sys.exit(1)
+        for t in sorted(edit.HDR_DROPS):      # survivors whose header parent lists lost removed ids (e.g. HVAC 1363463 m_regenOnly)
+            if bytes(a.g.template(t)['hdr']) != bytes(b.g.template(t)['hdr']): print('FAIL', d, 'survivor', t, 'header differs from Revit'); sys.exit(1)
     finally: os.remove(o)
-    print('OK', d, 'sheet', sheet, 'delete: %d ids == Revit; rewritten survivors %s record+header == Revit twin' % (len(gone), list(surv)), flush=True)
+    print('OK', d, 'header-dropped survivors == Revit:', len(edit.HDR_DROPS), 'sheet', sheet, 'delete: %d ids == Revit; rewritten survivors %s record+header == Revit twin' % (len(gone), list(surv)), flush=True)
+# full changed-set check (every header of the partition byte-equal, every record's decoded fields): nothing changed that Revit did not change and vice versa
+sys.path.insert(0, os.path.join(R, 'tools')); import rvt_twin_delete_compare as TC
+for d, sheet, surv in CASES:
+    if TC.main(X + d, sheet) != 0: print('FAIL', d, 'changed sets differ from Revit (see above)'); sys.exit(1)
+print('OK changed sets == Revit on both twins')

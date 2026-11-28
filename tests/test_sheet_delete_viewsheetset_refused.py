@@ -19,7 +19,7 @@ for F, sheet, n, surv in CASES:
     src = open(F, 'rb').read(); edit.ROOM_HOLDERS[:] = []
     try: out, gone = edit.apply_full(src, [edit.validate_op({'op': 'delete', 'eid': sheet})])
     except edit.EditError as x: print('FAIL', sheet, 'refused:', str(x)[:300]); sys.exit(1)
-    if len(gone) != n or set(edit.ROOM_HOLDERS) != surv: print('FAIL', sheet, len(gone), 'ids, rewritten', edit.ROOM_HOLDERS, 'expected', n, surv); sys.exit(1)
+    if len(gone) != n or not surv <= set(edit.ROOM_HOLDERS): print('FAIL', sheet, len(gone), 'ids, rewritten', edit.ROOM_HOLDERS, 'expected', n, surv); sys.exit(1)
     if open(F, 'rb').read() != src: print('FAIL original changed'); sys.exit(1)
     o = tempfile.mktemp(suffix='.rvt'); open(o, 'wb').write(out)
     try: nd = DO.new_dangling(F, o)

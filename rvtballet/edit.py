@@ -79,6 +79,8 @@ REVIT_IGNORES_STORED_INT = {'Return Airflow', 'Power Load Units', 'Lighting Load
 _WL3 = {'Witness Line Extension', 'Witness Line Gap to Element', 'Witness Line Length'}; _SPOT_HIDDEN = _WL3 | {'Center Mark Size', 'Dimension Line Extension', 'Flipped Dimension Line Extension', 'Text Offset'}
 DIMSTYLE_UNEXPOSED = {0: {'Center Mark Size'}, 1: {'Center Mark Size'}, 2: _WL3, 9: _WL3, 4: _SPOT_HIDDEN, 5: _SPOT_HIDDEN, 8: _SPOT_HIDDEN}      # c3x-opusjudge 243 (Revit 2026 VM judge1 readback census, Autodesk Structural 2026, one style per m_dimensionStyleType: 0 linear 578740, 1 angular 578664, 2 radial 19034, 9 diameter 247166, 4/5/8 spot 11807/68707/155083): stored Doubles Revit reports 'parameter missing' for on that style kind; a write there is accepted yet has no visible effect. Style kinds not in this table: only DIMSTYLE_UNMEASURED_OK is written
 DIMSTYLE_UNMEASURED_OK = {'Width Factor'}
+_MAT_STRUCT_HIDDEN = {'Bending', 'Shear perpendicular to grain', 'Shear parallel to grain', 'Compression perpendicular to grain', 'Compression parallel to grain', 'Resistance calculation strength', 'Reduction factor for shear', 'Minimum tensile strength', 'Minimum yield stress', 'Shear strength modification', 'Shear reinforcement yield stress', 'Bending reinforcement', 'Concrete compression'}
+CLASS_UNEXPOSED = {'PropertySetLibrary': None, 'MaterialElem': _MAT_STRUCT_HIDDEN, 'SpanDirectionSymbol': {'Left', 'Right', 'Top', 'Bottom'}, 'BeamSystemTag': {'Left', 'Right'}, 'SpotElevation': {'Leader'}, 'LeaderStyle': {'Heavy End Pen Weight'}}      # c3x-opusjudge 244 (Revit 2026 VM judge1 readback census of 1017 stored built-in values, first element of each of 289 classes, Autodesk Structural 2026): stored values Revit does not show on that class ('parameter missing': PropertySetLibrary 839/839, material structural leftovers 13 names that PropertySetElement does show; tag/symbol extents) or shows from another field (SpotElevation Leader stored 1 shown No; LeaderStyle Heavy End Pen Weight stored 1 shown 7). None = every parameter of the class. A write there is accepted yet has no visible effect
 
 
 def validate_op(op):
@@ -1715,6 +1717,8 @@ def _set_num_by_pid(ed, o):
     import struct
     pid = _resolve_pid(ed, o); log = ed.g.e.trace(o['eid'])[3]
     _check_wall_height_pid(o, pid, log)
+    _cu = CLASS_UNEXPOSED.get(ed.g.e.trace(o['eid'])[2].get('class') or '', ())
+    if _cu is None or o.get('param') in _cu: raise EditError('parameter %r is stored on element %d (%s) but Revit does not show this stored value for that kind of element (measured in Revit 2026): the edit would be accepted yet have no effect; nothing was changed' % (o.get('param') or pid, o['eid'], ed.g.e.trace(o['eid'])[2].get('class')))
     _st = [int(l[4]) for l in log if l[1] == 'DimensionStyle.m_dimensionStyleType' and str(l[4]).lstrip('-').isdigit()]      # trace values are text
     if _st and o.get('param') in (DIMSTYLE_UNEXPOSED[_st[0]] if _st[0] in DIMSTYLE_UNEXPOSED else {o.get('param')} - DIMSTYLE_UNMEASURED_OK): raise EditError('parameter %r is stored on dimension style %d but Revit does not show it for this kind of dimension style, or it is not measured for this kind (style type %d, Revit 2026 readback census): the edit would be accepted yet have no effect; nothing was changed' % (o['param'], o['eid'], _st[0]))
     if o.get('kind') == 'Int' and (ed.g.e.trace(o['eid'])[2].get('class') or '') == 'Level':      # c1x-rvttype 2026-11-16 (Revit 2024 pair c1xlvl3, Structural Level 329 Building Story Yes -> No: the Level record is unchanged, element 13 grows by 20 bytes and 2 id tables change): not an in-place int patch
@@ -2096,7 +2100,14 @@ def _delete(ed, eid):
                 if _gone & set(int(x) for x in _pt.findall(str(r2.get('fields')))): _vss.append((i2, SHEET_LIST_DROPS[k2[1]]))
             if _gone & set(int(x) for x in _pt.findall(t2)): _left2.append((i2, k2[1]))
         if _left2: raise EditError('element %d: surviving record(s) %s still name elements of the sheet delete set (Revit removes or rewrites those, e.g. drops the drawing from a ViewSheetSet); this editor does not reproduce that; nothing was changed' % (eid, _left2[:5]))
+        _sh = _room_survivor_headers(ed, sorted(_gone), eid, skip={v for v, _ in _vss}) if ed.g.W == 8 else []      # survivors naming a removed id in a header parent list lose it, as in Revit's twin (HVAC 1363463 m_regenOnly drops 1363532); the save path declares them (HDR_DROPS)
+        _sh = dict(_sh)
+        for v in un:      # twin c1xdel_sheetS000: views taken off the deleted sheet (923315, 923363) lose header flag bit 0x10000 (65546 -> 10), as schedule 921662 does
+            Tv = ed.g.template(v); hv = bytearray(_sh.get(v, bytes(Tv['hdr']))); fl = [o2 for n2, o2, e2, v2 in Tv['hlog'] if n2 == 'ElementHeader.m_abFlags4Bytes' and e2 - o2 == 4]
+            if len(fl) == 1 and _st.unpack_from('<I', hv, fl[0])[0] & 0x10000:
+                _st.pack_into('<I', hv, fl[0], _st.unpack_from('<I', hv, fl[0])[0] & ~0x10000); _sh[v] = bytes(hv); ROOM_HOLDERS.append(int(v))
         ed.delete(*ids)
+        for s_, h_ in _sh.items(): ed.g.replace_existing(s_, hdr=h_)
         for v, _fl in _vss: (_drop_tracker_entry if _fl == 'TRACKER' else _drop_from_sheet_set)(ed, v, _gone, *([] if _fl == 'TRACKER' else [_fl]))
         for v in un: ed.set_field(v, 'DBView.m_sheetViewportElemId', b'\xff' * 8, '8s')
         for i in ivs: ed.set_field(i, 'InitialViewSettings.m_initialViewId', b'\xff' * 8, '8s')
@@ -2124,7 +2135,7 @@ def _drop_from_sheet_set(ed, t, gone, field='OrderedViewSheetList.m_dbDrawingIds
     ids = [_st.unpack_from('<q', rec, o + 4 + 8 * j)[0] for j in range(c)]; kept = [i for i in ids if i not in gone]
     if len(kept) == c: return
     nrec = rec[:o] + _st.pack('<I', len(kept)) + b''.join(_st.pack('<q', i) for i in kept) + rec[e:]
-    nh = _hdr_drop_ids(T['hdr'], T['hlog'], [i for i in ids if i in gone], W)
+    nh = _hdr_drop_ids(T['hdr'], T['hlog'], sorted(gone), W)      # every removed id, as Revit's survivors (header lists)
     if field == 'DBViewSchedule.m_mainScheduleInstanceIds':      # twin c1xdel_sheetS000 921662: the list goes EMPTY and Revit clears bit 0x10000 of ElementHeader.m_abFlags4Bytes (65546 -> 10); only that witnessed form
         if kept: raise EditError('schedule %d keeps %d other placed instance(s) after the sheet delete: not the witnessed form (list emptied); refused, nothing was changed' % (t, len(kept)))
         fl = [(o2, e2) for n2, o2, e2, v2 in T['hlog'] if n2 == 'ElementHeader.m_abFlags4Bytes']
@@ -2163,7 +2174,7 @@ def _drop_tracker_entry(ed, t, gone):
     nrec = bytearray(rec)
     for a0, b0 in sorted(cut, reverse=True): del nrec[a0:b0]
     _st.pack_into('<I', nrec, o0, c - len(cut))
-    nh = _hdr_drop_ids(T['hdr'], T['hlog'], sorted(drop), W)
+    nh = _hdr_drop_ids(T['hdr'], T['hlog'], sorted(drop | set(gone)), W)
     g.replace_existing(t, hdr=nh, rec=bytes(nrec)) if nh is not None else g.replace_existing(t, rec=bytes(nrec))
     ROOM_HOLDERS.append(int(t))
 
