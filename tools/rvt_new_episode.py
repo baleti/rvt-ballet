@@ -36,6 +36,8 @@ def main(before, edited, out):
         for k in range(n):
             o = 6 + 40 * k; i = struct.unpack_from('<Q', raw, o)[0]
             if i not in old: struct.pack_into('<3I', raw, o + 8, EP, EP, EP); st['new'] += 1
+            elif os.environ.get('EP_BUMP_F1_FROM') and struct.unpack_from('<I', raw, o + 12)[0] == int(os.environ['EP_BUMP_F1_FROM']) and bytes(raw[o:o+40]) == old[i]:      # LAB c3x-opusdiag 11-28: Revit 2026 twin re-points f1 of every element of the renamed newest partition (1260 -> 1261, 2705 rows; f0/f2 kept)
+                struct.pack_into('<I', raw, o + 12, EP); st['chg'] += 1
             elif str(i) in os.environ.get('EP_TOUCH', '').split(','):      # experiment: rows Revit touched without a content diff in OUR edit (B := EP)
                 a, _, c = struct.unpack_from('<3I', raw, o + 8); struct.pack_into('<3I', raw, o + 8, a, EP, c)
             elif bytes(raw[o:o+40]) != old[i]:
@@ -52,14 +54,15 @@ def main(before, edited, out):
     if not only_rename:
         ed.global_edit('Global/ElemTable', et)
         drows[0] = st['rows'] - n0
-        ed.global_edit('Global/History', hist)
+        if os.environ.get('EP_SKIP_HIST') != '1': ed.global_edit('Global/History', hist)      # EP_SKIP_*: single-variable VM ablations only (c3x-opusdiag 11-28, 2026 CorruptModel)
         # c3x-opusdiag 2026-11-28: a save that ADDS a partition stream has its own DIT shape (both 2025 Revit twins reproduced byte-exact):
         # newest record = empty stub (0 elements, Electrical /34) -> superseded as dit_next with count = elements of the new partition;
         # otherwise (HVAC, no stub) -> dit_next_newpart (existing records untouched, one record inserted). The old path (dit_next with the
         # row delta) wrote the new episode with the OLD partition's element count: VM cases83 abl25 CorruptModel 'too many elements missing'.
         before_parts = set(n for n in wledit.Editor(before).m.c.streams() if n.startswith('Partitions/'))
         added = sorted(n for n in S if n.startswith('Partitions/') and n not in before_parts)
-        if added and os.environ.get('EP_NEWPART_DIT', '1') == '1':
+        if os.environ.get('EP_SKIP_DIT') == '1': pass
+        elif added and os.environ.get('EP_NEWPART_DIT', '1') == '1':
             if len(added) != 1: sys.exit('REFUSED: %d partition streams added (%s); one is modelled' % (len(added), added))
             nelem = struct.unpack_from('<I', bytes(S[added[0]].data), 14)[0]; now_ = int(os.environ.get('EP_TIME') or time.time()); usr = os.environ.get('EP_DIT_USER') or 'User'
             def _dit(x):
@@ -70,6 +73,8 @@ def main(before, edited, out):
         else:
                 ed.global_edit('Global/DocumentIncrementTable', lambda x: D.dit_next(x, int(os.environ.get('EP_TIME') or time.time()), int(os.environ.get('EP_DIT_COUNT') or drows[0]), old_key=int(os.environ.get('EP_OLDKEY') or 0), newname=os.environ.get('EP_DIT_USER') or None))      # EP_OLDKEY: lab, new-partition saves
     parts = [n for n in S if n.startswith('Partitions/')]
+    if os.environ.get('EP_RENAME_NEWEST') == '1' and len(parts) > 1:      # LAB (c3x-opusdiag 11-28): Revit 2026 twin renames the newest of several partitions up by one (/41 content -> /42)
+        parts = [max(parts, key=lambda n: int(n.split('/')[1]))]
     if len(parts) == 1 and not os.environ.get('EP_NO_RENAME'):      # Revit renames the single partition stream to old+1 on every save (42->43, 21->22; = DIT save counter)
         e = S[parts[0]]; new = str(int(parts[0].split('/')[1]) + 1)
         raw = bytearray(e.raw); nb = new.encode('utf-16le') + b'\0\0'
@@ -79,7 +84,7 @@ def main(before, edited, out):
     bfi = bytes(S['BasicFileInfo'].data); order = []
     for m in B.GUID.finditer(bfi):
         if m.group(0) not in order and m.group(0) != B.ZERO: order.append(m.group(0))
-    S['BasicFileInfo'].data, _ = B.bfi_next(bfi, [str(EPG) for _ in order])
+    if os.environ.get('EP_SKIP_BFI') != '1': S['BasicFileInfo'].data, _ = B.bfi_next(bfi, [str(EPG) for _ in order])
     if os.environ.get('EP_CONTENTS'):      # VM z_c3 2026-11-12: Revit opens a file whose Contents is the OLD one; every rewrite of Contents tried so far (padded z_c, compact z_c2/y8) is rejected, so leave it alone by default
         S['Contents'].data = C.contents_next(bytes(S['Contents'].data), D.top_counters(dit0))
     ed.save(out)
