@@ -198,7 +198,9 @@ def view_svg(drawing, scale, margin_mm=5, crop=None, hang=True, under=None):
         import base64
         ur_ = under[1]; under = under[0]; a_ = tx(ur_[0], ur_[3]); b_ = tx(ur_[2], ur_[1])
         img = '<g%s><image x="%.3f" y="%.3f" width="%.3f" height="%.3f" href="data:image/png;base64,%s" preserveAspectRatio="none"/></g>\n' % (' clip-path="url(#cropclip)"' if mc else '', a_[0], a_[1], b_[0] - a_[0], b_[1] - a_[1], base64.b64encode(under).decode())
-    return ('<svg xmlns="http://www.w3.org/2000/svg" width="%.1fmm" height="%.1fmm" viewBox="0 0 %.3f %.3f"><rect width="100%%" height="100%%" fill="#fff"/>\n' % (W, H, W, H) + defs + img
+    from . import svg as svg_
+    NOKERN_ATTR = getattr(svg_, 'NOKERN_ATTR', lambda: '')
+    return ('<svg xmlns="http://www.w3.org/2000/svg" width="%.1fmm" height="%.1fmm" viewBox="0 0 %.3f %.3f"%s><rect width="100%%" height="100%%" fill="#fff"/>\n' % (W, H, W, H, NOKERN_ATTR()) + defs + img
             + '\n'.join(body(drawing['prims'], scale, tx, clip=((u0 - 2 * margin_mm / k, v0 - 2 * margin_mm / k), (u1 + 2 * margin_mm / k, v1 + 2 * margin_mm / k)), mclip=mc)) + '\n</svg>\n')
 
 

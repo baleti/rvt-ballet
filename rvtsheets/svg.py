@@ -153,6 +153,13 @@ def _rgb(c):
     return '#%02x%02x%02x' % tuple(int(a) for a in c[:3])
 
 
+def NOKERN_ATTR():
+    """root attribute: Revit's PDF text is not kerned (GDI advance widths). Snowdon P400 title 'DOMESTIC WATER' (38 pt Trebuchet) is 106.1 mm in
+    Revit's PDF, 102.2 mm kerned by Chromium (WA / AT pairs); unkerned, the sheet's words within 0.25 mm go 81 -> 92 pct and ink P .914 -> .950.
+    font-kerning is inherited by every text. RVT_TEXT_NOKERN=0: browser default (kerned)."""
+    return ' style="font-kerning:none"' if os.environ.get('RVT_TEXT_NOKERN', '1') == '1' else ''
+
+
 class SVG:
     def __init__(self, extent, styler=None, margin_mm=0):
         x0, y0, x1, y1 = extent
@@ -272,7 +279,7 @@ class SVG:
     def raw(self, s): self.parts.append(s)
 
     def tostring(self):
-        return ('<svg xmlns="http://www.w3.org/2000/svg" width="%.2fmm" height="%.2fmm" viewBox="0 0 %.3f %.3f">\n<rect width="100%%" height="100%%" fill="#fff"/>\n' % (self.w, self.h, self.w, self.h)
+        return ('<svg xmlns="http://www.w3.org/2000/svg" width="%.2fmm" height="%.2fmm" viewBox="0 0 %.3f %.3f"%s>\n<rect width="100%%" height="100%%" fill="#fff"/>\n' % (self.w, self.h, self.w, self.h, NOKERN_ATTR())
                 + '\n'.join(self.parts) + '\n</svg>\n')
 
 
