@@ -49,17 +49,16 @@ if ep is None: refuse('episode of %s not found' % newest)
 tmp = tempfile.mkdtemp(prefix='dupown_', dir=os.path.dirname(os.path.abspath(a.out)) or '.')
 try:
     s1, s2 = os.path.join(tmp, 's1.rvt'), os.path.join(tmp, 's2.rvt')
-    cmd = [sys.executable, os.path.join(WL, 'gen_cascade.py'), a.seed, s1, '--src', str(a.eid), '--tmpl-part', where[a.eid], '--part', newest, '--name', a.name] + ([] if inplace else ['--supersede', 'family+src'])
+    cmd = [sys.executable, os.path.join(WL, 'gen_cascade.py'), a.seed, s1, '--src', str(a.eid), '--tmpl-part', where[a.eid], '--part', newest, '--name', a.name] + ([] if inplace else ['--supersede', 'family+src+members'])
     if a.first_id: cmd += ['--first-id', str(a.first_id)]
     if not inplace: cmd += ['--allow-no-family']      # family-less type (m_famId=-1): Revit 2025 twin changes no existing element (queue 39); 2024 untested -> refused there
     r = subprocess.run(cmd, capture_output=True, text=True, cwd=WL)
     if r.returncode or not os.path.exists(s1): refuse('cascade builder: %s' % (r.stdout + r.stderr).strip().splitlines()[-1:])
     nofam = bool(re.search(r'^family none$', r.stdout, re.M))
-    if not inplace and not nofam and os.environ.get('RVTBALLET_DUP_OWNER_TYPE_2025_UNSAFE') != '1':
-        # c3x-opusdiag 11-28 SEVERITY 1 (gate escape): VM cases74 d48_Text, 2025 HVAC sample, text type 96035: every offline gate passed, Revit
-        # opened clean, but the untouched FamilySymbol 55629 of the edited Family 96031 lost its Height/Width values. The 2025 mode with a
-        # Family edit stays refused until a fix is VM-proven; family-less types (no existing element edited, VM cases76/78) are allowed
-        refuse('Revit 2025 owner-type duplicate of a type WITH a Family is suspended: VM cases74 found an untouched type of the edited Family losing parameter values (open bug)')
+    # c3x-opusdiag 11-28: the cases74 escape (2025 HVAC: untouched FamilySymbol 55629 of the edited Family lost Height/Width, every offline gate
+    # passed) was caused by copying the Family without its m_famId members; Revit's twin re-saves them byte-identical. gen_cascade
+    # family+src+members copies them (VM cases86 new-partition + cases88 this layout: 100 percent untouched identical); vcheck now FAILs a
+    # Family copy without its members (family_members_missing), so the 2025 with-Family mode is re-enabled behind that gate.
     vargs = []
     if inplace:
         # 2024 in place: the Family absorbed-set record is patched in its only copy (VM cases69b tc24n); declare exactly that id as edited

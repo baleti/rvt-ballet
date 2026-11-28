@@ -20,9 +20,12 @@ def test_existing_output_refused():
     fd, o = tempfile.mkstemp(suffix='.rvt'); os.write(fd, b'keep'); os.close(fd)
     r = run(S25[0], o, {'RVTBALLET_DUP_OWNER_TYPE': '1'})
     assert r.returncode and 'already exists' in r.stderr and open(o, 'rb').read() == b'keep'
-@pytest.mark.skipif(not S25, reason='sample absent')
-def test_2025_suspended_after_cases74():
-    """VM cases74 (2025 HVAC, d48_Text): an untouched type of the edited Family lost Height/Width although every offline gate passed;
-    the 2025 superseding mode is refused (nothing written) until a fix is VM-proven"""
-    o = tempfile.mktemp(suffix='.rvt'); r = run(S25[0], o, {'RVTBALLET_DUP_OWNER_TYPE': '1'})
-    assert r.returncode and 'suspended' in r.stderr and not os.path.exists(o)
+H48 = sorted(glob.glob(os.path.expanduser('~/rvt-research/corpus/2025/48_*HVAC.rvt')))
+@pytest.mark.skipif(not H48 or os.environ.get('RVT_SLOW') != '1', reason='slow (RVT_SLOW=1) or sample absent')
+def test_2025_with_family_builds_members():
+    """VM cases74 escape sample (2025 HVAC, text type 96035, Family 96031): the with-Family mode was suspended; it now copies the Family's
+    21 m_famId members (VM cases86/88 PASS) and the build passes every gate, vcheck family_members_missing included"""
+    d = tempfile.mkdtemp(); o = os.path.join(d, 'o.rvt')
+    e = dict(os.environ); e['RVTBALLET_DUP_OWNER_TYPE'] = '1'
+    r = subprocess.run([sys.executable, T, H48[0], o, '96035', 'X t'], capture_output=True, text=True, env=e)
+    assert r.returncode == 0 and r.stdout.startswith('ok') and 'family 96031' in r.stdout and os.path.exists(o), r.stdout + r.stderr
