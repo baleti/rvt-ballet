@@ -33,6 +33,15 @@ from rvtballet import save as _sv, edit as _ed
 _ws = _sv.worksharing_state(open(a.seed, 'rb').read())
 if not (_ws or '').startswith('Not enabled'): refuse('workshared model (%r)' % (_ws,))
 _ed._check_element_name(a.name)
+# c3x-opusdiag 11-28: Revit refuses Duplicate onto an existing type name; neither this tool nor gen_cascade checked it. Real scope = types of
+# one owning family; conservative: any type of the SAME class with that name (case-insensitive) refuses (false refusals only, never a duplicate)
+try: _P = _sv._read_params(open(a.seed, 'rb').read())
+except Exception as _x: refuse('cannot read type names to check uniqueness (%s)' % str(_x)[:80])
+_me = _P.get(a.eid) if isinstance(_P.get(a.eid), dict) else None
+if _me is None: refuse('element %d has no readable parameters (type name uniqueness cannot be checked)' % a.eid)
+_taken = [e for e, d in _P.items() if isinstance(d, dict) and d.get('class') == _me.get('class') and str((d.get('params') or {}).get('Type Name', '')).casefold() == a.name.casefold()]
+if _taken: refuse('a %s named %r already exists (element %d): Revit does not allow duplicate type names' % (_me.get('class'), a.name, _taken[0]))
+del _P
 import gen_fill_rules as R, rvtgen
 newest = R.newest_element_partition(a.seed)
 if not newest: refuse('no element partition found')

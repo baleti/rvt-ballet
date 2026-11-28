@@ -3,9 +3,9 @@ writes nothing in each case. Cheap: no model build (refusals come before any dec
 import glob, os, subprocess, sys, tempfile, pytest
 H = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T = os.path.join(H, 'tools', 'rvt_dup_owner_type.py')
 S25 = sorted(glob.glob(os.path.expanduser('~/rvt-research/corpus/2025/*Electrical.rvt'))); S26 = sorted(glob.glob(os.path.expanduser('~/rvt-research/corpus/2026/*Electrical.rvt')))
-def run(seed, out, env=None):
+def run(seed, out, env=None, eid='729643', name='X dim'):
     e = dict(os.environ); e.pop('RVTBALLET_DUP_OWNER_TYPE', None); e.update(env or {})
-    return subprocess.run([sys.executable, T, seed, out, '729643', 'X dim'], capture_output=True, text=True, env=e)
+    return subprocess.run([sys.executable, T, seed, out, eid, name], capture_output=True, text=True, env=e)
 @pytest.mark.skipif(not S25, reason='sample absent')
 def test_off_by_default():
     o = tempfile.mktemp(suffix='.rvt'); r = run(S25[0], o)
@@ -29,3 +29,10 @@ def test_2025_with_family_builds_members():
     e = dict(os.environ); e['RVTBALLET_DUP_OWNER_TYPE'] = '1'
     r = subprocess.run([sys.executable, T, H48[0], o, '96035', 'X t'], capture_output=True, text=True, env=e)
     assert r.returncode == 0 and r.stdout.startswith('ok') and 'family 96031' in r.stdout and os.path.exists(o), r.stdout + r.stderr
+@pytest.mark.skipif(not S25, reason='sample absent')
+def test_existing_type_name_refused():
+    """c3x-opusdiag 11-28: duplicating onto a name a type of the same class already has (here the source's own name '3/32"') must refuse,
+    nothing written (Revit's Duplicate refuses existing names; the tool only checked characters)"""
+    d = tempfile.mkdtemp(); o = os.path.join(d, 'o.rvt')
+    r = run(S25[0], o, {'RVTBALLET_DUP_OWNER_TYPE': '1'}, eid='96035', name='3/32"')
+    assert r.returncode and 'already exists' in r.stderr and not os.path.exists(o), r.stdout + r.stderr
