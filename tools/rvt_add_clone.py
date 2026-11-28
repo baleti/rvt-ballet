@@ -197,14 +197,8 @@ except SystemExit: raise
 except Exception as _x: os.remove(a.out); sys.exit('REFUSED: output integrity check failed (%s); output removed' % _x)
 if os.environ.get('RVT_ADD_OUTLINE_GATE','1')=='1':      # c3x-opusjudge 2026-11-28: every new FamilyInstance's cached header outline must contain its own origin (a clone that kept the template's box opened clean in Revit 2020/2022 with the right Location but a bbox at the template: VM strict ADD twin)
     try:
-        import rvtgen as _rg3
-        _go=_rg3.Gen(a.out); _bad=[]
-        for _nid in _new_ids:
-            _T3=_go.template(_nid); _hl={n:(o,e) for n,o,e,_ in _T3['hlog']}; _L={n:(o,e) for n,o,e,_ in _T3['log']}
-            if _T3['cls']!='FamilyInstance' or 'Outline.m_minmax' not in _hl or 'Trf.m_or' not in _L or _L['Trf.m_or'][1]-_L['Trf.m_or'][0]!=24: continue
-            _bb=struct.unpack_from('<6d',_T3['hdr'],_hl['Outline.m_minmax'][0]); _p=struct.unpack_from('<3d',_T3['rec'],_L['Trf.m_or'][0])
-            if not all(_bb[i]-0.5<=_p[i]<=_bb[i+3]+0.5 for i in (0,1)): _bad.append((_nid,[round(v,3) for v in _p],[round(v,3) for v in _bb]))
-        del _go
+        import rvt_fi_outline as _fo
+        _bad=_fo.check(a.out,_new_ids)      # header outline AND zone item box pairs (gen3 shape: header right, item stale; VM 2026-11-28)
     except Exception as _x3: os.remove(a.out); sys.exit('REFUSED: outline check failed (%s); output removed' % _x3)
     if _bad: os.remove(a.out); sys.exit('REFUSED: new element(s) carry a cached outline that does not contain their origin %s (stale template box: Revit would show the geometry at the template); output removed' % _bad[:3])
 os.replace(a.out, _final)
