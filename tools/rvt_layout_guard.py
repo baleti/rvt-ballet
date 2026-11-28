@@ -116,7 +116,8 @@ def atomic_commit(g, out, base=None):
         try: _ws = _wst(open(base, 'rb').read())
         except Exception as _x: _ws = 'unreadable (%s)' % str(_x)[:60]
         if not (_ws or '').startswith('Not enabled'): raise SystemExit('REFUSED: workshared model (%r): ADD would lack worksets/central bookkeeping; nothing written' % (_ws,))
-    part = out + '.part'
+    import tempfile as _tf      # c3x-opusdiag 11-28: unique build name beside the output (a fixed out+'.part' was deleted by the finally clause even when it was a user file or a concurrent run's build)
+    _fd, part = _tf.mkstemp(prefix='.' + os.path.basename(out) + '.', suffix='.part', dir=os.path.dirname(os.path.abspath(out))); os.close(_fd)
     if os.path.exists(out) and os.environ.get('RVT_ADD_OVERWRITE') != '1': raise SystemExit('REFUSED: output file already exists, refusing to overwrite it (delete it first or set RVT_ADD_OVERWRITE=1)')
     try:
         g.commit(part); n = len(G.file_geometry_index(part)); assert n > 0, 'written file does not read back'

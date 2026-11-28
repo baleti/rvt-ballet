@@ -45,3 +45,8 @@ def test_dup_owner_type_race_keeps_file():
     finally: stop.append(1); th.join()
     assert open(o, 'rb').read() == b'keep', r.stdout + r.stderr
     assert r.returncode and 'appeared while building' in r.stderr
+
+def test_layout_guard_build_name_unique():
+    """fails on the old code: the build name was the fixed out+'.part', removed in the finally clause whatever it was"""
+    s = open(os.path.join(TOOLS, 'rvt_layout_guard.py')).read()
+    assert "part = out + '.part'" not in s and 'mkstemp(' in s
