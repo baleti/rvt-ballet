@@ -239,7 +239,11 @@ def rebuild(dr_, f, v, prims, vd=None):
         for x in [0, side - 75, side] + [side + i * mesh for i in range(1, n + 1)] + [xr + 75]: L(x, bot, x, top, py)
         L(0, top, 0, top + title_h, py); L(width, bot, width, top + title_h, py)
         if title_h and fl.get('m_title'):
-            t = dict(tmpl); t.update({'text': fl['m_title'], 'origin': [width / 2 / FT, (top + 480.0 * k_ + py) / FT], 'halign': 1, 'valign': 0, 'anchor': True,
+            # Revit centres the title 5.35 pt (1.887 mm paper) RIGHT of the frame centre: rst_advanced 2022 / 2023 S-2.x PDFs, every segment, frame
+            # widths 1559 and 1700 pt alike, so a constant in paper space, not width-dependent (fitted on the only titled schedule in the public
+            # oracles; cause unknown: not a char advance, not the 75 mm strip lines; RVT_GCS_TITLEDX in paper mm, 0 = plain centre)
+            tdx = float(os.environ.get('RVT_GCS_TITLEDX', '1.887')) * 100.0 * k_
+            t = dict(tmpl); t.update({'text': fl['m_title'], 'origin': [(width / 2 + tdx) / FT, (top + 480.0 * k_ + py) / FT], 'halign': 1, 'valign': 0, 'anchor': True,
                                       'elem': v['id'], 'cat': None, 'part': 'title', 'size': tmpl['size'] * float(os.environ.get('RVT_GCS_LABELK', '1.25'))})
             at0 = (fl.get('m_aoAttrs') or [{}])[0]; at0 = at0.get('obj', at0) if isinstance(at0, dict) else {}
             fn0 = attr_font(f, fl, 0)
