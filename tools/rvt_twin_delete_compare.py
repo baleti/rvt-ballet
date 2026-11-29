@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rvt_twin_delete_compare.py TWIN_DIR EID: apply our delete of EID to TWIN_DIR/base.* and compare the CHANGED SETS with Revit's TWIN_DIR/after.*
+"""rvt_twin_delete_compare.py TWIN_DIR EID[,EID...]: apply our delete of EID to TWIN_DIR/base.* and compare the CHANGED SETS with Revit's TWIN_DIR/after.*
 (c7x-opusmoves 2026-11-28). Headers: every header of the edited partition, read straight from the partition bytes (contiguous [id][Lh][..] run),
 compared byte for byte; records: decoded fields (rvt_xcache) compared as text. Reports removed-set equality, elements Revit changed that we did not,
 elements we changed that Revit did not, and elements both changed with different bytes/fields. Uses the current env (RVTBALLET_* opt-ins).
@@ -25,7 +25,7 @@ def fields(path):
 
 def main(D, eid):
     D = D.rstrip('/') + '/'; base = glob.glob(D + 'base.*')[0]; after = glob.glob(D + 'after.*')[0]; ext = os.path.splitext(base)[1]
-    out, gone = edit.apply_full(open(base, 'rb').read(), [edit.validate_op({'op': 'delete', 'eid': eid})])
+    out, gone = edit.apply_full(open(base, 'rb').read(), [edit.validate_op({'op': 'delete', 'eid': e}) for e in (eid if isinstance(eid, list) else [eid])])
     o = tempfile.mktemp(suffix=ext, prefix='twdel-'); open(o, 'wb').write(out)
     try:
         hb, pn = headers(base); ha, _ = headers(after); ho, _ = headers(o)
@@ -43,4 +43,4 @@ def main(D, eid):
     print('OK' if ok and not bad else 'MISMATCH'); return 0 if ok and not bad else 1
 
 
-if __name__ == '__main__': sys.exit(main(sys.argv[1], int(sys.argv[2])))
+if __name__ == '__main__': sys.exit(main(sys.argv[1], [int(x) for x in sys.argv[2].split(',')]))      # EID or EID1,EID2,... (deleted in that order, one save)

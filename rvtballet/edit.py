@@ -1908,7 +1908,7 @@ def _fi_category(ed, eid):
 
 
 IN_USE_GUARD_CLASSES = {'DimensionStyle', 'CompoundCeilingType', 'AssemblyCodeTable', 'BrowserOrganization', 'ColorFillSchema'}      # type-like classes whose users are not in the header deletion lists
-IN_USE_GUARD_ALLOW = 5      # measured: an id occurs 5 times more in the file before delete than after (own record + lists), Structural 2024 DimensionStyle/CategoryElem/CompoundCeilingType
+IN_USE_GUARD_ALLOW = 5      # (+2 per own preview LegendComponent, _type_previews: m_componentType in its record + its id; c7tw24_7030 7 = 5 + 2) measured: an id occurs 5 times more in the file before delete than after (own record + lists), Structural 2024 DimensionStyle/CategoryElem/CompoundCeilingType
 
 
 def tags_hosting(ed, eid):
@@ -2009,7 +2009,7 @@ def _delete(ed, eid):
         # a type/style that other elements still reference: Structural 2024 DimensionStyle 908160 is used by 12 dimensions, the old delete removed only its own record (1 id) and left 12 dangling type refs (escape). Revit refuses or cascades; we refuse.
         import re as _re
         w = ed.g.W; pat = _re.escape(int(eid).to_bytes(w, 'little')); n = sum(len(_re.findall(pat, p['joined'])) for p in ed.g.e.m.parts.values())
-        if n > IN_USE_GUARD_ALLOW: raise EditError('element %d is a %s still referenced by other elements (%d occurrences of its id in the element streams, own record and id lists account for at most %d): deleting it would leave dangling references; nothing was changed' % (eid, cls, n, IN_USE_GUARD_ALLOW))
+        if n > IN_USE_GUARD_ALLOW + 2 * len(_type_previews(ed, [eid])): raise EditError('element %d is a %s still referenced by other elements (%d occurrences of its id in the element streams, own record and id lists account for at most %d): deleting it would leave dangling references; nothing was changed' % (eid, cls, n, IN_USE_GUARD_ALLOW))
     if cls == 'FamilyInstance':
         # c6x-rvtwrite item 160: a window/door with nested sub-instances (FamilyInstance.m_superInstanceId = eid, Facades 2026 593281 -> 593282) loses them in Revit; delete does not cascade them, so the save was only refused after a 30 min write+verify (422 'changed parameters of survivors'). Refuse up front, nothing changed.
         import rvt_xcache
@@ -2207,6 +2207,24 @@ def _orphan_followers(ed, ids):
         else: refs = {int(x) for x in _re.findall(r"'m_elemId': EID\((\d+)\)", s)}
         refs = {x for x in refs if not _noid(x)}
         if refs and refs <= gone: out.add(i)
+    return out | _type_previews(ed, gone)
+
+
+def _type_previews(ed, ids):
+    """c7x-opusmoves 2026-11-29: a type's own preview element. Revit twin c7tw24_7030 (Construction 2024 CompoundCeilingType 7030): Revit removes
+    the type AND LegendComponent 141073, which the type names as m_previewElemId and which names the type back as m_componentType; nothing else
+    changes. Only that exact pair: a LegendComponent placed in a legend view (not the preview) is left for _dangling_net to refuse."""
+    import re as _re, rvt_xcache as _xc
+    gone = {int(i) for i in ids}; R = _xc.get_x(ed.src)['recs']; by = {int(k[0]): (k[1], r) for k, r in R.items()}; out = set()
+    for i in gone:
+        c, r = by.get(i, (None, None))
+        if r is None: continue
+        m = _re.search(r"'m_previewElemId': EID\((\d+)\)", str(r.get('fields')))
+        if not m: continue
+        pv = int(m.group(1)); pc, pr = by.get(pv, (None, None))
+        if pv in gone or pc != 'LegendComponent': continue
+        t = _re.search(r"'m_componentType': EID\((\d+)\)", str(pr.get('fields')))
+        if t and int(t.group(1)) == i: out.add(pv)
     return out
 
 
