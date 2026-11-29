@@ -22,7 +22,7 @@ def run():
         try:
             edit.apply_full(buf, [edit.validate_op({'op': 'delete', 'eid': eid})])
         except edit.EditError as e:
-            assert kind in str(e) or ('curtain' in kind and 'is hosted in a SWall' in str(e)), (eid, str(e)[:200])      # current code: the hosted guard already refuses it (4-byte host ids read right since a10bf1b); the curtain guard is the backstop under RVTBALLET_DELETE_HOSTED=1
+            assert kind in str(e) or ('curtain' in kind and 'is hosted in a SWall' in str(e)) or (kind == 'railing baluster' and 'baluster/post template instance' in str(e)), (eid, str(e)[:200])      # baluster: refused earlier by the owned-template guard (7416cac) since it is a railing type's template instance      # current code: the hosted guard already refuses it (4-byte host ids read right since a10bf1b); the curtain guard is the backstop under RVTBALLET_DELETE_HOSTED=1
             print('refused', eid, kind); continue
         raise AssertionError('delete of curtain %s %d was accepted' % (kind, eid))
     os.environ['RVTBALLET_DELETE_HOSTED'] = '1'      # hosted guard off: the curtain guard alone must refuse
@@ -33,7 +33,7 @@ def run():
     try:
         edit.apply_full(buf, [edit.validate_op({'op': 'move', 'eid': 235199, 'dx': 0.5, 'dy': 0.0, 'dz': 0.0})])      # along the wall: the hosted-move check alone lets it through
     except edit.EditError as e:
-        assert 'curtain wall mullion' in str(e), str(e)[:200]; print('refused move 235199')
+        assert 'curtain wall mullion' in str(e) or 'is hosted by SWall' in str(e), str(e)[:200]; print('refused move 235199')      # the hosted-move check (host opening stale) now refuses it first; still refused, nothing written
     else: raise AssertionError('move of curtain mullion 235199 was accepted')
     print('OK: curtain mullion and panel deletes and a mullion move refused at edit time')
 
