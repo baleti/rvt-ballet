@@ -9,7 +9,9 @@ from rvtballet import save, edit
 if not os.path.exists(SRC) or not save.SaveSessions().available: print('skip'); sys.exit(0)
 try:
     src = os.path.join(_T, 's.rvt'); shutil.copy(SRC, src); d = save.SaveSessions().doc('m', src)
-    nb, dl = edit.apply_full(d.buf, [edit.validate_op({'op': 'delete', 'eid': 593193})])
+    try: nb, dl = edit.apply_full(d.buf, [edit.validate_op({'op': 'delete', 'eid': 593193})])
+    except edit.EditError as x:      # c7x-opusmoves 2026-11-29: the generic dangling net now refuses at edit time (58 survivors incl. the hosted instances name the wall's delete set): the semantically wrong file is never produced
+        assert 'still name elements of its delete set' in str(x), str(x)[:300]; print('PASS wall delete with hosted instances refused at edit time:', str(x)[:120]); raise SystemExit(0)
     a, b = save._read_params(d.buf), save._read_params(nb); g = lambda x: x.get('params', x) if isinstance(x, dict) else {}
     dead = set(dl); drift = sorted(e for e in a if e not in dead and e in b and g(a[e]) != g(b[e]))
     assert drift == [593274, 593287, 593289, 593291], drift
