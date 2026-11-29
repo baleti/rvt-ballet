@@ -1167,7 +1167,10 @@ def _move_roof(ed, o):
     if g.W != 8 and os.environ.get('RVTBALLET_SKETCHMOVE_4B') != '1' and not _floor_4b_ok(ed, eid):
         raise EditError('roof/floor %d: the move rule is Revit-verified on 2024-2026 files, and for floors on 2021-2023 (with RVTBALLET_PRE2024_OPS=1); refused, nothing changed' % eid)
     _lim = 0xFFFFFF00 if g.W == 4 else 2 ** 40      # 4-byte ids read unsigned: -1..-256 are not element references
-    if _hosted_on(ed, eid): raise EditError('roof/floor %d hosts elements (skylights, openings): their co-move is not witnessed; refused, nothing changed' % eid)
+    _hos = _hosted_on(ed, eid); _co = []
+    if _hos and os.environ.get('RVTBALLET_ROOF_COMOVE') == '1' and g.e.trace(eid)[2].get('class') == 'ProfileRoof' and len(_hos) == 1 and g.e.trace(_hos[0])[2].get('class') == 'FamilyInstance' and not _hosted_on(ed, _hos[0]) and not o['dz']:
+        _co = list(_hos)      # c7x-opusmoves item 45 (opt-in): Revit-made roof twins c7rfmv2021/2022/2023: the one hosted instance moves by its Trf origin only (+d)
+    elif _hos: raise EditError('roof/floor %d hosts elements (skylights, openings): their co-move is not witnessed; refused, nothing changed' % eid)
     ids = lambda e: {int(x) for l in g.e.trace(e)[3] if l[1] == 'ElementId.m_id' for x in _re.findall(r'(\d+)', str(l[4]))[-1:] if int(x) < _lim}      # leaf ids one per field: a logged list value is cut at 60 chars (rvt_decode), never parse lists
     cls = lambda e: g.e.trace(e)[2].get('class')
     kind = cls(eid); skf = {'ProfileRoof': 'ProfileRoof.m_sketchId', 'Floor': 'ExtrusionHelper.m_sketchId', 'Ceiling': 'ExtrusionHelper.m_sketchId'}.get(kind)      # Ceiling: twin opm_cemv301782 (synthetic 2024 scene), record GLines only      # Floor: twin opm_flmv935200 (Structural 2024), same rule family
@@ -1199,7 +1202,7 @@ def _move_roof(ed, o):
     if any(cls(x) != 'LinearDimString' for x in dims): raise EditError('roof/floor %d: sketch %d holds dimensions of an unwitnessed class; refused, nothing changed' % (eid, s))
     for e in dims + [sp]:
         if g.e.trace(e)[0] != g.pn: raise EditError('roof/floor %d: element %d lives in another partition; refused, nothing changed' % (eid, e))
-    deps = set(ed.dependents(eid)) - {s, sp} - set(lines) - set(dims)
+    deps = set(ed.dependents(eid)) - {s, sp} - set(lines) - set(dims) - set(_co)
     if deps: raise EditError('roof/floor %d: other elements depend on it (%s: joins, openings, tags, ...); their update is not witnessed; refused, nothing changed' % (eid, sorted(deps)[:4]))
     plan = [(eid, shift(eid, ('GLine.m_origin',), len(lines)) + (shift(eid, ('Plane.m_origin',)) if kind == 'ProfileRoof' else []) if kind in ('ProfileRoof', 'Ceiling') else shift(eid, ('GLine.m_origin', 'Plane.m_origin')))]      # floor record: every GLine and Plane origin (4 + 2 in the twin); c2x-opusmoves 2026-11-26: a sloped footprint roof record also holds 2 slope Plane.m_origin per sloped edge, Revit moves them +d (twin opm_romv20_155712, Commercial 2020)
     if not plan[0][1]: raise EditError('roof/floor %d: no footprint geometry in the record; refused, nothing changed' % eid)
@@ -1272,7 +1275,10 @@ def _move_roof(ed, o):
     for e, ed_ in plan: ed._rec_edit(e, ed_)
     for e, h in hdrs: g.replace_existing(e, hdr=h)
     pt = g.pt
-    MOVE_EXTRA.extend([s, sp] + lines + dims)
+    for h in _co:
+        if h in getattr(ed, 'ex_hdr', {}): raise EditError('roof %d: hosted element %d already edited in this save; refused, nothing changed' % (eid, h))
+        ed.move(h, d[0], d[1], 0.0)      # d, not o: o is reused as an offset in the zone loop above
+    MOVE_EXTRA.extend([s, sp] + lines + dims + _co)
     for st, ln, z in zones: g.edits = getattr(g, 'edits', []) + [(st + ln + 0.25, lambda st=st, ln=ln, z=z: pt.replace(st, ln, z))]      # same length: the next record's A link is unchanged
 
 
