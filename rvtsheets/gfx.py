@@ -30,6 +30,7 @@ def rtf_text(raw):
             except Exception: pass
     s = s.replace('\x00', '')
     out = []; i = 0; depth = 0; skip_depth = None; n = len(s)
+    it_on = it_off = False; respace = _os.environ.get('RVT_RTF_IRESPACE', '1') == '1'
     while i < n:
         ch = s[i]
         if ch == '{':
@@ -51,6 +52,12 @@ def rtf_text(raw):
                 w = m.group(1)
                 if w in ('par', 'line'): out.append('\n')
                 elif w == 'tab': out.append('\t')
+                elif w == 'i':
+                    # same delimiter-space rule as rtf_styled (RVT_RTF_IRESPACE): both texts must agree or the bold / italic runs are dropped
+                    on = m.group(2) != '0'
+                    if it_on and not on: it_off = True
+                    it_on = on
+                    if respace and on and it_off and out and out[-1] != '\n' and m.group(0).endswith(' '): out.append(' ')
                 elif w in RTF_SYMBOLS and _os.environ.get('RVT_RTF_SYMBOLS', '1') == '1': out.append(RTF_SYMBOLS[w])
                 i += len(m.group(0)); continue
             if i + 1 < n and s[i + 1] in '\\{}': out.append(s[i + 1]); i += 2; continue
