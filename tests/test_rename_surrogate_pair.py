@@ -19,6 +19,7 @@ def ren(eid, backend='rvtedit', val='c202 test name'):
 
 
 bad = 0
+os.environ['RVTBALLET_RENAME_COPAIR'] = '0'      # co-rename off: the stale-surrogate rename must be refused
 for lab, eid, be in (('type with surrogate', 378, 'rvtedit'), ('surrogate itself', 379, 'rvtedit'), ('wledit backend', 378, 'wledit')):
     try: ren(eid, be); print('FAIL accepted:', lab); bad += 1
     except edit.EditError as e: print('refused', lab, '|', str(e)[:90])
@@ -37,8 +38,9 @@ for eid in sorted(cand)[:20]:
 print('control renamable:', ok, '(of %d candidates)' % len(cand))
 assert ok is not None or not cand, 'no plain FamilySymbol renamable'
 
-# opt-in co-rename (209): 378 is accepted and its FamSymSurrogate 379 gets the same name (was wrongly refused by the mirror loop)
-os.environ['RVTBALLET_RENAME_COPAIR'] = '1'
+# co-rename (209, default on for VM-proven 2020-2024 since j208): 378 is accepted and its FamSymSurrogate 379 gets the same name
+os.environ.pop('RVTBALLET_RENAME_COPAIR', None)
+assert edit._src_year(B) == 2024 and 2024 in edit.COPAIR_YEARS and 2025 not in edit.COPAIR_YEARS
 try:
     out = ren(378, val='c209 co name')[0]
     import tempfile; tf = tempfile.mkdtemp() + '/co.rvt'; open(tf, 'wb').write(out)

@@ -2035,6 +2035,17 @@ def _check_typeclass_name_unique(ed, src, o):
 _NONE_EIDS = ('None', 'EID(18446744073709551615)', 'EID(4294967295)', 'EID(-1)')
 
 
+COPAIR_YEARS = (2020, 2021, 2022, 2023, 2024)      # c4x-opusyears 208/209: co-rename strict VM twin PASS 2020 rst_basic 975202, 2021-2023 Construction template 407, 2024 Structural 378
+
+
+def _copair_on(ed):
+    """co-rename of a type and its FamSymSurrogate: default on for the VM-proven years, RVTBALLET_RENAME_COPAIR=1 forces it on (any year), =0 off"""
+    v = os.environ.get('RVTBALLET_RENAME_COPAIR')
+    if v in ('0', '1'): return v == '1'
+    try: return _src_year(ed.src) in COPAIR_YEARS
+    except Exception: return False
+
+
 def _check_rename_surrogate_pair(ed, src, o):
     """c4x-opusyears 202: a type or family can have a partition surrogate record that mirrors its name (SysMullionFamSym/FamilySymbol
     m_partitionSurrogateId -> FamSymSurrogate whose m_elemId points back; Family <- FamilySurrogate.m_elemId). Revit renames both (strict twin
@@ -2053,7 +2064,7 @@ def _check_rename_surrogate_pair(ed, src, o):
     me = 'EID(%d)' % o['eid']
     for cls, f in mine:
         ps = str(f.get('m_partitionSurrogateId', 'None'))
-        if ps not in _NONE_EIDS and os.environ.get('RVTBALLET_RENAME_COPAIR') == '1' and cls in ('FamilySymbol', 'SysMullionFamSym'):
+        if ps not in _NONE_EIDS and _copair_on(ed) and cls in ('FamilySymbol', 'SysMullionFamSym'):
             sid = int(ps[4:-1]); sf = [v.get('fields', {}) for k, v in recs.items() if k[0] == sid and k[1] == 'FamSymSurrogate']
             if len(sf) == 1 and str(sf[0].get('m_elemId')) == me and sf[0].get('m_name') == ((f.get('m_symbolInfo') or {}).get('obj') or {}).get('m_name'):
                 o.setdefault('_copair', []).append(sid); continue      # opt-in co-rename (Revit renames both): the caller rewrites FamilySurrogateBase.m_name of sid too
