@@ -2005,6 +2005,7 @@ def _delete(ed, eid):
         # c4x-rvtmatrix item 81: a tag points at its host through RoomBoundingItem.m_linkInstOrHostId and is NOT in the host's deletion list, so owned_set/cascade never saw it. 2025 Structural column delete (606331) was accepted (gate 0 diffs) and left Tag 869338 dangling; Revit dropped the tag on open (readback 2 elements gone, not 1). Refuse while a tag still names the element.
         tg = [t for t in tags_hosting(ed, eid) if t not in getattr(ed, '_deleted_ids', ())]      # a tag deleted earlier in the same batch is not dangling
         if tg: raise EditError('element %d is the host of %d tag(s) (%s): deleting it would leave dangling tag references (Revit removes the tags itself on open, so the saved file would differ from what was requested); delete the tags first. Nothing was changed' % (eid, len(tg), ', '.join(map(str, tg[:5]))))
+    if cls == 'DimensionStyle' and ed.g.W == 8: return _delete_dimstyle(ed, eid)      # c7x-opusmoves queue 39: Revit's witnessed cascade (font + 3 categories + their GStyles, Family m_familyIds drop); refuses any other form
     if cls in IN_USE_GUARD_CLASSES:
         # a type/style that other elements still reference: Structural 2024 DimensionStyle 908160 is used by 12 dimensions, the old delete removed only its own record (1 id) and left 12 dangling type refs (escape). Revit refuses or cascades; we refuse.
         import re as _re
@@ -2128,6 +2129,54 @@ def _delete(ed, eid):
         _t = _delete_tracked_column(ed, eid)
         if _t is not None: return _t
     ids = ed.owned_set(eid); ids = sorted(set(ids) | _orphan_followers(ed, ids)); ed.delete(*ids); _dangling_net(ed, eid, ids); return list(ids)
+
+
+DIMSTYLE_PARTS = ('m_fontId', 'm_categoryId', 'm_tickCategoryId', 'm_centerlinePatternCatId')
+
+
+def _delete_dimstyle(ed, eid):
+    """c7x-opusmoves 2026-11-29 (queue 39): Revit 2024 twin c7tw24_140558 (Construction template, Revit's own Delete of DimensionStyle 140558)
+    removes the style + its FontElem (m_fontId) + the 3 CategoryElems it owns (m_categoryId, m_tickCategoryId, m_centerlinePatternCatId) + each
+    category's GStyleElem (8 ids), and changes ONE survivor: Family 5292 loses those 8 ElementIdPlusIndex entries from m_familyIds (u32 count +
+    12-byte {id8, index4}; 27 -> 19, remaining m_index values kept). Witnessed form only: every other record naming a member, or more than 1 raw
+    occurrence of a member id outside the members and the Family lists (its table entry), refuses. 8-byte ids only."""
+    import re as _re, struct as _st, rvt_xcache as _xc
+    g = ed.g; W = g.W
+    if W != 8: raise EditError('element %d is a DimensionStyle: its delete cascade is only witnessed on 8-byte-id files; nothing was changed' % eid)
+    R = _xc.get_x(ed.src)['recs']; by = {int(k[0]): (k[1], str(r.get('fields'))) for k, r in R.items()}
+    sf = by[eid][1]; parts = {}
+    for f in DIMSTYLE_PARTS:
+        m = _re.search(r"'%s': EID\((\d+)\)" % f, sf)
+        if not m or _noid(int(m.group(1))): raise EditError('element %d is a DimensionStyle without %s: not the witnessed form; nothing was changed' % (eid, f))
+        parts[f] = int(m.group(1))
+    S = {eid} | set(parts.values())
+    if by.get(parts['m_fontId'], ('',))[0] != 'FontElem' or any(by.get(parts[f], ('',))[0] != 'CategoryElem' for f in DIMSTYLE_PARTS[1:]): raise EditError('element %d: DimensionStyle parts are not FontElem/CategoryElem: not the witnessed form; nothing was changed' % eid)
+    for f in DIMSTYLE_PARTS[1:]:
+        gs = [int(x) for x in _re.findall(r'EID\((\d+)\)', by[parts[f]][1]) if by.get(int(x), ('',))[0] == 'GStyleElem']
+        if len(set(gs)) != 1: raise EditError('element %d: category %d has %d graphic styles (witnessed: 1); nothing was changed' % (eid, parts[f], len(set(gs))))
+        S.add(gs[0])
+    pt = _re.compile(r'EID\((\d+)\)'); fams = []
+    for i, (c, t) in by.items():
+        if i in S or not S & {int(x) for x in pt.findall(t)}: continue
+        if c == 'Family' and not S & {int(x) for x in pt.findall(_re.sub(r"'m_familyIds': \{.*?'m_data': \[[^\]]*\]\}\}", '', t))}: fams.append(i); continue
+        raise EditError('element %d is a DimensionStyle whose parts are still named by %s %d: Revit would rewrite or refuse that; nothing was changed' % (eid, c, i))
+    for i in S:
+        pat = _re.escape(int(i).to_bytes(8, 'little')); tot = sum(len(_re.findall(pat, p_['joined'])) for p_ in g.e.m.parts.values())
+        ins = sum(len(_re.findall(pat, bytes(g.template(j)['rec']))) + len(_re.findall(pat, bytes(g.template(j)['hdr']))) for j in sorted(S) + fams)
+        if tot - ins > 1: raise EditError('element %d is a DimensionStyle: id %d occurs %d time(s) outside its delete set and family lists (witnessed: 1, its table entry): still in use; nothing was changed' % (eid, i, tot - ins))
+    nrecs = {}
+    for t in fams:
+        T = g.template(t); rec = bytes(T['rec']); L = T['log']
+        ent = [(o, e) for n, o, e, v in L if n == 'ElementIdPlusIndex.m_elementId']
+        if not ent or any(e - o != 8 or (k and o != ent[0][0] + 12 * k) for k, (o, e) in enumerate(ent)): raise EditError('family %d: m_familyIds not in the witnessed layout; nothing was changed' % t)
+        o0 = ent[0][0]; c = _st.unpack_from('<I', rec, o0 - 4)[0]
+        if c != len(ent): raise EditError('family %d: m_familyIds count %d != %d entries; nothing was changed' % (t, c, len(ent)))
+        es = [rec[o0 + 12 * k:o0 + 12 * k + 12] for k in range(c)]; kept = [x for x in es if _st.unpack_from('<q', x, 0)[0] not in S]
+        nrecs[t] = (rec[:o0 - 4] + _st.pack('<I', len(kept)) + b''.join(kept) + rec[o0 + 12 * c:], _hdr_drop_ids(T['hdr'], T['hlog'], sorted(S), W))      # header parent lists lose the ids too (twin: Family 5292 header changed)
+    ids = sorted(S); ed.delete(*ids)
+    for t, (r, h) in nrecs.items():
+        g.replace_existing(t, hdr=h, rec=r) if h is not None else g.replace_existing(t, rec=r); ROOM_HOLDERS.append(int(t))      # declared modified by the save path
+    return ids
 
 
 SHEET_LIST_DROPS = {'ViewSheetSet': 'OrderedViewSheetList.m_dbDrawingIds', 'DBViewSchedule': 'DBViewSchedule.m_mainScheduleInstanceIds'}
