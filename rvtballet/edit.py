@@ -1669,6 +1669,8 @@ def _set_type_material(ed, src, o):
     old = _eid_val(n[0][4])
     if old is None or old <= 0: raise EditError('element %d has no material assigned (%r); nothing was changed' % (o['eid'], n[0][4]))
     if old == o['target']: raise EditError('element %d already uses material %d' % (o['eid'], old))
+    if any(l is not n[0] and str(l[4]).startswith('EID(') and _eid_val(l[4]) == old for l in log):      # c4x-opusyears 160: the header parent swap would drop a material another field still names
+        raise EditError('element %d names material %d in another field too: the header parent list cannot follow a change of only one of them; refused, nothing was changed' % (o['eid'], old))
     try: cls = ed.g.e.trace(o['target'])[2].get('class')
     except Exception: raise EditError('target element %d does not exist; nothing was changed' % o['target'])
     if cls != 'MaterialElem': raise EditError('target %d is a %s, not a MaterialElem: refused' % (o['target'], cls))
