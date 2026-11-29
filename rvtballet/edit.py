@@ -975,10 +975,16 @@ def _delete_roombounding_refuse(ed, eid, cls):
     would leave them at the old area. Not reachable on the 2024 Autodesk samples today (the files with rooms are 2020-2023, where wall delete
     is year-gated); this keeps the gap closed when years are enabled (c3x-opusjudge 2026-11-28)."""
     if os.environ.get('RVTBALLET_DELETE_ROOMBOUNDING') == '1': return      # research bypass only
-    try: log = ed.g.e.trace(eid)[3]
-    except Exception: return
-    f = [l for l in log if l[1] == 'HostObj.m_roomBounding' and l[3] - l[2] == 1]
-    if not f or _body(ed, eid)[f[0][2]] != 1: return
+    try:
+        log = ed.g.e.trace(eid)[3]
+        f = [l for l in log if l[1] == 'HostObj.m_roomBounding']
+        if not f: return
+        if len(f) != 1 or f[0][3] - f[0][2] != 1: raise ValueError('m_roomBounding is not one byte')
+        if _body(ed, eid)[f[0][2]] == 0: return
+    except Exception as x:      # c4x-opusyears 168: fail closed (was: an untraceable element skipped the check), but only when the file has rooms
+        try: _roombound_rooms_refuse(ed)
+        except EditError as e: raise EditError('element %d (%s): cannot read whether it bounds rooms (%s) and %s' % (eid, cls, str(x)[:60], e))
+        return
     try: _roombound_rooms_refuse(ed)
     except EditError as e:
         raise EditError('element %d (%s) bounds rooms and %s' % (eid, cls, str(e).replace('Revit recomputes their boundaries, area and volume when Room Bounding changes', 'Revit recomputes their boundaries, area and volume when a bounding element is deleted').replace('change Room Bounding in Revit', 'delete it in Revit')))
