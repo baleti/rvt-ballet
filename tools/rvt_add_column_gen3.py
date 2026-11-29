@@ -24,8 +24,12 @@ if (abs(x - _tx) > 1e-6 or abs(y - _ty) > 1e-6) and os.environ.get('RVT_COLGEN3_
 sid = nid + 1
 if tinst != sid:   # chained add: point the template's companion refs at the fresh companion id BEFORE the own id is written (the new column id may equal the template's companion id)
     for k in ('rec', 'hdr', 'item'): T[k] = rvt_idremap.remap_ids(T[k], {tinst: sid})
+import rvt_layout_guard as _lgp; _pr = _lgp.phase_swap_refusal([T['hdr'], T['rec'], T['item']], lambda i: (g.template(i)['cls'] if i in g.e.m.ids else None), W=g.W)
+if _pr: raise SystemExit(_pr)      # c4x-opusadds 2026-11-29 (queue 60): genlib setphase would rewrite a foreign id 7019
 hd, rec, it = genlib2.make_column(g, T, nid, x, y, oz)
 m = {}  # v3: keep Revit's own symbol refs (tsym master, tinst = new companion symbol)
+_pr = _lgp.phase_swap_refusal([b''.join(int(v).to_bytes(8, 'little') for v in m.values())], lambda i: (g.template(i)['cls'] if i in g.e.m.ids else None), W=g.W)
+if _pr: raise SystemExit(_pr)      # remap target 7019 would be swapped by setphase below
 rec2 = rvt_idremap.remap_ids(rec, m); hd2 = rvt_idremap.remap_ids(hd, m); it2 = rvt_idremap.remap_ids(it, m)
 from genlib2 import setphase, restamp
 hd2 = bytearray(hd2); hd2[180:188] = struct.pack('<Q', sid)  # Revit: deletion list ends with the companion symbol id

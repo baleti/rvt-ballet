@@ -17,8 +17,12 @@ best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12
 ea, eb, _ = struct.unpack_from("<3I", et, 6 + 40 * best + 8); tr = (eb, eb, eb)  # Revit own column row is (0x421,0x421,0x421); v2 used (0x41b,..) and was dropped
 nid = g.nextid; g.nextid += 1
 oz = struct.unpack_from('<3d', T['rec'], LT['FamilyInstance.m_instOrigin'][0])[2]
+import rvt_layout_guard as _lgp; _pr = _lgp.phase_swap_refusal([T['hdr'], T['rec'], T['item']], lambda i: (g.template(i)['cls'] if i in g.e.m.ids else None), W=g.W)
+if _pr: raise SystemExit(_pr)      # c4x-opusadds 2026-11-29 (queue 60): genlib setphase would rewrite a foreign id 7019
 hd, rec, it = genlib2.make_column(g, T, nid, x, y, oz)
 m = {tsym: dsym, tinst: dinst}
+_pr = _lgp.phase_swap_refusal([b''.join(int(v).to_bytes(8, 'little') for v in m.values())], lambda i: (g.template(i)['cls'] if i in g.e.m.ids else None), W=g.W)
+if _pr: raise SystemExit(_pr)      # remap target 7019 would be swapped by setphase below
 rec2 = rvt_idremap.remap_ids(rec, m); hd2 = rvt_idremap.remap_ids(hd, m); it2 = rvt_idremap.remap_ids(it, m)
 from genlib2 import setphase, restamp
 rec2 = bytearray(g.stamp(bytes(rec2))); setphase(hd2); setphase(rec2); rec2 = g.stamp(bytes(rec2)); setphase(it2); it2 = restamp(bytes(it2), 8)

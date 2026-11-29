@@ -60,6 +60,8 @@ if str(_lg0.year_of(base)) == '2025' and len(g.e.m.parts) > 1:
     # its position exact (HVAC 1099, Structural 1056, Plumbing 1207): use that row
     if ea != _cf or ea != eb: print('2025: pick (%d,%d) -> newest creation episode %d of %s' % (ea, eb, _cf, g.pn)); ea = eb = _cf; tr = (_cf, _cf, _cf)
 nid = g.nextid; g.nextid += 1
+import rvt_layout_guard as _lgp; _pr = _lgp.phase_swap_refusal([T['hdr'], T['rec'], T['item']], lambda i: (g.template(i)['cls'] if i in g.e.m.ids else None), W=g.W)
+if _pr: raise SystemExit(_pr)      # c4x-opusadds 2026-11-29 (queue 60): genlib setphase would rewrite a foreign id 7019
 hd, rec, it = make_textnote(g, T, nid, x, y, text)
 g.new.append((hd, rec, it, nid)); g.rows.append(genlib._row(g, T, nid, 8, tr)); g.edits = []
 import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote', out, 'TextNote id', nid)

@@ -12,6 +12,8 @@ best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12
 ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
 nid = g.nextid; g.nextid += 1
 oz = struct.unpack_from('<3d', T['rec'], {nm: o for nm, o, e, _ in T['log']}['FamilyInstance.m_instOrigin'])[2]
+import rvt_layout_guard as _lgp; _pr = _lgp.phase_swap_refusal([T['hdr'], T['rec'], T['item']], lambda i: (g.template(i)['cls'] if i in g.e.m.ids else None), W=g.W)
+if _pr: raise SystemExit(_pr)      # c4x-opusadds 2026-11-29 (queue 60): genlib setphase would rewrite a foreign id 7019
 try: hd, rec, it = genlib2.make_column(g, T, nid, x, y, oz)
 except Exception as e: sys.exit('REFUSED: template %d is not a plain structural column record (%r); nothing written' % (tid, e))
 g.new.append((hd, rec, it, nid)); g.rows.append(genlib._row(g, T, nid, 8, tr))
