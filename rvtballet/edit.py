@@ -1849,7 +1849,7 @@ def _check_batch_names(ops):
     """two renames of one batch onto the same name (same field, case-insensitive) would create a duplicate that the per-op check on the source cannot see (c5x-rvtread); conservative: also refuses a Level and a Grid sharing a name"""
     seen = {}
     for o in ops:
-        if o.get('op') == 'set_string' and o.get('field') in ('DatumPlane.m_text', 'DBView.m_viewName') and o.get('pid') is None:
+        if o.get('op') == 'set_string' and o.get('field') in ('DatumPlane.m_text', 'DBView.m_viewName', 'SymbolInfo.m_name') and o.get('pid') is None:      # c4x-opusyears 174: type/family renames too (two types renamed onto one new name in one save passed both per-op checks)
             k = (o['field'], _nk(o['value']))
             if k in seen and seen[k] != o['eid']: raise EditError('elements %d and %d would get the same name %r in one save: Revit does not allow duplicate names; nothing was changed' % (seen[k], o['eid'], o['value']))
             seen[k] = o['eid']
