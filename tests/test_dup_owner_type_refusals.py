@@ -70,3 +70,15 @@ def test_design_options_refused():
     d = tempfile.mkdtemp(); o = os.path.join(d, 'o.rvt')
     r = run(S25[0], o, {'RVTBALLET_DUP_OWNER_TYPE': '1', 'RVTBALLET_DUP_OWNER_TYPE_FAKE_OPTIONS': '1'})
     assert r.returncode and 'design options' in r.stderr and not os.path.exists(o) and not os.listdir(d), r.stdout + r.stderr
+@pytest.mark.skipif(not S25 or os.environ.get('RVT_SLOW') != '1', reason='slow (RVT_SLOW=1) or sample absent')
+def test_write_failure_during_build_refuses_cleanly():
+    """c3x-opusdiag 2026-11-29 queue 81: a write failure in the middle of the build (file-size limit 2 MB, as a full disk would do) must refuse,
+    publish nothing, leave no dupown_* build dir and leave the seed byte-identical"""
+    import hashlib, resource
+    d = tempfile.mkdtemp(); o = os.path.join(d, 'o.rvt'); h0 = hashlib.sha256(open(S25[0], 'rb').read()).hexdigest()
+    e = dict(os.environ); e['RVTBALLET_DUP_OWNER_TYPE'] = '1'
+    lim = lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (2 << 20, 2 << 20))
+    r = subprocess.run([sys.executable, T, S25[0], o, '729643', 'X wfail'], capture_output=True, text=True, env=e, preexec_fn=lim)
+    assert r.returncode and not os.path.exists(o), r.stdout + r.stderr
+    assert not glob.glob(os.path.join(d, 'dupown_*')), os.listdir(d)
+    assert hashlib.sha256(open(S25[0], 'rb').read()).hexdigest() == h0
