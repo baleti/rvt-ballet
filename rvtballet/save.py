@@ -1479,6 +1479,26 @@ def _readback(src_buf, nb, ops):
                 _d = (o['dx'], o['dy'], o['dz']); _pairs = list(zip(_ow['base']['outline'], _ow['out']['outline'])) + list(zip(_ow['base']['zone'], _ow['out']['zone']))
                 if not _ow['base']['outline'] or not _ow['base']['zone'] or len(_ow['base']['zone']) != len(_ow['out']['zone']): bad.append('moved element %d: %s has no header outline / zone box pair to witness the move (refused)' % (o['eid'], cl))
                 elif any(abs((v1[i] - v0[i]) - _d[i % 3]) > 1e-6 * max(1.0, abs(_d[i % 3])) + 1e-6 for v0, v1 in _pairs for i in range(6)): bad.append('moved element %d: %s outline/zone boxes did not shift by the requested (%.4g, %.4g, %.4g)' % (o['eid'], cl, *_d))
+        elif cl == 'ElementGroup' and os.environ.get('RVTBALLET_ENABLE_GROUPMOVE') == '1':      # c7x-opusmoves queue 46: group move by rule (Revit twins c7grpmv24c/25/26, VM 6/6 PASS): group outline + zone box and every member must shift by d
+            from . import edit as _edg
+            _mem = sorted(set(_edg.MOVE_EXTRA)); _d = (o['dx'], o['dy'], o['dz'])
+            _sh = lambda v0, v1: any(abs((v1[i] - v0[i]) - _d[i % 3]) > 1e-6 * max(1.0, abs(_d[i % 3])) + 1e-6 for i in range(6))
+            if len(ops) != 1 or not _mem: bad.append('moved group %d: a group move is verified only as the single edit of a save, with its members known (refused)' % o['eid'])
+            else:
+                try: _ow = outline_shift(src_buf, nb, o['eid'])
+                except Exception as _x: _ow = None; bad.append('moved group %d: outline/zone boxes could not be read (%s) (refused)' % (o['eid'], str(_x)[:100]))
+                if _ow is not None:
+                    _pairs = list(zip(_ow['base']['outline'], _ow['out']['outline'])) + list(zip(_ow['base']['zone'], _ow['out']['zone']))
+                    if not _ow['base']['outline'] or not _ow['base']['zone'] or len(_ow['base']['zone']) != len(_ow['out']['zone']): bad.append('moved group %d: no header outline / zone box pair to witness the move (refused)' % o['eid'])
+                    elif any(_sh(v0, v1) for v0, v1 in _pairs): bad.append('moved group %d: outline/zone boxes did not shift by the requested (%.4g, %.4g, %.4g)' % (o['eid'], *_d))
+                for _m in _mem:
+                    try: _b0, _b1 = _pair(_bbox_of, src_buf, nb, _m)
+                    except Exception: _b0 = _b1 = None
+                    if _b0 is not None:
+                        if _b1 is None or _sh([*_b0[0], *_b0[1]], [*_b1[0], *_b1[1]]): bad.append('moved group %d: member %d box did not shift by the requested move' % (o['eid'], _m))
+                        continue
+                    _w0, _w1 = _pair(_trf_origin, src_buf, nb, _m)
+                    if _w0 is None or _w1 is None or any(abs((_w1[i] - _w0[i]) - _d[i]) > 1e-6 * max(1.0, abs(_d[i])) + 1e-6 for i in range(3)): bad.append('moved group %d: member %d has no box and no readable origin shift (refused)' % (o['eid'], _m))
         elif cl and cl not in ('FamilyInstance', 'ImportInstance', 'SWall', 'LinearDimString', 'RvtLinkInstance', 'TextNote', 'Level', 'Grid', 'Viewport'): bad.append('moved element %d: class %s has no readable displacement witness, so the move cannot be verified (refused)' % (o['eid'], cl))
         elif cl in ('FamilyInstance', 'ImportInstance', ''):      # '' = the class index does not list the element (older files): box or record origin must witness
             try: has_box = _bbox_of(src_buf, o['eid']) is not None
