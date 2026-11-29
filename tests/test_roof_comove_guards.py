@@ -6,7 +6,6 @@ import os, sys, glob
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.environ.update(RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_SKETCHMOVE_4B='1', RVTBALLET_ROOF_COMOVE='1', RVT_CORE_NOCACHE='1'); os.environ.pop('RVTBALLET_MOVE_ANY', None)
 from rvtballet import edit
-import rvtedit
 
 S = glob.glob(os.path.expanduser('~/c2x-diff/c7rfmv2023/base.*'))
 ROOF, INST = 300539, 300554
@@ -25,6 +24,7 @@ def main():
         try: _run(); raise AssertionError('pinned hosted instance was co-moved (ESCAPE)')
         except edit.EditError as x: assert 'pinned' in str(x) and str(INST) in str(x), x
     finally: edit._is_pinned = pin0
+    import rvtedit      # importable once edit has run (it sets the path)
     dep0 = rvtedit.Edit.dependents
     rvtedit.Edit.dependents = lambda self, e, *a, **k: (list(dep0(self, e, *a, **k)) + [999999]) if e == INST else dep0(self, e, *a, **k)
     try:
