@@ -263,6 +263,7 @@ def rebuild(dr_, f, v, prims, vd=None):
                     x0_, x1_ = cx / FT - bb_[0] / 2, cx / FT + bb_[0] / 2; y0_, y1_ = bb_[1] + py / FT, bb_[2] + py / FT
                     out.append({'t': 'line', 'pts': [[x0_, y0_], [x1_, y0_], [x1_, y1_], [x0_, y1_], [x0_, y0_]], 'style': dict(line, w=0.18), 'elem': cid, 'cat': COLUMN_CAT, 'layer': 'projection', 'part': 'member'})
                 col_ = _column_fill(vd, f, cid) if bb_ is not None and bb_[0] * FT >= 100 else None
+                if os.environ.get('RVT_GCS_DEBUG'): import sys; print('GCSDBG', cid, _type_name(f, cid), 'bb', None if bb_ is None else round(bb_[0] * FT), 'wide', len(wide), 'ps', [(round(min(_xs(p_)) * FT), round(max(_xs(p_)) * FT)) for p_ in ps if _xs(p_)][:6], 'col', col_, 'mx', round(mx * FT), file=sys.stderr)
                 if col_:        # the column's profile (smaller horizontal extent of its solid, base to top) carries its material surface pattern colour (Revit DXF: one S-COLS HATCH per column; HSS tubes are hollow rings, not filled here)
                     x0_, x1_ = cx / FT - bb_[0] / 2, cx / FT + bb_[0] / 2; y0_, y1_ = bb_[1] + py / FT, bb_[2] + py / FT
                     out.append({'t': 'fill', 'loops': [[[x0_, y0_], [x1_, y0_], [x1_, y1_], [x0_, y1_]]], 'color': col_, 'elem': cid, 'layer': 'surface_fill'})
