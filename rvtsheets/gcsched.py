@@ -2,7 +2,7 @@
 (m_visGridIntPntArr, in the view's order), level lines at their true elevations across the page, level names/elevations in a side strip at both ends,
 a 'Column Locations' row at the bottom. The columns' own symbolic graphics are drawn at the view origin by Revit's stored view; every instance is moved into its cell.
 Measured against Revit's DXF of rst_basic view 1250040 (gt_views): lines at x 0, 2925, 3000 + 3000 n, right strip double line; page pitch height + heightBetween."""
-import os
+import math, os
 import numpy as np
 
 FT = 304.8
@@ -177,10 +177,24 @@ def rebuild(dr_, f, v, prims, vd=None):
         if g not in names:
             gr = f.rec(g); names[g] = (gr['fields'].get('m_text') or '') if gr else ''
         return names[g]
+    # name order: Revit writes first the grid whose line direction (plane xVec) has the smaller atan2 angle, arcs last (2022 / 2023 PDFs of
+    # rst_advanced S-2.x: 'C-1' and 'C-1.1' (C along +x, 1 / 1.1 along +y), '.75-B.1' (.75 along -y, B.1 along -x), '.5-.25' (.25 an arc);
+    # the stored grid0 / grid1 order (by element id) gave '1.1-C'; RVT_GCS_LOCORDER=0 keeps grid1 first)
+    angs = {}
+    def gang(g):
+        if g not in angs:
+            gr = f.rec(g); sf = ((gr or {}).get('fields') or {}).get('m_pSurface') or {}; sf = sf.get('obj', sf) if isinstance(sf, dict) else {}
+            xv = sf.get('m_xVec') if 'm_center' not in sf else None
+            angs[g] = math.atan2(xv[1], xv[0]) if xv and len(xv) >= 2 and (abs(xv[0]) > 1e-9 or abs(xv[1]) > 1e-9) else None
+        return angs[g]
     cols = []
     for c in cells:
         g0, g1 = E(c['m_grid0Id']), E(c['m_grid1Id'])
-        cols.append(('%s%s-%s%s' % (gname(g1), _off(c['m_offset1'] * FT), gname(g0), _off(c['m_offset0'] * FT)), [E(x) for x in c['m_columnIdArr']]))
+        a = (gname(g1), _off(c['m_offset1'] * FT)); b = (gname(g0), _off(c['m_offset0'] * FT))
+        if os.environ.get('RVT_GCS_LOCORDER', '1') == '1':
+            a1, a0 = gang(g1), gang(g0)
+            if a0 is not None and (a1 is None or a0 < a1 - 1e-6): a, b = b, a
+        cols.append(('%s%s-%s%s' % (a + b), [E(x) for x in c['m_columnIdArr']]))
     sym = {}
     for p in prims:
         if p.get('cat') == COLUMN_CAT and p.get('elem') is not None: sym.setdefault(p['elem'], []).append(p)
