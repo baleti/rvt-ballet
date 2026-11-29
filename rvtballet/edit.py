@@ -1270,6 +1270,75 @@ def _move_roof(ed, o):
     for st, ln, z in zones: g.edits = getattr(g, 'edits', []) + [(st + ln + 0.25, lambda st=st, ln=ln, z=z: pt.replace(st, ln, z))]      # same length: the next record's A link is unchanged
 
 
+def _move_group(ed, o):
+    """Model group move by rule (opt-in RVTBALLET_ENABLE_GROUPMOVE=1, 8-byte files, plan moves), learnt from Revit 2024 twin c7grpmv24c
+    (2024 writer_example scene: NewGroup of unhosted FamilyInstances 301563+301564 -> group 301789, then MoveElement +1 ft x): exactly the group
+    and its members change, every changed value +d: each member's placement (as our FamilyInstance move), the group record's 2 Trf.m_or
+    (previous/current group transform) and 3 Plane.m_origin (reference faces), and the group header Outline.m_minmax. Refused for any member
+    that is not a free point-placed FamilyInstance (hosted, hosting, attached, curve-driven, curtain part, pinned, in another group/partition),
+    for any other dependent of the group, a pinned group, dz, 4-byte ids, or any other record layout. Groups of joined walls are refused: Revit
+    rolls their move back ('Can't keep elements joined', twin j91)."""
+    import struct as _st
+    eid = o['eid']; g = ed.g
+    if g.W != 8: raise EditError('group %d: group move is only witnessed on 2024+ (8-byte id) files; refused, nothing changed' % eid)
+    if o['dz']: raise EditError('group %d: only a plan move (dz 0) is witnessed; refused, nothing changed' % eid)
+    if _is_pinned(ed, eid): raise EditError('group %d is pinned (Element.m_locked): moving a pinned element is refused, as Revit does; unpin it first' % eid)
+    tr = g.e.trace(eid)
+    if tr[0] != g.pn: raise EditError('group %d lives in another partition; refused, nothing changed' % eid)
+    if eid in getattr(ed, 'ex_hdr', {}): raise EditError('group %d: header already rewritten in this save; refused, nothing changed' % eid)
+    gt = _field64(ed, eid, 'GroupMembership.m_groupId')
+    if gt is None or _noid(gt) or g.e.trace(gt)[2].get('class') != 'ElementGroupType': raise EditError('group %d: its group type is not readable; refused, nothing changed' % eid)
+    mem = [_eid_val(l[4]) for l in tr[3] if l[1] == 'ElementIdPlusIndex.m_elementId']
+    if not mem or len(set(mem)) != len(mem) or any(m is None for m in mem): raise EditError('group %d: member list is not the witnessed layout; refused, nothing changed' % eid)
+    for m in mem:
+        mt = g.e.trace(m)
+        if mt[2].get('class') != 'FamilyInstance': raise EditError('group %d: member %d is a %s; only groups of free family instances are witnessed; refused, nothing changed' % (eid, m, mt[2].get('class')))
+        if mt[0] != g.pn: raise EditError('group %d: member %d lives in another partition; refused, nothing changed' % (eid, m))
+        if _field64(ed, m, 'GroupMembership.m_groupId') != eid: raise EditError('group %d: member %d does not name the group back; refused, nothing changed' % (eid, m))
+        if _is_pinned(ed, m): raise EditError('group %d: member %d is pinned; refused, nothing changed' % (eid, m))
+        h = [l for l in mt[3] if l[1] == 'InsertableInst.m_hostId']
+        hv = _eid_val(h[0][4]) if h and len(h[0]) > 4 else None
+        if hv is not None and not _noid(hv) and hv > 0: raise EditError('group %d: member %d is hosted by %d; refused, nothing changed' % (eid, m, hv))
+        if _hosted_on(ed, m): raise EditError('group %d: member %d hosts elements; refused, nothing changed' % (eid, m))
+        if _struct_attached(ed, m): raise EditError('group %d: elements are attached to member %d; refused, nothing changed' % (eid, m))
+        if any(str(x[1]).startswith(('FamInstCurveDriver.', 'StructFootingUserData.')) for x in mt[3]): raise EditError('group %d: member %d is curve-driven or a footing; refused, nothing changed' % (eid, m))
+        if _fi_category(ed, m) in CURTAIN_PART_CATS: raise EditError('group %d: member %d is a curtain/railing part; refused, nothing changed' % (eid, m))
+        if m in getattr(ed, 'ex_hdr', {}): raise EditError('group %d: member %d already edited in this save; refused, nothing changed' % (eid, m))
+    deps = set(ed.dependents(eid)) - set(mem) - {gt}
+    if deps: raise EditError('group %d: other elements depend on it (%s); their update is not witnessed; refused, nothing changed' % (eid, sorted(deps)[:4]))
+    d = (o['dx'], o['dy'], 0.0); B = _body(ed, eid)
+    tf = [l for l in tr[3] if l[1] == 'Trf.m_or' and l[3] - l[2] == 24]; pf = [l for l in tr[3] if l[1] == 'Plane.m_origin' and l[3] - l[2] == 24]
+    if len(tf) != 2 or not pf: raise EditError('group %d: record has %d transforms / %d reference planes (witnessed: 2 / 3); refused, nothing changed' % (eid, len(tf), len(pf)))
+    o0 = _st.unpack_from('<3d', B, tf[0][2])
+    if any(max(abs(a - b) for a, b in zip(_st.unpack_from('<3d', B, l[2]), o0)) > 1e-9 for l in tf + pf): raise EditError('group %d: transforms and reference planes do not share the group origin (rotated/edited group layout not witnessed); refused, nothing changed' % eid)
+    T = g.template(eid); hh = bytearray(T['hdr']); hf = [(a, b) for n, a, b, v in T['hlog'] if n == 'Outline.m_minmax' and b - a == 48]
+    if len(hf) != 1: raise EditError('group %d: header outline not found; refused, nothing changed' % eid)
+    v = _st.unpack_from('<6d', hh, hf[0][0]); _st.pack_into('<6d', hh, hf[0][0], *[x + d[i % 3] for i, x in enumerate(v)])
+    import zlib as _zl
+    W = g.W; hs = 12 + W; zones = []      # group geometry cache: Revit's twin shifts its GRep.m_bBox by +d (first compare without it: zone bbox stale)
+    for st, ln in g.locate(eid)['zone']:
+        z = bytearray(g.bj[st:st + ln])
+        if _st.unpack_from('<I', z, 4 + W + 4)[0] != ln - hs or _st.unpack_from('<I', z, 4 + W)[0] != _zl.adler32(bytes(z[4 + W + 8:])) & 0xffffffff: raise EditError('group %d: zone record is not the witnessed layout (length/stamp); refused, nothing changed' % eid)
+        dec = g.e.m.dec; dec.log = []; dec.trace = True
+        try: dec.record(g.bj, st, False)
+        except Exception as x: raise EditError('group %d: zone record does not decode (%s); refused, nothing changed' % (eid, str(x)[:80]))
+        n = 0
+        for l in dec.log:
+            q = l[2] - st
+            if l[1] in ('GRep.m_bBox', 'GRep.m_tightbBox') and l[3] - l[2] == 48:
+                v = _st.unpack_from('<6d', z, q); _st.pack_into('<6d', z, q, *[x + d[i % 3] for i, x in enumerate(v)]); n += 1
+            elif l[1] == 'Trf.m_or' and l[3] - l[2] == 24 and _st.unpack_from('<3d', z, q) == (0.0, 0.0, 0.0): continue      # identity cache transforms: Revit's twin leaves them (0,0,0)
+            elif l[1] in ('Plane.m_origin', 'GLine.m_origin', 'Trf.m_or') and l[3] - l[2] == 24: raise EditError('group %d: zone record holds placed geometry (%s), not witnessed; refused, nothing changed' % (eid, l[1]))
+        if n:
+            _st.pack_into('<I', z, 4 + W, _zl.adler32(bytes(z[4 + W + 8:])) & 0xffffffff); zones.append((st, ln, bytes(z)))
+    for m in mem: ed.move(m, o['dx'], o['dy'], 0.0)
+    ed._rec_edit(eid, [(l[2], 24, _st.pack('<3d', *[a + b for a, b in zip(_st.unpack_from('<3d', B, l[2]), d)])) for l in tf + pf])
+    g.replace_existing(eid, hdr=bytes(hh))
+    pt = g.pt
+    for st, ln, z in zones: g.edits = getattr(g, 'edits', []) + [(st + ln + 0.25, lambda st=st, ln=ln, z=z: pt.replace(st, ln, z))]      # same length (as _move_roof)
+    MOVE_EXTRA.extend(mem)
+
+
 def _rvtedit_pass(a, b, ops):
     import rvtedit
     ed = rvtedit.Edit(a); deleted = []; ed._deleted_ids = deleted; ed._batch_ops = list(ops)      # c4x-opusyears 139: guards that must see the whole batch (type users)
@@ -1281,6 +1350,7 @@ def _rvtedit_pass(a, b, ops):
                 if o['eid'] in deleted: continue      # already removed by an earlier delete's cascade: no second removal
                 deleted += [i for i in _delete(ed, o['eid']) if i not in deleted]
             elif o['op'] == 'move':
+                if os.environ.get('RVTBALLET_ENABLE_GROUPMOVE') == '1' and ed.g.e.trace(o['eid'])[2].get('class') == 'ElementGroup': _move_group(ed, o); continue      # c7x-opusmoves: twin c7grpmv24c, opt-in until VM proof
                 _grp_refuse(ed, o)
                 if _is_pinned(ed, o['eid']): raise EditError('element %d is pinned (Element.m_locked): moving a pinned element is refused, as Revit does; unpin it first' % o['eid'])
                 _o0 = _trf_or(ed, o['eid'])
