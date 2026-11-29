@@ -76,6 +76,9 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
     col = np.clip(colors * (shade * g_)[:, None], 0, 255).astype(np.uint8)
     _dbg = os.environ.get('RVT_SHADE_DEBUG')      # analysis aid: 'normal' paints the (viewer-facing) unit normal as colour, 'flat' the unshaded base colour
     if _dbg == 'normal': col = np.clip((n + 1) * 127.5, 0, 255).astype(np.uint8)
+    elif _dbg == 'camnormal':      # camera-space unit normal facing the viewer along fwd (r, u, toward-eye) as colour
+        _nc = np.stack([n @ np.asarray(right, float), n @ np.asarray(up, float), -(n @ np.asarray(fwd, float))], 1); _nc[_nc[:, 2] < 0] *= -1
+        col = np.clip((_nc + 1) * 127.5, 0, 255).astype(np.uint8)
     elif _dbg in ('flat', 'id'): col = np.clip(colors, 0, 255).astype(np.uint8)
     elif _dbg == 'mask': col = np.full((len(colors), 3), 1, np.uint8)
     # near-plane clipping: drop triangles with any vertex behind 0.1 ft (cheap; entourage rarely crosses the eye)
