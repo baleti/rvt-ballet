@@ -1428,7 +1428,7 @@ def _rvtedit_pass(a, b, ops):
             else:
                 if o['field'] in ('DatumPlane.m_text', 'DBView.m_viewName', 'SymbolInfo.m_name', LINKNAME_FIELD): _check_element_name(o['value'])
                 if o['field'] in ('DatumPlane.m_text', 'DBView.m_viewName'): _check_datum_name_unique(a, o)
-                if o['field'] == 'SymbolInfo.m_name': _check_type_rename_class(ed, o); _check_symbol_name_unique(a, o)
+                if o['field'] == 'SymbolInfo.m_name': _check_type_rename_class(ed, o); _check_symbol_name_unique(a, o); _check_typeclass_name_unique(ed, a, o)
                 ed._str_edit(o['eid'], o['field'], o['value'], o['match'])
         except (IndexError, KeyError, StopIteration, AssertionError, struct_error()) as e:
             try: _gone = o['eid'] not in ed.g.e.m.ids
@@ -1894,6 +1894,31 @@ def _check_symbol_name_unique(src, o):
             q = d.get('params') or {}
             if q.get('Family Name') == fam and _nk(str(q.get('Type Name', ''))) == new:
                 raise EditError('type %r already exists in family %r (element %d): Revit does not allow duplicate type names; nothing was changed' % (o['value'], fam, e))
+
+
+def _check_typeclass_name_unique(ed, src, o):
+    """c4x-opusyears 166: TYPE_RENAME_CLASSES also allows SysMullionFamSym, FamSymSurrogate and Family renames, but _check_symbol_name_unique only
+    covers FamilySymbol, so a rename onto a sibling's name was written (Revit does not allow duplicate type or family names). Conservative: refuse a
+    rename onto the name of any other record of the same class (FamSymSurrogate: same m_categoryId; their family link is not decoded here, so a name
+    used by a type of another family in that category is refused too), case-insensitive. Unreadable names refuse (fail closed)."""
+    try: cls = ed.g.e.trace(o['eid'])[2].get('class')
+    except Exception: return      # element lookup errors are reported by the edit itself
+    if cls not in ('SysMullionFamSym', 'FamSymSurrogate', 'Family'): return
+    import sys
+    for pth in ('~/rvt-research', '~/rvt-research/write-lab'):
+        if os.path.expanduser(pth) not in sys.path: sys.path.insert(0, os.path.expanduser(pth))
+    try:
+        import rvt_entities
+        recs = rvt_entities.extract(src, slim=lambda c: c == cls)['recs']
+        mine = [v.get('fields', {}) for k, v in recs.items() if k[0] == o['eid'] and k[1] == cls]
+        if not mine: raise LookupError('element not listed')
+    except Exception as x: raise EditError('cannot list the other %s names of this file to check for a duplicate (%s): rename refused, nothing was changed' % (cls, str(x)[:80]))
+    cat = mine[0].get('m_categoryId'); new = _nk(o['value'])
+    for k, v in recs.items():
+        f = v.get('fields', {})
+        if k[1] != cls or k[0] == o['eid'] or (cls == 'FamSymSurrogate' and f.get('m_categoryId') != cat): continue
+        if _nk(str(f.get('m_name', ''))) == new:
+            raise EditError('a %s named %r already exists (element %d): Revit does not allow duplicate type or family names; nothing was changed' % (cls, o['value'], k[0]))
 
 
 def _full_astr(ed, vn):
