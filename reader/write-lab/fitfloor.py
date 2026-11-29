@@ -1,10 +1,13 @@
 import sys,os,struct,math,json,itertools; sys.path.insert(0,os.path.expanduser('~/rvt-research/write-lab'))
 import numpy as np, rvtgen, wledit
-Y=int(os.environ.get('YEAR',2024)); SUF='' if Y==2024 else '_%d'%Y; SEEDF={2024:'files/ds0.rte',2026:'files/o26_line.rte'}[Y]
+Y=int(os.environ.get('YEAR',2024)); SUF='' if Y==2024 else '_%d'%Y; SEEDF={2024:'files/ds0.rte',2026:'files/o26_line.rte'}.get(Y,'')
 seed,f=os.path.expanduser('~/rvt-research/write-lab/'+SEEDF),os.path.expanduser('~/rvt-research/rosetta/%d_floors12_base.rte'%Y)
+if os.environ.get('FITFLOOR_SEED'): seed,f=os.environ['FITFLOOR_SEED'],os.environ['FITFLOOR_FILE']      # c4x-opusadds 2026-11-29: 2025 fit on a vendor sample + Revit floors12 witness
 R=[(0,0,40,26),(50,0,30,20),(100,5,12,12),(0,50,25,8),(40,50,10,30),(70,50,33,17),(110,50,20,40),(0,100,15,15),(30,100,60,10),(100,100,8,22),(120,100,45,45),(0,130,18,9)]
 a=wledit.Editor(seed); base=set(a.m.ids); del a
-g=rvtgen.Gen(f); new=sorted(set(g.e.m.ids)-base); assert len(new)==96,len(new)
+g=rvtgen.Gen(f); new=sorted(set(g.e.m.ids)-base)
+if os.environ.get('FITFLOOR_SEED'): new=[i for i in new if str(g.template(i)['cls'])!='PostedWarningElem']      # Revit 2025 witness: one warning element
+assert len(new)==96,len(new)
 roles=['sp','vs','fl','c0','c1','c2','c3','c4']
 T={}
 for k in range(12):
@@ -31,6 +34,6 @@ for role in roles:
             r=fit(vals)
             if r: found[o]=([names[i] for i in r[0]],[round(float(s),10) for s in r[1]])
             else: un.append(o)
-        out[role+'.'+key]=dict(found={str(k):v for k,v in found.items()},unexpl=un)
+        out[role+'.'+key]=dict(found={str(k):v for k,v in found.items()},unexpl=un,len=N)      # c4x-opusadds 11-29: blob length the offsets were fitted on (generators refuse other lengths)
         print(role,key,'fitted',len(found),'unexplained',un[:10])
 json.dump(out,open(os.path.expanduser('~/rvt-research/write-lab/files/floorfit%s.json'%SUF),'w'))
