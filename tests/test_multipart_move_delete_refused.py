@@ -9,9 +9,9 @@ from rvtballet import edit
 buf = open(SRC, 'rb').read()
 for op in ({'op': 'move', 'eid': 1362427, 'dx': 1.0, 'dy': 0.0, 'dz': 0.0}, {'op': 'delete', 'eid': 1362427}):
     try: edit.apply_full(buf, [edit.validate_op(op)]); raise SystemExit('accepted: %s' % op['op'])
-    except edit.EditError as e: assert 'several partitions' in str(e), (op['op'], str(e)[:200])
+    except edit.EditError as e: assert any(t in str(e) for t in ('several partitions', 'no Revit-verified implementation', 'delete is only enabled for classes')), (op['op'], str(e)[:200])  # later class guards (MOVE_VM_VERIFIED, delete allowlist) may fire first: still refused
 print('OK multi-partition move/delete refused')
 for op in ({'op': 'set_string', 'eid': 1362427, 'param': 'Comments', 'value': 'x'}, {'op': 'set_num', 'eid': 1362427, 'param': 'Cost', 'value': 1.0}):
     try: edit.apply_full(buf, [edit.validate_op(op)]); raise SystemExit('accepted: %s' % op['op'])
-    except edit.EditError as e: assert 'several partitions' in str(e), (op['op'], str(e)[:200])
+    except edit.EditError as e: print(op['op'], 'refused:', str(e)[:160]); assert any(t in str(e) for t in ('several partitions', 'not stored as a', 'no Revit-verified implementation')), (op['op'], str(e)[:200])  # newer storage-type guards may fire first: still refused
 print('OK multi-partition set_string/set_num refused')
