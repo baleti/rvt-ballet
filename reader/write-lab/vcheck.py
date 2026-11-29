@@ -57,7 +57,7 @@ def _analyse(f,pn=None,_S=None):
     pn=pn or [n for n in S if n.startswith('Partitions/')][0]; s=rvtw.Stream(S[pn].data); pt=wlpart.Partition(s,hs=16)
     # id width from ElemTable layout: rows 40 -> 8 bytes, 28 -> 4 bytes (checked through count field)
     et=graw(S,'Global/ElemTable')[1]; n=struct.unpack_from('<I',et,2)[0]
-    RW=40 if 0<=len(et)-6-40*n<32 else 28
+    RW=40 if rvtw.elemtable_id_width(et)==8 else 28      # c3x-opusjudge 262/264: 2024+ families (600-byte trailer)
     Wd=8 if RW==40 else 4; hs=12+Wd; hsh=4+Wd+4
     pt=wlpart.Partition(s,hs=hs)
     bj=b''.join(bytes(m['raw']) for m in pt.mem); offs=pt.offs()
