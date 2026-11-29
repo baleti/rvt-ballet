@@ -1742,6 +1742,12 @@ def _set_type_material(ed, src, o):
     try: cls = ed.g.e.trace(o['target'])[2].get('class')
     except Exception: raise EditError('target element %d does not exist; nothing was changed' % o['target'])
     if cls != 'MaterialElem': raise EditError('target %d is a %s, not a MaterialElem: refused' % (o['target'], cls))
+    for _l in ed.g.e.trace(o['target'])[3]:      # c4x-opusyears 197: a material being deleted (moribund), locked, or owned by a view/family/unplaced owner is not one the Materials dialog offers; all 169 materials of the 2024 HVAC+Structural samples have these at default
+        _f = _l[1].rsplit('.', 1)[-1]
+        if _f in ('m_moribund', 'm_locked') and str(_l[4]) not in ('0', 'False'): raise EditError('target material %d has %s=%s (not a normal material): refused, nothing was changed' % (o['target'], _f, _l[4]))
+        if _f in ('m_ownerDBViewId', 'm_unplacedOwnerId', 'm_famId'):
+            _v = _eid_val(_l[4])
+            if _v is not None and _v > 0 and not _noid(_v): raise EditError('target material %d is owned by element %d (%s): refused, nothing was changed' % (o['target'], _v, _f))
     w = n[0][3] - n[0][2]
     if w not in (4, 8) or (w == 4 and not 0 < o['target'] < 2 ** 31): raise EditError('unexpected material field width (or target id does not fit it); nothing was changed')
     ed._rec_edit(o['eid'], [(n[0][2], w, struct.pack('<Q' if w == 8 else '<I', o['target']))])
