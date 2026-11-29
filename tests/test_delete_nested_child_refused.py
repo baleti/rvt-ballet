@@ -14,7 +14,10 @@ try:
     assert save.risky_membership(m, [{'op': 'delete', 'eid': 593274}]).get(593274), 'delete of nested child not flagged'
     assert not save.risky_membership(m, [{'op': 'set_str', 'eid': 593274}]).get(593274), 'param edit wrongly flagged'
     from rvtballet import edit
-    d = save.SaveSessions().doc('m', src); nb, dl = edit.apply_full(d.buf, [edit.validate_op({'op': 'delete', 'eid': 593274})])
+    d = save.SaveSessions().doc('m', src)
+    try: nb, dl = edit.apply_full(d.buf, [edit.validate_op({'op': 'delete', 'eid': 593274})])
+    except edit.EditError as ex:      # c7x-opusmoves 2026-11-29: the edit layer's generic dangling net now refuses first (parent 593273 names the child); the readback gate below stays the backstop
+        assert '593273' in str(ex), ex; print('PASS nested child delete refused at edit time:', m[593274]); raise SystemExit(0)
     try: save._readback(d.buf, nb, [{'op': 'delete', 'eid': 593274}]); raise SystemExit('FAIL nested child delete accepted by readback gate')
     except SystemExit: raise
     except Exception as ex: assert 'nested sub-component' in str(ex), ex
