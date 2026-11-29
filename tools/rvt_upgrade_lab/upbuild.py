@@ -12,13 +12,23 @@ from upcodec import decode_obj, Null, Enc
 from uptrans import Translator, Refuse
 import rvt_decode as D
 from split import cuts
-import framer
+import framer, ecc
+from pagerule import revit_last_page
 
 EIDN = D.EID(0xffffffff)
 def gz(raw):
     co = zlib.compressobj(9, zlib.DEFLATED, -15)
     z = co.compress(raw) + co.flush(zlib.Z_SYNC_FLUSH) + b'\x02\x08\x30\x00'      # data, empty stored, 3 empty fixed (last final): Revit's ending
     return b'\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x0b' + z + struct.pack('<II', zlib.crc32(raw) & 0xffffffff, len(raw) & 0xffffffff)
+
+def gz_revit(raw, partial=True):
+    """Revit's Global/Contents gzip member (measured): zlib level 3, [Z_PARTIAL_FLUSH], Z_SYNC_FLUSH, empty fixed final block 02 08 30 00.
+    Byte-exact vs Revit on ElemTable + ContentDocuments (partial) and Contents, DIT, PartitionTable (no partial) of r21/r22/t23; History and Latest
+    differ only in Revit's chunking (sizes within 0.3 percent). Level 9 output of the same bytes FAILS in Revit 2022 (VM hC, h_ContentDocuments)."""
+    co = zlib.compressobj(3, zlib.DEFLATED, -15)
+    z = co.compress(raw) + (co.flush(zlib.Z_PARTIAL_FLUSH) if partial else b'') + co.flush(zlib.Z_SYNC_FLUSH) + b'\x02\x08\x30\x00'
+    return b'\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x0b' + z + struct.pack('<II', zlib.crc32(raw) & 0xffffffff, len(raw) & 0xffffffff)
+NOPARTIAL = {'Global/DocumentIncrementTable', 'Global/PartitionTable'}
 
 def guid_str_le(h):
     return str(uuid.UUID(bytes_le=bytes.fromhex(h)))
@@ -187,10 +197,10 @@ class Up:
         elif rest: raise Refuse('section tail of %d bytes' % len(rest))
         return bytes(out)
     # ---------------------------------------------------------------- globals
-    def gstream(s, data, fn):
+    def gstream(s, data, fn, name=''):
         st = rvtw.Stream(data); P = st.payload; i = P.find(rvtw.GZ); raw, end = rvtw.read_member(P, i)
         new = fn(raw)
-        payload = P[:i] + gz(new)
+        payload = P[:i] + gz_revit(new, partial=name not in NOPARTIAL)
         return st, payload, new
     def g_single(s, raw):
         nb, q = s.obj(raw, 0, (1,), exact_end=False)
@@ -220,11 +230,8 @@ class Up:
         nb, q = s.obj(x, 0, (1,), exact_end=False)
         if x[q:] != b'\0' * len(x[q:]): raise Refuse('Contents object trailer')
         raw = nb + x[q:]
-        if getattr(s, 'decode_only', False): return data
-        cand = []
-        for lvl in (9, 6, 1):
-            c = zlib.compressobj(lvl, zlib.DEFLATED, -15); cand.append(c.compress(raw) + c.flush())
-        z = min(cand, key=len); g = data[i:i + 10] + z + struct.pack('<II', zlib.crc32(raw) & 0xffffffff, len(raw))
+        if getattr(s, 'decode_only', False) or raw == x: return data      # unchanged content: keep Revit's own bytes
+        g = data[i:i + 10] + gz_revit(raw, partial=False)[10:]      # Revit: level 3 + sync + fixed tail (byte-exact on 4 files); Z_FINISH member = VM 'later version' (hC)
         if len(g) > len(data) - i: raise Refuse('Contents slot too small')
         return bytes(data[:i]) + g + bytes(data[i + len(g):])
     def bfi(s, data, refdata):
@@ -242,9 +249,13 @@ class Up:
         rest = rest.replace(('Format: ' + ya).encode('utf-16le'), ('Format: ' + yb).encode('utf-16le'))
         rest = rest.replace(ba.encode('utf-16le'), bb.encode('utf-16le'))
         return head + rest
-    def page(s, st, payload):
-        """ECC pages: full pages + the smallest last page that holds the rest (the layout of the VM-proven product writers, wledit.py)"""
-        return st.build(payload, N_last=rvtw.min_last_page(len(payload) % rvtw.PAGE_PAYLOAD) if len(payload) % rvtw.PAGE_PAYLOAD else None, keep_spare=False)
+    def page(s, st, payload, glob=False):
+        """ECC pages: full pages + a last page. Partitions: the smallest last page (VM-proven, hP). Global streams with UP_PAGE=revit:
+        Revit's own last-page size (pagerule.py, fitted 143/143 on 2020-2023 Global pages): zero slack after the gzip member is NOT what Revit writes."""
+        r = len(payload) % rvtw.PAGE_PAYLOAD
+        if not r: return st.build(payload, N_last=None, keep_spare=False)
+        N = revit_last_page(r) if (glob and os.environ.get('UP_PAGE') == 'revit') else rvtw.min_last_page(r)
+        return st.build(payload + b'\0' * (ecc.data_capacity(N) - r), N_last=N, keep_spare=False)
     # ---------------------------------------------------------------- file
     def build(s, out):
         c = cfb.CFB(open(s.src, 'rb').read()); S = c.streams(); R = cfb.CFB(open(s.ref, 'rb').read()).streams()
@@ -257,8 +268,8 @@ class Up:
         G = {'Global/Latest': s.g_single, 'Global/DocumentIncrementTable': s.g_single, 'Global/ElemTable': s.g_single, 'Global/PartitionTable': s.g_single,
              'Global/History': s.g_history, 'Global/ContentDocuments': s.g_content}
         for n, fn in G.items():
-            st, payload, new = s.gstream(S[n].data, fn)
-            S[n].data = s.page(st, payload); done.add(n)
+            st, payload, new = s.gstream(S[n].data, fn, n)
+            S[n].data = s.page(st, payload, glob=True); done.add(n)
         # Formats/Latest = the target year's schema (per-year constant, identical in Revit-written files of that year)
         fa = rvtw.Stream(R['Formats/Latest'].data); S['Formats/Latest'].data = R['Formats/Latest'].data; done.add('Formats/Latest')
         S['Contents'].data = s.contents(S['Contents'].data); done.add('Contents')
