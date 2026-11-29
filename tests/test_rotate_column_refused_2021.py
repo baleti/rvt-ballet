@@ -17,9 +17,11 @@ class T(unittest.TestCase):
             for o in list(save.PRE2024_OPS): save.PRE2024_OPS[o] = set(save.PRE2024_OPS[o]) | {'rotate'}      # rotate is research on 2020-2023 (not in the default op table)
             src = d + '/src.rvt'; out = d + '/out.rvt'; shutil.copy(S, src); before = open(src, 'rb').read()
             ss = save.SaveSessions()
-            save.add_edit(ss, 'r', src, edit.validate_op({'op': 'rotate', 'eid': 1436414, 'deg': 90}))
-            with self.assertRaises(Exception) as cm: save.save_as(ss, 'r', src, out)
-            self.assertIn('el:1436415', str(cm.exception))
+            # either refusal is correct: the edit layer now refuses first ('attached ... AnalyticalModelColumn 1436415'), the gate ('changed el:1436415') stays behind it
+            with self.assertRaises(Exception) as cm:
+                save.add_edit(ss, 'r', src, edit.validate_op({'op': 'rotate', 'eid': 1436414, 'deg': 90}))
+                save.save_as(ss, 'r', src, out)
+            self.assertIn('1436415', str(cm.exception))
             self.assertFalse(os.path.exists(out))
             self.assertEqual(open(src, 'rb').read(), before)
         finally: shutil.rmtree(d, ignore_errors=True)

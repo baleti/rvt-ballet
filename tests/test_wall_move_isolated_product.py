@@ -12,7 +12,7 @@ if not os.path.exists(F): print('skip'); sys.exit(0)
 from rvtballet import edit
 buf = open(F, 'rb').read()
 try: edit.apply_full(buf, [edit.validate_op({'op': 'move', 'eid': JOINED, 'dx': 1.0})]); print('FAIL joined wall move accepted', JOINED); sys.exit(1)
-except (edit.EditError, NotImplementedError) as x: assert 'not isolated' in str(x), str(x); print('joined refused:', str(x)[:160])
+except (edit.EditError, NotImplementedError) as x: assert 'not isolated' in str(x) or 'attached' in str(x), str(x)      # joined wall: older 'not isolated' or the attached-element guard that now fires first; print('joined refused:', str(x)[:160])
 out = edit.apply_full(buf, [edit.validate_op({'op': 'move', 'eid': ISO, 'dx': 1.0})])[0]
 assert out != buf
 print('OK isolated wall move accepted, joined wall refused')
