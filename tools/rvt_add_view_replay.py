@@ -13,6 +13,8 @@ et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
 best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
 ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
 if g.nextid != first: sys.exit('REFUSED: base next id %d != template first id %d (replay needs the same id range); nothing written' % (g.nextid, first))
+import rvt_layout_guard as _lgp; _pr = _lgp.phase_swap_refusal([G2.template(t)[k] for t in tids for k in ('hdr', 'rec', 'item')], lambda i: (g.template(i)['cls'] if i in g.e.m.ids else None), W=W)
+if _pr: raise SystemExit(_pr)      # c4x-opusadds 2026-11-29 (queue 60): setphase below would rewrite a foreign id 7019
 g.nextid += cnt
 for t in tids:
     T = G2.template(t); hdr = bytearray(T['hdr']); rec = bytearray(g.stamp(bytes(T['rec']))); item = bytearray(T['item'])

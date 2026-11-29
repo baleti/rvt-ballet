@@ -42,6 +42,8 @@ except AssertionError:
     except AssertionError as e: raise SystemExit('REFUSED: sheet number counter of this file matches no known grammar (%s); nothing written' % (e,))
 import rvt_name_guard; rvt_name_guard.require_free(base, 'sheets', _new)
 OLDN = _old.encode('utf-16-le'); NEWN = _new.encode('utf-16-le')
+_pr = rvt_layout_guard.phase_swap_refusal([remap(G2.template(t)[k]) for t in tids for k in ('hdr', 'rec', 'item')], lambda i: (g.template(i)['cls'] if i in g.e.m.ids else None), W=W)
+if _pr: raise SystemExit(_pr)      # c4x-opusadds 2026-11-29 (queue 60): setphase below would rewrite a foreign id 7019
 for t, nn in m.items():
     T = G2.template(t); rec = remap(T['rec']); c = bytes(rec).count(OLDN)
     if c: assert c == 1 and t == first, 'sheet number text occurrence'; rec = bytearray(bytes(rec).replace(OLDN, NEWN))
