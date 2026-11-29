@@ -417,6 +417,21 @@ def _mep_paper(drawer, v, C, K):
     return C
 
 
+def section_sky(drawer, vid):
+    """background of a shaded section / elevation image: ((top rgb), (bottom rgb)), linear over the full height.
+    ViewDisplayMgr.m_background m_type 257 (gradient): m_skyColor at the top of the crop fading linearly to m_backgroundColor at its bottom
+    (Commercial 2020 'East' elevation, sky 171,207,226 / background 242: Revit PNG rows at 2 / 10 / 20 / 30 / 50 pct of the viewport print
+    172,208,226 / 178,211,228 / 186,214,229 / 194,218,231 / 209,226,235). Other types (none, solid on sections not seen): paper white.
+    RVT_SECTION_SKY=0 off"""
+    white = ((255, 255, 255), (255, 255, 255))
+    if os.environ.get('RVT_SECTION_SKY', '1') != '1': return white, False
+    bg = view_background(drawer, vid)
+    rgb = lambda c: (c & 255, (c >> 8) & 255, (c >> 16) & 255)
+    if bg.get('m_type') == 257 and isinstance(bg.get('m_skyColor'), int) and isinstance(bg.get('m_backgroundColor'), int):
+        return (rgb(bg['m_skyColor']), rgb(bg['m_backgroundColor'])), True
+    return white, False
+
+
 def section_image(drawer, vid, width_px=2400, max_tris=2_000_000):
     """shaded orthographic image of a section / elevation with a shaded visual style (Snowdon Longitudinal: cut concrete grey, steel red-brown):
     (png, w, h) covering the view's crop rectangle, or None. Geometry is cut at the view's cut plane and clipped at the far plane (viewdraw.planes);
@@ -435,8 +450,9 @@ def section_image(drawer, vid, width_px=2400, max_tris=2_000_000):
     C = _mep_paper(drawer, v, C, K)
     half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2); ctr = ((b[0][0] + b[0][1]) / 2, (b[1][0] + b[1][1]) / 2)
     eye = O + Zs * (float(((T - O) @ Zs).max()) + 10.0)
+    sky_, lin_ = section_sky(drawer, vid)
     png, w, h = render(T, C, A, eye, X, Y, Z, None, None, width_px, False, ortho_half=half, centre=ctr,
-                       sky=((255, 255, 255), (255, 255, 255)), gain=float(os.environ.get('RVT_SECTION_GAIN', '1.0')),
+                       sky=sky_, horizon=lin_, gain=float(os.environ.get('RVT_SECTION_GAIN', '1.0')),
                        sun=tuple(-Z))                                  # headlight: faces towards the viewer keep the exact material colour (Revit's PDF fills Snowdon steel (72,36,33) flat)
     return png, w, h, (ctr[0] - abs(half[0]), ctr[1] - abs(half[1]), ctr[0] + abs(half[0]), ctr[1] + abs(half[1]))
 
