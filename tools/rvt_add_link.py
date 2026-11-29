@@ -38,6 +38,9 @@ ap.add_argument('--same-file',action='store_true',help='allow the new link type 
 a=ap.parse_args(); _out_checks(a.out)
 if not a.same_file and not a.instance_only and '--members' not in sys.argv and not os.environ.get('RVT_ADD_SAME_FILE'):
     sys.exit('REFUSED: the clone would point at the same linked file as the source link; Revit 2024 then fails to load BOTH link types when the file is present (VM-verified 2026-11-13). Re-run with --same-file only if you set a new path on the new link type afterwards')
+if a.same_file and not a.instance_only:      # c4x-opusadds 2026-11-29 (VM b79): Revit 2025 then changes the SOURCE link type (Snowdon HVAC 2025 1363937 Room Bounding 0 -> 1)
+    import rvt_layout_guard as _lg0
+    if str(_lg0.year_of(a.seed)) == '2025': sys.exit('REFUSED: --same-file link clone on Revit 2025 changes the existing link type in Revit (VM b79: Room Bounding 0 -> 1 on the source type); use --instance-only (VM PASS); nothing written')
 if not os.environ.get('RVT_ADD_DAMAGED_FORCE'):      # a damaged input (bad gzip member / ECC page) was silently cloned into an 'ok' output (64 flipped bytes, 3 of 3 positions); refuse before building
     import rvt_scan as _S, rvt2text as _T, rvt_entities as _E
     _o = _S.load(a.seed)[0]; _bad = {}
