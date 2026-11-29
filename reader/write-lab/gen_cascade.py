@@ -53,7 +53,7 @@ def remap_rec(T,M,W,IDF):
     old=int.from_bytes(rec[4:4+W],'little',signed=True)
     rec[4:4+W]=struct.pack(IDF,M[old])
     for nm,o,e,_ in T['log']:
-        if nm=='Identifier.m_id64' and e-o==W:
+        if nm in ('Identifier.m_id64','Identifier.m_id') and e-o==W:      # c3x-opusdiag 11-29: 2020-2023 (W=4) log the id leaf as Identifier.m_id; m_id64 only left every id field of a 2023 clone unmapped
             v=int.from_bytes(rec[o:e],'little',signed=True)
             if v in M: rec[o:e]=struct.pack(IDF,M[v]); n+=1
     return rec,n
@@ -181,8 +181,60 @@ def counter_lookalikes(raw,t):
                     if any(0<=x and x+4<=len(raw) and (struct.unpack_from('<I',raw,x)[0]>>8)==(v>>8) and struct.unpack_from('<I',raw,x)[0]!=v for x in (a,b)): out.append(k); break
         k=raw.find(pb,k+1)
     return out
+def _latest_pairlist_w4(out,sc):
+    """c3x-opusdiag 11-29 (queue 104, Revit 2023 rst_basic Global/Latest decoded): with 4-byte ids the same two structures as W=8 are
+    stored at width 4: u32 n + n x (parent i32, sub i32) sorted (parents may be positive: 75 of 616), IMMEDIATELY followed by
+    u32 mc + mc x (cat i32, kind u32, gstyle i32) sorted by (cat, kind), kind in {1,2,3}. Returns (s, n, mstart, mc) of the unique
+    list holding sc as a sub, else dies."""
+    I=lambda o: struct.unpack_from('<i',out,o)[0]
+    sb=struct.pack('<i',sc); hits=[]; k=out.find(sb)
+    while k>=0: hits.append(k); k=out.find(sb,k+1)
+    found=[]
+    for k in hits:
+        for j in range(0,20000):
+            s=k-4-8*j
+            if s<4: break
+            n=I(s-4)
+            if n<=j or n>200000 or s+8*n+4>len(out): continue
+            ents=[(I(s+8*x),I(s+8*x+4)) for x in range(n)]
+            if ents!=sorted(ents): continue
+            ms=s+8*n; mc=I(ms)
+            if mc<=0 or ms+4+12*mc>len(out): continue
+            me=[(I(ms+4+12*x),I(ms+4+12*x+4),I(ms+4+12*x+8)) for x in range(mc)]
+            if not {m[1] for m in me}<={1,2,3} or [(a,b) for a,b,_ in me]!=sorted((a,b) for a,b,_ in me): continue
+            found.append((s,n,ms,mc)); break
+    found=sorted(set(found))
+    if len(found)!=1: die('category %d: %d candidate 4-byte pair lists in Latest (need 1)'%(sc,len(found)))
+    return found[0]
+def latest_edit_w4(raw,cats,closure_ids=(),extra_ok=None):
+    """W=4 (Revit 2020-2023) twin of latest_edit; same counting rule (u32 occurrences, no counter look-alike discount: a spurious
+    4-byte hit makes the count disagree and refuses, fail-closed)"""
+    want={}
+    for sc,nc,gs in cats:
+        want[sc]=1+len(gs)
+        for x,_ in gs: want[x]=want.get(x,0)+1
+    for t in closure_ids:
+        c=raw.count(struct.pack('<i',t))-(extra_ok or {}).get(t,0)
+        if c!=want.get(t,0): die('closure id %d occurs %d times (4-byte) in Latest, expected %d (unknown registration)'%(t,c,want.get(t,0)))
+    out=bytearray(raw)
+    for sc,nc,gs in cats:
+        s,n,ms,mc=_latest_pairlist_w4(bytes(out),sc)
+        I=lambda o: struct.unpack_from('<i',out,o)[0]
+        ents=[(I(s+8*x),I(s+8*x+4)) for x in range(n)]
+        mine_p=[e for e in ents if e[1]==sc]
+        if len(mine_p)!=1: die('category %d: %d pair entries (need 1)'%(sc,len(mine_p)))
+        me=[(I(ms+4+12*x),I(ms+4+12*x+4),I(ms+4+12*x+8)) for x in range(mc)]
+        mine=[m for m in me if m[0]==sc]; gmap=dict(gs)
+        if not mine or {m[2] for m in mine}!=set(gmap): die('category %d: gstyle map has %s, record lists %s'%(sc,mine,gs))
+        if any(e[1]==nc for e in ents) or any(m[0]==nc for m in me): die('new category %d already registered'%nc)
+        me+=[(nc,m[1],gmap[m[2]]) for m in mine]; me.sort(key=lambda m:(m[0],m[1]))
+        ents.append((mine_p[0][0],nc)); ents.sort()
+        newblk=struct.pack('<I',n+1)+b''.join(struct.pack('<ii',*x) for x in ents)+struct.pack('<I',len(me))+b''.join(struct.pack('<iIi',*m) for m in me)
+        out[s-4:ms+4+12*mc]=newblk
+    return bytes(out)
 def latest_edit(raw,cats,W,closure_ids=(),extra_ok=None):
     """cats = [(src_cat, new_cat, [(src_gs,new_gs)])]; inserts the pair-list and gstyle-map entries (formats: module doc)"""
+    if W==4: return latest_edit_w4(raw,cats,closure_ids,extra_ok)
     def q(x,o): return struct.unpack_from('<q',x,o)[0]
     want={}
     for sc,nc,gs in cats:
