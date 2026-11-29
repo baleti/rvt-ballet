@@ -70,3 +70,4 @@ This session was stopped at once by the orchestrator, before doing any work. Not
 - 2026-11-29T11:51:01Z: stop note (orchestrator cap at session start; launch prompt for c7x-opusmoves received alongside it, not started; other agents' uncommitted changes left untouched).
 - 2026-11-29T12:01:03Z: stop note (orchestrator cap at session start; launch prompt for c4x-opusadds received alongside it, not started; other agents' uncommitted changes left untouched).
 - 2026-11-29T12:11:02Z: stop note (orchestrator cap at session start; launch prompt for c4x-opusadds received alongside it, not started; other agents' uncommitted changes left untouched).
+- 2026-11-29T12:21:05Z: stop note (orchestrator cap at session start; launch prompt for c4x-opusadds received alongside it, not started; other agents' uncommitted changes left untouched).
