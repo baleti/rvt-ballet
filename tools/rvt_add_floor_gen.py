@@ -12,13 +12,18 @@ import rvtgen, genlib, genlib2, adiff, rvt_geometry as G
 base, tf, out = sys.argv[1:4]; x0, y0, W, D = map(float, sys.argv[4:8])
 import rvt_layout_guard as _lg
 _y = _lg.year_of(base)
-if _y != '2024': raise AssertionError('floor ADD is only judge-verified for Revit 2024 (this base is %s): Revit 2025 silently drops the add (c6x item 81)' % _y)
+if _y not in ('2024', '2025'): raise AssertionError('floor ADD is only judge-verified for Revit 2024/2025 (this base is %s); nothing written' % _y)
+genlib2.YEAR = int(_y)      # c4x-opusadds 2026-11-29: per-year fit (files/floorfit_2025.json from a Revit 2025 floors12 witness); the 2024 offsets wrote the bbox over Revit 2025's id slots (VM flp: 5 of 8 dropped)
 g = rvtgen.Gen(base); G2 = rvtgen.Gen(tf)
 new = sorted(set(G2.e.m.ids) - set(g.e.m.ids))
 _gone = set(g.e.m.ids) - set(G2.e.m.ids)
 if _gone: raise AssertionError('BASE is not the template project: %d base ids missing from template (e.g. %s)' % (len(_gone), sorted(_gone)[:3]))
 if len(new) != 8: raise AssertionError('template has %d extra elements, expected 8' % len(new))
 FT = genlib2.FloorTpl(G2, new)
+if _y != '2024':      # fitted offsets are only valid on blobs of the length they were fitted on
+    _fit = genlib2._floorfit()
+    _bad = [(r + '.' + k, len(FT.T[r][k]), _fit[r + '.' + k].get('len')) for r in genlib2.FLOOR_ROLES for k in ('hdr', 'rec', 'item') if _fit.get(r + '.' + k, {}).get('len') not in (None, len(FT.T[r][k]))]
+    if _bad or any('len' not in v for v in _fit.values()): raise SystemExit('REFUSED: template floor records differ in length from the ones the %s fit was made on (%s); nothing written' % (_y, _bad[:3] or 'fit without lengths'))
 _pr = _lg.phase_swap_refusal([FT.T[r][k] for r in FT.T for k in ('hdr', 'rec', 'item')], lambda i: G2.template(i)['cls'] if i in G2.e.m.ids else None, W=g.W)
 if _pr: raise SystemExit(_pr)      # c4x-opusadds 2026-11-29 (queue 58): make_floor's setphase would rewrite a foreign id 7019
 cls = [G2.template(i)['cls'] for i in new]
@@ -26,10 +31,17 @@ if cls != ['SketchPlane', 'VarSketch', 'Floor'] + ['CurveElem'] * 5: raise Asser
 et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
 best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
 ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
+if _y == '2025':      # the target partition's newest CREATION episode (lab replay of Revit's Floor.Create, rows 1056x3, VM fl25 PASS); the global pick is the row pattern Revit 2025 drops elsewhere (text b72, grid b76, sheet b77)
+    _cf = g.best_triple(own_partition=True, by_created=True)[0]; tr = (_cf, _cf, _cf); print('2025: partition', g.pn, 'creation-episode triple', tr)
 nids = []
 for _ in range(8): nids.append(g.nextid); g.nextid += 1
-for hd, rec, it, nid, row in genlib2.make_floor(g, FT, nids, x0, y0, W, D):
-    r = bytearray(row); struct.pack_into('<3I', r, 8, *tr); g.new.append((hd, rec, it, nid)); g.rows.append(bytes(r))
+_f2ff = set()
+if _y == '2025':      # Revit's own rows keep f2 = 0xffffffff on the span-arrow CurveElem (fl25 witness (1060,1060,ffffffff)): copy that marker from the template rows
+    _te = G2._et(); _tn = struct.unpack_from('<I', _te, 2)[0]
+    _trw = {struct.unpack_from('<Q', _te, 6 + 40 * k)[0]: struct.unpack_from('<3I', _te, 6 + 40 * k + 8) for k in range(_tn)}
+    _f2ff = {k for k, t_ in enumerate(new) if _trw.get(t_, (0, 0, 0))[2] == 0xffffffff}
+for _k, (hd, rec, it, nid, row) in enumerate(genlib2.make_floor(g, FT, nids, x0, y0, W, D)):
+    r = bytearray(row); struct.pack_into('<3I', r, 8, *((tr[0], tr[1], 0xffffffff) if _k in _f2ff else tr)); g.new.append((hd, rec, it, nid)); g.rows.append(bytes(r))
 fid = nids[2]
 # Revit also registers the new floor in the id lists of overlapping RoomElem headers (item 169): carry over those header changes from the template.
 # Only the exact pattern seen (same length+8, one inserted id == template floor id, one count +1) is accepted; anything else is REFUSED.
