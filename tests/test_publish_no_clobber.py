@@ -23,7 +23,7 @@ def test_publish_new_no_hardlinks_fallback(monkeypatch):
     assert open(o, 'rb').read() == b'keep'
     o2 = os.path.join(d, 'o2.rvt'); P.publish_new(t, o2); assert open(o2, 'rb').read() == b'new'
 
-@pytest.mark.parametrize('tool', ['rvt_dup_owner_type.py', 'rvt_add_clone.py', 'rvt_layout_guard.py'])
+@pytest.mark.parametrize('tool', ['rvt_dup_owner_type.py', 'rvt_add_clone.py', 'rvt_layout_guard.py', 'rvt_add_link.py'])
 def test_tools_publish_without_blind_replace(tool):
     """fails on the old code: each tool's final move into the output name was a bare os.replace"""
     s = open(os.path.join(TOOLS, tool)).read()

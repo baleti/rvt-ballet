@@ -5,6 +5,10 @@ def _refuse_hook(t, v, tb):      # any unexpected failure (truncated / unreadabl
     if issubclass(t, (KeyboardInterrupt, SystemExit)): return sys.__excepthook__(t, v, tb)
     sys.stderr.write('REFUSED: input could not be read or edited safely (%s: %s); nothing written\n' % (t.__name__, str(v)[:120])); sys.exit(2)
 sys.excepthook = _refuse_hook
+def _out_checks(_o):      # output checks BEFORE the input is opened (the import-time partition scan below reads the seed)
+    if os.path.islink(_o): sys.exit('REFUSED: output %s is a symbolic link; the build would replace the file it points to; give a plain path; nothing written' % _o)      # c3x-opusdiag 2026-11-29: _final = realpath(out) followed the link onto another file
+    if os.path.lexists(_o) and os.environ.get('RVT_ADD_OVERWRITE') != '1': sys.exit('REFUSED: output file %s already exists; not overwritten (delete it first or set RVT_ADD_OVERWRITE=1); nothing written' % _o)      # same rule as rvt_add_clone (was silently replaced)
+if len(sys.argv) > 2 and not sys.argv[1].startswith('-') and not sys.argv[2].startswith('-'): _out_checks(sys.argv[2])
 os.environ['RVT_GEOM']='1'
 import cfb as _cfb
 _ps=sorted((n for n in _cfb.CFB(open(sys.argv[1],'rb').read()).streams() if n.startswith('Partitions/')),key=lambda n:int(n.split('/')[1])) if len(sys.argv)>1 and os.path.exists(sys.argv[1]) else []
@@ -31,7 +35,7 @@ ap=argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); a
 ap.add_argument('--dx',type=float,default=3.0); ap.add_argument('--dy',type=float,default=4.0); ap.add_argument('--dz',type=float,default=0.0); ap.add_argument('--nolatest',action='store_true'); ap.add_argument('--force',action='store_true',help='skip the dependents screen (instances that own children corrupt the model when copied)')
 ap.add_argument('--instance-only',action='store_true',help='add only a new INSTANCE (+ its detail record) of the EXISTING link type src (Revit 2021 VM twin of_li21L: RevitLinkInstance.Create adds exactly these 2 elements, 0 changed; the type is not cloned, so no second type on the same linked file)'); ap.add_argument('--base',type=int,default=0,help='first new id (internal, multi-partition passes)'); ap.add_argument('--members',default='012',help='which of symbol(0)/instance(1)/detail(2) this pass clones (internal)')
 ap.add_argument('--same-file',action='store_true',help='allow the new link type to keep pointing at the SAME linked file as the source (Revit 2024 VM 2026-11-13: with the target beside the host BOTH link types then read not loaded; a clone with its own path loads fine). Edit the new link type path afterwards (rvtedit set_link_path) instead of using this')
-a=ap.parse_args()
+a=ap.parse_args(); _out_checks(a.out)
 if not a.same_file and not a.instance_only and '--members' not in sys.argv and not os.environ.get('RVT_ADD_SAME_FILE'):
     sys.exit('REFUSED: the clone would point at the same linked file as the source link; Revit 2024 then fails to load BOTH link types when the file is present (VM-verified 2026-11-13). Re-run with --same-file only if you set a new path on the new link type afterwards')
 if not os.environ.get('RVT_ADD_DAMAGED_FORCE'):      # a damaged input (bad gzip member / ECC page) was silently cloned into an 'ok' output (64 flipped bytes, 3 of 3 positions); refuse before building
@@ -192,5 +196,8 @@ try:      # the OUTPUT must itself be free of damaged gzip members / ECC-bad pag
 except SystemExit: raise
 except Exception as _x: os.remove(a.out); sys.exit('REFUSED: output integrity check failed (%s); output removed' % _x)
 import rvt_parents_check as _pc; _pc.gate(a.seed, a.out)      # c3x-opusjudge 2026-11-23: header parents must exist, no duplicates (removes the build, REFUSED otherwise)
-os.replace(a.out, _final)
+import rvt_publish as _pb
+try: _pb.publish_new(a.out, _final, overwrite=os.environ.get('RVT_ADD_OVERWRITE') == '1')      # a file created at OUT during the build is never replaced (c3x-opusdiag 2026-11-29)
+except _pb.OutputExists:
+    os.remove(a.out); sys.exit('REFUSED: output file %s appeared while building; not overwritten (build removed)' % _final)
 print('ok',_final,'new id',nid)

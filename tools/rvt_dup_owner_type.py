@@ -29,7 +29,7 @@ _sig.signal(_sig.SIGTERM, lambda *_: refuse('interrupted (SIGTERM)'))
 ap = argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('eid', type=int); ap.add_argument('name')
 ap.add_argument('--first-id', type=int); a = ap.parse_args()
 if os.environ.get('RVTBALLET_DUP_OWNER_TYPE') != '1': refuse('owner-type duplicate is experimental (set RVTBALLET_DUP_OWNER_TYPE=1)')
-if os.path.exists(a.out): refuse('output file already exists')
+if os.path.lexists(a.out): refuse('output file already exists (or is a link)')      # lexists: a dangling symlink at OUT is refused up front, not after the build
 if os.path.realpath(a.seed) == os.path.realpath(a.out): refuse('output path equals the input file; this tool writes a copy only')
 sys.path[:0] = [WL, os.path.join(HERE, '..'), HERE]
 import hashlib
