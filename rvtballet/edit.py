@@ -2059,6 +2059,7 @@ def _delete(ed, eid):
     """delete with what Revit's Delete removes: class-specific paths of rvtedit (floor / view / sheet), else owned_set; returns every deleted id (they all go in the manifest)"""
     try: cls = ed.g.e.trace(eid)[2]['class']
     except (IndexError, KeyError, StopIteration): raise EditError('element %d does not exist in this file (no record with that id); nothing was changed' % eid)
+    if _is_pinned(ed, eid): raise EditError('element %d is pinned (Element.m_locked): deleting a pinned element is refused, as the Revit UI does ("Pinned elements cannot be deleted"); unpin it first; nothing was changed' % eid)      # c7x-opusmoves item 57: _delete had no pinned check (moves/rotates did)
     if cls in ('Viewport', 'CategoryElem', 'ScheduleInstance'):      # item 162 added ScheduleInstance (Structural 2024 1027944 delete left DBViewSchedule 1027940 naming it); c1x-rvtdel item 158 (ESCAPE, raw EID scan tools/rvt_dangling_raw.py, Construction 2024): CategoryElem 142100 delete left DBViewSchedule 5499 and GStyleElem 142101 naming it; Viewport 268 delete left DBDrawing 269 naming it. Refuse while any other record still mentions the id
         import rvt_xcache as _xc2
         _nd = 'EID(%d)' % int(eid); _nb = [int(k2[0]) for k2, r2 in _xc2.get_x(ed.src)['recs'].items() if int(k2[0]) != int(eid) and _nd in str(r2.get('fields')) and int(k2[0]) not in getattr(ed, '_deleted_ids', ())]
