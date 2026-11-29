@@ -19,5 +19,5 @@ def test_detail_level_int_edit_roundtrips_and_original_untouched():
 def test_builtin_yesno_field_refused():
     buf = open(SRC, 'rb').read()
     op = edit.validate_op({'op': 'set_num', 'eid': 585072, 'param': 'Room Bounding', 'value': 0, 'kind': 'Int'})
-    with pytest.raises(edit.EditError, match='0 candidate'):
+    with pytest.raises(edit.EditError, match='not stored as a Int value'):
         edit.apply_full(buf, [op])
