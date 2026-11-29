@@ -82,3 +82,11 @@ def test_write_failure_during_build_refuses_cleanly():
     assert r.returncode and not os.path.exists(o), r.stdout + r.stderr
     assert not glob.glob(os.path.join(d, 'dupown_*')), os.listdir(d)
     assert hashlib.sha256(open(S25[0], 'rb').read()).hexdigest() == h0
+def test_output_hardlink_of_seed_refused():
+    """c3x-opusdiag 2026-11-29 queue 92: OUT = a hardlink of the seed (same inode, other name; realpath differs) must be refused before the
+    seed is read, and the shared inode must keep its bytes (a publish onto it would rewrite the seed)"""
+    d = tempfile.mkdtemp(); s = os.path.join(d, 's.rvt'); o = os.path.join(d, 'o.rvt')
+    open(s, 'wb').write(b'seed bytes'); os.link(s, o)
+    r = run(s, o, {'RVTBALLET_DUP_OWNER_TYPE': '1'})
+    assert r.returncode and 'already exists' in r.stderr, r.stdout + r.stderr
+    assert open(s, 'rb').read() == b'seed bytes' and os.stat(s).st_nlink == 2
