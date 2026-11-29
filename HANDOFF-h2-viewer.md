@@ -60,3 +60,6 @@ Limits of all of this: ONE real file with several edit kinds in Revit plus one b
 - Re-paging guard (decision 1) unchanged: refusal kept. Note it cites re-paged opens incl. audit ON (gen8 2024, gen3 2026); a real-file gen2+ batch is still the evidence needed to relax.
 - Pending Revit judges (VM lock queue): tag 233172 delete, door 147505 delete/rotate/change_type (see HANDOFF-c5x-rvtmatrix.md in ~/demo-state).
 - tests/run_save.sh at HEAD: last full run failed only test_save_layout (fixed afterwards); not re-run since.
+
+## Stop 2026-11-29 (orchestrator: account at cap)
+This session was stopped at once by the orchestrator, before doing any work. Nothing new was committed. The uncommitted edits in the worktree (tools/rvt_add_floor_gen.py, tools/rvt_frames_regen.py, tools/rvtsave_inplace_move.py, tools/rvt_diff_vm.py, tools/rvt_add_witness4_vm.py, two tests, and the untracked tools/tests/HANDOFF-c3/c7 files) belong to other sessions: they were left as they are, unreviewed and uncommitted. Resume from QUEUE-h2-viewer.md (newest last) and `git log`.
