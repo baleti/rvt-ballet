@@ -138,6 +138,18 @@ def attr_font(f, fl, k):
     except Exception: return None
 
 
+
+def loc_key(sf):
+    """Sort key of a grid in a column location label, from its plane (m_pSurface obj): lines running -y first, then lines along +x or -x,
+    then +y, arcs (m_center) and unknown last. Fits all 23 labels of the 2022 / 2023 rst_advanced S-2.x PDFs: '.75-B.1', '.5-E', '.5-.25',
+    'C-1.1', 'D.1-1' (D.1 runs -x, so a plain atan2 order put it after '1')."""
+    if not isinstance(sf, dict) or 'm_center' in sf: return 2
+    xv = sf.get('m_xVec')
+    if not xv or len(xv) < 2: return 2
+    if xv[1] < -0.5: return -1
+    if xv[1] > 0.5: return 1
+    return 0 if abs(xv[0]) >= 0.5 else 2
+
 def rebuild(dr_, f, v, prims, vd=None):
     """prims of the stored drawing -> prims of the schedule table"""
     r = f.rec(v['id']); fl = r['fields'] if r else {}
@@ -177,23 +189,19 @@ def rebuild(dr_, f, v, prims, vd=None):
         if g not in names:
             gr = f.rec(g); names[g] = (gr['fields'].get('m_text') or '') if gr else ''
         return names[g]
-    # name order: Revit writes first the grid whose line direction (plane xVec) has the smaller atan2 angle, arcs last (2022 / 2023 PDFs of
-    # rst_advanced S-2.x: 'C-1' and 'C-1.1' (C along +x, 1 / 1.1 along +y), '.75-B.1' (.75 along -y, B.1 along -x), '.5-.25' (.25 an arc);
-    # the stored grid0 / grid1 order (by element id) gave '1.1-C'; RVT_GCS_LOCORDER=0 keeps grid1 first)
-    angs = {}
-    def gang(g):
-        if g not in angs:
-            gr = f.rec(g); sf = ((gr or {}).get('fields') or {}).get('m_pSurface') or {}; sf = sf.get('obj', sf) if isinstance(sf, dict) else {}
-            xv = sf.get('m_xVec') if 'm_center' not in sf else None
-            angs[g] = math.atan2(xv[1], xv[0]) if xv and len(xv) >= 2 and (abs(xv[0]) > 1e-9 or abs(xv[1]) > 1e-9) else None
-        return angs[g]
+    # name order (RVT_GCS_LOCORDER): see loc_key; the stored grid0 / grid1 order (by element id) gave '1.1-C'; RVT_GCS_LOCORDER=0 keeps grid1 first
+    keys = {}
+    def gkey(g):
+        if g not in keys:
+            gr = f.rec(g); sf = ((gr or {}).get('fields') or {}).get('m_pSurface') or {}
+            keys[g] = loc_key(sf.get('obj', sf) if isinstance(sf, dict) else {})
+        return keys[g]
     cols = []
     for c in cells:
         g0, g1 = E(c['m_grid0Id']), E(c['m_grid1Id'])
         a = (gname(g1), _off(c['m_offset1'] * FT)); b = (gname(g0), _off(c['m_offset0'] * FT))
         if os.environ.get('RVT_GCS_LOCORDER', '1') == '1':
-            a1, a0 = gang(g1), gang(g0)
-            if a0 is not None and (a1 is None or a0 < a1 - 1e-6): a, b = b, a
+            if gkey(g0) < gkey(g1): a, b = b, a
         cols.append(('%s%s-%s%s' % (a + b), [E(x) for x in c['m_columnIdArr']]))
     sym = {}
     for p in prims:
