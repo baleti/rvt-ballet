@@ -7,8 +7,10 @@ import pymupdf
 MM = 25.4 / 72
 
 
-def hist(pdf, box):
-    H = collections.Counter()
+def hist(pdf, box, dedup=True):
+    """stroke length (mm) per width; identical segments (same width, end points to 0.01 pt, either direction) count once: Revit's PDFs repeat
+    some strokes many times (2022 rst_basic S206 South: one 60 mm 0.71 pt line printed ~80 times = 4.97 m)"""
+    H = collections.Counter(); seen = set()
     for g in pymupdf.open(pdf)[0].get_drawings():
         if g.get('type') not in ('s', 'fs') or not g.get('width'): continue
         w = round(g['width'], 2); on = 1.0
@@ -21,12 +23,16 @@ def hist(pdf, box):
             for a, b in zip(pts, pts[1:]):
                 cx, cy = (a.x + b.x) / 2 * MM, (a.y + b.y) / 2 * MM
                 if box and not (box[0] <= cx <= box[2] and box[1] <= cy <= box[3]): continue
+                if dedup:
+                    k = (w,) + tuple(sorted(((round(a.x, 2), round(a.y, 2)), (round(b.x, 2), round(b.y, 2)))))
+                    if k in seen: continue
+                    seen.add(k)
                 H[w] += math.hypot(b.x - a.x, b.y - a.y) * MM * on
     return H
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(); ap.add_argument('revit'); ap.add_argument('ours'); ap.add_argument('--box', type=float, nargs=4)
+    ap = argparse.ArgumentParser(); ap.add_argument('revit'); ap.add_argument('ours'); ap.add_argument('--box', type=float, nargs=4); ap.add_argument('--no-dedup', action='store_true')
     ap.add_argument('--view'); ap.add_argument('--svg'); a = ap.parse_args(argv)
     box = a.box
     if a.view and a.svg:
@@ -35,7 +41,7 @@ def main(argv):
         r = re.search(r'<clipPath id="%s"><rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"' % m.group(1), s) if m else None
         if r: x, y, w, h = map(float, r.groups()); box = [x, y, x + w, y + h]
     print('box', box)
-    R, O = hist(a.revit, box), hist(a.ours, box)
+    R, O = hist(a.revit, box, not a.no_dedup), hist(a.ours, box, not a.no_dedup)
     print('width_pt  revit_mm  ours_mm')
     for w in sorted(set(R) | set(O)):
         if R[w] + O[w] >= 5: print('%7.2f %9.0f %8.0f' % (w, R[w], O[w]))
