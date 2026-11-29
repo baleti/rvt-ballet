@@ -1889,7 +1889,7 @@ def _check_symbol_name_unique(src, o):
         if os.path.expanduser(pth) not in sys.path: sys.path.insert(0, os.path.expanduser(pth))
     try:
         from . import save as _sv; P = _sv._read_params(open(src, 'rb').read())
-    except Exception: return
+    except Exception as x: raise EditError('cannot read the type names of this file to check for a duplicate (%s): rename refused, nothing was changed' % str(x)[:80])      # c4x-opusyears 171: was fail-open
     me = P.get(o['eid'])
     if not isinstance(me, dict) or me.get('class') != 'FamilySymbol': return
     fam = (me.get('params') or {}).get('Family Name')
