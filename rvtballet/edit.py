@@ -1299,7 +1299,10 @@ def _move_group(ed, o):
     if tr[0] != g.pn: raise EditError('group %d lives in another partition; refused, nothing changed' % eid)
     if eid in getattr(ed, 'ex_hdr', {}): raise EditError('group %d: header already rewritten in this save; refused, nothing changed' % eid)
     gt = _field64(ed, eid, 'GroupMembership.m_groupId')
-    if gt is None or _noid(gt) or g.e.trace(gt)[2].get('class') != 'ElementGroupType': raise EditError('group %d: its group type is not readable; refused, nothing changed' % eid)
+    try: _gtc = None if gt is None or _noid(gt) else g.e.trace(gt)[2].get('class')
+    except Exception: _gtc = None
+    if _gtc == 'Pattern': raise EditError('group %d is a member of array %d (Pattern): Revit re-spaces every array member when one moves (twin opm_grpmv840774), not reproduced; refused, nothing changed' % (eid, gt))      # j98: Snowdon Structural 2024 906358
+    if _gtc != 'ElementGroupType': raise EditError('group %d: its group type is not readable; refused, nothing changed' % eid)
     mem = [_eid_val(l[4]) for l in tr[3] if l[1] == 'ElementIdPlusIndex.m_elementId']
     if not mem or len(set(mem)) != len(mem) or any(m is None for m in mem): raise EditError('group %d: member list is not the witnessed layout; refused, nothing changed' % eid)
     for m in mem:
