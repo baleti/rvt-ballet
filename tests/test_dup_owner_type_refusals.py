@@ -12,9 +12,9 @@ def test_off_by_default():
     assert r.returncode and 'RVTBALLET_DUP_OWNER_TYPE' in r.stderr and not os.path.exists(o)
 @pytest.mark.skipif(not S26, reason='sample absent')
 def test_2026_multipartition_refused():
-    # the 2026 Electrical sample has several element partitions: Revit 2026 moves the newest one on this save (twin), not modelled
+    # the 2026 Electrical sample has several element partitions: the rename-up mode (lab VM cases94) needs its own opt-in until product outputs pass the VM
     o = tempfile.mktemp(suffix='.rvt'); r = run(S26[0], o, {'RVTBALLET_DUP_OWNER_TYPE': '1'})
-    assert r.returncode and 'Revit moves the newest partition' in r.stderr and not os.path.exists(o)
+    assert r.returncode and 'RVTBALLET_DUP_OWNER_TYPE_2026MP' in r.stderr and not os.path.exists(o)
 @pytest.mark.skipif(not S25, reason='sample absent')
 def test_existing_output_refused():
     fd, o = tempfile.mkstemp(suffix='.rvt'); os.write(fd, b'keep'); os.close(fd)
@@ -47,3 +47,19 @@ def test_sigterm_cleans_build_dir():
     assert p.poll() is None, 'tool ended before building: ' + p.stderr.read()
     time.sleep(3); p.send_signal(signal.SIGTERM); err = p.communicate(timeout=300)[1]
     assert p.returncode and not os.path.exists(o) and not glob.glob(os.path.join(d, 'dupown_*')), (os.listdir(d), err[-300:])
+
+@pytest.mark.skipif(not H48 or os.environ.get('RVT_SLOW') != '1', reason='slow (RVT_SLOW=1) or sample absent')
+def test_seed_changed_during_build_refused():
+    """c3x-opusdiag 11-28: the seed is read by several build steps; if it changes meanwhile (here its mtime, as any save does) the build is
+    refused and nothing is written (the output would mix two versions of the input)"""
+    import shutil, time
+    d = tempfile.mkdtemp(); seed = os.path.join(d, 's.rvt'); shutil.copyfile(H48[0], seed); o = os.path.join(d, 'o.rvt')
+    e = dict(os.environ); e['RVTBALLET_DUP_OWNER_TYPE'] = '1'
+    p = subprocess.Popen([sys.executable, T, seed, o, '96035', 'X seedchg'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=e)
+    for _ in range(600):
+        if any(x.startswith('dupown_') for x in os.listdir(d)) or p.poll() is not None: break
+        time.sleep(0.5)
+    os.utime(seed, ns=(time.time_ns(), time.time_ns() + 10**9))
+    out, err = p.communicate(timeout=7200)
+    assert p.returncode and 'input file changed' in err and not os.path.exists(o), out + err
+    assert not [x for x in os.listdir(d) if x.startswith('dupown_')]

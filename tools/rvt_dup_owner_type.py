@@ -15,6 +15,11 @@ Gates on the copy before it is renamed into place: header parents check, write-l
 (its superseding()/row rules encode the VM verdicts above), the reader must read the output back.
 Revit 2024 single-partition files use the IN-PLACE variant (VM cases69b tc24n, 0/10154 untouched differ): the Family is patched
 in its only partition, no row change, no new episode.
+Revit 2026 MULTI-partition files (RENAME-UP variant, lab VM cases94 PASS on the 2026 Electrical sample, 0/13813 untouched differ): Revit's
+own Duplicate renames the newest partition up by one (/41 -> /42) and re-points every row naming its episode to the new episode. Steps:
+gen_cascade --part <highest partition> --supersede family+src+members; rvt_new_episode EP_RENAME_NEWEST=1 EP_BUMP_F1_FROM=<old episode>
+EP_DIT_COUNT=<records written there>; Family row f1,f2 := new episode. Needs RVTBALLET_DUP_OWNER_TYPE_2026MP=1 as well until product
+outputs pass the VM on two samples.
 OFF by default: RVTBALLET_DUP_OWNER_TYPE=1 enables it; Revit 2024 and 2026 (single partition, in place) and 2025 (multi-partition) only."""
 import json, os, re, subprocess, sys, tempfile, argparse, shutil
 WL = os.path.expanduser('~/rvt-research/write-lab'); HERE = os.path.dirname(os.path.abspath(__file__))
@@ -27,6 +32,13 @@ if os.environ.get('RVTBALLET_DUP_OWNER_TYPE') != '1': refuse('owner-type duplica
 if os.path.exists(a.out): refuse('output file already exists')
 if os.path.realpath(a.seed) == os.path.realpath(a.out): refuse('output path equals the input file; this tool writes a copy only')
 sys.path[:0] = [WL, os.path.join(HERE, '..'), HERE]
+import hashlib
+def _seed_fp(p):      # c3x-opusdiag 11-28: the seed is read by several steps; a save to it during the build would mix two versions
+    st = os.stat(p); h = hashlib.sha256()
+    with open(p, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
+    return (st.st_size, st.st_mtime_ns, st.st_ino, h.hexdigest())
+_fp0 = _seed_fp(a.seed)
 import cfb as _cfb
 try: yr = int(re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(a.seed, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
 except Exception: refuse('cannot read the Revit version of the file')
@@ -52,18 +64,29 @@ if a.eid not in where: refuse('element %d not found' % a.eid)
 inplace = len(R.header_partitions(a.seed)) == 1
 # c3x-opusdiag 11-28: Revit 2026 single-partition files take the 2024 in-place layout (lab VM cases82/84 PASS on the HVAC + Plumbing samples);
 # 2026 multi-partition saves MOVE the newest partition's content into a new one (Revit twin), not modelled -> refused
-if yr == 2026 and not inplace: refuse('Revit 2026 file with %d element partitions: Revit moves the newest partition on this save, not modelled (single-partition 2026 files are supported)' % len(R.header_partitions(a.seed)))
-if inplace != (yr in (2024, 2026)): refuse('Revit %d file with %d element partition(s): only 2024/2026 single-partition and 2025 multi-partition layouts are VM-proven' % (yr, len(R.header_partitions(a.seed))))
+ren26 = yr == 2026 and not inplace
+if ren26 and os.environ.get('RVTBALLET_DUP_OWNER_TYPE_2026MP') != '1': refuse('Revit 2026 file with %d element partitions: the rename-up layout is lab-proven only (set RVTBALLET_DUP_OWNER_TYPE_2026MP=1)' % len(R.header_partitions(a.seed)))
+if ren26:
+    # c3x-opusdiag 11-28: build in the HIGHEST header partition (Revit renames it up); rows map to their first-match partition, so newest-by-rows
+    # (/39 on the Electrical sample) is not the stream Revit renames (/41)
+    newest = max(R.header_partitions(a.seed), key=lambda p: int(p.split('/')[1]))
+    sys.path.insert(0, HERE); import adiff, rvt_dit_episode as _D
+    new_ep = _D.top_epb(adiff.graw(a.seed, 'Global/DocumentIncrementTable'))
+    old_ep = max((t[1] for t in tr.values() if t[1] < 0xffffffff), default=None)
+    if old_ep is None or new_ep != old_ep + 1: refuse('episode layout not the modelled one (DIT top %s, newest row episode %s)' % (new_ep, old_ep))
+    n_old = sum(1 for t in tr.values() if t[1] == old_ep)
+elif inplace != (yr in (2024, 2026)): refuse('Revit %d file with %d element partition(s): only 2024/2026 single-partition and 2025 multi-partition layouts are VM-proven' % (yr, len(R.header_partitions(a.seed))))
 if inplace and where[a.eid] != newest: refuse('type %d is not in the build partition %s' % (a.eid, newest))
-ep = max((t[1] for i, t in tr.items() if where.get(i) == newest and t[1] < 0xffffffff), default=None)
+ep = new_ep if ren26 else max((t[1] for i, t in tr.items() if where.get(i) == newest and t[1] < 0xffffffff), default=None)
 if ep is None: refuse('episode of %s not found' % newest)
 tmp = tempfile.mkdtemp(prefix='dupown_', dir=os.path.dirname(os.path.abspath(a.out)) or '.')
 try:
     s1, s2 = os.path.join(tmp, 's1.rvt'), os.path.join(tmp, 's2.rvt')
     cmd = [sys.executable, os.path.join(WL, 'gen_cascade.py'), a.seed, s1, '--src', str(a.eid), '--tmpl-part', where[a.eid], '--part', newest, '--name', a.name] + ([] if inplace else ['--supersede', 'family+src+members'])
     if a.first_id: cmd += ['--first-id', str(a.first_id)]
-    if not inplace: cmd += ['--allow-no-family']      # family-less type (m_famId=-1): Revit 2025 twin changes no existing element (queue 39); 2024 untested -> refused there
-    r = subprocess.run(cmd, capture_output=True, text=True, cwd=WL)
+    if not inplace and not ren26: cmd += ['--allow-no-family']      # family-less type (m_famId=-1): Revit 2025 twin changes no existing element (queue 39); 2024 untested -> refused there
+    env = dict(os.environ, WL_2026_RENAME_RECIPE='1', WL_XPART_ANYYEAR='1', WL_CASCADE_ANY_PART='1') if ren26 else None
+    r = subprocess.run(cmd, capture_output=True, text=True, cwd=WL, env=env)
     if r.returncode or not os.path.exists(s1): refuse('cascade builder: %s' % (r.stdout + r.stderr).strip().splitlines()[-1:])
     nofam = bool(re.search(r'^family none$', r.stdout, re.M))
     # c3x-opusdiag 11-28: the cases74 escape (2025 HVAC: untouched FamilySymbol 55629 of the edited Family lost Height/Width, every offline gate
@@ -87,6 +110,15 @@ try:
       fam = re.search(r'superseding copies \[(\d+)', r.stdout)
       if not fam: refuse('cascade builder reported no superseding Family copy')
       fam = int(fam.group(1))
+      if ren26:      # Revit 2026 rename-up episode (VM cases94): rename newest up, re-point its episode's rows, DIT record count = records written
+        sup = re.search(r'superseding copies \[([^\]]*)\]', r.stdout).group(1).split(','); nids = re.search(r'new ids \[([^\]]*)\]', r.stdout).group(1).split(',')
+        s1b = os.path.join(tmp, 's1b.rvt')
+        e2 = dict(os.environ, EP_RENAME_NEWEST='1', EP_BUMP_F1_FROM=str(old_ep), EP_DIT_USER='User', EP_DIT_COUNT=str(len(sup) + len(nids)))
+        r1 = subprocess.run([sys.executable, os.path.join(HERE, 'rvt_new_episode.py'), a.seed, s1, s1b], capture_output=True, text=True, env=e2)
+        m1 = re.search(r'OK EP=(\d+) .* changed=(\d+)', r1.stdout); m2 = re.search(r'renamed %s -> (Partitions/\d+)' % re.escape(newest), r1.stdout)
+        if r1.returncode or not m1 or not m2 or not os.path.exists(s1b): refuse('new episode step failed: %s' % (r1.stdout + r1.stderr).strip().splitlines()[-1:])
+        if int(m1.group(1)) != new_ep or int(m1.group(2)) != n_old: refuse('new episode step: EP %s changed %s, expected %d and %d' % (m1.group(1), m1.group(2), new_ep, n_old))
+        s1, newest = s1b, m2.group(1)
       r2 = subprocess.run([sys.executable, os.path.join(WL, 'exp_rowbump.py'), s1, s2, '--id', str(fam), '--ep', str(ep), '--part', newest], capture_output=True, text=True, cwd=WL)
       if r2.returncode or not os.path.exists(s2) or 'row before' not in r2.stdout: refuse('Family row update failed: %s' % (r2.stdout + r2.stderr).strip().splitlines()[-1:])
     import rvt_parents_check as _pc
@@ -97,6 +129,7 @@ try:
     sys.path[:0] = [os.path.expanduser('~/rvt-research')]; os.environ['RVT_GEOM'] = '1'
     import rvt_geometry as G
     if not G.file_geometry_index(s2): refuse('output does not read back')
+    if _seed_fp(a.seed) != _fp0: refuse('the input file changed while the copy was being built')
     import rvt_publish as _pb
     try: _pb.publish_new(s2, a.out)      # an output created during the build is never replaced (c3x-opusdiag 11-28)
     except _pb.OutputExists: refuse('output file %s appeared while building; not overwritten' % a.out)
