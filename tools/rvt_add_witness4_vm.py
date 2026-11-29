@@ -27,6 +27,7 @@ Func<double, double, double, double, CurveLoop> sqz = (x0, y0, s, z) => { var cl
 JOBS = {
  'A': 'job("A", null);',
  'floor20': 'job("floor20", d => { var l = lvl(d); var ft = new FilteredElementCollector(d).OfClass(typeof(FloorType)).Cast<FloorType>().First(); var f = d.Create.NewFloor(sq(0, 0, 10), ft, l, false); Console.WriteLine("floor20 " + f.Id); });',
+ 'floor': 'job("floor", d => { var l = lvl(d); var ft = new FilteredElementCollector(d).OfClass(typeof(FloorType)).Cast<FloorType>().First(x => !x.IsFoundationSlab); var f = Floor.Create(d, new List<CurveLoop> { sqz(0, 0, 10, l.Elevation) }, ft.Id, l.Id); Console.WriteLine("floor " + f.Id); });',      # c4x-opusadds 11-29: 2022+ floor witness (2025 floor ADD drop, queue 86)
  'roof': 'job("roof", d => { var l = lvl(d); var rts = new FilteredElementCollector(d).OfClass(typeof(RoofType)).Cast<RoofType>().ToList(); var rt = rts.FirstOrDefault(x => x.Name.StartsWith("Generic")) ?? rts.First(); ModelCurveArray mca = new ModelCurveArray(); var r = d.Create.NewFootPrintRoof(sq(0, 0, 10), l, rt, out mca); Console.WriteLine("roof " + r.Id); });',
  'ceil': 'job("ceil", d => { var l = lvl(d); var ct = new FilteredElementCollector(d).OfClass(typeof(CeilingType)).Cast<CeilingType>().First(); var c = Ceiling.Create(d, new List<CurveLoop> { sqz(0, 0, 10, l.Elevation) }, ct.Id, l.Id); Console.WriteLine("ceil " + c.Id); });',
  'room': 'job("room", d => { var r = d.Create.NewRoom(lvl(d), new UV(3, 3)); Console.WriteLine("room " + r.Id); });',
