@@ -28,7 +28,7 @@ def test_id_width():
     assert f21 and f24, 'Autodesk samples missing'
     ed, e, sym = one(f21, 4); one(f24, 8)
     try: E._change_type(ed, {'op': 'change_type', 'eid': e, 'type_eid': sym}); raise AssertionError('change_type must stay refused on 2021')
-    except E.EditError as x: assert '2024/2026' in str(x), x
+    except E.EditError as x: assert '2024/2026' in str(x) or 'change_type is refused' in str(x), x      # change_type is now refused for every year (geometry not regenerated); either refusal is correct
     print('PASS')
 
 if __name__ == '__main__': test_id_width()
