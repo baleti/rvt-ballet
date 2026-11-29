@@ -420,6 +420,19 @@ def stale_copy_edits(fpath,spath):
         for pn in pl[:-1]:
             if pn in po and po[pn]['rec'].get(i) is not None and po[pn]['rec'].get(i)!=ps[pn]['rec'].get(i): out.append((i,pn,cur))
     return out
+_RENAME={}
+def _year(f):
+    import re
+    try: _c,S=load(f); return int(re.search(r'(20[12]\d)',bytes(S['BasicFileInfo'].data).decode('utf-16le','ignore')).group(1))
+    except Exception: return None
+def renamed_newest(fpath,spath):
+    """c3x-opusdiag 2026-11-28 (Revit 2026 twin, VM cases94): a 2026 save renames the newest of several partitions up by one (/41 -> /42).
+    Returns (old, new) when the output's partition streams are exactly the seed's with its newest renamed to newest+1, else None."""
+    num=lambda pn:int(pn.split('/')[1])
+    a={x for x in load(spath)[1] if x.startswith('Partitions/')}; b={x for x in load(fpath)[1] if x.startswith('Partitions/')}
+    if len(a)<2: return None
+    old=max(a,key=num); new='Partitions/%d'%(num(old)+1)
+    return (old,new) if b==(a-{old})|{new} else None
 def superseding(fpath,spath):
     """c3x-opusdiag 2026-11-28 (VM cases62/64/67, Revit 2025 Electrical sample): Revit edits an element of a multi-partition file by writing a
     SUPERSEDING copy into the newest partition and pointing its ElemTable row f1 at that partition's episode; unchanged re-saves keep their row.
@@ -430,6 +443,9 @@ def superseding(fpath,spath):
     import rvtgen
     parts=_parts
     po,ps=parts(fpath),parts(spath)
+    rn=renamed_newest(fpath,spath); _old_hdr=set()
+    if rn and rn[0] in ps:
+        _old_hdr=ps[rn[0]]['hdr']; ps=dict(ps); ps[rn[1]]=ps.pop(rn[0])      # compare the renamed partition with its seed original
     seed_ids=set().union(*(v['hdr'] for v in ps.values())) if ps else set()
     num=lambda pn:int(pn.split('/')[1]); newest=max(po,key=num) if po else None
     tr_o,_=rvtgen.row_partitions(fpath); tr_s,_=rvtgen.row_partitions(spath)
@@ -437,7 +453,11 @@ def superseding(fpath,spath):
     cand=[(i,pn) for pn,v in po.items() for i in v['hdr'] if i in seed_ids and i not in ps.get(pn,{'hdr':set()})['hdr']]
     ch={i for i,_ in cand}
     _c0,_S0=load(spath); _sstreams={x for x in _S0 if x.startswith('Partitions/')}; del _c0,_S0
-    if newest in _sstreams and newest not in ps:      # a stream the seed has as an EMPTY stub (/34): reusing it lost the Family (VM cases64 p34e25 vs p35e25)
+    if rn and newest==rn[1]:      # renamed newest (2026): its episode = the NEW one its rows were re-pointed to; rows left on the old episode are an error (VM cases92/93)
+        old_ep=max((tr_s[i][1] for i in _old_hdr if i in tr_s and tr_s[i][1]<0xffffffff),default=None)
+        ep=max((tr_o[i][1] for i in po[newest]['hdr'] if i in tr_o and tr_o[i][1]<0xffffffff),default=None)
+        _RENAME[k]=(rn,old_ep,ep,sorted(i for i in po[newest]['hdr'] if i in tr_o and tr_o[i][1]==old_ep and old_ep!=ep),set(po[newest]['hdr']))
+    elif newest in _sstreams and newest not in ps:      # a stream the seed has as an EMPTY stub (/34): reusing it lost the Family (VM cases64 p34e25 vs p35e25)
         ep=None
     elif newest in ps:      # a partition the seed has: its episode is the SEED's (newest f1 there); the output's own new rows must not define it (sfse25)
         ep=max((tr_s[i][1] for i in ps[newest]['hdr'] if i in tr_s and tr_s[i][1]<0xffffffff),default=None)
@@ -570,7 +590,12 @@ def main():
                 E('Family %d copied into %s without copies of its %d members in %s (e.g. %s): Revit 2025 then loses parameter values of untouched types of the Family (VM cases74/85; cases86 with the copies PASS)'%(_f,_p,len(_m),_q,_m[:4]))
             for _i,_p,_c in (stale_copy_edits(a.file,a.seed) if len(element_partitions(S))>1 else []):      # c3x-opusdiag 11-28 queue 6 (rule from VM cases61/62 f1 binding; this exact layout not yet VM-tested)
                 E('existing element %d was edited in its OLD copy %s while its current copy %s is unchanged: Revit reads the current copy, the edit is lost'%(_i,_p,_c))
-            _rb=[(i,tr_s[i],tr_o[i]) for i in set(tr_o)&set(tr_s) if tuple(tr_o[i])!=tuple(tr_s[i]) and not min(tr_o[i][1],tr_o[i][2])>_smax and i not in _lg]
+            # c3x-opusdiag 2026-11-28 queue 71 (Revit 2026 twin, VM cases94 PASS): a 2026 save renames the newest partition up and re-points the rows
+            # of its elements f1 old episode -> new episode (f0, f2 unchanged). That exact change is Revit's own layout, not the cases53 bump.
+            _rn0=_RENAME.get((a.file,a.seed)); _rp=set()
+            if _rn0 and _rn0[1] is not None and _rn0[2] is not None and _rn0[2]>_smax:
+                _rp={i for i in set(tr_o)&set(tr_s) if i in _rn0[4] and tr_s[i][1]==_rn0[1] and tr_o[i][1]==_rn0[2] and tr_o[i][0]==tr_s[i][0] and tr_o[i][2]==tr_s[i][2]}
+            _rb=[(i,tr_s[i],tr_o[i]) for i in set(tr_o)&set(tr_s) if tuple(tr_o[i])!=tuple(tr_s[i]) and not min(tr_o[i][1],tr_o[i][2])>_smax and i not in _lg and i not in _rp]
             if _rb: E('%d existing elements have a changed ElemTable row triple without a new episode (seed max %d), e.g. %s: Revit 2025 drops such elements (VM cases53)'%(len(_rb),_smax,sorted(_rb)[:2]))
             # c3x-opusdiag 2026-11-27: on a MULTI-partition seed a new episode does not cure it: VM cases61 sfse25/p34e25 (2025 Electrical, Family row
             # -> new episode 1253 with Revit-style DIT/History/BFI, records in seed partitions /33 and empty /34) still lost Family 111028 + type + 2 subs.
@@ -647,6 +672,11 @@ def main():
                 if dup-set(_lg)!=sdup: E('multi-partition duplicate header ids differ from the seed (+%s -%s)'%(sorted(dup-set(_lg)-sdup)[:3],sorted(sdup-dup)[:3]))
                 if xtra!=sx: E('multi-partition header ids without ElemTable row differ from the seed (+%s -%s)'%(sorted(xtra-sx)[:3],sorted(sx-xtra)[:3]))
                 if hc-n-len(_lg)!=shc0-si0['n']: E('sum of partition header counts minus ElemTable rows %d != seed %d'%(hc-n,shc0-si0['n']))
+                _rn=_RENAME.get((a.file,a.seed))
+                if _rn and _rn[3]: E('%d ElemTable rows of the renamed partition %s still name its old episode %s (Revit 2026 re-points them to %s; VM cases92/93 "too many elements missing"), e.g. %s'%(len(_rn[3]),_rn[0][1],_rn[1],_rn[2],_rn[3][:3]))
+                _sp={x for x in si0['S'] if x.startswith('Partitions/')}; _op={x for x in S if x.startswith('Partitions/')}
+                if (_year(a.file) or 0)>=2026 and _sp<_op and len(_sp)>1:
+                    E('Revit 2026 multi-partition output ADDS partition stream(s) %s beside all seed partitions (Revit renames the newest instead; a foreign/new partition corrupts once an episode exists: VM cases90/91)'%sorted(_op-_sp))
             elif dup or xtra or hc!=n: W('multi-partition: %d duplicate header ids, %d header ids without row, header-count surplus %d (seen in untouched Revit files; pass --seed to check)'%(len(dup),len(xtra),hc-n))
         ctr=struct.unpack_from('<I',et,len(et)-(8 if Wd==4 else 12))[0]
         if ctr<max(rows): E('next-id counter %d < max id %d'%(ctr,max(rows)))
