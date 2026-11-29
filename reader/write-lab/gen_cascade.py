@@ -226,7 +226,9 @@ if __name__=='__main__':
     import gen_fill_rules as R
     yr=R.rvt_year(a.seed)
     if yr!=2025 and a.tmpl_part!=a.part and os.environ.get('WL_XPART_ANYYEAR')!='1': die('cross-partition clones are VM-proven on Revit 2025 only (cases39-43); file is %s'%yr)
-    if (yr or 0)>=2026 and len(R.header_partitions(a.seed))>1: die('Revit %s file with several element partitions (VM cases42/44 drops)'%yr)
+    # c3x-opusdiag 11-28: WL_2026_RENAME_RECIPE=1 = the caller completes Revit 2026's rename-up layout (rvt_new_episode EP_RENAME_NEWEST +
+    # EP_BUMP_F1_FROM + Family row -> new episode; VM cases94 PASS); without it the output alone is the cases42/44/90 drop layout
+    if (yr or 0)>=2026 and len(R.header_partitions(a.seed))>1 and os.environ.get('WL_2026_RENAME_RECIPE')!='1': die('Revit %s file with several element partitions (VM cases42/44 drops)'%yr)
     newest=R.newest_element_partition(a.seed)
     if newest and a.part!=newest and not os.environ.get('WL_CASCADE_ANY_PART'): die('build partition %s is not the newest element partition %s (VM cases38)'%(a.part,newest))
     gt=rvtgen.Gen(a.seed,part=a.tmpl_part); T=closure(gt,ROOT); W=gt.W; IDF=gt.IDF
