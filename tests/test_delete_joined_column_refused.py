@@ -8,6 +8,7 @@ try:
     env = dict(os.environ, SWEEP_EIDS='593361,593363', SWEEP_CLASSES='FamilyInstance', TMPDIR=T)
     r = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'rvt_delete_sweep.py'), T + '/o.json', SRC, '2'], env=env, capture_output=True, text=True, timeout=3400)
     out = r.stdout; rows = [l for l in out.splitlines() if l.startswith('ROW')]; print('\n'.join(rows)); print(out[-300:] if not rows else '')
-    if not rows or any('ACCEPTED' in l for l in rows): raise SystemExit('FAIL joined column delete accepted (or no rows): ' + out[-300:])
+    inp = [l for l in out.splitlines() if l.startswith('INPUT') and '"edit_error"' in l and 'nothing was changed' in l]      # c7x-opusmoves 2026-11-29: now refused earlier, at the EDIT endpoint (columns still named by infill walls), so no SAVE row exists
+    if any('ACCEPTED' in l for l in rows) or len(rows) + len(inp) < 2: raise SystemExit('FAIL joined column delete accepted (or not refused for both ids): ' + out[-300:])
     print('PASS')
 finally: shutil.rmtree(T, ignore_errors=True)
