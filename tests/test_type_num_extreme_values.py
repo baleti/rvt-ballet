@@ -1,7 +1,7 @@
 """c1x-rvttype: extreme but finite values for set_type_num (negative, 0, subnormal, 1e14, -1e14) absurd magnitudes (|v|>1e6, subnormals) are refused up front (Revit behaviour unverified); the others round-trip exactly through the reader; never a silently different value. Autodesk 2024 HVAC symbol 1379030 'Slot Width'."""
 import os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); sys.path[:0] = [os.path.expanduser('~/rvt-research')]
-os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; os.environ['RVTBALLET_ENABLE_TYPEPARAM'] = '1'
+os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; os.environ['RVTBALLET_ENABLE_TYPEPARAM'] = '1'; os.environ['RVTBALLET_TYPENUM_PLACED'] = '1'      # placed type 1379030: this test is about value ranges, not the placed-type guard (item 120)
 d = os.path.expanduser('~/rvt-research/corpus/2024')
 F = [os.path.join(d, n) for n in os.listdir(d) if n.endswith('HVAC.rvt')] if os.path.isdir(d) else []
 from rvtballet import edit, save

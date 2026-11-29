@@ -1499,6 +1499,40 @@ def _value_entry(log, kind, id_entry):
     return (before or after) if kind == 'Double' else (after or before)
 
 
+def _refuse_nested_family_param(recs, eid, pid):
+    """c4x-opusyears 179: family parameters of a shared nested assembly are associated between parent and sub-instances
+    (FamilyInstance.m_superInstanceId): Revit pushes a parent value to the sub-instance and drives the sub-instance from the parent, so a
+    bare value write on either leaves the other stale. Refuse family-parameter (positive id) set_num on a nesting parent or a sub-instance."""
+    import re as _re
+    me = None; kids = []
+    for (e, c), r in recs.items():
+        if c != 'FamilyInstance': continue
+        m = _re.search(r"'m_superInstanceId': EID\((\d+)\)", str(r.get('fields', {})))
+        sup = int(m.group(1)) if m else None
+        if int(e) == int(eid): me = sup
+        elif sup == int(eid): kids.append(int(e))
+    if kids: raise EditError('element %d has %d shared nested sub-instance(s) (%s): its family parameter %d may drive them (associated parameters), Revit updates them and this editor does not; refused, nothing was changed' % (eid, len(kids), kids[:5], pid))
+    if me is not None and not _noid(me) and me > 0: raise EditError('element %d is a shared nested sub-instance of %d: its family parameter %d may be driven by the parent (associated parameters); refused, nothing was changed' % (eid, me, pid))
+
+
+def _refuse_formula_param(recs, pid, caption=None):
+    """c4x-opusyears 173/175: a family parameter driven by a formula (Family.m_familyParams m_params entry with m_oExpression; 24 of 348
+    type params on the Autodesk 2024 Construction template) or a reporting parameter (m_reporting) is computed by Revit: a written value
+    would disagree with the formula / measurement. Refused for type (set_type_num/eid) and instance (set_num, positive pid) writes."""
+    for (e, c), r in recs.items():
+        if str(c) != 'Family': continue
+        fp = (r.get('fields') or {}).get('m_familyParams'); fp = fp.get('obj', fp) if isinstance(fp, dict) else {}
+        for q in (fp.get('m_params') or []) if isinstance(fp, dict) else []:
+            if not isinstance(q, dict) or _eid_val(q.get('m_paramId')) != pid: continue
+            if q.get('m_oExpression') not in (None, '', {}): raise EditError('parameter %d (%s) is driven by a formula in family %d: Revit computes its value, a written value would disagree with the formula; refused, nothing was changed' % (pid, caption, int(e)))
+            if q.get('m_reporting') not in (None, 0, '0', False): raise EditError('parameter %d (%s) is a REPORTING parameter of family %d (read-only, measured by Revit): refused, nothing was changed' % (pid, caption, int(e)))
+        for q in (fp.get('m_params') or []) if isinstance(fp, dict) else []:      # c4x-opusyears 183: another parameter's formula READS pid (Width = 2 * Depth): Revit recomputes it, a bare write of pid leaves it stale
+            ex = q.get('m_oExpression') if isinstance(q, dict) else None
+            if ex in (None, '', {}) or _eid_val(q.get('m_paramId')) == pid: continue
+            if pid in {int(x) for x in __import__('re').findall(r"'m_paramId': EID\((\d+)\)", str(ex))}:
+                raise EditError('parameter %d (%s) is read by the formula of parameter %s in family %d: Revit recomputes that value, a bare write leaves it stale; refused, nothing was changed' % (pid, caption, _eid_val(q.get('m_paramId')), int(e)))
+
+
 def _refuse_non_type_family_param(src, pid, eid):
     """c4x-opusyears 156 (Revit VM j117b, Snowdon HVAC 2024 duct fitting symbol 671119): a FamilySymbol also stores NamedParam values for INSTANCE
     parameters of its family (ParamElemFamily m_pParamDef ... m_instanceParam = 1, e.g. 'Shoulder Length'); a set_type_num on one wrote a value Revit does
@@ -1518,6 +1552,7 @@ def _refuse_non_type_family_param(src, pid, eid):
     inst, ro, vis = f.get('m_instanceParam', d.get('m_instanceParam')), d.get('m_readOnly'), d.get('m_userVisible')
     if str(inst) != '0': raise EditError('parameter %d (%s) is an INSTANCE parameter of the family (m_instanceParam %r): the value stored on type %d is not a type value Revit shows; refused, nothing was changed' % (pid, d.get('m_caption'), inst, eid))
     if str(ro) != '0' or str(vis) != '1': raise EditError('parameter %d (%s) is read-only or hidden (m_readOnly %r, m_userVisible %r): refused, nothing was changed' % (pid, d.get('m_caption'), ro, vis))
+    _refuse_formula_param(recs, pid, d.get('m_caption'))
 
 
 def _set_type_num(ed, src, o):
@@ -1822,6 +1857,14 @@ def _set_num_by_pid(ed, o):
     import struct
     pid = _resolve_pid(ed, o); log = ed.g.e.trace(o['eid'])[3]
     _check_wall_height_pid(o, pid, log)
+    if isinstance(pid, int) and pid > 0:      # c4x-opusyears 175: family (positive-id) parameter on an instance: refuse formula-driven / reporting ones
+        rr = os.path.expanduser('~/rvt-research')
+        if rr not in sys.path: sys.path.insert(0, rr)
+        import rvt_xcache
+        try: _recs = rvt_xcache.get_x_ro(ed.src)['recs']
+        except Exception as x: raise EditError('could not read the family parameter definitions (%s) to check parameter %d for a formula: refused, nothing was changed' % (type(x).__name__, pid))
+        _refuse_formula_param(_recs, pid, o.get('param'))
+        if os.environ.get('RVTBALLET_SETNUM_NESTED') != '1': _refuse_nested_family_param(_recs, o['eid'], pid)      # research bypass only
     _cu = CLASS_UNEXPOSED.get(ed.g.e.trace(o['eid'])[2].get('class') or '', ())
     if _cu is None or o.get('param') in _cu: raise EditError('parameter %r is stored on element %d (%s) but Revit does not show this stored value for that kind of element (measured in Revit 2026): the edit would be accepted yet have no effect; nothing was changed' % (o.get('param') or pid, o['eid'], ed.g.e.trace(o['eid'])[2].get('class')))
     if any(l[1] == 'DimensionStyle.m_dimensionStyleType' for l in log) and any(l[1] == 'SymbolInfo.m_name' and str(l[4]).startswith('SecretInternal') for l in log):      # c3x-opusjudge 250 (Revit 2023 readback, rst_basic 2023 DimensionStyle 288 'SecretInternalRadDimStyle...': all 8 stored Doubles 'parameter missing', even Width Factor; Revit's internal styles are not exposed)
@@ -1993,6 +2036,14 @@ def _set_string_by_pid(ed, o):
     except EditError:
         if os.environ.get('RVTBALLET_CREATE_ASTRING') == '1' and o.get('pid') is None and o.get('param') in _CREATE_BIP and not o.get('expect'): _create_astring(ed, o); return      # opt-in, default stays a refusal
         raise
+    if isinstance(pid, int) and pid > 0:      # c4x-opusyears 180: family text parameter: formula-driven / reporting / nested-associated ones are refused like set_num
+        rr = os.path.expanduser('~/rvt-research')
+        if rr not in sys.path: sys.path.insert(0, rr)
+        import rvt_xcache
+        try: _recs = rvt_xcache.get_x_ro(ed.src)['recs']
+        except Exception as x: raise EditError('could not read the family parameter definitions (%s) to check parameter %d for a formula: refused, nothing was changed' % (type(x).__name__, pid))
+        _refuse_formula_param(_recs, pid, o.get('param'))
+        if os.environ.get('RVTBALLET_SETNUM_NESTED') != '1': _refuse_nested_family_param(_recs, o['eid'], pid)
     log = ed.g.e.trace(o['eid'])[3]
     _scls = ed.g.e.trace(o['eid'])[2].get('class') or ''; _scu = STRING_CLASS_UNEXPOSED.get(_scls, ())
     if _scu is None or o.get('param') in _scu or o.get('param') in STRING_NAME_DERIVED: raise EditError('parameter %r is stored on element %d (%s) but Revit does not show this stored text (it is hidden on that kind of element or derived, measured in Revit 2026): the edit would be accepted yet have no effect; nothing was changed' % (o.get('param') or pid, o['eid'], _scls))
