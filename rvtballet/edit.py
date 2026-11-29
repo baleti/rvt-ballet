@@ -622,6 +622,9 @@ def _grp_refuse(ed, o):
     instance of the group type changes; a record move would make this instance diverge (Facades 2024 member 837843 of group 840774 was accepted here;
     the product save already refused it via save.membership, c1x-opusmoves 2026-11-23: defense in depth for apply_full callers)"""
     if os.environ.get('RVTBALLET_MOVE_ANY') == '1': return
+    try: dopt = _field64(ed, o['eid'], 'Element.m_designOptionId')      # c7x-opusmoves item 62: Revit edits option elements only inside that option's edit mode; the in-place SAVE refused (save.membership) but SAVE AS and apply_full callers did not
+    except (IndexError, KeyError, StopIteration): dopt = None
+    if dopt is not None and not _noid(dopt): raise EditError('element %d belongs to design option %d: moving or rotating a design-option element is refused (Revit edits it only in that option\'s edit mode; not reproduced); nothing changed' % (o['eid'], dopt))
     try: g = _field64(ed, o['eid'], 'GroupMembership.m_groupId')
     except (IndexError, KeyError, StopIteration): return
     if g is not None and not _noid(g):
@@ -2050,7 +2053,7 @@ def _check_rename_surrogate_pair(ed, src, o):
             if t not in _NONE_EIDS and any(k[0] == int(t[4:-1]) and k[1] not in ('FamSymSurrogate', 'FamilySurrogate') for k in recs):
                 raise EditError('%s %d mirrors the name of element %s in this file; Revit renames both and only one would be rewritten: rename refused, nothing was changed' % (cls, o['eid'], t[4:-1]))
     for k, v in recs.items():
-        if k[1] in ('FamSymSurrogate', 'FamilySurrogate') and k[0] != o['eid'] and str(v.get('fields', {}).get('m_elemId')) == me:
+        if k[1] in ('FamSymSurrogate', 'FamilySurrogate') and k[0] != o['eid'] and k[0] not in o.get('_copair', ()) and str(v.get('fields', {}).get('m_elemId')) == me:
             raise EditError('element %d has a %s record %d that mirrors its name; Revit renames both and only one would be rewritten: rename refused, nothing was changed' % (o['eid'], k[1], k[0]))
 
 
