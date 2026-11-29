@@ -677,6 +677,8 @@ def main():
                 _sp={x for x in si0['S'] if x.startswith('Partitions/')}; _op={x for x in S if x.startswith('Partitions/')}
                 if (_year(a.file) or 0)>=2026 and _sp<_op and len(_sp)>1:
                     E('Revit 2026 multi-partition output ADDS partition stream(s) %s beside all seed partitions (Revit renames the newest instead; a foreign/new partition corrupts once an episode exists: VM cases90/91)'%sorted(_op-_sp))
+                if (_year(a.file) or 0)>=2026 and _rn and len(_sp)==2:      # c3x-opusdiag 2026-11-29 queue 98: Revit 2026's own Duplicate twin MERGES a 2-partition seed (/15+/16 -> /17, VM cases98 PASS);
+                    E('Revit 2026 rename-up layout on a 2-partition seed (%s -> %s beside %s): Revit merges both partitions into one there; this layout opened with 107 unusable families even with no element edit (VM cases97/102, 2026 Facades sample)'%(_rn[0][0],_rn[0][1],sorted(_sp-{_rn[0][0]})))      # rename-up with the old base kept = 107 unusable families (cases97, cases102 bookkeeping only); 4-partition Electrical rename-up PASSed (cases94/95)
             elif dup or xtra or hc!=n: W('multi-partition: %d duplicate header ids, %d header ids without row, header-count surplus %d (seen in untouched Revit files; pass --seed to check)'%(len(dup),len(xtra),hc-n))
         ctr=struct.unpack_from('<I',et,len(et)-(8 if Wd==4 else 12))[0]
         if ctr<max(rows): E('next-id counter %d < max id %d'%(ctr,max(rows)))
