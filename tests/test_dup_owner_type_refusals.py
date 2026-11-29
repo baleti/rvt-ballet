@@ -63,3 +63,10 @@ def test_seed_changed_during_build_refused():
     out, err = p.communicate(timeout=7200)
     assert p.returncode and 'input file changed' in err and not os.path.exists(o), out + err
     assert not [x for x in os.listdir(d) if x.startswith('dupown_')]
+@pytest.mark.skipif(not S25, reason='sample absent')
+def test_design_options_refused():
+    """c3x-opusdiag 11-29 (queue 87): no VM-proven sample has design options; a seed with DesignOption elements must refuse, nothing written.
+    No Autodesk sample has one, so the count is faked through a pytest-only hook (the real count path is exercised by every other run)"""
+    d = tempfile.mkdtemp(); o = os.path.join(d, 'o.rvt')
+    r = run(S25[0], o, {'RVTBALLET_DUP_OWNER_TYPE': '1', 'RVTBALLET_DUP_OWNER_TYPE_FAKE_OPTIONS': '1'})
+    assert r.returncode and 'design options' in r.stderr and not os.path.exists(o) and not os.listdir(d), r.stdout + r.stderr

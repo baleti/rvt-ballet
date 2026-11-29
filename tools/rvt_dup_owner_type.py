@@ -47,6 +47,16 @@ from rvtballet import save as _sv, edit as _ed
 _ws = _sv.worksharing_state(open(a.seed, 'rb').read())
 if not (_ws or '').startswith('Not enabled'): refuse('workshared model (%r)' % (_ws,))
 _ed._check_element_name(a.name)
+# c3x-opusdiag 11-29 (queue 87): every VM-proven seed has groups but NO DesignOption element; superseding copies of a Family whose
+# types/instances sit in an option set are untested -> refuse (fail closed: an unreadable count refuses too). The FAKE env can only ADD a refusal (test hook).
+try:
+    from rvtballet import fastquery as _fq
+    _cc = _fq.scan(a.seed, counts=True).get('class_counts') or {}
+except Exception as _x: refuse('cannot count element classes to check for design options (%s)' % str(_x)[:80])
+_nopt = sum(v for k, v in _cc.items() if k in ('DesignOption', 'DesignOptionSet')) + (1 if os.environ.get('RVTBALLET_DUP_OWNER_TYPE_FAKE_OPTIONS') == '1' else 0)
+if not _cc: refuse('no element classes could be read (design options cannot be checked)')
+if _nopt: refuse('model has design options (%d DesignOption/DesignOptionSet elements): owner-type duplicate is not VM-proven with design options' % _nopt)
+del _cc
 # c3x-opusdiag 11-28: Revit refuses Duplicate onto an existing type name; neither this tool nor gen_cascade checked it. Real scope = types of
 # one owning family; conservative: any type of the SAME class with that name (case-insensitive) refuses (false refusals only, never a duplicate)
 try: _P = _sv._read_params(open(a.seed, 'rb').read())
