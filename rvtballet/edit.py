@@ -1729,6 +1729,10 @@ def _set_type_material(ed, src, o):
     try: tr = ed.g.e.trace(o['eid'])
     except Exception: raise EditError('element %d does not exist; nothing was changed' % o['eid'])
     log = tr[3]; n = [l for l in log if l[1] == 'Symbol.m_renderStyleId']
+    if tr[2].get('class') == 'FamilySymbol':      # c4x-opusyears 190: same derived/master guards as set_type_num/set_type_eid (147): a derived symbol keeps its own copy of the master's values
+        _mid = _field64(ed, o['eid'], 'FamilySymbol.m_masterId')
+        if _mid is not None and not _noid(_mid): raise EditError('element %d is a derived symbol of type %d (FamilySymbol.m_masterId set): edit the master type instead; nothing was changed' % (o['eid'], _mid))
+        _refuse_if_derived_copies(ed, src, o['eid'], 'type material edit')
     if len(n) != 1 or l_off(n[0]) is None: raise EditError('element %d has no single Symbol.m_renderStyleId material field; nothing was changed' % o['eid'])
     old = _eid_val(n[0][4])
     if old is None or old <= 0: raise EditError('element %d has no material assigned (%r); nothing was changed' % (o['eid'], n[0][4]))
@@ -1780,6 +1784,11 @@ def _set_type_eid(ed, src, o):
         c_new, c_old = int(z['cat'][ix[o['target']]]), int(z['cat'][ix[old]])
     except Exception: raise EditError('type parameter edit refused: cannot read the categories of target %d and of the current value %d; nothing was changed' % (o['target'], old))
     if c_new != c_old: raise EditError('target %d has category id %d but the parameter currently points at category id %d: refused' % (o['target'], c_new, c_old))
+    if t_new == 'FamilySymbol':      # c4x-opusyears 189: the TARGET must be a user type too: a derived symbol (m_masterId set; 2024 Structural 1012378, Facades 1129217) is never offered by Revit, an in-place family's symbol belongs to one instance
+        try: _tm, _to = _field64(ed, o['target'], 'FamilySymbol.m_masterId'), _field64(ed, o['target'], 'FamilySymbol.m_ownerInstanceId')
+        except Exception as x: raise EditError('could not read whether target %d is a derived or in-place type (%s): refused, nothing was changed' % (o['target'], type(x).__name__))
+        if _tm is not None and not _noid(_tm): raise EditError('target %d is a derived symbol of type %d (FamilySymbol.m_masterId set), not a user type: refused, nothing was changed' % (o['target'], _tm))
+        if _to is not None and _to > 0 and not _noid(_to): raise EditError('target %d is the type of an in-place family (owned by instance %d): refused, nothing was changed' % (o['target'], _to))
     w = ev[0][3] - ev[0][2]      # c4x-opusyears 116: 4-byte ids on Revit 2020-2023 files (8 on 2024+); the year gate still refuses 2020-2023 writes by default
     if w not in (4, 8) or (w == 4 and not 0 < o['target'] < 2 ** 31): raise EditError('unexpected element-id field width %d (or target id does not fit it); nothing was changed' % w)
     nb = struct.pack('<Q' if w == 8 else '<I', o['target']); offs = {}
