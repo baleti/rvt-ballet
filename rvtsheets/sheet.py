@@ -11,6 +11,16 @@ from .reader import ob, path, INVALID
 SHEET_FIELDS = {-1007400: 'm_viewName', -1007401: 'm_sheetNumber', -1007404: 'm_drawnBy', -1007405: 'm_checkedBy', -1006322: 'm_issueDate',
                 -1007407: 'm_designedBy', -1007408: 'm_approvedBy'}
 P_SCALE, P_DATESTAMP = -1007402, -1007403
+STAMP_TREB_K = 13.5 / 12.5
+
+
+def stamp_enlarged(pr):
+    """EMPIRICAL (no mechanism found in the file): a title block Date/Time Stamp label in Trebuchet MS 1/8" prints at 13.5 pt in Revit's PDF, not the
+    type's 12.5 pt: all 60 Snowdon stamps 2024 / 2025 / 2026, while all 1,695 horizontal 1/8" Trebuchet spans print 12.5, other rotated Trebuchet text is
+    nominal and the rst / rme Arial 3 mm stamps print their nominal 12.0. Text type and font records of the stamp equal those of 12.5-printing types.
+    Kept as narrow as the data: this font and this size only. RVT_STAMP_TREB=0 off"""
+    return (os.environ.get('RVT_STAMP_TREB', '1') == '1' and str(pr.get('font') or '').lower() == 'trebuchet ms'
+            and abs((pr.get('size') or 0) - 0.125 / 12) < 1e-6)
 
 
 VIEWSCALE_DX = float(os.environ.get('RVT_VIEWSCALE_DX', '0.0042'))      # ft
@@ -102,7 +112,10 @@ class SheetComposer:
                 v = self.label_value(sheet['id'], prm['param'], sheet)
                 if v is None: v = ''
                 parts.append((prm.get('prefix') or '') + v + (prm.get('suffix') or ''))
-            out += self._place(self._note_prim(lab, '\n'.join(parts) if len(parts) > 1 else (parts[0] if parts else '')), R, o, tb['id'])
+            pr_ = self._note_prim(lab, '\n'.join(parts) if len(parts) > 1 else (parts[0] if parts else ''))
+            if any(q.get('param') == P_DATESTAMP for q in lab.get('params') or []) and stamp_enlarged(pr_):
+                pr_['size'] = pr_['size'] * STAMP_TREB_K
+            out += self._place(pr_, R, o, tb['id'])
         return out
 
     def _note_prim(self, n, text):
