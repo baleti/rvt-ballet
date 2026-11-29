@@ -48,7 +48,7 @@ async def e2e():
     import aiohttp
     from aiohttp.test_utils import TestClient, TestServer
     TO = aiohttp.ClientTimeout(total=6000)
-    src = _T + '/p.rvt'; shutil.copy(ORIG, src); h0 = sha(src)
+    src = _T + '/p' + os.path.splitext(ORIG)[1]; shutil.copy(ORIG, src); h0 = sha(src)
     md = tempfile.mkdtemp(dir=_T); models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}
     async with TestClient(TestServer(server.make_app(models))) as c:
         await c.get('/api/m/m/saveinfo', timeout=TO)
