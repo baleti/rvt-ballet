@@ -135,6 +135,7 @@ def rtf_styled(raw):
             except Exception: pass
     s = s.replace('\x00', '')
     lines = [[]]; b = i_ = False; stack = []; skip = None; depth = 0; k = 0; n = len(s); buf = []; styled = False
+    i_off = False; respace = _os.environ.get('RVT_RTF_IRESPACE', '1') == '1'
     def flush():
         if buf: lines[-1].append((''.join(buf), b, i_)); buf.clear()
     while k < n:
@@ -159,7 +160,13 @@ def rtf_styled(raw):
                 w = m.group(1); prm = m.group(2)
                 if w in ('par', 'line'): flush(); lines.append([])
                 elif w == 'b': flush(); b = prm != '0'; styled = styled or b
-                elif w == 'i': flush(); i_ = prm != '0'; styled = styled or i_
+                elif w == 'i':
+                    flush(); on = prm != '0'
+                    if i_ and not on: i_off = True
+                    i_ = on; styled = styled or i_
+                    # Revit (RichEdit) keeps the delimiter as a space when italic comes back on mid-line after an
+                    # earlier \i0 (Snowdon title block 'Planning\i :' prints 'Planning :' at 12.5 pt; a first \i does not)
+                    if respace and on and i_off and lines[-1] and m.group(0).endswith(' '): buf.append(' ')
                 elif w == 'tab': buf.append('\t')
                 elif w in RTF_SYMBOLS and _os.environ.get('RVT_RTF_SYMBOLS', '1') == '1': buf.append(RTF_SYMBOLS[w])
                 k += len(m.group(0)); continue
