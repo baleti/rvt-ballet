@@ -391,6 +391,7 @@ def _apply_wledit(a, b, ops):
     ed = wledit.Editor(a)
     for o in ops:
         if o['op'] != 'set_string': raise EditError('op %s needs the rvtedit backend' % o['op'])
+        if o.get('field') == 'SymbolInfo.m_name': raise EditError('type/family renames need the rvtedit backend (RVTBALLET_EDIT_BACKEND=rvtedit): the class, duplicate-name and surrogate checks run only there; nothing was changed')      # c4x-opusyears 202: the wledit path skipped them
         try: ed.set_string(o['eid'], o['field'], o['value'], match=o['match'])
         except (IndexError, KeyError, StopIteration, AssertionError, struct_error()) as e:
             raise EditError('element %d has no %s to edit (%s)' % (o['eid'], o.get('field') or ('parameter %s' % o.get('pid')), type(e).__name__))
@@ -1457,8 +1458,13 @@ def _rvtedit_pass(a, b, ops):
             else:
                 if o['field'] in ('DatumPlane.m_text', 'DBView.m_viewName', 'SymbolInfo.m_name', LINKNAME_FIELD): _check_element_name(o['value'])
                 if o['field'] in ('DatumPlane.m_text', 'DBView.m_viewName'): _check_datum_name_unique(a, o)
-                if o['field'] == 'SymbolInfo.m_name': _check_type_rename_class(ed, o); _check_symbol_name_unique(a, o); _check_typeclass_name_unique(ed, a, o)
+                if o['field'] == 'SymbolInfo.m_name': _check_type_rename_class(ed, o); _check_symbol_name_unique(a, o); _check_typeclass_name_unique(ed, a, o); _check_rename_surrogate_pair(ed, a, o)
                 ed._str_edit(o['eid'], o['field'], o['value'], o['match'])
+                for sid in o.pop('_copair', []):      # c4x-opusyears 202 opt-in: same partition required (the backend refuses a cross-partition save)
+                    if ed.g.e.trace(sid)[0] != ed.g.e.trace(o['eid'])[0]: raise EditError('type %d and its surrogate %d live in different partitions: co-rename not supported, nothing was changed' % (o['eid'], sid))
+                    old_n = [l[4] for l in ed.g.e.trace(sid)[3] if l[1] == 'FamilySurrogateBase.m_name']
+                    if len(old_n) != 1: raise EditError('surrogate %d of type %d has no single name field: rename refused, nothing was changed' % (sid, o['eid']))
+                    ed._str_edit(sid, 'FamilySurrogateBase.m_name', o['value'], old_n[0])
         except (IndexError, KeyError, StopIteration, AssertionError, struct_error()) as e:
             try: _gone = o['eid'] not in ed.g.e.m.ids
             except Exception: _gone = False
@@ -2010,6 +2016,42 @@ def _check_typeclass_name_unique(ed, src, o):
         if k[1] != cls or k[0] == o['eid'] or (cls == 'FamSymSurrogate' and f.get('m_categoryId') != cat): continue
         if _nk(str(name(f) or '')) == new:
             raise EditError('a %s named %r already exists (element %d): Revit does not allow duplicate type or family names; nothing was changed' % (cls, o['value'], k[0]))
+
+
+_NONE_EIDS = ('None', 'EID(18446744073709551615)', 'EID(4294967295)', 'EID(-1)')
+
+
+def _check_rename_surrogate_pair(ed, src, o):
+    """c4x-opusyears 202: a type or family can have a partition surrogate record that mirrors its name (SysMullionFamSym/FamilySymbol
+    m_partitionSurrogateId -> FamSymSurrogate whose m_elemId points back; Family <- FamilySurrogate.m_elemId). Revit renames both (strict twin
+    j202, 2024: rename of mullion type 378 also renamed FamSymSurrogate 379); our rename rewrites only one record and leaves the other stale.
+    Refuse until a co-rename is VM-proven. Fail closed when the records cannot be listed. RVTBALLET_RENAME_SURROGATE_STALE=1: research only."""
+    if os.environ.get('RVTBALLET_RENAME_SURROGATE_STALE') == '1': return
+    import sys
+    for pth in ('~/rvt-research', '~/rvt-research/write-lab'):
+        if os.path.expanduser(pth) not in sys.path: sys.path.insert(0, os.path.expanduser(pth))
+    try:
+        import rvt_xcache
+        recs = rvt_xcache.get_x(src)['recs']
+        mine = [(k[1], v.get('fields', {})) for k, v in recs.items() if k[0] == o['eid']]
+        if not mine: raise LookupError('element not listed')
+    except Exception as x: raise EditError('cannot list the surrogate records of this file to check the rename (%s): rename refused, nothing was changed' % str(x)[:80])
+    me = 'EID(%d)' % o['eid']
+    for cls, f in mine:
+        ps = str(f.get('m_partitionSurrogateId', 'None'))
+        if ps not in _NONE_EIDS and os.environ.get('RVTBALLET_RENAME_COPAIR') == '1' and cls in ('FamilySymbol', 'SysMullionFamSym'):
+            sid = int(ps[4:-1]); sf = [v.get('fields', {}) for k, v in recs.items() if k[0] == sid and k[1] == 'FamSymSurrogate']
+            if len(sf) == 1 and str(sf[0].get('m_elemId')) == me and sf[0].get('m_name') == ((f.get('m_symbolInfo') or {}).get('obj') or {}).get('m_name'):
+                o.setdefault('_copair', []).append(sid); continue      # opt-in co-rename (Revit renames both): the caller rewrites FamilySurrogateBase.m_name of sid too
+        if ps not in _NONE_EIDS:
+            raise EditError('type %d (%s) has a partition surrogate record %s that mirrors its name; Revit renames both and only one would be rewritten: rename refused, nothing was changed' % (o['eid'], cls, ps[4:-1]))
+        if cls in ('FamSymSurrogate', 'FamilySurrogate'):
+            t = str(f.get('m_elemId', 'None'))
+            if t not in _NONE_EIDS and any(k[0] == int(t[4:-1]) and k[1] not in ('FamSymSurrogate', 'FamilySurrogate') for k in recs):
+                raise EditError('%s %d mirrors the name of element %s in this file; Revit renames both and only one would be rewritten: rename refused, nothing was changed' % (cls, o['eid'], t[4:-1]))
+    for k, v in recs.items():
+        if k[1] in ('FamSymSurrogate', 'FamilySurrogate') and k[0] != o['eid'] and str(v.get('fields', {}).get('m_elemId')) == me:
+            raise EditError('element %d has a %s record %d that mirrors its name; Revit renames both and only one would be rewritten: rename refused, nothing was changed' % (o['eid'], k[1], k[0]))
 
 
 def _full_astr(ed, vn):
