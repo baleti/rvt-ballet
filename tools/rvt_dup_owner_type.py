@@ -75,7 +75,9 @@ inplace = len(R.header_partitions(a.seed)) == 1
 # c3x-opusdiag 11-28: Revit 2026 single-partition files take the 2024 in-place layout (lab VM cases82/84 PASS on the HVAC + Plumbing samples);
 # 2026 multi-partition saves MOVE the newest partition's content into a new one (Revit twin), not modelled -> refused
 ren26 = yr == 2026 and not inplace
-if ren26 and os.environ.get('RVTBALLET_DUP_OWNER_TYPE_2026MP') != '1': refuse('Revit 2026 file with %d element partitions: the rename-up layout is lab-proven only (set RVTBALLET_DUP_OWNER_TYPE_2026MP=1)' % len(R.header_partitions(a.seed)))
+# c3x-opusdiag 11-29: SUSPENDED. VM cases97: the product output on the 2026 Facades sample (2 partitions, type 1391442) passed every offline
+# gate but Revit opened it with 107 'Some families have become unusable' warnings (control 0). Only a lab escape hatch remains.
+if ren26 and os.environ.get('RVTBALLET_DUP_OWNER_TYPE_2026MP') != 'lab-unsafe': refuse('Revit 2026 file with %d element partitions: the rename-up layout is suspended (VM cases97: families became unusable on the Facades sample)' % len(R.header_partitions(a.seed)))
 if ren26:
     # c3x-opusdiag 11-28: build in the HIGHEST header partition (Revit renames it up); rows map to their first-match partition, so newest-by-rows
     # (/39 on the Electrical sample) is not the stream Revit renames (/41)

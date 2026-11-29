@@ -14,7 +14,13 @@ def test_off_by_default():
 def test_2026_multipartition_refused():
     # the 2026 Electrical sample has several element partitions: the rename-up mode (lab VM cases94) needs its own opt-in until product outputs pass the VM
     o = tempfile.mktemp(suffix='.rvt'); r = run(S26[0], o, {'RVTBALLET_DUP_OWNER_TYPE': '1'})
-    assert r.returncode and 'RVTBALLET_DUP_OWNER_TYPE_2026MP' in r.stderr and not os.path.exists(o)
+    assert r.returncode and 'suspended' in r.stderr and not os.path.exists(o)
+S26F = sorted(glob.glob(os.path.expanduser('~/rvt-research/corpus/2026/58_*Facades.rvt')))
+@pytest.mark.skipif(not S26F, reason='sample absent')
+def test_2026_multipartition_suspended_even_with_optin():
+    # VM cases97 (c3x-opusdiag 11-29): with both opt-ins the Facades build passed every offline gate, Revit then reported 107 unusable families
+    o = tempfile.mktemp(suffix='.rvt'); r = run(S26F[0], o, {'RVTBALLET_DUP_OWNER_TYPE': '1', 'RVTBALLET_DUP_OWNER_TYPE_2026MP': '1'}, eid='1391442', name='X fac')
+    assert r.returncode and 'suspended' in r.stderr and not os.path.exists(o)
 @pytest.mark.skipif(not S25, reason='sample absent')
 def test_existing_output_refused():
     fd, o = tempfile.mkstemp(suffix='.rvt'); os.write(fd, b'keep'); os.close(fd)
