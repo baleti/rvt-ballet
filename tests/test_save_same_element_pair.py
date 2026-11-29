@@ -23,7 +23,7 @@ async def run():
         md = os.path.join(_T, 'm' + name); os.makedirs(md); m = server.Models(); m.m['m'] = {'dir': md, 'name': 'a', 'src': SRC}
         async with TestClient(TestServer(server.make_app(m))) as c:
             for o in ops: r = await c.post('/api/m/m/edit', json=o); assert r.status == 200, (name, r.status)
-            out = os.path.join(_T, name + '.rvt'); r = await c.post('/api/m/m/saveas', json={'dest': out}); assert r.status == 200, (name, r.status, (await r.text())[:200])
+            out = os.path.join(_T, name + '.rte'); r = await c.post('/api/m/m/saveas', json={'dest': out}); assert r.status == 200, (name, r.status, (await r.text())[:200])
         b = rvt_params.params(out)[E]; b = b.get('params', b)
         assert b['Keynote'] == 'c3x edit' and abs(b['Cost'] - 1.5) < 1e-9, (name, b['Keynote'], b['Cost'])
         extra = {k for k in set(a) | set(b) if a.get(k) != b.get(k)} - {'Keynote', 'Cost'}
