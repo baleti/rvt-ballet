@@ -36,5 +36,18 @@ for eid in sorted(cand)[:20]:
         if 'surrogate' in str(e) or 'mirrors' in str(e): print('FAIL over-refused', eid, str(e)[:90]); bad += 1; break
 print('control renamable:', ok, '(of %d candidates)' % len(cand))
 assert ok is not None or not cand, 'no plain FamilySymbol renamable'
+
+# opt-in co-rename (209): 378 is accepted and its FamSymSurrogate 379 gets the same name (was wrongly refused by the mirror loop)
+os.environ['RVTBALLET_RENAME_COPAIR'] = '1'
+try:
+    out = ren(378, val='c209 co name')[0]
+    import tempfile; tf = tempfile.mkdtemp() + '/co.rvt'; open(tf, 'wb').write(out)
+    r2 = rvt_xcache.get_x(tf)['recs']
+    sn = [v.get('fields', {}).get('m_name') for k, v in r2.items() if k == (379, 'FamSymSurrogate') or (k[0] == 379 and k[1] == 'FamSymSurrogate')]
+    print('copair surrogate name:', sn)
+    if sn != ['c209 co name']: print('FAIL copair surrogate not renamed'); bad += 1
+except edit.EditError as e: print('FAIL copair refused |', str(e)[:90]); bad += 1
+finally: os.environ.pop('RVTBALLET_RENAME_COPAIR', None)
+assert open(B, 'rb').read() == buf
 assert bad == 0, bad
 print('ok')
