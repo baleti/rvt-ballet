@@ -1,6 +1,7 @@
 """save._readback for a move: the derived column location mark may gain a grid-offset suffix; any other parameter change is still refused. Pure unit test (reader stubbed)."""
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+os.environ['RVTBALLET_HEADER_CHECK'] = '0'      # stubbed buffers are not OLE files; the header layer has its own tests
 from rvtballet import save
 op = [{'op': 'move', 'eid': 7, 'dx': 2.0, 'dy': 0.0, 'dz': 0.0}]
 M = 'Column Location Mark|String'
