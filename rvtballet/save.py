@@ -1755,6 +1755,12 @@ def save_as(ss, mid, src, dest, overwrite=False, new_bytes=None, manifest=None):
     if os.path.exists(dest) and (os.path.normcase(os.path.realpath(dest)) == os.path.normcase(os.path.realpath(src)) or os.path.samefile(dest, src)): raise BadDest('destination is the source file (use SAVE to overwrite)')      # library-level guard: SAVE AS must never reach the in-place path (workshared/group/layout gates live in save_overwrite)
     _keep_ext(src, dest)
     _cloud_gate(src, dest); ss.progress.pop(mid, None); _stage(ss, mid, 'applying edits'); check_memory_early(src); d = ss.doc(mid, src); d.adapter.report = lambda t: _stage(ss, mid, t); _refuse_damaged(d)
+    if new_bytes is None and os.environ.get('RVTBALLET_ALLOW_WORKSHARED') != '1' and not (worksharing_state(d.buf) or '').startswith('Not enabled'):
+        # c7x-opusmoves q63: geometry edits (move/rotate/delete/copy/add) on a workshared model: Revit 2024 refuses the same move on the same file (VM j109: "Can't obtain permission
+        # to edit the element: The Central Model is inaccessible") and the writer does not maintain element ownership / worksharing bookkeeping, so the copy is not Revit-equivalent
+        from .edit import compose as _compose
+        _geo = sorted({o.get('op') for o in _compose(list(ss.edits(mid).ops))} - {'set_string', 'set_num'})
+        if _geo: raise Workshared('SAVE AS refused: %s on a workshared model (Worksharing: %s) is not supported: Revit itself refuses this edit without element ownership, and the writer does not maintain worksets or ownership. Parameter edits are still allowed. Nothing was written.' % ('/'.join(_geo), worksharing_state(d.buf) or 'unreadable'))
     check_memory(src, d.buf)      # TooBig (507) before any work; the UI then offers the labelled limited verification
     gw = group_warning(ss, mid, d.buf) if new_bytes is None else None
     explicit = new_bytes is not None
