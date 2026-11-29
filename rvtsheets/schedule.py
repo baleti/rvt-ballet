@@ -8,8 +8,9 @@ import re
 import numpy as np
 from .reader import ob, path, INVALID
 
+WIN_EM = {'arial': 1.1172, 'trebuchet': 1.1611, 'georgia': 1.1362, 'verdana': 1.2153, 'arial black': 1.4102}     # as svg.WIN_EM: (usWinAscent + usWinDescent) / unitsPerEm
 LINE_K = float(os.environ.get('RVT_SCHED_LINEK', '1.15'))      # wrapped-line pitch in em (Arial line box 1.15; was 1.22: Commercial cover sheet PDF 17.25 pt pitch at 12.5 pt text)
-LEFT_PAD_H = float(os.environ.get('RVT_SCHED_LEFTPAD_H', '0.0063'))
+LEFT_PAD_H = float(os.environ.get('RVT_SCHED_LEFTPAD_H', '0.0027'))      # merged header-row text 2.3 pt inside the schedule box (Revit PDFs: rst_basic 2022 S001 12.5 pt 88.7 -> 91.0, Commercial 2020 cover 15.5 pt 1872.2 -> 1874.5; was 0.0063 = 5.4 pt)
 LEFT_PAD_B = float(os.environ.get('RVT_SCHED_LEFTPAD_B', '0.004'))
 PAD_EM = float(os.environ.get('RVT_SCHED_PADEM', '0.32'))      # left cell margin = 0.32 em of the cell text (Commercial A-04 3/32in text: 0.0026 ft, A-00 1/4in Sheet List: 0.0063-0.0067 ft)
 BIG_TEXT = 0.015      # ft: schedule text bigger than this (Sheet List 1/4 inch Arial) uses the wider left pad
@@ -577,6 +578,8 @@ class Schedules:
         from .viewdraw import wrap_text
         for hr in d.get('header_rows') or []:                                # merged note rows under the title (clipped to the row height with '...' like Revit)
             em = hr['size'] / 0.72; pitch = em * LINE_K; hh = hr['height'] or pitch
+            if os.environ.get('RVT_SCHED_HDRPITCH', '1') == '1':          # wrapped header-row lines at the font's win height (Arial 1.117 em: Commercial cover 17.2 pt at 15.5, rst_basic S001 14.1 at 12.5; 1.15 drifted 0.3 pt a line)
+                fn_ = (hr.get('font') or 'arial').lower(); pitch = em * (WIN_EM['arial black'] if 'black' in fn_ else next((v for k_, v in WIN_EM.items() if k_ in fn_), LINE_K)); hh = hr['height'] or pitch
             lines = wrap_text(hr['text'], W - float(os.environ.get('RVT_SCHED_HDRINSET', '0.0178')), em, hr['font']).split('\n')
             maxl = max(1, int(hh / pitch + 0.05))
             if len(lines) > maxl:
