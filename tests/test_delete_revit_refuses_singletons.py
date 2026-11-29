@@ -13,4 +13,9 @@ for any_ in ('0', '1'):
         try: edit.apply_full(d.buf, [edit.validate_op({'op': 'delete', 'eid': e})]); raise SystemExit('ACCEPTED delete of %d (DELETE_ANY=%s): Revit refuses this delete' % (e, any_))
         except edit.EditError as x: assert 'Revit itself refuses' in str(x), (e, str(x)[:200])
 assert hashlib.sha256(open(src, 'rb').read()).hexdigest() == h0
+S2 = os.path.expanduser('~/rvt-research/corpus/2024/43_Snowdon_Towers_Sample_Structural.rvt')      # j80: Revit refuses AssemblyCodeTable 505525 too
+if os.path.exists(S2):
+    s2 = os.path.join(_T, 's2.rvt'); shutil.copy(S2, s2); d2 = save.SaveSessions().doc('s2', s2)
+    try: edit.apply_full(d2.buf, [edit.validate_op({'op': 'delete', 'eid': 505525})]); raise SystemExit('ACCEPTED AssemblyCodeTable 505525 delete: Revit refuses it')
+    except edit.EditError as x: assert 'Revit itself refuses' in str(x), str(x)[:200]
 print('singleton deletes refused OK')
