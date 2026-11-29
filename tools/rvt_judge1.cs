@@ -16,7 +16,7 @@ string twin = "__TWIN__";      // c8x-rvtjudge: Revit-made twin = apply the expe
 string[] parItems = "__PARITEMS__".Split(new[] { (char)30 }, System.StringSplitOptions.RemoveEmptyEntries);
 System.IO.Directory.CreateDirectory(@"C:\wl\out");
 var log = new StringBuilder();
-EventHandler<FailuresProcessingEventArgs> fh = (s, e) => { foreach (var m in e.GetFailuresAccessor().GetFailureMessages()) log.AppendLine("FAILURE " + m.GetSeverity() + " " + m.GetDescriptionText()); };
+EventHandler<FailuresProcessingEventArgs> fh = (s, e) => { foreach (var m in e.GetFailuresAccessor().GetFailureMessages()) { log.AppendLine("FAILURE " + m.GetSeverity() + " " + m.GetDescriptionText()); try { var fi = m.GetFailingElementIds(); if (fi.Count > 0) log.AppendLine("FAILIDS " + fi.Count + " " + string.Join(",", fi.Take(200).Select(x => x.ToString()))); } catch (System.Exception) { } } };      // c3x-opusdiag 11-29: separate line (not part of the FAILURE verdict regex) naming the failing elements //FAILIDS
 app.FailuresProcessing += fh;
 string phaseNow = "";
 EventHandler<Autodesk.Revit.UI.Events.DialogBoxShowingEventArgs> dh = (s, e) => { log.AppendLine("DIALOG " + e.DialogId); if (phaseNow == "twin") { try { e.OverrideResult(1); } catch {} } };
@@ -41,7 +41,7 @@ try {
   var oo = new OpenOptions(); oo.Audit = true;
   d = app.OpenDocumentFile(ModelPathUtils.ConvertUserVisiblePathToModelPath(file), oo);
   log.AppendLine("T_OPEN " + sw.ElapsedMilliseconds);
-  try { foreach (var w in d.GetWarnings()) log.AppendLine("WARN " + w.GetSeverity() + " " + w.GetDescriptionText().Replace("\r", " ").Replace("\n", " ") + " n=" + w.GetFailingElements().Count); log.AppendLine("WARNCOUNT " + d.GetWarnings().Count); } catch (System.Exception we) { log.AppendLine("WARNERR " + we.GetType().Name); }      // c3x-opusjudge: stored warnings (Revit 2018+), independent of FailuresProcessing at open; logged only, not a verdict rule //WARNLINE
+  try { foreach (var w in d.GetWarnings()) log.AppendLine("WARN " + w.GetSeverity() + " " + w.GetDescriptionText().Replace("\r", " ").Replace("\n", " ") + " n=" + w.GetFailingElements().Count + " ids=" + string.Join(",", w.GetFailingElements().Take(50).Select(x => x.ToString()))); log.AppendLine("WARNCOUNT " + d.GetWarnings().Count); } catch (System.Exception we) { log.AppendLine("WARNERR " + we.GetType().Name); }      // c3x-opusjudge: stored warnings (Revit 2018+), independent of FailuresProcessing at open; logged only, not a verdict rule //WARNLINE
   if ("__SCREEN__" == "1") { log.AppendLine("SCREEN open-only"); d.Close(false); d = null; log.AppendLine("T_TOTAL " + sw.ElapsedMilliseconds); log.AppendLine("RESULT ok screen"); }
   else {
   if (twin.Length > 0) {
