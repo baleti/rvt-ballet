@@ -1122,6 +1122,7 @@ def section_extent_record(drawer, vid, eid):
     RVT_SECTION_LEVELEXT_UNCROP)"""
     xe = view_extents(drawer, vid).get(eid) or {}
     if xe or os.environ.get('RVT_SECTION_LEVELEXT', '1') != '1': return xe
+    if os.environ.get('RVT_SECTION_LEVELEXT_EMPTY', '0') == '1' and view_extents(drawer, vid): return xe
     doc = drawer.doc; lv = (doc['views'].get(vid) or {}).get('level')
     if lv in (None, -1): return xe
     for ov, w in sorted(doc['views'].items()):
