@@ -63,3 +63,5 @@ Limits of all of this: ONE real file with several edit kinds in Revit plus one b
 
 ## Stop 2026-11-29 (orchestrator: account at cap)
 This session was stopped at once by the orchestrator, before doing any work. Nothing new was committed. The uncommitted edits in the worktree (tools/rvt_add_floor_gen.py, tools/rvt_frames_regen.py, tools/rvtsave_inplace_move.py, tools/rvt_diff_vm.py, tools/rvt_add_witness4_vm.py, two tests, and the untracked tools/tests/HANDOFF-c3/c7 files) belong to other sessions: they were left as they are, unreviewed and uncommitted. Resume from QUEUE-h2-viewer.md (newest last) and `git log`.
+
+- 2026-11-29T09:50:42Z: stop note (orchestrator cap at session start, no work done this session; other agents' uncommitted changes in the tree left untouched).
