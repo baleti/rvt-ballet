@@ -356,6 +356,20 @@ def _carry_runs(plain, styled, final):
     (wrapping only turns a space into a newline); None when nothing is bold or italic or the texts do not line up"""
     if not styled: return None
     orig = '\n'.join(''.join(t for t, _, _ in ln) for ln in styled)
+    if orig != plain and os.environ.get('RVT_RUNS_RSTRIP', '1') == '1':
+        # rtf_text drops a paragraph's trailing spaces, rtf_styled keeps them (Snowdon Structural S000 note '...internal origin.) \par':
+        # the mismatch made the whole note print regular, so its bold 'Auto - Internal Origin ...' run came out narrower and wrapped differently)
+        st2 = []; pl_ = plain.split('\n')
+        for k_, ln in enumerate(styled):
+            ln = list(ln)
+            j_ = ''.join(t for t, _, _ in ln)
+            while k_ < len(pl_) and j_ != pl_[k_] and j_.rstrip(' ') == pl_[k_] and ln and ln[-1][0].endswith(' '):
+                t_ = ln[-1][0].rstrip(' ')
+                if t_: ln[-1] = (t_,) + tuple(ln[-1][1:]); break
+                ln.pop()
+            st2.append(ln)
+        o2 = '\n'.join(''.join(t for t, _, _ in ln) for ln in st2)
+        if o2 == plain: styled, orig = st2, o2
     if orig != plain: return None
     st = [(b, i) for ln_i, ln in enumerate(styled) for t, b, i in ln for _ in t]
     # styles aligned to orig characters (newlines between paragraphs get a dummy style)
