@@ -379,6 +379,7 @@ def plan_image(drawer, vid, width_px=2400, max_tris=2_000_000):
         # 'Callout of Level 1 HVAC WSHP TYP' on M601: 49 % dark grey where Revit's PNG and the 2022 PDF are near white)
         T, C, A, K = _clip_attr(T, C, A, K, np.array([0.0, 0.0, 1.0]), float(r_['cut']))
         if not len(T): return None
+    C = _mep_paper(drawer, v_, C, K)
     # collect() flips the stored direction for 3D views (which point at the eye); a plan's already looks down -Z after the same flip
     eye = np.array([O[0], O[1], float(T[:, :, 2].max()) + 10.0]); fwd = np.array([0.0, 0.0, -1.0])
     half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2); ctr = ((b[0][0] + b[0][1]) / 2, (b[1][0] + b[1][1]) / 2)
@@ -401,6 +402,21 @@ def _clip_attr(T, C, A, K, n, d):
     return np.concatenate(Ts), np.concatenate(Cs), np.concatenate(As), np.concatenate(Ks)
 
 
+def _mep_paper(drawer, v, C, K):
+    """MEP-discipline (Mechanical / Electrical / Plumbing) plans and sections with a shaded style: the architectural / structural categories
+    Revit halftones there print no surface colour (paper), only their edges. Revit 2022 / 2023 PDFs of rme_basic E101 'Power Riser - East /
+    North', E301 'Section 18', M601 'Callout of Level 1 HVAC WSHP TYP' (m_surfaces 4): 0.00 coloured px, background 253 where we filled walls,
+    floors and structure in their material colours; Commercial 2020 elevations (Architectural, m_surfaces 4) stay filled. RVT_MEP_SHADE_PAPER=0 off"""
+    if os.environ.get('RVT_MEP_SHADE_PAPER', '1') != '1': return C
+    from .viewdraw import _MEP_DISC, ARCH_STRUCT_CATS
+    if v.get('discipline') not in _MEP_DISC: return C
+    cats = drawer.doc['categories']
+    arch = np.array([int(k) in ARCH_STRUCT_CATS or (cats.get(int(k)) or {}).get('parent') in ARCH_STRUCT_CATS for k in K], bool)
+    if not arch.any(): return C
+    C = np.array(C, float); C[arch] = 1000.0        # any lighting factor >= 0.26 clips to 255: paper white, still occluding what lies behind
+    return C
+
+
 def section_image(drawer, vid, width_px=2400, max_tris=2_000_000):
     """shaded orthographic image of a section / elevation with a shaded visual style (Snowdon Longitudinal: cut concrete grey, steel red-brown):
     (png, w, h) covering the view's crop rectangle, or None. Geometry is cut at the view's cut plane and clipped at the far plane (viewdraw.planes);
@@ -416,6 +432,7 @@ def section_image(drawer, vid, width_px=2400, max_tris=2_000_000):
     T, C, A, K = _clip_attr(T, C, A, K, Zs, float(O @ Zs + wc)) if wc is not None else (T, C, A, K)             # keep w <= cut
     if wf is not None and wf > -1e8 and len(T): T, C, A, K = _clip_attr(T, C, A, K, -Zs, float(-(O @ Zs) - wf))   # keep w >= far
     if not len(T): return None
+    C = _mep_paper(drawer, v, C, K)
     half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2); ctr = ((b[0][0] + b[0][1]) / 2, (b[1][0] + b[1][1]) / 2)
     eye = O + Zs * (float(((T - O) @ Zs).max()) + 10.0)
     png, w, h = render(T, C, A, eye, X, Y, Z, None, None, width_px, False, ortho_half=half, centre=ctr,
