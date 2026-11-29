@@ -1025,6 +1025,8 @@ def _move_datum(ed, o):
         on = _placed_on_level(ed, o['eid'])
         if on: raise EditError('level %d: %d element(s) are placed on or constrained to it (first %s); Revit moves them with the level, this writer would leave them at the old height, so the move is refused; nothing changed' % (o['eid'], len(on), on[:4]))
     if o['cls'] == 'Grid':       # opusmoves 2026-11-22: Revit-made Grid move +1 ft (twin grid_mv, house3 2024, grid 301556) rewrites the 6 columns that name the grid in a constraint m_geomRef (m_instOrigin + Trf +dx); GCSTracker and the dimension keep their bytes. This writer moves the grid planes only, so refuse a grid that other elements reference
+        _sb = _grid_scope_boxes(ed, o['eid'])      # c7x-opusmoves queue 72: a grid whose extents follow a scope box (own record names a VolumeOfInterest) is clipped/re-extended by Revit when moved; this writer only shifts the planes, so refuse (no Revit twin of a ref-free scoped grid in the corpus)
+        if _sb: raise EditError('grid %d: its extents are controlled by scope box %s (VolumeOfInterest); Revit recomputes a scoped grid when it moves, this writer would not, so the move is refused; nothing changed' % (o['eid'], _sb[0]))
         dep = _grid_dependents(ed, o['eid'])
         if dep: raise EditError('grid %d: %d element(s) reference it (first %s); Revit moves elements constrained to a grid with it, this writer would leave them behind, so the move is refused; nothing changed' % (o['eid'], len(dep), dep[:4]))
     sh = tuple(dn * c for c in n); edits = []
@@ -1038,6 +1040,15 @@ def _placed_on_level(ed, lvl):
     import rvt_xcache, re as _re
     pat = _re.compile(r"'m_(?:assocLevelId|upToLevelId)': EID\(%d\)" % int(lvl))
     return sorted(int(k[0]) for k, r in rvt_xcache.get_x(ed.src)['recs'].items() if int(k[0]) != int(lvl) and pat.search(str(r.get('fields'))))
+
+
+def _grid_scope_boxes(ed, grid):
+    """ids of VolumeOfInterest (scope box) records named by EID in Grid grid's own record"""
+    import rvt_xcache, re as _re
+    recs = rvt_xcache.get_x(ed.src)['recs']; cls = {int(k[0]): str(k[1]) for k in recs}
+    own = [r for k, r in recs.items() if int(k[0]) == int(grid)]
+    ids = {int(m) for r in own for m in _re.findall(r"EID\((\d+)\)", str(r.get('fields')))}
+    return sorted(i for i in ids if cls.get(i) == 'VolumeOfInterest')
 
 
 def _grid_dependents(ed, grid):
