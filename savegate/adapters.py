@@ -1278,7 +1278,7 @@ class RvtAdapter:
                 import struct as _s, zlib as _z
                 def _tids(buf, S):
                     P = bytes(rvtw.Stream(S['Global/ElemTable'].data).payload); i = P.find(rvtw.GZ); a_ = _z.decompressobj(-15).decompress(P[i + 10:]); n_ = _s.unpack_from('<I', a_, 2)[0]
-                    if 0 <= len(a_) - 6 - 40 * n_ < 64: return {_s.unpack_from('<Q', a_, 6 + 40 * q)[0] for q in range(n_)}
+                    if 0 <= len(a_) - 6 - 40 * n_ < 64 or rvtw.elemtable_id_width(a_) == 8: return {_s.unpack_from('<Q', a_, 6 + 40 * q)[0] for q in range(n_)}      # c3x-opusjudge 262: also 2024+ families (600-byte trailer)
                     return None
                 tb_ = _tids(bufs[1], sb)
                 if tb_ is not None:
@@ -1606,7 +1606,7 @@ class RvtAdapter:
             def _width(S):
                 P = _w.Stream(S['Global/ElemTable'].data).payload; i = P.find(_w.GZ)
                 et = _z.decompressobj(-15).decompress(P[i + 10:]); n = struct.unpack_from('<I', et, 2)[0]
-                return 8 if 0 <= len(et) - 6 - 40 * n < 32 else 4
+                return _w.elemtable_id_width(et)      # c3x-opusjudge 262: 2024+ families carry a 600-byte ElemTable trailer (was W=4 there: false refusal + blind frame model)
             W = _width(B)
             def _mm(data):
                 pt = _wl.Partition(_w.Stream(data), 12 + W)
