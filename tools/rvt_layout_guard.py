@@ -7,6 +7,16 @@ def check(bix, tix, first_new, recs):
             v = struct.unpack_from('<Q', r, i)[0]
             if 0 < v < first_new and v in tix and str(tix[v]) != str(bix.get(v)): bad.append((v, str(tix[v]), str(bix.get(v))))
     assert not bad, ('base is not layout-compatible with the template (id, template class, base class)', sorted(set(bad))[:5], len(set(bad)))
+def phase_swap_refusal(blobs, cls_of, old=7019, new=64113, W=8):
+    """c4x-opusadds 2026-11-29: genlib.setphase replaces EVERY occurrence of id `old` (the write-lab seed's 'Phase 3') by `new` in the
+    generated records. On another project an element with id `old` that is not a Phase (a level, a type, a view) would have its
+    references silently rewritten. Returns a refusal message, or None when the swap cannot touch a foreign reference:
+    `old` absent from all template blobs, or `old` is a Phase in the base (cls_of(old) == 'Phase')."""
+    pat = old.to_bytes(W, 'little')
+    if not any(pat in bytes(b) for b in blobs): return None
+    c = cls_of(old)
+    if c == 'Phase': return None
+    return 'REFUSED: the template records reference element %d (%s in this base); the generator would rewrite it to %d (write-lab phase swap); nothing written' % (old, c or 'not an element', new)
 def year_of(path):
     import os, re, sys
     sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab')]

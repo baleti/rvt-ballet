@@ -19,6 +19,8 @@ _gone = set(g.e.m.ids) - set(G2.e.m.ids)
 if _gone: raise AssertionError('BASE is not the template project: %d base ids missing from template (e.g. %s)' % (len(_gone), sorted(_gone)[:3]))
 if len(new) != 8: raise AssertionError('template has %d extra elements, expected 8' % len(new))
 FT = genlib2.FloorTpl(G2, new)
+_pr = _lg.phase_swap_refusal([FT.T[r][k] for r in FT.T for k in ('hdr', 'rec', 'item')], lambda i: G2.template(i)['cls'] if i in G2.e.m.ids else None, W=g.W)
+if _pr: raise SystemExit(_pr)      # c4x-opusadds 2026-11-29 (queue 58): make_floor's setphase would rewrite a foreign id 7019
 cls = [G2.template(i)['cls'] for i in new]
 if cls != ['SketchPlane', 'VarSketch', 'Floor'] + ['CurveElem'] * 5: raise AssertionError('template classes %s' % cls)
 et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
