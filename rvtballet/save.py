@@ -1911,9 +1911,14 @@ def _refuse_edit_of_deleted(prior, new_ops):
     """an edit on an element that an earlier queued op deletes can never take effect (the delete wins); accepting it would report success for an edit that is silently dropped"""
     from .edit import EditError
     gone = {o.get('eid') for o in prior if o.get('op') == 'delete'}
+    tgt = lambda o: [o.get(k) for k in ('type_eid', 'target') if isinstance(o.get(k), int)]      # c4x-opusyears 177: ids an op points AT (change_type, set_type_material, set_type_eid)
+    named = {t for o in prior if o.get('op') != 'delete' for t in tgt(o)}
     for o in new_ops:
         if o.get('op') != 'delete' and o.get('eid') in gone: raise EditError('element %s is already queued for deletion: edit it before deleting it, or undo the delete first; nothing was recorded' % o.get('eid'))
+        if o.get('op') != 'delete' and any(t in gone for t in tgt(o)): raise EditError('element %s is queued for deletion in this save: an edit cannot point at it; nothing was recorded' % [t for t in tgt(o) if t in gone][0])
+        if o.get('op') == 'delete' and o.get('eid') in named: raise EditError('element %s is the new type/material/target of an edit queued in this save: deleting it would leave that edit pointing at a removed element; nothing was recorded' % o.get('eid'))
         if o.get('op') == 'delete': gone.add(o.get('eid'))
+        else: named.update(tgt(o))
 
 
 @_release_frozen
