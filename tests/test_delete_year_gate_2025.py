@@ -15,9 +15,14 @@ try:
     for i in ids:
         try: edit.apply_full(d.buf, [edit.validate_op({'op': 'delete', 'eid': i})])
         except edit.EditError as e: assert 'not VM-verified on Revit 2025' not in str(e), str(e)   # other guards (tag, hosted, view owner) may still refuse
-    other = [e for e, v in rvt_params.params(src).items() if isinstance(v, dict) and v.get('class') not in ('FamilyInstance', 'SWall') and v.get('class') in edit.DELETE_VM_VERIFIED][:1]
+    P = rvt_params.params(src); seen = set(); other = []
+    for e, v in P.items():      # c7x-opusmoves 2026-11-29: one id per class (up to 6 classes); class-specific guards (e.g. CategoryElem 'still named by') can refuse before the year gate, so require >= 1 year-gate refusal and 0 accepts
+        c = v.get('class') if isinstance(v, dict) else None
+        if c and c not in ('FamilyInstance', 'SWall', 'IndependentTag') and c in edit.DELETE_VM_VERIFIED and c not in seen and len(other) < 6: seen.add(c); other.append(e)
+    yg = 0
     for i in other:
-        try: edit.apply_full(d.buf, [edit.validate_op({'op': 'delete', 'eid': i})]); raise SystemExit('FAIL: 2025 non-whitelisted class deleted')
-        except edit.EditError as e: assert 'not VM-verified on Revit 2025' in str(e), str(e)
+        try: edit.apply_full(d.buf, [edit.validate_op({'op': 'delete', 'eid': i})]); raise SystemExit('FAIL: 2025 non-whitelisted class deleted: %d' % i)
+        except edit.EditError as e: yg += 'not VM-verified on Revit 2025' in str(e)
+    assert yg >= 1, 'no delete reached the 2025 year gate (%d tried)' % len(other)
     print('OK 2025 year gate: FamilyInstance passes the gate, others refused', len(ids), len(other))
 finally: shutil.rmtree(_T, ignore_errors=True)
