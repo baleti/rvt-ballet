@@ -63,7 +63,7 @@ def font_version():
     return _FONT_VER
 
 
-ENV_NOT_DRAWING = {'RVT_SHEETS_CACHE', 'RVT_BROWSER', 'RVT_READER_DIR', 'RVT_CACHE_FONTKEY', 'RVT_DEBUG', 'RVT_SHADE_DEBUG'}
+ENV_NOT_DRAWING = {'RVT_SHEETS_CACHE', 'RVT_BROWSER', 'RVT_READER_DIR', 'RVT_CACHE_FONTKEY', 'RVT_DEBUG'}      # RVT_SHADE_DEBUG changes the drawing (flat / camnormal / id): keyed
 
 
 def env_switches():
