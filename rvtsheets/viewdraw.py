@@ -1043,6 +1043,10 @@ class ViewDrawer:
                 loops = [((np.asarray(l, float) - O) @ Mv.T)[:, :2].tolist() for l in fl.get('loops') or [] if l]
                 if not loops: continue
                 pid = fl.get('pattern'); pat = self.doc['fill_patterns'].get(pid) if pid not in (None, -1) else None
+                if info['cls'] == 'ImportInstance' and pat is None and os.environ.get('RVT_IMPORT_NOFILL', '1') == '1':
+                    # imported CAD (DWG hatches): a fill with no fill pattern (id -1 / none) prints nothing in Revit; we drew it solid black in its
+                    # edge style (2021 Technical school A2 'Roofing Termination Detail': two 330 x 40 pt black bands where Revit's PNG has ~8 pct ink)
+                    self.stats['import_fill_nopattern'] += 1; continue
                 col = fl.get('color')
                 if isinstance(col, int) and col >= 1 << 24: col = [0, 0, 0]          # 0x1000000: no explicit colour (black)
                 if pat is not None and not pat.get('solid'):
