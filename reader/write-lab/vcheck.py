@@ -220,7 +220,7 @@ def room_plan_topology(path,new_ids,W):
         reg={int.from_bytes(bytes(th['rec'][o:e]),'little') for nm,o,e,_ in th['log'] if nm=='PlanTopology.m_levelRoomPlanId' and e-o==W}
         if n not in reg: out.append('new LevelRoomPlan %d is not registered in its holder %s %d (PlanTopology.m_levelRoomPlanId): Revit adds a PlanTopology entry for it'%(n,th['cls'],hp[0]))
     gens.clear(); return out
-def mep_network(seed,path,new_ids,W):
+def mep_network(seed,path,new_ids,W,edited=()):
     """c2x-opusadds 2026-11-27 (Revit duct/pipe witnesses, Autodesk Snowdon HVAC/Plumbing 2025/2026, exchg2 byte audit): Revit's
     Duct.Create/Pipe.Create rewrites exactly one existing record, the document's MEPNetworkDataElem (HVAC 1543098, Plumbing 1716771),
     and bumps its ElemTable row. A replay that adds the curve but leaves that record as in the seed opens clean (API-invisible) but the
@@ -241,6 +241,13 @@ def mep_network(seed,path,new_ids,W):
     st,_sw=rvtgen.row_partitions(seed)
     bumped=[i for i in tr if i in st and tr[i]!=st[i] and i not in new_ids]
     ok=[i for i in bumped if (T(i) or {}).get('cls')=='MEPNetworkDataElem']
+    if not ok and edited:      # c4x-opusadds 11-29 (VM mepx 6/6 PASS): a carried in-place rewrite (row kept) is fine if the record really changed and names a new curve
+        _sw=rvtgen.row_partitions(seed)[1]; _pk=[struct.pack('<I' if W==4 else '<Q',n) for n,_ in curves]
+        for i in sorted(set(edited)-set(new_ids)):
+            t=T(i)
+            if (t or {}).get('cls')!='MEPNetworkDataElem': continue
+            s=T(i,seed,_sw); r=bytes(t['rec'])
+            if s is not None and bytes(s['rec'])!=r and any(k in r for k in _pk): ok.append(i)
     gens.clear()
     if ok: return []
     return ['new %s %d but no existing MEPNetworkDataElem was rewritten (%d existing rows bumped): Revit registers every new duct/pipe in the document MEP network data'%(curves[0][1],curves[0][0],len(bumped))]
@@ -706,7 +713,8 @@ def main():
                 for _m in wall_cutout(a.file,set(new),Wd): E(_m)
                 for _m in room_plan_topology(a.file,set(new),Wd): E(_m)
                 try:
-                    for _m in mep_network(a.seed,a.file,set(new),Wd): E(_m)
+                    _mj=json.load(open(a.manifest)) if a.manifest else {}; _med=set(_mj.get('edited',[])) if isinstance(_mj,dict) else set()
+                    for _m in mep_network(a.seed,a.file,set(new),Wd,_med): E(_m)
                 except Exception as _ex: W('MEP network check could not run (%s)'%str(_ex)[:80])
                 for _m in family_foreign_refs(a.file,sorted(new),set(hid),max(sh),Wd): E(_m)
                 try:
