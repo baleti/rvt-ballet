@@ -25,7 +25,7 @@ def id_width(S):
     import rvtw
     P = rvtw.Stream(S['Global/ElemTable'].data).payload; i = P.find(rvtw.GZ)
     et = zlib.decompressobj(-15).decompress(P[i + 10:]); n = struct.unpack_from('<I', et, 2)[0]
-    return 8 if 0 <= len(et) - 6 - 40 * n < 32 else 4
+    return rvtw.elemtable_id_width(et)      # 2024+ families carry a 600-byte ElemTable trailer (c3x-opusjudge 262)
 
 
 def violations_of_partition(raws, gaplens, W):
