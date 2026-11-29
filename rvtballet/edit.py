@@ -1913,17 +1913,21 @@ def _check_typeclass_name_unique(ed, src, o):
     import sys
     for pth in ('~/rvt-research', '~/rvt-research/write-lab'):
         if os.path.expanduser(pth) not in sys.path: sys.path.insert(0, os.path.expanduser(pth))
+    def name(f):      # Family / FamSymSurrogate: m_name; SysMullionFamSym: m_symbolInfo.obj.m_name (2021 Construction template 407 '50 x 150mm')
+        n = f.get('m_name')
+        if n is None and isinstance(f.get('m_symbolInfo'), dict): n = (f['m_symbolInfo'].get('obj') or {}).get('m_name')
+        return n
     try:
-        import rvt_entities
-        recs = rvt_entities.extract(src, slim=lambda c: c == cls)['recs']
+        import rvt_xcache      # lists every record class (rvt_entities skipped SysMullionFamSym: the VM-PASS mullion rename 407 was refused as 'not listed')
+        recs = rvt_xcache.get_x(src)['recs']
         mine = [v.get('fields', {}) for k, v in recs.items() if k[0] == o['eid'] and k[1] == cls]
-        if not mine: raise LookupError('element not listed')
+        if not mine or name(mine[0]) is None: raise LookupError('element or its name not listed')
     except Exception as x: raise EditError('cannot list the other %s names of this file to check for a duplicate (%s): rename refused, nothing was changed' % (cls, str(x)[:80]))
     cat = mine[0].get('m_categoryId'); new = _nk(o['value'])
     for k, v in recs.items():
         f = v.get('fields', {})
         if k[1] != cls or k[0] == o['eid'] or (cls == 'FamSymSurrogate' and f.get('m_categoryId') != cat): continue
-        if _nk(str(f.get('m_name', ''))) == new:
+        if _nk(str(name(f) or '')) == new:
             raise EditError('a %s named %r already exists (element %d): Revit does not allow duplicate type or family names; nothing was changed' % (cls, o['value'], k[0]))
 
 
