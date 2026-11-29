@@ -26,6 +26,10 @@ WL = os.path.expanduser('~/rvt-research/write-lab'); HERE = os.path.dirname(os.p
 def refuse(msg): sys.exit('REFUSED: %s; nothing written' % msg)
 import signal as _sig      # c3x-opusdiag 11-28: a SIGTERM (timeout, service stop) skipped the finally clause and left the dupown_* build dir behind
 _sig.signal(_sig.SIGTERM, lambda *_: refuse('interrupted (SIGTERM)'))
+def _pdeath():      # c3x-opusdiag 11-29 (queue 90): after kill -9 of this tool its build steps ran on as orphans (still writing the dupown_ dir 125 s later); the kernel now kills each step when we die
+    import ctypes; ctypes.CDLL(None, use_errno=True).prctl(1, 9)      # PR_SET_PDEATHSIG = SIGKILL
+    if os.getppid() == 1: os._exit(1)      # parent already gone before prctl took effect
+def _run(*k, **kw): return subprocess.run(*k, preexec_fn=_pdeath, **kw)
 ap = argparse.ArgumentParser(); ap.add_argument('seed'); ap.add_argument('out'); ap.add_argument('eid', type=int); ap.add_argument('name')
 ap.add_argument('--first-id', type=int); a = ap.parse_args()
 if os.environ.get('RVTBALLET_DUP_OWNER_TYPE') != '1': refuse('owner-type duplicate is experimental (set RVTBALLET_DUP_OWNER_TYPE=1)')
@@ -98,7 +102,7 @@ try:
     if a.first_id: cmd += ['--first-id', str(a.first_id)]
     if not inplace and not ren26: cmd += ['--allow-no-family']      # family-less type (m_famId=-1): Revit 2025 twin changes no existing element (queue 39); 2024 untested -> refused there
     env = dict(os.environ, WL_2026_RENAME_RECIPE='1', WL_XPART_ANYYEAR='1', WL_CASCADE_ANY_PART='1') if ren26 else None
-    r = subprocess.run(cmd, capture_output=True, text=True, cwd=WL, env=env)
+    r = _run(cmd, capture_output=True, text=True, cwd=WL, env=env)
     if r.returncode or not os.path.exists(s1): refuse('cascade builder: %s' % (r.stdout + r.stderr).strip().splitlines()[-1:])
     nofam = bool(re.search(r'^family none$', r.stdout, re.M))
     # c3x-opusdiag 11-28: the cases74 escape (2025 HVAC: untouched FamilySymbol 55629 of the edited Family lost Height/Width, every offline gate
@@ -126,17 +130,17 @@ try:
         sup = re.search(r'superseding copies \[([^\]]*)\]', r.stdout).group(1).split(','); nids = re.search(r'new ids \[([^\]]*)\]', r.stdout).group(1).split(',')
         s1b = os.path.join(tmp, 's1b.rvt')
         e2 = dict(os.environ, EP_RENAME_NEWEST='1', EP_BUMP_F1_FROM=str(old_ep), EP_DIT_USER='User', EP_DIT_COUNT=str(len(sup) + len(nids)))
-        r1 = subprocess.run([sys.executable, os.path.join(HERE, 'rvt_new_episode.py'), a.seed, s1, s1b], capture_output=True, text=True, env=e2)
+        r1 = _run([sys.executable, os.path.join(HERE, 'rvt_new_episode.py'), a.seed, s1, s1b], capture_output=True, text=True, env=e2)
         m1 = re.search(r'OK EP=(\d+) .* changed=(\d+)', r1.stdout); m2 = re.search(r'renamed %s -> (Partitions/\d+)' % re.escape(newest), r1.stdout)
         if r1.returncode or not m1 or not m2 or not os.path.exists(s1b): refuse('new episode step failed: %s' % (r1.stdout + r1.stderr).strip().splitlines()[-1:])
         if int(m1.group(1)) != new_ep or int(m1.group(2)) != n_old: refuse('new episode step: EP %s changed %s, expected %d and %d' % (m1.group(1), m1.group(2), new_ep, n_old))
         s1, newest = s1b, m2.group(1)
-      r2 = subprocess.run([sys.executable, os.path.join(WL, 'exp_rowbump.py'), s1, s2, '--id', str(fam), '--ep', str(ep), '--part', newest], capture_output=True, text=True, cwd=WL)
+      r2 = _run([sys.executable, os.path.join(WL, 'exp_rowbump.py'), s1, s2, '--id', str(fam), '--ep', str(ep), '--part', newest], capture_output=True, text=True, cwd=WL)
       if r2.returncode or not os.path.exists(s2) or 'row before' not in r2.stdout: refuse('Family row update failed: %s' % (r2.stdout + r2.stderr).strip().splitlines()[-1:])
     import rvt_parents_check as _pc
     bad = _pc.check(a.seed, s2)[1]
     if bad: refuse('new element header parents invalid (%s)' % '; '.join('%d: %s' % b for b in bad[:3]))
-    v = subprocess.run([sys.executable, os.path.join(WL, 'vcheck.py'), '--seed', a.seed, s2] + vargs, capture_output=True, text=True, cwd=WL)
+    v = _run([sys.executable, os.path.join(WL, 'vcheck.py'), '--seed', a.seed, s2] + vargs, capture_output=True, text=True, cwd=WL)
     if 'RESULT PASS' not in v.stdout: refuse('offline validator: %s' % [l for l in v.stdout.splitlines() if l.startswith(('FAIL', 'RESULT'))][:4])
     sys.path[:0] = [os.path.expanduser('~/rvt-research')]; os.environ['RVT_GEOM'] = '1'
     import rvt_geometry as G
