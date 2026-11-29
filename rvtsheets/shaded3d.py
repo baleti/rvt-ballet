@@ -74,6 +74,7 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
     g_ = np.full(len(shade), 1.0) * np.asarray(gain, float)
     if plan and soft is not None and os.environ.get('RVT_PLAN_SOFTGAIN'): g_ = np.where(np.asarray(soft, bool), float(os.environ['RVT_PLAN_SOFTGAIN']), g_)      # terrain: its own gain
     col = np.clip(colors * (shade * g_)[:, None], 0, 255).astype(np.uint8)
+    if flat: col = np.clip(colors, 0, 255).astype(np.uint8)          # Consistent Colors: material colour on every face, no light
     _dbg = os.environ.get('RVT_SHADE_DEBUG')      # analysis aid: 'normal' paints the (viewer-facing) unit normal as colour, 'flat' the unshaded base colour
     if _dbg == 'normal': col = np.clip((n + 1) * 127.5, 0, 255).astype(np.uint8)
     elif _dbg == 'camnormal':      # camera-space unit normal facing the viewer along fwd (r, u, toward-eye) as colour
@@ -465,7 +466,10 @@ def section_image(drawer, vid, width_px=2400, max_tris=2_000_000):
     half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2); ctr = ((b[0][0] + b[0][1]) / 2, (b[1][0] + b[1][1]) / 2)
     eye = O + Zs * (float(((T - O) @ Zs).max()) + 10.0)
     sky_, lin_ = section_sky(drawer, vid)
-    png, w, h = render(T, C, A, eye, X, Y, Z, None, None, width_px, False, ortho_half=half, centre=ctr,
+    flat_ = ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces') == 7 and os.environ.get('RVT_SECTION_FLAT7', '1') == '1'
+    # display style 7 = Consistent Colors: every face in its material colour, unlit (2022 rst_basic S201 'Longitudinal Section': Revit 247 / 127 on steel /
+    # stud faces where our headlight printed 214 / 111)
+    png, w, h = render(T, C, A, eye, X, Y, Z, None, None, width_px, False, ortho_half=half, centre=ctr, flat=flat_,
                        sky=sky_, horizon=lin_, gain=float(os.environ.get('RVT_SECTION_GAIN', '1.0')),
                        sun=tuple(-Z))                                  # headlight: faces towards the viewer keep the exact material colour (Revit's PDF fills Snowdon steel (72,36,33) flat)
     return png, w, h, (ctr[0] - abs(half[0]), ctr[1] - abs(half[1]), ctr[0] + abs(half[0]), ctr[1] + abs(half[1]))
