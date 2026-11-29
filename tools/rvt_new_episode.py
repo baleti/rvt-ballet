@@ -23,8 +23,25 @@ def _top_nelem(x):
         k = (rest[1], rest[4])
         if best is None or k > best[0]: best = (k, rest[5])
     return best[1]
+def _multi26_guard(before):
+    """c3x-opusdiag 2026-11-29 (queue 101): on Revit 2026 seeds with several partition streams only the full rename-up set
+    (EP_RENAME_NEWEST=1 + EP_BUMP_F1_FROM) on a seed with 3+ partitions has opened (VM cases94/95, Electrical). Every partial set is
+    CorruptModel (VM cases103: rename only, bump without rename, rename without bump, plain) and the full set on a 2-partition seed
+    gives 107 unusable families (VM cases97/102, Facades). Refuse those before writing anything; EP_LAB_UNSAFE=1 for VM ablations only."""
+    if os.environ.get('EP_LAB_UNSAFE') == '1': return
+    import cfb, re
+    S = cfb.CFB(open(before, 'rb').read()).streams()
+    m = re.search(r'(20[12]\d)', bytes(S['BasicFileInfo'].data).decode('utf-16le', 'ignore')) if 'BasicFileInfo' in S else None
+    if m is None: sys.exit('REFUSED: cannot read the Revit version of BEFORE (BasicFileInfo)')
+    np_ = sum(1 for n in S if n.startswith('Partitions/'))
+    if int(m.group(1)) < 2026 or np_ <= 1: return
+    if not (os.environ.get('EP_RENAME_NEWEST') == '1' and os.environ.get('EP_BUMP_F1_FROM')):
+        sys.exit('REFUSED: Revit 2026 file with %d partition streams: only the full rename-up set (EP_RENAME_NEWEST=1 + EP_BUMP_F1_FROM) has opened in Revit; partial sets were CorruptModel (VM cases103)' % np_)
+    if np_ == 2:
+        sys.exit('REFUSED: Revit 2026 file with 2 partition streams: Revit merges them on save; the rename-up layout opened with 107 unusable families (VM cases97/102)')
 def main(before, edited, out):
     if os.path.realpath(out) in (os.path.realpath(before), os.path.realpath(edited)): sys.exit('REFUSED: output equals an input')
+    _multi26_guard(before)
     dit0 = adiff.graw(before, 'Global/DocumentIncrementTable')
     EP = D.top_epb(dit0)
     et0 = adiff.graw(before, 'Global/ElemTable'); n0 = struct.unpack_from('<I', et0, 2)[0]
