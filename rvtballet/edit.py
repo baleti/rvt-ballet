@@ -1277,9 +1277,23 @@ def _move_roof(ed, o):
     pt = g.pt
     for h in _co:
         if h in getattr(ed, 'ex_hdr', {}): raise EditError('roof %d: hosted element %d already edited in this save; refused, nothing changed' % (eid, h))
+        _comove_guard(ed, eid, h)
         ed.move(h, d[0], d[1], 0.0)      # d, not o: o is reused as an offset in the zone loop above
     MOVE_EXTRA.extend([s, sp] + lines + dims + _co)
     for st, ln, z in zones: g.edits = getattr(g, 'edits', []) + [(st + ln + 0.25, lambda st=st, ln=ln, z=z: pt.replace(st, ln, z))]      # same length: the next record's A link is unchanged
+
+
+def _comove_guard(ed, host, h):
+    """c7x-opusmoves: the roof co-move twins (c7rfmv2021/2022/2023) witness only a FREE hosted instance: not pinned, not a group/array member,
+    same partition as the roof, and referenced by nothing but its host. Anything else (a tag or dimension on the skylight, a pinned or grouped
+    instance) would be moved without its dependents or against Revit's own rules: refused, nothing changed."""
+    if _is_pinned(ed, h): raise EditError('roof %d: hosted instance %d is pinned (Element.m_locked); its co-move is not witnessed; refused, nothing changed' % (host, h))
+    try: gm = _field64(ed, h, 'GroupMembership.m_groupId')
+    except (IndexError, KeyError, StopIteration): gm = None
+    if gm is not None and not _noid(gm): raise EditError('roof %d: hosted instance %d is a member of group/array %d; refused, nothing changed' % (host, h, gm))
+    if ed.g.e.trace(h)[0] != ed.g.pn: raise EditError('roof %d: hosted instance %d lives in another partition; refused, nothing changed' % (host, h))
+    dep = set(ed.dependents(h)) - {host}
+    if dep: raise EditError('roof %d: hosted instance %d is referenced by %s (tags, dimensions, ...): their co-move is not witnessed; refused, nothing changed' % (host, h, sorted(dep)[:3]))
 
 
 def _move_group(ed, o):
