@@ -255,6 +255,9 @@ def rebuild(dr_, f, v, prims, vd=None):
                     if tn_:
                         t = dict(tmpl); t.update({'text': tn_, 'origin': [cx / FT, (bb_[1] + bb_[2]) / 2 + py / FT], 'x': [0.0, 1.0], 'halign': 1 if os.environ.get('RVT_GCS_LABELMID', '1') == '1' else 2, 'valign': 1, 'anchor': True, 'elem': cid, 'cat': None, 'part': 'typelabel',
                                                   'size': tmpl['size'] * float(os.environ.get('RVT_GCS_LABELK', '1.25'))})
+                        # across, Revit sets the label LEFT of the member: its centre a constant 1.62 x the label size off the member line (2023 S-2.6,
+                        # 150 dpi, 5 cells: 28.5 .. 29 px = 4.87 mm for a 3.0 mm label; bottom edge on the member, valign 2, was rejected: P .947 -> .919). Default 0: dx 1.62 fits cells x 1600-2900 but costs cells x 700-1300 and y 1100+ (S-2.6 P .947 -> .922)
+                        t['origin'] = [t['origin'][0] - float(os.environ.get('RVT_GCS_LABELDX', '0')) * t['size'], t['origin'][1]]
                         t.pop('layer', None); t['layer'] = 'text'; out.append(t)
                 if wide and bb_:
                     x0_, x1_ = cx / FT - bb_[0] / 2, cx / FT + bb_[0] / 2; y0_, y1_ = bb_[1] + py / FT, bb_[2] + py / FT
