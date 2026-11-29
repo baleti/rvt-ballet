@@ -442,6 +442,18 @@ def pot_points(rec):
 ANNO_FILTER_CLASSES = ('Section', 'LinearDimString', 'SpotElevation', 'InteriorElev', 'IndependentTag', 'BeamSystemTag', 'SpanDirectionSymbol', 'RoomTag', 'SpaceTag', 'AreaTag')
 
 
+FRAMEGATE3D_FLAGS = tuple(int(x, 16) for x in os.environ.get('RVT_FRAMEGATE3D_FLAGS', '1088004,1088204,10880e0,9088104').split(','))
+
+
+def framing_symbolic_3d_hidden(v, cls, cid, flags):
+    """wireframe / hidden-line 3D views (m_surfaces 1 / 2) show structural framing and columns by their solids only: the family's stick,
+    hidden-face and frame curves (flags 0x1088004 / 0x1088204 / 0x10880e0 / 0x9088104) are not printed (Snowdon 2024 S000 cover, hidden line:
+    dashed black beam lines, P .875 -> .950, R .990 -> .988). Shaded 3D keeps them (rst_basic S001 'Structure (Complete)', Realistic: skipping cost
+    R .972 -> .925 in that viewport). RVT_FRAMEGATE3D=0 off, RVT_FRAMEGATE3D_FLAGS (hex list) the flag set"""
+    return (v.get('kind') == '3d' and cls == 'FamilyInstance' and cid in (-2001320, -2001330) and (flags or 0) in FRAMEGATE3D_FLAGS
+            and ((v.get('display') or {}).get('m_model') or {}).get('m_surfaces') in (1, 2) and os.environ.get('RVT_FRAMEGATE3D', '1') == '1')
+
+
 class ViewDrawer:
     def __init__(self, dec, doc, vis=None):
         self.dec = dec; self.doc = doc; self.f = dec.f
@@ -1027,7 +1039,7 @@ class ViewDrawer:
                         if part.geom_type == 'LineString' and len(part.coords) > 1:
                             prims.append({'t': 'line', 'pts': [list(q) for q in part.coords], 'style': st, 'elem': eid, 'layer': lay})
                     continue
-                if v['kind'] == '3d' and not anno and info['cls'] == 'FamilyInstance' and cid in (-2001320, -2001330) and (c.get('flags') or 0) in (0x1088004, 0x1088204, 0x10880e0, 0x9088104) and os.environ.get('RVT_FRAMEGATE3D', '1') == '1':
+                if not anno and framing_symbolic_3d_hidden(v, info['cls'], cid, c.get('flags')):
                     self.stats['framing_symbolic_3d_skipped'] += 1; continue      # 3D views show framing / columns by their solids only: the family's stick, hidden-face and frame lines (Snowdon 2024 S000 cover: dashed black beam lines Revit does not print)
                 if os.environ.get('RVT_FRAMEGATE', '1') == '1' and self._rvt22() and (v['kind'] == 'section' or (v['kind'] == 'plan' and v.get('discipline') != 2)) and cid == -2001320 and (c.get('flags') or 0) in (0x1088004, 0x1088204, 0x10880e0) and ((v.get('display') or {}).get('m_model') or {}).get('m_showHiddenLinesVal') != 2:
                     self.stats['framing_hidden_style_skipped'] += 1; continue      # the family's hidden-line geometry (S-BEAM-HDLN in Revit's DXF) is only drawn when the view shows hidden lines (m_showHiddenLinesVal 2: Snowdon Longitudinal); Cross Section P .837 -> .958
