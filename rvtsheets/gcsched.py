@@ -267,6 +267,10 @@ def rebuild(dr_, f, v, prims, vd=None):
                 if col_:        # the column's profile (smaller horizontal extent of its solid, base to top) carries its material surface pattern colour (Revit DXF: one S-COLS HATCH per column; HSS tubes are hollow rings, not filled here)
                     x0_, x1_ = cx / FT - bb_[0] / 2, cx / FT + bb_[0] / 2; y0_, y1_ = bb_[1] + py / FT, bb_[2] + py / FT
                     out.append({'t': 'fill', 'loops': [[[x0_, y0_], [x1_, y0_], [x1_, y1_], [x0_, y1_]]], 'color': col_, 'elem': cid, 'layer': 'surface_fill'})
+                if wide and bb_ and os.environ.get('RVT_GCS_NOCENTRE', '0') == '1':
+                    # Revit draws a boxed member (concrete 450 cells of 2023 S-2.6) as the box only: the narrow stored line inside it
+                    # (a 1 px centre line at 150 dpi, under a quarter of the box width) is not on its PDF
+                    ps = [p_ for p_ in ps if not _xs(p_) or max(_xs(p_)) - min(_xs(p_)) >= 0.25 * bb_[0]]
                 for p in ps:
                     q = _translate(p, cx / FT - mx, py / FT)
                     if isinstance(q.get('style'), dict): q['style'] = dict(q['style'], w=min(q['style'].get('w', 0.18), 0.18))        # Revit's S-COLS lines are the thin default weight
