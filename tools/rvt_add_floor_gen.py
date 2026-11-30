@@ -32,6 +32,31 @@ if _y != '2024':      # fitted offsets are only valid on blobs of the length the
     _fit = genlib2._floorfit()
     _bad = [(r + '.' + k, len(FT.T[r][k]), _fit[r + '.' + k].get('len')) for r in genlib2.FLOOR_ROLES for k in ('hdr', 'rec', 'item') if _fit.get(r + '.' + k, {}).get('len') not in (None, len(FT.T[r][k]))]
     if _bad or any('len' not in v for v in _fit.values()): raise SystemExit('REFUSED: template floor records differ in length from the ones the %s fit was made on (%s); nothing written' % (_y, _bad[:3] or 'fit without lengths'))
+# c1x-rvtadd 2026-11-30 (item 224): identity self-check. Rebuilding the TEMPLATE's own rectangle from the fit must reproduce the template records (VM pair nf224b: a
+# portrait 5x20 Revit floor on Snowdon Electrical 2024 differs from the landscape floors12 fit in the span-arrow values (W-based, not D-based) and in the Floor item layout; the
+# fit then wrote wrong values at fixed offsets and the floor read Area 0 in Revit). If the fit cannot reproduce its own template, refuse instead of writing a wrong floor.
+def _identity_check():
+    import json as _j
+    _hl = {x[0]: x for x in FT.T['fl']['hlog']}
+    _mm = struct.unpack_from('<6d', FT.T['fl']['hdr'], _hl['Outline.m_minmax'][1])
+    _r = genlib2.make_floor(g, FT, list(FT.ids), _mm[0], _mm[1], _mm[3] - _mm[0], _mm[4] - _mm[1])
+    _fit = genlib2._floorfit(); _bad = []
+    for _role, (_hd, _rc, _it, _n, _row) in zip(genlib2.FLOOR_ROLES, _r):
+        for _k, _out in (('hdr', _hd), ('rec', _rc), ('item', _it)):
+            _t = FT.T[_role][_k]
+            if len(_t) != len(_out): _bad.append(_role + '.' + _k + ' len'); continue
+            _ok = {o for off in _fit.get(_role + '.' + _k, {}).get('found', {}) for o in range(int(off), int(off) + 8)}
+            _stamp = set(range(8, 12)) if _k == 'item' else set(range(12, 16)) if _k == 'rec' else set()
+            for _p in range(len(_t)):
+                if _t[_p] == _out[_p] or _p in _stamp: continue
+                if _p in _ok:
+                    _o = max(o for o in range(int(_p) - 7, int(_p) + 1) if str(o) in _fit[_role + '.' + _k]['found'])
+                    _a, _b = struct.unpack_from('<d', _t, _o)[0], struct.unpack_from('<d', _out, _o)[0]
+                    if abs(_a - _b) <= 1e-6 * max(1.0, abs(_a)): continue
+                _bad.append(_role + '.' + _k + '@' + str(_p)); break
+    return _bad
+_idc = _identity_check()
+if _idc: raise SystemExit('REFUSED: the floor fit does not reproduce the template floor from its own rectangle (%d record parts differ, e.g. %s); the template floor has a different shape or layout than the fit (portrait vs landscape?). Nothing written' % (len(_idc), _idc[:4]))
 _pr = _lg.phase_swap_refusal([FT.T[r][k] for r in FT.T for k in ('hdr', 'rec', 'item')], lambda i: G2.template(i)['cls'] if i in G2.e.m.ids else None, W=g.W)
 if _pr: raise SystemExit(_pr)      # c4x-opusadds 2026-11-29 (queue 58): make_floor's setphase would rewrite a foreign id 7019
 cls = [G2.template(i)['cls'] for i in new]
