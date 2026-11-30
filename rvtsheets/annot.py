@@ -90,6 +90,20 @@ def label_str(v):
 DIM_TXT_OFF = 0.0 if os.environ.get('RVT_TEXTBASE', '1') == '1' else 0.3      # dimension text sits on the dimension line: its bottom-aligned baseline is the descent above (Revit PDF: baseline 0.227 em above the line)
 
 
+def seg_text_offset(sg, d, n):
+    """dragged text of a dimension segment: m_offset = (along the dimension line, across it) in model feet from the default text position
+    (Revit 2024 PDF Snowdon Structural S600, 1:4 drafting view: '1 1/2" Min' (-0.178, 0.107) ft = 13.6 / 8.1 mm paper, '3" Min' (0, 0.087) =
+    18.8 pt, our texts sat at the default spot). RVT_DIM_SEGOFF=0: ignored (old)."""
+    if os.environ.get('RVT_DIM_SEGOFF', '1') != '1': return np.zeros(2)
+    off = sg.get('m_offset') if isinstance(sg, dict) else None
+    try:
+        a, b = float(off[0]), float(off[1])
+    except Exception:
+        return np.zeros(2)
+    if abs(a) > 50 or abs(b) > 50: return np.zeros(2)
+    return a * np.asarray(d, float)[:2] + b * np.asarray(n, float)[:2]
+
+
 class Annotations:
     def __init__(self, drawer):
         self.d = drawer; self.f = drawer.f; self.doc = drawer.doc
@@ -541,6 +555,7 @@ class Annotations:
             if eq: txt = tf.get('m_equalityText') or 'EQ'
             org = sg.get('m_origin')
             pos = P(org) if org and any(org) else o + d * (ts[i] + ts[i + 1]) / 2
+            pos = pos + seg_text_offset(sg, d, n)
             if os.environ.get('RVT_DIMDBG'): print('DIM', eid, i, 'org', org, 'flags', fl.get('m_flags'), 'segkeys', {k: v for k, v in sg.items() if k != 'm_values'}, 'o', o.tolist(), 'd', d.tolist(), 'pos', pos.tolist(), file=sys.stderr)
             out.append({'t': 'text', 'text': txt, 'origin': (pos + np.array([-d_txt[1], d_txt[0]]) * (size * DIM_TXT_OFF + toff)).tolist(), 'x': d_txt.tolist(), 'size': size,
                         'font': font.get('name') or 'Arial', 'bold': bool(la.get('m_bBold')), 'italic': bool(la.get('m_bItalic')), 'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text'})
