@@ -2224,7 +2224,7 @@ def _check_family_rename(ed, src, o):
     if len(fam) != 1 or any(k[0] == o['eid'] and k[1] != 'Family' for k in recs): raise EditError('element %d is not a loadable family (FamilyBase.m_name renames families only): nothing was changed' % o['eid'])
     f = fam[0]; old = f.get('m_name')
     if not isinstance(old, str) or not old: raise EditError('family %d has no readable name: rename refused, nothing was changed' % o['eid'])
-    if str(f.get('m_inPlace')) != '0' or str(f.get('m_bAdHoc')) != '0': raise EditError('family %d is an in-place or ad-hoc family: renaming it is not supported, nothing was changed' % o['eid'])
+    if str(f.get('m_inPlace')) != '0' or ('m_bAdHoc' in f and str(f.get('m_bAdHoc')) != '0') or ('m_bAdHoc' not in f and 'm_classificationDescription' not in f): raise EditError('family %d is an in-place or ad-hoc family: renaming it is not supported, nothing was changed' % o['eid'])
     ps = str(f.get('m_surrogateId', 'None'))
     if ps in _NONE_EIDS or not ps.startswith('EID('): raise EditError('family %d has no surrogate record: rename not supported (every proven family has one), nothing was changed' % o['eid'])
     sid = int(ps[4:-1]); me = 'EID(%d)' % o['eid']
