@@ -26,7 +26,7 @@ _gone = set(g.e.m.ids) - set(G2.e.m.ids)
 _warn = {i for i in new if G2.template(i)['cls'] == 'PostedWarningElem'} | {i for i in _gone if g.template(i)['cls'] == 'PostedWarningElem'}
 new = [i for i in new if i not in _warn]; _gone -= _warn
 if _gone: raise AssertionError('BASE is not the template project: %d base ids missing from template (e.g. %s)' % (len(_gone), sorted(_gone)[:3]))
-if len(new) != 8: raise AssertionError('template has %d extra elements, expected 8' % len(new))
+if len(new) != 8: raise AssertionError('template has %d extra elements, expected 8%s' % (len(new), ' (TEMPLATE must be a Revit-saved copy of BASE with exactly one floor added; a chained add, or BASE passed as TEMPLATE, is not supported)' if not new else ''))
 FT = genlib2.FloorTpl(G2, new)
 if _y != '2024':      # fitted offsets are only valid on blobs of the length they were fitted on
     _fit = genlib2._floorfit()
