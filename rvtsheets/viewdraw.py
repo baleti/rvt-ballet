@@ -1352,6 +1352,8 @@ class ViewDrawer:
         caps = []; cap_eids_ = []
         # cut regions
         if cut_w is not None:
+            from . import shaded3d as _sh3_
+            _shaded_sect_ = _sh3_.is_shaded_section(v)      # shaded sections draw their cut floors in the shaded image (rme E101 risers, m_surfaces 4): no mid-height line
             for eid, cid, T2, uvw, fid, gs, ov in clipped:
                 if cid == -2003500 and v['kind'] in ('section', 'plan') and os.environ.get('RVT_STACKCUT', '0') == '0': continue      # stacked-wall parents duplicate their child walls: their cut outlines are not drawn (Commercial Typ. Parapet precision .688 -> .966, Typ. Wall at Grade .621 -> .804; plans: Level 1 .933 -> .988, plan 36 .757 -> .953, Mezzanine .943 -> .984)
                 if cid in (DUCT_CAT, DUCT_FITTING_CAT, FLEX_DUCT_CAT) and v['kind'] in ('plan', 'section') and (ov.get('detail_level') or ev.get('detail_level') or 2) == 1 \
@@ -1419,7 +1421,7 @@ class ViewDrawer:
                 prim = {'t': 'cut', 'loops': loops2, 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in segs], 'style': st, 'elem': eid, 'cat': cid, 'layer': 'cut'}
                 self._mep_floor_mid = False
                 fill = self.cut_fill(eid, cid, gs, ov, ev.get('detail_level') or 2)
-                if self._mep_floor_mid and closed2 and os.environ.get('RVT_MEP_FLOOR_MID', '0') == '1':
+                if self._mep_floor_mid and closed2 and os.environ.get('RVT_MEP_FLOOR_MID', '0') == '1' and not _shaded_sect_:
                     # MEP coarse sections (floor coarse fill not drawn): Revit 2022 / 2023 PDF rme_basic E301 view 503820 (5 floors) and S545964 (2 floors) print each
                     # cut floor's outline halftone (170, cut pen) and one black line at the mid-height of its cut region, across its length, twice the cut pen width
                     # (EMPIRICAL width: 1.0 vs 0.5 mm at 1:50)
