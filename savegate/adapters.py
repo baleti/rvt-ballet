@@ -805,13 +805,15 @@ def _rvt_cd_partition_link(S):
     return []
 
 def _ecc_last_shape_ok(N):
-    """c5x-opusupgrade 2026-11-30: the last ECC page of a paged stream (N bytes, ecc.params(N) = (d, u, L)) is a shape Revit writes:
-    u == 65, or odd u > 65 with L == 2**d - 1. Revit-written: 988 of 988 last pages valid (Partitions/Global/Formats, 224 corpus + sample
-    files 2017-2026). VM-judged outputs on disk: 18 with an invalid shape, all FAIL (Revit 2022/2023 CorruptModel); 416 PASS, all valid.
-    Single variable (Revit 2023, one partition member resized): invalid shape FAIL whether the member shrank (-6, -1801 B) or grew (+5000 B),
-    valid shape PASS (-101, -1001, +5, +500 B)."""
-    import ecc
-    p = ecc.params(N)
+    """c5x-opusupgrade 2026-11-30: the last ECC page of a paged stream has a size Revit writes (rvtw.last_shape_ok): ecc.params(N)=(d,u,L)
+    with odd u>65 and L==2^d-1, or u==65 and N one of Revit's least-parity choices (where a cheaper d exists for the same data, e.g.
+    N=5030 (11,65,619) vs Revit's 5047 (9,79,511), Revit never writes it). Revit-written: 988 of 988 last pages accepted (Partitions/
+    Global/Formats, 224 corpus + sample files 2017-2026). Revit 2022/2023 VM, single variable: every other size tried is CorruptModel
+    (shrink, grow and same-shape N=5030 alike); 17 of 17 PASS sizes accepted."""
+    import ecc, rvtw
+    f = getattr(rvtw, 'last_shape_ok', None)
+    if f is not None: return f(N)
+    p = ecc.params(N)      # older rvt-research: the coarser shape rule
     if not p: return False
     d, u, L = p
     return u == 65 or (u % 2 == 1 and u > 65 and L == (1 << d) - 1)

@@ -10,8 +10,10 @@ F = (glob.glob(os.path.expanduser('~/rvt-research/corpus/2023/*rst_basic_sample_
 pytestmark = pytest.mark.skipif(not os.path.exists(F), reason='no rst_basic 2023 sample')
 
 def test_shape_rule_values():
-    # VM verdicts (Revit 2023): invalid shapes FAILed, Revit's own sizes PASSed
-    for N in (8652, 6856, 13654, 6848, 5027): assert not adapters._ecc_last_shape_ok(N), (N, ecc.params(N))
+    # accepted: sizes that PASSed in the Revit 2023 VM, plus 5047 = Revit's own choice where we had written 5030
+    for N in (7654, 8654, 1601, 10977, 13764, 59619, 5047): assert adapters._ecc_last_shape_ok(N), N
+    # refused: sizes that FAILed (5030 = (11,65,619) looks like a valid shape, but Revit writes 5047 (9,79,511) for that data)
+    for N in (8652, 6856, 13654, 6848, 5027, 5030): assert not adapters._ecc_last_shape_ok(N), (N, ecc.params(N))
 
 def _rebuild_last(N_of):
     b = open(F, 'rb').read(); c = cfb.CFB(b)
