@@ -11,6 +11,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research'), HERE, os.path.join(HERE, '..')]; os.environ['RVT_GEOM'] = '1'
 import rvtgen, genlib, rvt_level_latest_patch as P, rvt_layout_guard as LG, rvt_name_guard, rvtballet.fastquery as FQ
 base, out, name, z = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
+import math as _m      # c4x-opusadds 2026-11-30 (queue 123): NaN/inf/far values were parsed with float() and used unchecked (NaN also passes 'abs(a - b) > tol' tests)
+if not all(_m.isfinite(v) and abs(v) <= 105600 for v in (z,)): raise SystemExit('REFUSED: level elevation must be finite and within 20 miles (105600 ft) of the origin; nothing written')
 LG.require_year(base, ('2020', '2021', '2022', '2023'), '4-byte level ADD')
 rvt_name_guard.require_free(base, 'levels', name)
 L = FQ.levels_grids(base)['levels']; lv = sorted(x['id'] for x in L); names = [x['name'] for x in L]

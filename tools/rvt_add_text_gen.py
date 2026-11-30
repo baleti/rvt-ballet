@@ -35,6 +35,8 @@ def make_textnote(g,T,nid,x,y,text,width_per_char=0.121751968503937/18,z=0.0):
     return bytes(hdr),bytes(rec),bytes(item)
 
 base, tf, tid, x, y, text, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), float(sys.argv[4]), float(sys.argv[5]), sys.argv[6], sys.argv[7]
+import math as _m      # c4x-opusadds 2026-11-30 (queue 123): NaN/inf/far values were parsed with float() and used unchecked (NaN also passes 'abs(a - b) > tol' tests)
+if not all(_m.isfinite(v) and abs(v) <= 105600 for v in (x, y)): raise SystemExit('REFUSED: text position must be finite and within 20 miles (105600 ft) of the origin; nothing written')
 if not text.strip(): raise SystemExit('REFUSED: blank text note (zero-width note; Revit deletes or rejects it); nothing written')      # c4x-opusadds 2026-11-24: '' and '   ' passed the printable-ASCII check
 import rvt_layout_guard as _lg0; _lg0.require_year(base, ('2024', '2025', '2026'), 'text ADD')
 g = rvtgen.Gen(base); T = rvtgen.Gen(tf).template(tid); g.itag = T['item'][8 + 8:8 + 10]

@@ -7,6 +7,8 @@ sys.excepthook = _refuse_hook
 WL = os.path.expanduser('~/rvt-research/write-lab'); sys.path[:0] = [WL, os.path.expanduser('~/rvt-research'), os.path.dirname(os.path.abspath(__file__))]; os.environ['RVT_GEOM'] = '1'
 import rvtgen, genlib, rvt_geometry as G, rvt_level_latest_patch as P
 base, out, name, z = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
+import math as _m      # c4x-opusadds 2026-11-30 (queue 123): NaN/inf/far values were parsed with float() and used unchecked (NaN also passes 'abs(a - b) > tol' tests)
+if not all(_m.isfinite(v) and abs(v) <= 105600 for v in (z,)): raise SystemExit('REFUSED: level elevation must be finite and within 20 miles (105600 ft) of the origin; nothing written')
 import rvt_layout_guard as _lg0; _lg0.require_year(base, ('2024', '2025', '2026'), 'level ADD')
 import rvt_name_guard; rvt_name_guard.require_free(base, 'levels', name)
 ix = G.file_geometry_index(base); lv = sorted(e for e, v in ix.items() if str(v) == 'Level')
