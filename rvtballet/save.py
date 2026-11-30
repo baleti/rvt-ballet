@@ -917,6 +917,9 @@ def _pending_core(ss, mid, d, new_bytes, manifest, light=False):
     if dm and cops and 'member_raw_sha256' not in mf and os.environ.get('RVTBALLET_DIGEST_RULE', '1') == '1':      # c2x-rvtsave 107: every other op that declares dirty members (delete, change_type, set_type_num, multi-op, ...) is pinned to the writer's own output too
         from .edit import member_raw_digests
         mf["member_raw_sha256"] = member_raw_digests(nb, dm)
+    if dm and len(cops) == 1 and cops[0].get('op') == 'set_string' and cops[0].get('field') == 'FamilyBase.m_name' and mf.get('member_span_max') and _ed.FAMRENAME_DONE:      # c4x-opusyears 238
+        _w = _famrename_span(d.buf, nb, dm, _ed.FAMRENAME_DONE)
+        if _w: mf['member_span_max'] = max(mf['member_span_max'], _w)
     _declare_bucket0(mf)
     if _ed.VP_UNPLACED and not light:      # c6x-opusyears: the view of a deleted Viewport leaves its sheet; declare it ONLY when its reader change is exactly the sheet readouts going empty
         _g = lambda x: (x.get('params', x) if isinstance(x, dict) else {}); _a, _b = _read_params(d.buf), _read_params(nb); _dl = {int(str(x).replace('el:', '')) for x in deleted}
@@ -933,6 +936,54 @@ def _declare_bucket0(mf):
     if mf.get('member_span_max') and mf.get('dirty_members') and os.environ.get('RVTBALLET_BUCKET0', '1') == '1': mf['modified'] = sorted(set(mf.get('modified', ())) | {'el:0'})
     return mf
 
+
+
+
+def _famrename_span(src_buf, nb, dm, done):
+    """c4x-opusyears 238: a family rename rewrites the family and its surrogate in ONE partition, often far apart (2024 Construction template:
+    167 KB), and the length change re-cuts every member in between, so the gate's one-window span rule refuses it. Prove instead that the
+    dirty partition (all members concatenated) equals the source rebuilt INDEPENDENTLY here: in each of the 2 records the counted UTF-16 name
+    field replaced by the new name, the record length (header and the next record's back-link) and the record's Adler32 restamped, every other
+    byte identical. Only then return a span covering both records (else None: the normal rule stays and refuses)."""
+    import cfb, rvtw, wlpart, struct, zlib, tempfile, shutil
+    from . import edit as _ed
+    if len(done) != 1 or len(dm) != 1: return None
+    _f, old, new = done[0]
+    for pth in (_ed.EL, _ed.WL, os.path.expanduser('~/rvt-research')):
+        if pth not in sys.path: sys.path.insert(0, pth)
+    import rvtedit
+    td = tempfile.mkdtemp(prefix='rvtballet-famspan-'); saved = os.environ.get('PART')
+    try:
+        sp = os.path.join(td, 'a.rvt'); open(sp, 'wb').write(src_buf)
+        os.environ.pop('PART', None); pr = rvtedit.Edit(sp); lp = pr.latest_partition(_f); del pr
+        if lp: os.environ['PART'] = str(lp)
+        e = rvtedit.Edit(sp); W = e.g.e.m.IDW; hs = 12 + W; recs = []
+        sur = [x for x in (_ed.COPAIR_DONE or ()) if x[1] == _f]
+        if len(sur) != 1: return None
+        for eid, fld in ((_f, 'FamilyBase.m_name'), (sur[0][0], 'FamilySurrogateBase.m_name')):
+            pn, i, r, log, q = e.g.e.trace(eid); ent = [l for l in log if l[1] == fld]
+            if len(ent) != 1 or ent[0][4] != old: return None
+            recs.append((pn, i, q, ent[0][2], ent[0][3]))
+        del e
+    except Exception: return None
+    finally:
+        shutil.rmtree(td, ignore_errors=True)
+        if saved is None: os.environ.pop('PART', None)
+        else: os.environ['PART'] = saved
+    pn = recs[0][0]
+    if recs[1][0] != pn or pn not in dm: return None
+    a, b = cfb.CFB(src_buf).streams(), cfb.CFB(nb).streams()
+    A = b''.join(bytes(m['raw']) for m in wlpart.Partition(rvtw.Stream(a[pn].data)).mem); B = b''.join(bytes(m['raw']) for m in wlpart.Partition(rvtw.Stream(b[pn].data)).mem)
+    X = bytearray(A); nm = rvtedit._u16(new); om = rvtedit._u16(old)
+    for _p, i, q, f0, f1 in sorted(recs, key=lambda t: -t[1]):
+        if bytes(A[f0:f1]) != om or not (i < f0 < f1 <= q): return None
+        rec = bytearray(A[i:q]); rec[f0 - i:f1 - i] = nm; L = len(rec) - hs
+        if struct.unpack_from('<I', A, i + 4 + W + 4)[0] != q - i - hs or struct.unpack_from('<I', A, q)[0] != q - i - hs: return None      # the layout this proof assumes must hold in the source
+        struct.pack_into('<I', rec, 4 + W + 4, L); struct.pack_into('<I', rec, 4 + W, zlib.adler32(bytes(rec[4 + W + 8:])) & 0xffffffff)
+        X[i:q + 4] = bytes(rec) + struct.pack('<I', L)
+    if bytes(X) != B: return None
+    lo, hi = min(t[1] for t in recs), max(t[2] for t in recs)
+    return hi - lo + 8192
 
 def _copair_readback(src_buf, nb, done):
     """c4x-opusyears 227: a type rename also rewrites the name of its FamSymSurrogate (Revit renames both: strict twins j208/j210/j213). Declare
