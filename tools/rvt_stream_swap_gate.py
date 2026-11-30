@@ -20,6 +20,11 @@ def judge(label, y):
     try: save.save_as(ss, 'm', src, dest, new_bytes=y, manifest={'modified': []}); print('ACCEPTED', label); os.remove(dest); return True
     except Exception as e: print('refused', label, type(e).__name__, flush=True); return False
 print('control identity rebuild:'); judge('identity', rebuild(None, None) if False else rebuild('\0none', b''))
+if sys.argv[2] == sys.argv[1] or os.environ.get('SELF'):      # same-file mode: replace /Partitions/N with /Partitions/M (N != M), same year
+    parts = sorted(k for k in sa if k.startswith('/Partitions/')); print('partitions', len(parts))
+    for a, m in zip(parts, parts[1:] + parts[:1]):
+        if a != m and data_b.get(m) != ca._read(sa[a]) and judge('%s <- %s' % (a, m), rebuild(a, data_b[m])): bad += 1; print('ESCAPE', a)
+    sa = {}
 for name in sa:
     if name in data_b and data_b[name] != ca._read(sa[name]):
         if judge(name, rebuild(name, data_b[name])): bad += 1; print('ESCAPE', name)
