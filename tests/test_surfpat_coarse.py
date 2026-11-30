@@ -18,3 +18,14 @@ def test_fine_section_and_plans_keep_it(monkeypatch):
 def test_switch_off(monkeypatch):
     monkeypatch.setenv('RVT_SURFPAT_COARSE', '0')
     assert not coarse_no_surfpat({'kind': 'section', 'detail_level': 1}, {})
+
+
+def test_draft_surfpat_3d(monkeypatch):
+    from rvtsheets.viewdraw import draft_surfpat_skip_3d
+    monkeypatch.delenv('RVT_SURFPAT_3D_DRAFT', raising=False)
+    assert draft_surfpat_skip_3d({'target': 0}, '3d')
+    assert draft_surfpat_skip_3d({}, '3d')
+    assert not draft_surfpat_skip_3d({'target': 1}, '3d')   # model patterns stay
+    assert not draft_surfpat_skip_3d({'target': 0}, 'plan')
+    monkeypatch.setenv('RVT_SURFPAT_3D_DRAFT', '1')
+    assert not draft_surfpat_skip_3d({'target': 0}, '3d')

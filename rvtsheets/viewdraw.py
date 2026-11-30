@@ -306,6 +306,14 @@ def halftone_style(st):
     return dict(st, rgb=[int(round(a + (255 - a) * HALFTONE_MIX)) for a in st['rgb']])
 
 
+def draft_surfpat_skip_3d(pat, view_kind):
+    """RVT_SURFPAT_3D_DRAFT (default 0 = skip): a DRAFTING surface pattern is not drawn in a 3D view (2022 rst_basic S202 iso:
+    Revit shows only the shade). ab21 S202 P .908 -> .944 R .946 -> .942: the R loss is Revit flat shade at grey 190-199 where ours
+    is 200-210 (our stipple used to cover it), a separate shade-value gap."""
+    if os.environ.get('RVT_SURFPAT_3D_DRAFT', '0') != '0': return False
+    return pat.get('target', 0) == 0 and view_kind == '3d'
+
+
 def coarse_no_surfpat(v, ov):
     """RVT_SURFPAT_COARSE (default on): a section shown at COARSE detail prints no material surface patterns
     (2022 rst_basic S202: same wall patterned in a fine section, blank in a coarse one; ab21 S202 P .908 -> .920, 0 sheets down)."""
@@ -3528,7 +3536,7 @@ class ViewDrawer:
             if not pat or pat.get('solid'): continue
             # RVT_SURFPAT_3D_DRAFT=0: a DRAFTING surface pattern is not drawn in a 3D view (2022 rst_basic S202 iso 1383083, fine, shaded: walls
             # with 'Sand - Dense' show only their shade in Revit's export, no stipple)
-            if pat.get('target', 0) == 0 and getattr(self, '_view_kind', None) == '3d' and os.environ.get('RVT_SURFPAT_3D_DRAFT', '1') == '0':
+            if draft_surfpat_skip_3d(pat, getattr(self, '_view_kind', None)):
                 self.stats['draft_surfpat_3d_skipped'] += 1; continue
             from shapely.ops import unary_union
             segs = []
