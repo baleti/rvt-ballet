@@ -1076,6 +1076,7 @@ def _delete_roombounding_refuse(ed, eid, cls):
 
 
 ROOMBOUND_MOVE_CLASSES = ('SWall', 'Floor', 'ProfileRoof', 'ExtrusionRoof', 'Ceiling')      # HostObj subclasses carrying HostObj.m_roomBounding
+ROOMBOUND_FI_CATS = {-2000100: 'column', -2001330: 'structural column'}      # c7x-opusmoves q91: family categories with an instance Room Bounding parameter
 
 
 def _move_roombounding_refuse(ed, o, verb):
