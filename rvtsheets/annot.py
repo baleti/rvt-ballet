@@ -1342,7 +1342,16 @@ def _section_visible(P, bs, O, Mv, v, scale):
     cr = crop_rect_uv(v)
     if cr is not None and not extended and max(P[:, 0].max() - cr[2], cr[0] - P[:, 0].min(), P[:, 1].max() - cr[3], cr[1] - P[:, 1].min()) < 3.0 * scale / 96.0:
         return P         # cropped plan whose crop hardly cuts the line (Commercial Level 1, view 32: Revit shows the full line, heads at both ends): unchanged (rule unknown)
-    if cr is not None:
+    ar = None
+    if cr is not None and extended and os.environ.get('RVT_SECTION_ANNOCLIP', '1') == '1':
+        # a line extended to its section's crop width is cut at the plan's annotation crop region (crop + offsets x scale, active or not), not
+        # inside the crop (Snowdon Plumbing P106 roof plans 1:96, offsets 1": Revit's ends at x 102.8 / y -40.2 = crop + 8 ft; ours were
+        # 1.9 ft inside the crop, 31.5 mm of paper short on 18 section lines); RVT_SECTION_ANNOCLIP=0 keeps the inset crop
+        from .datums import Datums
+        ar = Datums.annotation_rect(v, scale)
+    if ar is not None:
+        rects.append(ar)
+    elif cr is not None:
         ins = 0.2375 / 12 * scale
         rects.append((cr[0] + ins, cr[1] + ins, cr[2] - ins, cr[3] - ins))
     # clip against the slab lo <= p.ax <= hi (and the crop rect)

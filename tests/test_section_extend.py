@@ -43,3 +43,23 @@ def test_section_line_category(monkeypatch):
     assert section_line_cat({'categories': {-2000200: {}}}) == -2000200
     monkeypatch.setenv('RVT_SECLINE_CAT', '0')
     assert section_line_cat({'categories': {-2000201: {}}}) == -2000200
+
+
+def _p106_view():
+    # Snowdon Plumbing view R2 (sheet P106, 1:96): crop -128.61 .. 94.78 x -32.21 .. 49.72 ft, annotation offsets 1" each side (inactive)
+    return {'kind': 'plan', 'origin': [0.0, 0.0, 0.0], 'right': [1.0, 0.0, 0.0], 'up': [0.0, 1.0, 0.0],
+            'crop': {'crop_active': 1, 'origin': [0.0, 0.0, 0.0], 'basis': [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+                     'bounds': [[-128.61, 94.78], [-32.21, 49.72]], 'annotation_crop_active': 0, 'annotation_offsets': [1 / 12] * 4}}
+
+
+def test_extended_line_cut_at_annotation_crop(monkeypatch):
+    # P106 section 'Sanitary riser' (front cut -15.67 .. 163.21 at y -11.71, crop width -37.39 .. 154.6): Revit's line ends at x 102.8 =
+    # crop right + 8 ft (offset 1" x 96), not 1.9 ft inside the crop (92.88, 31.5 mm of paper short)
+    bs = {'m_orig': [62.17, 0.0, 0.0], 'm_basis': [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]],
+          'm_boundOffset': [[92.4317, -99.5553], [50.8, -46.0], [2.0, 0.0]], 'm_boundActive': [[1, 1], [1, 1], [1, 0]]}
+    P = np.array([[-15.67, -11.71], [163.21, -11.71]])
+    Q = _section_visible(P, bs, np.zeros(3), np.eye(3), _p106_view(), 96)
+    assert np.allclose(Q, [[-37.3853, -11.71], [102.78, -11.71]], atol=1e-3)
+    monkeypatch.setenv('RVT_SECTION_ANNOCLIP', '0')
+    Q = _section_visible(P, bs, np.zeros(3), np.eye(3), _p106_view(), 96)
+    assert np.allclose(Q[1], [94.78 - 1.9, -11.71], atol=1e-3)
