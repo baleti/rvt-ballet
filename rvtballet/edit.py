@@ -572,6 +572,7 @@ def _move_wall_with_hosted(ed, o):
         parents.append(h)
     for p in parents:
         kids.update(ed._nested_children(ed.g.template(p), p))
+    for _h in parents + sorted(kids): _room_member_refuse(ed, {'eid': _h}, 'move')      # q98b: co-moved door/window storing its room
     if kids - hosted - set(parents): raise EditError('element %d is a wall whose hosted assemblies have sub-components %s not hosted on it: refused, nothing changed' % (eid, sorted(kids - hosted)[:4]))
     ext = _refs_to(ed, hosted | {eid}, hosted | {eid})
     if os.environ.get('RVTBALLET_ENABLE_CURTAINMOVE') == '1': ext = [x for x in ext if x[1] != 'AnalyticalPanel']      # twin mvcw25 (Revit 2025 curtain wall +1 ft x): the AnalyticalPanel record naming the wall/panel is unchanged
@@ -1447,6 +1448,7 @@ def _comove_guard(ed, host, h):
     except (IndexError, KeyError, StopIteration): gm = None
     if gm is not None and not _noid(gm): raise EditError('roof %d: hosted instance %d is a member of group/array %d; refused, nothing changed' % (host, h, gm))
     if ed.g.e.trace(h)[0] != ed.g.pn: raise EditError('roof %d: hosted instance %d lives in another partition; refused, nothing changed' % (host, h))
+    _room_member_refuse(ed, {'eid': h}, 'move')      # q98b: co-moved skylight storing its room
     dep = set(ed.dependents(h)) - {host}
     if dep: raise EditError('roof %d: hosted instance %d is referenced by %s (tags, dimensions, ...): their co-move is not witnessed; refused, nothing changed' % (host, h, sorted(dep)[:3]))
 
@@ -1473,6 +1475,7 @@ def _move_group(ed, o):
     if _gtc == 'Pattern': raise EditError('group %d is a member of array %d (Pattern): Revit re-spaces every array member when one moves (twin opm_grpmv840774), not reproduced; refused, nothing changed' % (eid, gt))      # j98: Snowdon Structural 2024 906358
     if _gtc != 'ElementGroupType': raise EditError('group %d: its group type is not readable; refused, nothing changed' % eid)
     mem = [_eid_val(l[4]) for l in tr[3] if l[1] == 'ElementIdPlusIndex.m_elementId']
+    for _m in mem: _room_member_refuse(ed, {'eid': _m}, 'move')      # q98b: group member storing its room
     if not mem or len(set(mem)) != len(mem) or any(m is None for m in mem): raise EditError('group %d: member list is not the witnessed layout; refused, nothing changed' % eid)
     for m in mem:
         mt = g.e.trace(m)
