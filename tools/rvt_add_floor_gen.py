@@ -15,8 +15,8 @@ if not all(math.isfinite(v) for v in (x0, y0, W, D)) or W < 0.1 or D < 0.1 or ma
     raise SystemExit('REFUSED: floor rectangle must be finite, at least 0.1 ft per side and inside 20 miles (105600 ft) of the origin (got %r); nothing written' % ((x0, y0, W, D),))
 import rvt_layout_guard as _lg
 _y = _lg.year_of(base)
-if _y not in ('2024', '2025') and not (_y == '2026' and os.environ.get('RVT_FLOOR_LAB2026') == '1'):      # c4x-opusadds 2026-11-30 (queue 120): 2026 lab-only until a VM PASS
-    raise AssertionError('floor ADD is only judge-verified for Revit 2024/2025 (this base is %s); nothing written' % _y)
+if _y not in ('2024', '2025', '2026'):      # c4x-opusadds 2026-11-30 (queue 120): 2026 opened after VM PASS (c4x-st26j, Snowdon Structural 2026, 8/8 present, untouched 100%)
+    raise AssertionError('floor ADD is only judge-verified for Revit 2024-2026 (this base is %s); nothing written' % _y)
 genlib2.YEAR = int(_y)      # c4x-opusadds 2026-11-29: per-year fit (files/floorfit_2025.json from a Revit 2025 floors12 witness); the 2024 offsets wrote the bbox over Revit 2025's id slots (VM flp: 5 of 8 dropped)
 g = rvtgen.Gen(base); G2 = rvtgen.Gen(tf)
 new = sorted(set(G2.e.m.ids) - set(g.e.m.ids))

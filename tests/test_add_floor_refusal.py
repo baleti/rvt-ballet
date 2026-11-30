@@ -6,8 +6,10 @@ S = os.path.expanduser('~/rvt-research/corpus/2024/47_Snowdon_Towers_Sample_Site
 class T(unittest.TestCase):
     def test_template_is_base(self): self._run(H, H)
     def test_template_other_project(self): self._run(H, S)
-    def test_year_2026_refused_by_default(self):      # c4x-opusadds 2026-11-30: 2025 is VM-proven now (test_add_floor_2025_fit); 2026 stays refused unless the lab flag RVT_FLOOR_LAB2026=1
-        P = os.path.expanduser('~/rvt-research/corpus/2026/55_Snowdon_Towers_Sample_Structural.rvt'); os.environ.pop('RVT_FLOOR_LAB2026', None); self._run(P, P, 'only judge-verified for Revit 2024')
+    def test_template_is_base_2026(self):      # c4x-opusadds 2026-11-30: 2026 is VM-proven now (test_add_floor_2026_fit); a non-witness template must still refuse
+        P = os.path.expanduser('~/rvt-research/corpus/2026/55_Snowdon_Towers_Sample_Structural.rvt'); self._run(P, P)
+    def test_year_2023_refused(self):
+        P = os.path.expanduser('~/rvt-research/corpus/2023/36_rst_basic_sample_project.rvt'); self._run(P, P, 'only judge-verified for Revit 2024')
     def _run(self, base, tpl, msg='REFUSED'):
         if not (os.path.exists(base) and os.path.exists(tpl)): self.skipTest('sample not present')
         with tempfile.TemporaryDirectory() as d:
