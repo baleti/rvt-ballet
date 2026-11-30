@@ -35,9 +35,21 @@ def check(path, ids, margin=0.5):
     sys.path[:0] = [os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]
     os.environ.setdefault('RVT_GEOM', '1')
     import rvtgen
-    g = rvtgen.Gen(path); out = []
+    g = rvtgen.Gen(path); out = []; gens = {}
+    def tmpl(i):      # the new element may live in a later partition (ADD built there): try each partition before giving up
+        try: return g, g.template(i)
+        except (IndexError, ValueError):
+            for pn in [x for x in g.e.m.parts if x != getattr(g, 'pn', None)]:
+                if pn not in gens:
+                    try: gens[pn] = rvtgen.Gen(path, part=pn)
+                    except TypeError:      # edit-engine Gen takes the partition from $PART
+                        os.environ['PART'] = pn; gens[pn] = rvtgen.Gen(path)
+                try: return gens[pn], gens[pn].template(i)
+                except (IndexError, ValueError): pass
+            raise
     for i in ids:
-        for w, p, b in check_template(g.template(int(i)), g.W, margin): out.append((int(i), w, [round(v, 3) for v in p], [round(v, 3) for v in b]))
+        gi, T = tmpl(int(i))
+        for w, p, b in check_template(T, gi.W, margin): out.append((int(i), w, [round(v, 3) for v in p], [round(v, 3) for v in b]))
     return out
 
 if __name__ == '__main__':
