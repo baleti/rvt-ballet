@@ -45,9 +45,9 @@ def unfinished(directory=None):
         p = os.path.join(d, n)
         try:
             ents = []
-            for line in open(p, encoding='utf-8'):
+            for line in open(p, encoding='utf-8', errors='replace'):
                 try: ents.append(json.loads(line))
                 except ValueError: break   # torn last line from a crash
-        except OSError: continue
+        except (OSError, ValueError): continue   # unreadable/garbage journal: skip, never crash recovery
         if ents and ents[-1].get('kind') != 'closed': out.append((p, ents))
     return out
