@@ -53,8 +53,7 @@ def _revit_u65_sizes():
     tools/rvt_upgrade_lab/pagerule.py, fitted on Revit's Global pages). Cached."""
     global _U65
     if _U65 is None:
-        out=set(); A=sorted(ecc.ALLOWED)
-        for bits in range(0,8*PAGE_PAYLOAD+1):      # bits=0: Revit writes a parity-only last page (N=25, (3,65,3)) in a 2023 witness
+        def choice(bits):
             best=None
             for d in A:
                 Lmax=(1<<d)-1; u=-(-bits//(Lmax-d))
@@ -64,7 +63,14 @@ def _revit_u65_sizes():
                     if L>Lmax: continue
                 if u>255: continue
                 if best is None or d*u<best[0]: best=(d*u,d,u,L)
-            if best and best[2]==65: out.add(-(-best[2]*best[3]//8))
+            return best
+        out=set(); A=sorted(ecc.ALLOWED)
+        for d in A:
+            for L in range(d,1<<d):
+                bits=65*(L-d)      # top of the data-bit range that gives (d,65,L): the other options only get costlier with more bits, so this is
+                if bits>8*PAGE_PAYLOAD: continue      # the one bit count to test (equal to the per-bit brute force, 1881 sizes; bits=0 gives N=25, a parity-only page Revit wrote in a 2023 witness)
+                b=choice(bits)
+                if b and b[1:]==(d,65,L): out.add(-(-65*L//8))
         _U65=out
     return _U65
 
