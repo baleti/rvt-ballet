@@ -669,6 +669,19 @@ HOST_CUT_CLASSES = ('SWall', 'Wall', 'Floor', 'ProfileRoof', 'ExtrusionRoof', 'R
 
 
 def _refuse_hosted_insert(ed, o, what):
+def _refuse_inexact_bbox_rotate(ed, o):
+    """c1x-rvtmatrix 284a (severity 1): a FamilyInstance rotated by an angle that is not a multiple of 90 deg gets a cached bbox derived from the
+    rotated OLD bbox (too big); the Revit twin stores the tight bbox (Facades 2024 834271 rotate 30: extent 2.755x2.164 vs 2.423x2.000 ft, judge1 FAIL).
+    Multiples of 90 permute the axis-aligned box exactly, so only those are accepted. RVTBALLET_ROTATE_ANY_ANGLE=1 is a research bypass."""
+    if os.environ.get('RVTBALLET_ROTATE_ANY_ANGLE') == '1': return
+    try: cls = ed.g.e.trace(o['eid'])[2].get('class')
+    except Exception: cls = None
+    if cls != 'FamilyInstance': return
+    import math
+    r = math.remainder(o['deg'], 90.0)
+    if abs(r) > 1e-9: raise EditError('element %d: rotate by %.6g degrees refused: only multiples of 90 degrees keep the cached bounding box exact (Revit stores the tight box of the rotated geometry, which is not derivable from the old box); nothing was changed' % (o['eid'], o['deg']))
+
+
     """refuse moving/rotating a family instance that is hosted by (cuts) a wall/floor/roof/ceiling on its own. Strict VM twin
     (c3x-opusjudge 2026-11-28, Autodesk Facades 2024, window 802675 +0.5 ft in wall 802674): Revit recomputes the host's cut
     geometry (wall Volume 22.523 -> 22.797, Area 27.03 -> 27.36); our output kept the host at the old values (opening stale).
@@ -1478,6 +1491,7 @@ def _rvtedit_pass(a, b, ops):
                 _refuse_attached(ed, o, 'rotate')
                 _refuse_hosted_insert(ed, o, 'rotate')
                 _refuse_vertical_workplane(ed, o)      # c2x-rvtdiff 2026-11-26: Revit 2022 twin opm_rot22_254131 rolled back the Z rotate of a work-plane-based generic model on a vertical plane ('Can't rotate element into this position'); the writer used to accept it
+                _refuse_inexact_bbox_rotate(ed, o)
                 if any(str(x[1]).startswith('FamInstCurveDriver.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: rotate refused, it is a curve-located family instance (beam / brace: FamInstCurveDriver with its own curve, end joins and cached extents); rotating only its placement frame makes the record inconsistent. Columns and point-located instances are supported' % o['eid'])
                 if ed.g.e.trace(o['eid'])[2].get('class') == 'SWall' and _hosted_on(ed, o['eid']) and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # c1x-opusmoves 2026-11-23: the opt-in isolated-wall rotate accepted Facades 2024 wall 802674, which hosts window 802675 + 4 nested GMs (m_hostId only): they would stay at their old position
                     _h = _hosted_on(ed, o['eid']); raise EditError('element %d is a wall that hosts %d element(s) %s: rotating it would leave them at their old position (Revit rotates hosted doors/windows with their wall; not reproduced); nothing changed' % (o['eid'], len(_h), _h[:4]))
