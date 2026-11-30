@@ -46,12 +46,21 @@ class Stream:
                 out.append(ecc.parity(tail,N_last))
         return b''.join(out)
 
+def last_shape_ok(N):
+    """c5x-opusupgrade 2026-11-30: Revit only writes last ECC pages with u==65, or odd u>65 with L==2^d-1 (988/988 Revit last pages,
+    2017-2026); other shapes are CorruptModel in Revit 2022/2023 (18/18 judged outputs, 7/7 single-variable trials)."""
+    p=ecc.params(N)
+    if not p: return False
+    d,u,L=p
+    return u==65 or (u%2==1 and u>65 and L==(1<<d)-1)
+
 def min_last_page(r):
-    """smallest N whose data capacity >= r bytes"""
+    """smallest N whose data capacity >= r bytes AND whose page shape Revit writes (last_shape_ok); Revit's own partition last pages are
+    exactly this N (c5x-opusupgrade a6/ppage3.py). The old 'smallest capacity' rule picked invalid shapes."""
     N=max(r+8,137)
     while True:
         p=ecc.params(N)
-        if p and ecc.data_capacity(N)>=r: return N
+        if p and ecc.data_capacity(N)>=r and last_shape_ok(N): return N
         N+=1
 
 def members(payload, start):
