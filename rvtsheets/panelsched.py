@@ -224,7 +224,7 @@ def cell_borders(f, rows):
     """{(row, column): (top, bottom, left, right) booleans} from the cells' m_oTableCellStyle border line styles (-1: none, a line style:
     drawn). A cell without a style continues its left neighbour: that cell's top / bottom and its right border on both sides (Snowdon E304:
     header value cells unstyled next to '--L-' labels -> no rules; body Circuit Description / Trip unstyled next to 'LLLL' -> full grid)."""
-    out = {}
+    out = {}; vb = []
     for ri, rw in enumerate(rows):
         prev = None
         for c in sorted(((_u(c) or {}) for c in rw), key=lambda c: int(c.get('m_column') or 0)):
@@ -235,10 +235,19 @@ def cell_borders(f, rows):
                 b = (prev[0], prev[1], prev[3], prev[3]) if prev else None
             else:
                 b = tuple(cs.get(k) is not None and f.eid(cs.get(k)) not in (-1, None) for k in ks)
+            if b is not None and os.environ.get('RVT_PANEL_VMERGE', '1') == '1':
+                ct = c.get('m_coverTop'); cb = c.get('m_coverBottom')
+                try: ct = int(ct or 0); cb = int(cb or 0)
+                except (TypeError, ValueError): ct = cb = 0
+                if ct in (-1, 4294967295): b = (False, b[1], b[2], b[3])      # covered by the cell above (vertical merge): no rule on its top
+                if 0 < cb < 1000:                                              # merged down over cb rows: its bottom rule moves to the last of them
+                    vb.append((ri + cb, ci, b[1])); b = (b[0], False, b[2], b[3])
             if b is not None: out[(ri, ci)] = b
             prev = b
             for j in range(1, _cover(c) + 1):
                 if b is not None: out.setdefault((ri, ci + j), (b[0], b[1], False, b[3]))
+    for r_, c_, bot in vb:                    # Snowdon E301 footer: 'Notes:' row, then one cell spanning two rows (m_coverBottom 1 / m_coverTop -1)
+        if (r_, c_) in out: t_ = out[(r_, c_)]; out[(r_, c_)] = (t_[0], t_[1] or bot, t_[2], t_[3])
     return out
 
 

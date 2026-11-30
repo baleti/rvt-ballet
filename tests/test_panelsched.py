@@ -150,3 +150,20 @@ def test_circuit_zero_phase_load_prints_0_va(monkeypatch):
     monkeypatch.setenv('RVT_PANEL_ZEROVA', '0')
     got = {(r, c): t for r, c, t, ha in panelsched.circuit_cells(circ, 21, heads)}
     assert (0, 5) not in got
+
+
+def test_vertical_merge_moves_bottom_rule(monkeypatch):
+    """Snowdon E301 footer: 'Notes:' (no bottom rule), then a cell merged over two rows (m_coverBottom 1; the covered cell m_coverTop -1 with a
+    top rule in its style): Revit prints one box, no rule between the merged rows, the merged cell's bottom rule at the last row"""
+    L = -2000042
+    def c(col, t, b, l, r, cb=0, ct=0):
+        return {'m_column': col, 'm_coverBottom': cb, 'm_coverTop': ct, 'm_oTableCellStyle':
+                {'m_borderTopLineStyle': t, 'm_borderBottomLineStyle': b, 'm_borderLeftLineStyle': l, 'm_borderRightLineStyle': r}}
+    rows = [[c(1, L, -1, L, L)], [c(1, -1, L, L, L, cb=1)], [c(1, L, -1, L, L, ct=4294967295)]]
+    monkeypatch.delenv('RVT_PANEL_VMERGE', raising=False)
+    b = panelsched.cell_borders(F({}), rows)
+    assert b[(1, 1)][1] is False and b[(2, 1)][0] is False      # no rule between the merged rows
+    assert b[(2, 1)][1] is True                                    # the merged cell's bottom rule at its last row
+    monkeypatch.setenv('RVT_PANEL_VMERGE', '0')
+    b = panelsched.cell_borders(F({}), rows)
+    assert b[(1, 1)][1] is True
