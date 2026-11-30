@@ -1575,7 +1575,18 @@ class ViewDrawer:
         # projected front-facing triangles, kept where the depth test says the face is visible (sample points of the hatch lines)
         if v['kind'] in ('section', '3d', 'plan') and scale <= 200:
             try:
+                # MEP-discipline shaded plans / sections (rule 38, shaded3d._mep_paper): the architectural / structural categories print as paper
+                # with edges only, and without their surface patterns (Revit 2023 PDF rme_basic E101 'Power Riser - East': no wall course lines,
+                # ours 17 lines at 150 mm on wall 576044). RVT_MEP_NOSURFPAT=0 off
+                from . import shaded3d as shaded3d_
+                mep_np_ = (os.environ.get('RVT_MEP_NOSURFPAT', '1') == '1' and os.environ.get('RVT_MEP_SHADE_PAPER', '1') == '1' and v.get('discipline') in _MEP_DISC
+                           and (shaded3d_.is_shaded_section(v) or shaded3d_.is_shaded_plan(v)))
+                cats_ = self.doc['categories']
                 for eid, cid, T2, uvw, fid, gs, ov in clipped:
+                    if mep_np_:
+                        try: ci_ = int(cid)
+                        except Exception: ci_ = None
+                        if ci_ in ARCH_STRUCT_CATS or (cats_.get(ci_) or {}).get('parent') in ARCH_STRUCT_CATS: self.stats['mep_nosurfpat'] += 1; continue
                     if ov.get('_frs') is not None: self.surface_hatch(eid, cid, uvw, ov['_frs'], db, eps, scale, prims, ov)
             except Exception:
                 self.stats['surface_error'] += 1
