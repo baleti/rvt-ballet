@@ -78,6 +78,8 @@ if not a.force:
     if not os.environ.get('RVT_ADD_CURTAIN_FORCE') and any(l[1].startswith('CurtainCellFamRef.') for l in _tr[3]):      # curtain-wall panel/door: clone of a curtain cell element is UNPROVEN: rme_basic 2023 clone of 573615 failed to open (InternalException, batch6), a clone of 573637 (same family, other host) opened clean; refused until the cause is known
         sys.exit('REFUSED: source %d is a curtain-grid cell element (CurtainCellFamRef); a copy of one failed to open in Revit in at least one case (another opened clean); pick a free-standing instance; nothing written' % a.src)
     print('dependents screen: none')
+def _seedsig(): _st = os.stat(a.seed); return (_st.st_ino, _st.st_size, _st.st_mtime_ns)
+_seed0 = _seedsig()      # c1x-rvtadd 228: the seed is read ~6 times during a build; a seed rewritten meanwhile (Revit save, sync) would give an output built from two versions
 g=rvtgen.Gen(a.seed)
 if a.src not in g.e.m.ids or a.src<=0: sys.exit('REFUSED: no element with id %d in %s'%(a.src,a.seed))
 if g.nextid<=g.maxid and not a.force: raise SystemExit('refuse: ElemTable counter %d <= max element id %d (new id would collide); --force to override'%(g.counter,g.maxid))
@@ -201,6 +203,7 @@ if os.environ.get('RVT_ADD_OUTLINE_GATE','1')=='1':      # c3x-opusjudge 2026-11
         _bad=_fo.check(a.out,_new_ids)      # header outline AND zone item box pairs (gen3 shape: header right, item stale; VM 2026-11-28)
     except Exception as _x3: os.remove(a.out); sys.exit('REFUSED: outline check failed (%s); output removed' % _x3)
     if _bad: os.remove(a.out); sys.exit('REFUSED: new element(s) carry a cached outline that does not contain their origin %s (stale template box: Revit would show the geometry at the template); output removed' % _bad[:3])
+if _seedsig() != _seed0: sys.exit('REFUSED: the input file changed while the ADD was being built (inode/size/mtime differ); output removed, nothing written. Retry on a stable copy.')
 import rvt_publish as _pb      # c3x-opusdiag 11-28: the exists check above ran before the build; never replace a file created meanwhile
 try: _pb.publish_new(a.out, _final, overwrite=os.environ.get('RVT_ADD_OVERWRITE') == '1')
 except _pb.OutputExists: sys.exit('REFUSED: output file %s appeared while building; not overwritten' % _final)
