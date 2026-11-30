@@ -461,3 +461,18 @@ def test_bare_footer_below_spacer_has_no_grid(layout, modules, monkeypatch):
     monkeypatch.setenv('RVT_SCHED_GAPBREAK', '0')
     v = [l for l in lines(s.prims(1, (0, 0))) if l['pts'][0][0] == l['pts'][1][0]]
     assert min(min(l["pts"][0][1], l["pts"][1][1]) for l in v) == pytest.approx(-.5)
+
+
+def test_two_line_grand_total_title_sits_midway(layout, modules, monkeypatch):
+    # Revit 2024 PDF Snowdon E010: 'Grand total:' prints midway between the two lines of its wrapped total ('1033304' / 'VA'), not on the bottom line
+    Row = modules[0].Row
+    monkeypatch.setenv('RVT_SCHED_BASE', '1')
+    s, d, rows = layout
+    g = Row(['Grand total:', '1033304\nVA']); g.kind = 'grand'
+    rows[:] = [['a', 'b'], g]
+    y = lambda: next(t['origin'][1] for t in texts(s.prims(1, (0, 0))) if t['text'].startswith('Grand'))
+    on = y()
+    monkeypatch.setenv('RVT_SCHED_GRANDMID', '0')
+    off = y()
+    pitch = (.01 / .72) * 1.15
+    assert on - off == pytest.approx(pitch / 2)
