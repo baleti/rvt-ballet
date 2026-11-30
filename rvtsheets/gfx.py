@@ -247,6 +247,28 @@ def nurbs_points(o, n=None):
 
 GTEXT_EM = float(os.environ.get('RVT_GTEXT_EM', str(1.15 / 0.72)))      # m_height (Arial line box, 1.15 em) / text size (prims carry size x 0.72: printed = size / 0.72)
 
+_CELL = {}
+
+
+def gtext_em(name, bold=False):
+    """m_height of an imported CAD text / printed text size (prims carry size x 0.72). Revit sizes the font by its CELL height (GDI positive
+    lfHeight: ascent + descent), not the line height: 2022 / 2023 rst_basic S204 imported table titles print 30.0 / 16.0 / 20.0 pt in Revit's PDF
+    where the 1.15 em line-height rule gave 28.99 / 15.49 / 19.49 (Arial cell 1.1172 em). RVT_GTEXT_CELL=0 (or RVT_GTEXT_EM) keeps the constant."""
+    if os.environ.get('RVT_GTEXT_EM') or os.environ.get('RVT_GTEXT_CELL', '1') != '1': return GTEXT_EM
+    try:
+        from .viewdraw import _font
+        f = _font(name, bold)
+        k_ = getattr(f, 'path', None)
+        if k_ not in _CELL:
+            from fontTools.ttLib import TTFont
+            t_ = TTFont(k_, lazy=True); o_ = t_['OS/2']
+            _CELL[k_] = (o_.usWinAscent + o_.usWinDescent) / float(t_['head'].unitsPerEm)
+        c = _CELL[k_]
+        if 0.9 < c < 1.6: return c / 0.72
+    except Exception: pass
+    return 1.1172 / 0.72
+
+
 GTEXT_ALIGN = {0: 0, 126: 1}
 GTEXT_VALIGN = {0: 0, 126: 1}      # 0: m_point = top-left (table cells within 1 pt); 126: middle (heading box 52 % down from its top)      # m_textAlign: 0 left; 126 centred on m_point (Revit 2022 PDF rst_basic S204 'Continuous footing (1178029)' / 'Position: 1.1.1': shifted half their width)
 
@@ -334,7 +356,7 @@ class Collector:
                     fn = ((ob((fr_ or {'fields': {}})['fields'].get('m_pFont')) or {}).get('m_name'))
                 except Exception: fn = None
                 h = float(o.get('m_height') or 0.0)
-                self.prims.append(dict(p, t='text', text=txt, origin=o.get('m_point'), x=o.get('m_baseVec'), y=o.get('m_upVec'), size=h / GTEXT_EM, font=fn or 'Arial',
+                self.prims.append(dict(p, t='text', text=txt, origin=o.get('m_point'), x=o.get('m_baseVec'), y=o.get('m_upVec'), size=h / gtext_em(fn or 'Arial', bool(o.get('m_bBold'))), font=fn or 'Arial',
                                        halign=GTEXT_ALIGN.get(o.get('m_textAlign') or 0, 0), valign=GTEXT_VALIGN.get(o.get('m_textAlign') or 0, 0), anchor=True, descent=float(o.get('m_descent') or 0.0),
                                        bold=bool(o.get('m_bBold')), italic=bool(o.get('m_bItalic')), width_scale=o.get('m_widthScale'), gtext=True))
         elif cls == 'GImage':
