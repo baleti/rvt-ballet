@@ -26,7 +26,7 @@ def ids_for(exp, allowed=()):
     # c3x-opusdiag 2026-11-28: every declared (allowed) id is also probed by GetElement, so an ADD of an API-hidden class (in no collector) is
     # seen as present (VM cases66/67) without a hand-written 'present' expectation; capped so the guest script stays small (RVT_JUDGE1_PROBE_MAX)
     _cap = int(os.environ.get('RVT_JUDGE1_PROBE_MAX', '64')); _al = sorted(i for i in allowed if isinstance(i, int) and i > 0)
-    loc = sorted({str(e['eid']) for e in exp if e['kind'] in ('move', 'rotate', 'absent', 'at', 'present') or (e['kind'] == 'param' and e.get('type') == 'Changed')} | ({str(i) for i in _al} if len(_al) <= _cap else set()), key=int)      # c3x-opusjudge: a type change gets the location + BB readback
+    loc = sorted({str(e['eid']) for e in exp if e['kind'] in ('move', 'rotate', 'resize', 'absent', 'at', 'present') or (e['kind'] == 'param' and e.get('type') == 'Changed')} | ({str(i) for i in _al} if len(_al) <= _cap else set()), key=int)      # c3x-opusjudge: a type change gets the location + BB readback
     par = sorted({'%d|%s' % (e['eid'], e['name']) for e in exp if e['kind'] == 'param'})
     return loc, par
 
@@ -268,7 +268,7 @@ def twin_tiny_only(t2, o2, ids):
 def bb_ids(exp, out_txt=''):
     """ids whose instance bbox must equal the Revit-made twin's: type changes (c3x-opusjudge 2026-11-28 VM proof: Structural 2024 588559 retyped with a stale
     derived symbol opened clean with the new type id but kept the OLD bbox, 3.33 ft wide vs 4.17 in Revit's own ChangeTypeId twin)"""
-    return sorted({str(e['eid']) for e in exp if (e['kind'] == 'param' and e.get('type') == 'Changed') or e['kind'] in ('move', 'rotate')} | set(re.findall(r'^TYPEINST \d+ (\d+)\s*$', out_txt or '', re.M)), key=int)      # c3x-opusjudge 215: + placed instances of an edited type (guest TYPEINST lines in our output)      # move/rotate too (item 176); the BB line is emitted for every model-category element (walls, floors, FIs; c3x-opusjudge 2026-11-28)
+    return sorted({str(e['eid']) for e in exp if (e['kind'] == 'param' and e.get('type') == 'Changed') or e['kind'] in ('move', 'rotate', 'resize')} | set(re.findall(r'^TYPEINST \d+ (\d+)\s*$', out_txt or '', re.M)), key=int)      # c3x-opusjudge 215: + placed instances of an edited type (guest TYPEINST lines in our output)      # move/rotate too (item 176); the BB line is emitted for every model-category element (walls, floors, FIs; c3x-opusjudge 2026-11-28)
 
 def parse_bb(txt):
     return {int(m[0]): [float(x) for x in m[1:]] for m in re.findall(r'^BB (\d+) (\S+) (\S+) (\S+) (\S+) (\S+) (\S+)\s*$', txt or '', re.M)}
@@ -302,7 +302,7 @@ def twin_add_bbox_verdict(tt, out_txt, exp, tol=1e-3):
 
 def stale_case(exp):
     """True when the expectations declare an edit (anything but an identity / no-op case): such a case cannot have an output equal to the original"""
-    return any(e.get('kind') in ('move', 'rotate', 'absent', 'at', 'present', 'param', 'delete') for e in exp)
+    return any(e.get('kind') in ('move', 'rotate', 'resize', 'absent', 'at', 'present', 'param', 'delete') for e in exp)
 
 def fill_twin_type(exp, par):
     """c3x-opusjudge 2026-11-28 (item 199): a 'Changed' expectation on the Type parameter without twin_type had no Revit-made twin (title block
@@ -323,6 +323,7 @@ def twin_string(exp):
     for e in exp:
         if e['kind'] == 'move': out.append('move|%d|%r|%r|%r' % (e['eid'], *[float(x) for x in e['d']]))
         elif e['kind'] == 'rotate': out.append('rotate|%d|%r' % (e['eid'], float(e['deg'])))
+        elif e['kind'] == 'resize': out.append('resize|%d|%r' % (e['eid'], float(e['dlen'])))      # c1x-rvtmove 2026-11-30: wall end extension twin
         elif e["kind"] in ("delete", "absent"): out.append('delete|%d' % e['eid'])
         elif e['kind'] == 'at' and isinstance(e.get('place'), dict) and e.get('pos') and len(e['pos']) == 3: out.append('place|%d|%d|%r|%r|%r|%s' % (e['place']['symbol'], e['place']['level'], *[float(x) for x in e['pos']], e['place'].get('stype', 'Column')))      # c3x-opusjudge 2026-11-28: generated ADD twin (NewFamilyInstance)
         elif e['kind'] == 'at' and isinstance(e.get('like'), int) and e.get('pos') and len(e['pos']) == 3: out.append('copyto|%d|%r|%r|%r' % (e['like'], *[float(x) for x in e['pos']]))      # c3x-opusjudge 2026-11-28: ADD twin, Revit copies template e['like'] onto e['pos']

@@ -48,6 +48,9 @@ def evaluate(exp, res, emit=print):
         elif k == 'move':
             a, b = res['orig']['loc'].get(e['eid']), res['out']['loc'].get(e['eid'])
             ok = bool(a and b and a['loc'] and b['loc']) and all(abs((b['loc'][i] - a['loc'][i]) - e['d'][i]) < 1e-6 for i in range(3)); why = 'shift %s' % ([round(b['loc'][i] - a['loc'][i], 6) for i in range(3)] if a and b and a['loc'] and b['loc'] else '?')
+        elif k == 'resize':      # c1x-rvtmove 2026-11-30: wall end extension: the START point and plan direction must be unchanged (the end is judged by the strict twin bbox compare)
+            a, b = res['orig']['loc'].get(e['eid']), res['out']['loc'].get(e['eid'])
+            ok = bool(a and b and a['loc'] and b['loc']) and all(abs(b['loc'][i] - a['loc'][i]) < 1e-6 for i in range(3)) and a['rot'] is not None and b['rot'] is not None and abs(math.remainder(b['rot'] - a['rot'], 360.0)) < 1e-3; why = 'start/direction unchanged: %s' % ok
         elif k == 'rotate':
             a, b = res['orig']['loc'].get(e['eid']), res['out']['loc'].get(e['eid'])
             if a and b and a.get('tf') and b.get('tf'):      # FamilyInstance: Location.Rotation is not the world-Z angle of a tilted instance, so compare the whole frame: every basis vector must equal Rz(deg) of the source's
@@ -72,7 +75,7 @@ def evaluate(exp, res, emit=print):
 if __name__ == '__main__':
     year, orig, out, expf = sys.argv[1], os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3]), sys.argv[4]
     exp = json.load(open(expf))
-    loc_ids = ','.join(sorted({str(e['eid']) for e in exp if e['kind'] in ('move', 'rotate', 'absent', 'at', 'present')})); par = sorted({'%d|%s' % (e['eid'], e['name']) for e in exp if e['kind'] == 'param'})
+    loc_ids = ','.join(sorted({str(e['eid']) for e in exp if e['kind'] in ('move', 'rotate', 'resize', 'absent', 'at', 'present')})); par = sorted({'%d|%s' % (e['eid'], e['name']) for e in exp if e['kind'] == 'param'})
     res = {}
     for label, f in (('orig', orig), ('out', out)):
         res[label] = {'loc': parse_loc(run(os.environ.get('RVT_LOC_TOOL','rvt_rotation_readback.py'), loc_ids, f)) if loc_ids else {}, 'par': parse_par(run(os.environ.get('RVT_PAR_TOOL','rvt_param_readback.py'), ','.join(par), f)) if par else {}}
