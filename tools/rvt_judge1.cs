@@ -120,6 +120,7 @@ try {
     var parts = it.Split('|'); var e = d.GetElement(new ElementId((__IDT__)long.Parse(parts[0])));
     if (e == null) { outp.AppendLine("RBP " + it + " element missing"); continue; }
     var p = e.LookupParameter(parts[1]);
+    if (parts[1] == "Type Name" && e is Family) { string fv = e.Name ?? ""; outp.AppendLine("RBP " + it + " storage=String value=(string, see utf16) shown=-" + " len=" + fv.Length + " utf16=" + string.Join(",", fv.Select(ch => ((int)ch).ToString("X")))); continue; }      /* c4x-opusyears 237: a Family's 'Type Name' parameter is empty (j237); its name is Element.Name, the field the twin sets (same string format as the parameter path) */
     if (p == null) { outp.AppendLine("RBP " + it + " parameter missing"); continue; }
     string v = p.StorageType == StorageType.Double ? p.AsDouble().ToString("R") : p.StorageType == StorageType.Integer ? p.AsInteger().ToString() : p.StorageType == StorageType.String ? "(string, see utf16)" : p.StorageType == StorageType.ElementId ? "eid:" + p.AsElementId().ToString() : p.AsValueString();      // c4x-opusyears 120: the id itself (shown= keeps the display text)
     string sv = p.StorageType == StorageType.String ? (p.AsString() ?? "") : null; string cps = sv != null ? " len=" + sv.Length + " utf16=" + (sv.Length > 200 ? ("LONG allx=" + sv.All(ch => ch == (char)120) + " sha=" + string.Join("", Sha((Encoding.Unicode.GetBytes(sv))).Select(x => x.ToString("x2")))) : string.Join(",", sv.Select(ch => ((int)ch).ToString("X")))) : "";
