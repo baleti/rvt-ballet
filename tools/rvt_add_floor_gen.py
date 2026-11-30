@@ -96,6 +96,9 @@ def _latest(raw):
 g.latest_edits = [('Latest', _latest)]; g.edits = []
 for _i, _hd in _HC.items(): g.replace_existing(_i, hdr=_hd); print('room header updated', _i)
 g.itag = FT.T['sp']['item'][16:18]
+if os.environ.get('RVT_FLOOR_CHAIN') == '1' and not os.environ.get('HDR_SKIP'):      # c4x-opusadds 2026-11-30 q132 (lab, default off until VM): a base that already
+    import frontnew; _fk = frontnew.front_new_count(g.bj, g.W)                         # carries writer/Revit-new elements at the front of its header chain: place the
+    if _fk: os.environ['HDR_SKIP'] = str(_fk); print('chained add: new headers and records placed after the base\'s %d front-new elements' % _fk)      # new block after them, records following (rvtgen q129)
 import rvt_layout_guard; rvt_layout_guard.atomic_commit(g, out, base); print('wrote', out, 'floor id', fid, 'ids', nids)
 if os.environ.get('RVT_FLOOR_VERIFY') == '1':    # ~4 min: reader diff BASE vs OUT must show exactly the 8 declared ids added, none removed, only helper-patched headers changed
     import subprocess, json, tempfile
