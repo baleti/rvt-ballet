@@ -243,6 +243,16 @@ def group_rows(out, d, nf):
     return rows
 
 
+def apply_header_style(fields):
+    """Fields without a body-section heading cell take their own heading style alignment (m_oHeaderStyle.m_horizontalAlignment,
+    0 left / 1 centre / 2 right). Revit 2022 / 2023 PDFs: every rme_basic schedule stores 0 and prints its headings left ('Level 2 WSHP
+    Schedule' on M701, 2.7 pt inside each column), rst_basic stores 1 and centres them. RVT_SCHED_HDRSTYLE=0: centred (old)."""
+    if os.environ.get('RVT_SCHED_HDRSTYLE', '1') != '1': return fields
+    for f_ in fields:
+        if 'head_align' not in f_ and f_.get('hstyle_align') in (0, 1, 2): f_['head_align'] = f_['hstyle_align']
+    return fields
+
+
 class Schedules:
     def __init__(self, composer):
         self.sc = composer; self.f = composer.f; self.doc = composer.doc; self.dec = composer.dec
@@ -321,12 +331,7 @@ class Schedules:
                                  'halign': (ob(st.get('m_oHelper')) or {}).get('m_horAlignment') or 0, 'height': rowh_i(sd0, ri)})
         except Exception: hdr_rows = []
         for f_, a_ in zip(fields, heading_aligns(secs)): f_['head_align'] = a_
-        if os.environ.get('RVT_SCHED_HDRSTYLE', '1') == '1':
-            # no body-section heading cells: the field's own heading style decides (m_oHeaderStyle.m_horizontalAlignment, 0 left / 1 centre /
-            # 2 right). Revit 2022 / 2023 PDFs: every rme_basic schedule stores 0 and prints its headings left ('Level 2 WSHP Schedule' on M701,
-            # 2.7 pt inside each column), rst_basic stores 1 and centres them. RVT_SCHED_HDRSTYLE=0: centred (old)
-            for f_ in fields:
-                if 'head_align' not in f_ and f_.get('hstyle_align') in (0, 1, 2): f_['head_align'] = f_['hstyle_align']
+        apply_header_style(fields)
         return {'name': fl.get('m_viewName'), 'title': sch.get('m_altScheduleTitle') or fl.get('m_viewName'), 'fields': fields,
                 'show_title': sch.get('m_showTitle', 1), 'show_headers': sch.get('m_showHeaders', 1), 'initial_spacer': sch.get('m_showInitialSpacer'),
                 'grid_lines': sch.get('m_showGridLines', 1), 'outline': sch.get('m_showOutline', 1), 'fixed': sch.get('m_bFixedHeight'),
