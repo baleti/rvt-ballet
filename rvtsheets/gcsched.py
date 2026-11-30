@@ -262,7 +262,7 @@ def rebuild(dr_, f, v, prims, vd=None):
                         # RVT_GCS_LABELDX_NARROW=1: the offset only for members drawn without a box (steel cells); boxed concrete cells keep the label centred (measured identical)
                         # RVT_GCS_LABELDX_STICK=1: the offset only for heavy stick members (no box, a vertical stored line heavier than 0.18 mm: the UC356
                         # upper storeys of 2023 S-2.6, word_diff dx +4.83 mm on all 6; their boxed lower storey and the 0.1 mm 450 / 750 members stay centred)
-                        if os.environ.get('RVT_GCS_LABELDX_STICK', '0') == '1':
+                        if os.environ.get('RVT_GCS_LABELDX_STICK', '1') == '1':
                             if heavy_stick(ps, wide): t['origin'] = [t['origin'][0] - float(os.environ.get('RVT_GCS_LABELDX', '1.62')) * t['size'], t['origin'][1]]
                         elif not (wide and os.environ.get('RVT_GCS_LABELDX_NARROW', '0') == '1'): t['origin'] = [t['origin'][0] - float(os.environ.get('RVT_GCS_LABELDX', '0')) * t['size'], t['origin'][1]]
                         t.pop('layer', None); t['layer'] = 'text'; out.append(t)
@@ -283,7 +283,7 @@ def rebuild(dr_, f, v, prims, vd=None):
                     q = _translate(p, cx / FT - mx, py / FT)
                     # Revit's S-COLS lines are the thin default weight; RVT_GCS_STICKW=1: a member drawn without its box (steel stick, 2023 S-2.6 UC356 upper
                     # storeys) keeps its stored pen on its VERTICAL lines only (0.7 mm; the 0.7 mm horizontal flange caps are not heavy in Revit's PDF: Revit prints a 5 px round-capped band at 150 dpi there, ours was clamped to 1 px)
-                    if isinstance(q.get('style'), dict) and not (os.environ.get('RVT_GCS_STICKW', '0') == '1' and keeps_pen(p, wide)): q['style'] = dict(q['style'], w=min(q['style'].get('w', 0.18), 0.18))
+                    if isinstance(q.get('style'), dict) and not (os.environ.get('RVT_GCS_STICKW', '1') == '1' and keeps_pen(p, wide)): q['style'] = dict(q['style'], w=min(q['style'].get('w', 0.18), 0.18))
                     out.append(q)
         for q in out[k0:]: q['gcs_page'] = k            # segment index: a viewport shows only its own rows (Viewport m_rowsFrom..m_rowsThru)
     return out
