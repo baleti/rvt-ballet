@@ -182,7 +182,9 @@ def guest_run(guest, year, f, loc, par, tag, wd, tries=3, ed=(), twin='', timeou
         guest.get('C:/wl/out/%s_j1.txt' % tag, lf, 600)
         if os.environ.get('RVT_JUDGE1_KEEP_SAVED'):      # evidence helper: pull the Revit-made SaveAs copy of this file (to a dir of your choice) and remove it in the guest
             ext = os.path.splitext(f)[1]; kd = os.environ['RVT_JUDGE1_KEEP_SAVED']; os.makedirs(kd, exist_ok=True)
-            if guest.get('C:/wl/out/%s_j1saved%s' % (tag, ext), os.path.join(kd, '%s_revit_saved%s' % (tag, ext)), 900): print('KEPT Revit-saved copy of %s -> %s' % (tag, kd), flush=True)
+            try:      # c4x-opusyears: an evidence copy must never abort the verdict (j234: the lane3 copy of a twin's saved file hung 900 s and the TimeoutExpired killed the whole batch)
+                if guest.get('C:/wl/out/%s_j1saved%s' % (tag, ext), os.path.join(kd, '%s_revit_saved%s' % (tag, ext)), 900): print('KEPT Revit-saved copy of %s -> %s' % (tag, kd), flush=True)
+            except Exception as _kx: print('KEEP_SAVED copy of %s failed (%s): verdict continues without it' % (tag, type(_kx).__name__), flush=True)
             try: guest.gssh("Remove-Item -Force -EA 0 'C:/wl/out/%s_j1saved%s'" % (tag, ext), 60)
             except Exception: pass
         try: guest.gssh("Remove-Item -Force -EA 0 'C:/wl/%s','C:/wl/out/%s_j1.txt'" % (base, tag), 60)
