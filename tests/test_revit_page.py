@@ -22,11 +22,10 @@ def test_42in_sheet_prints_3024_24pt_centred(monkeypatch):
     assert -vx * 72 / 25.4 == pytest.approx(0.12, abs=0.005) and vy == 0  # title block 0.12 pt in from the left edge
 
 
-def test_a1_floors_to_device_units(monkeypatch):
+def test_a1_page_not_shrunk(monkeypatch):
+    """Revit floors A1 840 x 594 mm to 2381.04 x 1683.72 pt, but a 0.03 pt shrink cuts our top border row: the page stays the sheet"""
     monkeypatch.delenv('RVT_REVIT_PAGE', raising=False)
-    w, h, vx, vy, vw, vh = _size(revit_page(A1))
-    assert w * 72 / 25.4 == pytest.approx(2381.04, abs=0.005)           # rst_basic MediaBox [-1190.52 -841.86 1190.52 841.86]
-    assert h * 72 / 25.4 == pytest.approx(1683.72, abs=0.005)
+    assert revit_page(A1) == A1
 
 
 def test_off_switch(monkeypatch):

@@ -67,6 +67,9 @@ def revit_page(svg):
         if wide and abs(u - 25200) < 0.05: return 25202
         return math.floor(u + 1e-6)
     pw, ph = page(w, True) / U, page(h, False) / U
+    # only a page LARGER than the sheet is applied (the 42 in case): shrinking an A1 / A0 page by 0.03 pt per side cut our title block's top
+    # border row off at 150 dpi (2022 rst_basic S001 R .955 -> .952), where the unshrunk page already matched Revit's edge rows
+    pw, ph = max(pw, w), max(ph, h)
     if abs(pw - w) < 1e-6 and abs(ph - h) < 1e-6: return svg
     nx, ny = vx - (pw - w) / 2, vy - (ph - h) / 2
     return svg[:m.start(2)] + '%.4fmm" height="%.4fmm" viewBox="%.4f %.4f %.4f %.4f"' % (pw, ph, nx, ny, pw, ph) + svg[m.end():]
