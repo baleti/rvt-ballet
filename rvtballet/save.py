@@ -877,6 +877,7 @@ def _pending_core(ss, mid, d, new_bytes, manifest, light=False):
     else: _readback(d.buf, nb, cops)
     _frame_check(d.buf, nb)
     mf = m.manifest(deleted); echoes = [] if light else derived_echoes(d.buf, nb, cops)
+    if _ed.COPAIR_DONE: mf['modified'] = sorted(set(mf['modified']) | {'el:%d' % s for s in _copair_readback(d.buf, nb, _ed.COPAIR_DONE)})      # c4x-opusyears 227: FamSymSurrogate co-renamed with its type (strict VM twins j208/j210 PASS); was refused at SAVE as undeclared
     if _ed.MOVE_EXTRA: mf['modified'] = sorted(set(mf['modified']) | {'el:%d' % h for h in _ed.MOVE_EXTRA})      # c7x-opusmoves: roof/floor move rewrites its sketch and boundary lines (Revit twin: exactly these)
     if _ed.ROOM_HOLDERS: mf['modified'] = sorted(set(mf['modified']) | {'el:%d' % h for h in _ed.ROOM_HOLDERS})      # room-delete cascade rewrote the plan holder's PlanTopology list (one validated 73-byte entry; member digests still pin the bytes)
     if _ed.HDR_DROPS: mf['header_parent_drops'] = {str(k): v for k, v in _ed.HDR_DROPS.items()}      # c2x-opusmoves: survivors whose header parent lists lose exactly the deleted ids (savegate _hl_parent_drop_ok checks the bytes)
@@ -920,6 +921,33 @@ def _declare_bucket0(mf):
     edit although Revit opens the output clean and reads it correctly). The byte-level bounds (dirty_members + member_span_max) stay the safety net for them, so the bucket is declared only when those bounds are active."""
     if mf.get('member_span_max') and mf.get('dirty_members') and os.environ.get('RVTBALLET_BUCKET0', '1') == '1': mf['modified'] = sorted(set(mf.get('modified', ())) | {'el:0'})
     return mf
+
+
+def _copair_readback(src_buf, nb, done):
+    """c4x-opusyears 227: a type rename also rewrites the name of its FamSymSurrogate (Revit renames both: strict twins j208/j210/j213). Declare
+    the surrogate as modified ONLY when, read back from the files: in the source it pointed at the type and carried the type's old name, and
+    in the output it points at the type, carries exactly the new name, and the type carries that name too. Anything else raises VerifyFailed."""
+    import rvt_xcache, tempfile
+    sg = _import()
+    tmp = tempfile.mkdtemp(prefix='rvtballet-copair-'); bad = []
+    try:
+        pa, pb = os.path.join(tmp, 'a.rvt'), os.path.join(tmp, 'b.rvt')
+        with open(pa, 'wb') as f: f.write(src_buf)
+        with open(pb, 'wb') as f: f.write(nb)
+        ra, rb = rvt_xcache.get_x(pa)['recs'], rvt_xcache.get_x(pb)['recs']
+        def tname(r, e): return [((v.get('fields', {}).get('m_symbolInfo') or {}).get('obj') or {}).get('m_name') for k, v in r.items() if k[0] == e and k[1] in ('FamilySymbol', 'SysMullionFamSym')]
+        def sur(r, s): return [v.get('fields', {}) for k, v in r.items() if k == (s, 'FamSymSurrogate')]
+        for sid, teid, new in sorted(set(done)):
+            sa, sb, ta, tb = sur(ra, sid), sur(rb, sid), tname(ra, teid), tname(rb, teid)
+            if not (len(sa) == len(sb) == len(ta) == len(tb) == 1): bad.append('surrogate %d / type %d: not exactly one record each in source and output' % (sid, teid)); continue
+            if str(sa[0].get('m_elemId')) != 'EID(%d)' % teid or str(sb[0].get('m_elemId')) != 'EID(%d)' % teid: bad.append('surrogate %d does not point at type %d' % (sid, teid))
+            if sa[0].get('m_name') != ta[0]: bad.append('surrogate %d name %r did not mirror type %d %r in the source' % (sid, sa[0].get('m_name'), teid, ta[0]))
+            if sb[0].get('m_name') != new or tb[0] != new: bad.append('surrogate %d / type %d names in the output are %r / %r, expected %r' % (sid, teid, sb[0].get('m_name'), tb[0], new))
+            if {k: v for k, v in sa[0].items() if k != 'm_name'} != {k: v for k, v in sb[0].items() if k != 'm_name'}: bad.append('surrogate %d: a field other than its name changed' % sid)
+    finally:
+        import shutil; shutil.rmtree(tmp, ignore_errors=True)
+    if bad: raise sg.VerifyFailed('co-renamed surrogate read-back failed: %s' % '; '.join(bad[:3]), {'n_unexpected': len(bad), 'unexpected': bad[:20]})
+    return sorted({s for s, _, _ in done})
 
 
 def _frame_check(src_buf, nb):

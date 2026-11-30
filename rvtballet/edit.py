@@ -329,7 +329,7 @@ def apply_full(buf, ops):
     """replay ops on bytes -> new bytes (the source bytes are never modified). Backend: env RVTBALLET_EDIT_BACKEND = wledit (default) | rvtedit"""
     for o in ops or ():      # c4x-opusyears 226: '_'-keys are internal markers (_surrogate_of, _copair, _copair_split) that skip the rename pair checks; never from a caller
         if isinstance(o, dict) and any(str(k).startswith('_') for k in o): raise EditError('op for element %s carries internal key(s) %s: refused, nothing was changed' % (o.get('eid'), sorted(k for k in o if str(k).startswith('_'))))
-    ops = compose(ops); _DIRTY.d = {}; ASM_MOVED[:] = []; VP_UNPLACED[:] = []
+    ops = compose(ops); _DIRTY.d = {}; ASM_MOVED[:] = []; VP_UNPLACED[:] = []; COPAIR_DONE[:] = []
     if not ops: return buf, []
     _sweep_stale_edit_dirs()
     d = tempfile.mkdtemp(prefix='rvtballet-edit-'); a = os.path.join(d, 'in.rvt'); b = os.path.join(d, 'out.rvt')
@@ -1514,6 +1514,7 @@ def _rvtedit_pass(a, b, ops):
                 old_n = [l[4] for l in ed.g.e.trace(o['eid'])[3] if l[1] == 'FamilySurrogateBase.m_name']
                 if len(old_n) != 1: raise EditError('surrogate %d of type %d has no single name field: rename refused, nothing was changed' % (o['eid'], o['_surrogate_of']))
                 if old_n[0] != o['value']: ed._str_edit(o['eid'], 'FamilySurrogateBase.m_name', o['value'], old_n[0])
+                COPAIR_DONE.append((o['eid'], o['_surrogate_of'], o['value']))      # c4x-opusyears 227: declared by the save path after a strict readback
             elif o['op'] == 'set_string' and o.get('kind') == 'AString': _set_string_by_pid(ed, o)
             elif o['field'] == 'ParamValueAString.m_value': ed.set_string(o['eid'], o['match'], o['value'])
             else:
@@ -1527,6 +1528,7 @@ def _rvtedit_pass(a, b, ops):
                     old_n = [l[4] for l in ed.g.e.trace(sid)[3] if l[1] == 'FamilySurrogateBase.m_name']
                     if len(old_n) != 1: raise EditError('surrogate %d of type %d has no single name field: rename refused, nothing was changed' % (sid, o['eid']))
                     ed._str_edit(sid, 'FamilySurrogateBase.m_name', o['value'], old_n[0])
+                    COPAIR_DONE.append((sid, o['eid'], o['value']))      # c4x-opusyears 227
         except (IndexError, KeyError, StopIteration, AssertionError, struct_error()) as e:
             try: _gone = o['eid'] not in ed.g.e.m.ids
             except Exception: _gone = False
@@ -2626,6 +2628,7 @@ def _dangling_net(ed, eid, ids):
     if bad: raise EditError('element %d: %d surviving record(s) (%s) still name elements of its delete set; Revit would cascade or rewrite them and this editor does not reproduce that; nothing was changed' % (eid, len(bad), bad[:5]))
 
 
+COPAIR_DONE = []      # c4x-opusyears 227: (surrogate eid, type eid, new name) of every FamSymSurrogate co-renamed with its type in this apply; the save path declares them modified after checking the output name
 MOVE_EXTRA = []      # c7x-opusmoves: sketch + boundary lines that a roof/floor move rewrites with its element (declared modified by the save path)
 HDR_DROPS = {}      # c2x-opusmoves 2026-11-27: {survivor: removed ids dropped from its header parent lists} (header-only change, Revit twin opus_delroom26 76001); the save path declares it as manifest header_parent_drops, which savegate verifies byte-exactly
 ROOM_HOLDERS = []      # c3x-opusjudge 2026-11-22: plan holders (AreaSchemePlanTopologies 2024 / AllPlanTopologies 2026) whose PlanTopology entry _delete_room removed in this apply; the save path declares them modified (Revit 2026 twin opus_delroom26 changes exactly that entry of 441)
