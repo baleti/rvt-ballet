@@ -8,6 +8,7 @@ CASES = [  # (sample, src, env, sha256 of the Revit-opened output)
     ('2025/48_Snowdon_Towers_Sample_HVAC.rvt', '1365188', {'RVT_ADD_YEAR_FORCE': '1', 'RVT_ADD_PROFILE_B_MULTI': '1'}, 'd4d1c169b68e3c67'),      # 2 non-empty partitions, built in the last one: Revit PASS (pb25); guard must admit it
     ('2023/36_rst_basic_sample_project.rvt', '512451', {'RVT_ADD_PROFILE_B_MULTI': '1'}, '307cfdd12c30051a'),
     ('2023/36_rst_basic_sample_project.rvt', '975217', {'RVT_ADD_PROFILE_B_MULTI': '1'}, '611d5c7c8aeddda0'),      # childless source (dependents guard passes): OFFLINE pin only (deterministic, +1 id 1480130, reader diff clean); NOT yet opened in Revit
+    ('2025/49_Snowdon_Towers_Sample_Structural.rvt', '795824', {'RVT_ADD_YEAR_FORCE': '1'}, '87ce4b44949aed02'),      # childless source built in Partitions/24 (outline checker finds it since 4b3b065): OFFLINE pin only (deterministic x2, +1 id 1032722); NOT opened in Revit
 ]
 class T(unittest.TestCase):
     def test_pass_builds_unchanged(self):
