@@ -55,4 +55,4 @@ def test_shape_rule_values_2024_2026():
 @pytest.mark.xfail(strict=True, reason='KNOWN ESCAPE (c5x-opusupgrade 2026-11-30): Revit 2025 crashes on DocumentIncrementTable last page 1341 (9,65,165) '
                    'where it writes 1350 (7,85,127) for the same data; the size-only rule accepts 1341. See NEEDS-FROM-SAVEGATE.md')
 def test_known_escape_1341():
-    assert not adapters._ecc_last_shape_ok(1341)
+    assert not adapters._ecc_last_shape_ok(1341) and not adapters._ecc_last_shape_ok(1349)      # j31: 1349 (9,65,166) crashes Revit 2025 too; 1430 (9,65,176) and 1350 (7,85,127) PASS
