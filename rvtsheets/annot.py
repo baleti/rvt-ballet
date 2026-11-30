@@ -153,6 +153,16 @@ def span_edge_angle(f, floor_id, Mv):
         return upright_angle(d2) if np.linalg.norm(d2) > 1e-6 else None
     return None
 
+
+def join_label(parts, seps, empt=None):
+    """a tag label's parameter texts joined: separator k (line break or the stored number of spaces) goes before part k (Snowdon CW12\").
+    A parameter with no value is left out with its separator (2024 Snowdon Structural S600 detail tags 'Type Comments' (empty) + ' ' +
+    'Comments': Revit prints 'Stirrups per Schedule' at the label origin, ours had a leading space, 2.8 pt right); RVT_TAG_SKIPEMPTY=0: kept (old)"""
+    if empt and os.environ.get('RVT_TAG_SKIPEMPTY', '1') == '1' and any(empt) and not all(empt):
+        keep = [k for k in range(len(parts)) if not empt[k]]
+        parts = [parts[k] for k in keep]; seps = [seps[k] for k in keep]
+    return ''.join((seps[k] if k else '') + p for k, p in enumerate(parts))
+
 class Annotations:
     def __init__(self, drawer):
         self.d = drawer; self.f = drawer.f; self.doc = drawer.doc
@@ -1020,7 +1030,7 @@ class Tags:
             if bb is not None: anchor = ((np.asarray(bb[0], float) + np.asarray(bb[1], float)) / 2).tolist()
         except Exception: anchor = None
         for lab in (sym or {}).get('labels', []):
-            parts = []; seps = []
+            parts = []; seps = []; empt = []
             for prm in lab.get('params') or []:
                 nm = prm.get('name') or ''
                 v = raw.get(prm.get('param')) if isinstance(prm.get('param'), int) and prm.get('param') < 0 else None
@@ -1073,12 +1083,12 @@ class Tags:
                     else: v = '%g' % v
                 if os.environ.get('RVT_DBG_TAG') == 'empty' and v in ('', None): print('DBGEMPTY', repr(nm), prm.get('param'), tr and tr['class'], tsym, tagged, flush=True)
                 if os.environ.get('RVT_DBG_TAG') == str(eid): print('DBGTAG', repr(nm), prm.get('param'), repr(v), 'tagged', tagged, tr and tr['class'], flush=True); print('DBGTAG2 tsym', tsym, {a:b for a,b in vals.items() if 'ark' in str(a) or 'Type' in str(a) or 'Name' in str(a)}, {a:b for a,b in raw.items() if isinstance(b,str)}, {a:b for a,b in self.symbol_params(tsym).items() if isinstance(b,str)} if tsym not in (None,INVALID) else None, flush=True)
-                parts.append((prm.get('prefix') or '') + label_str(v) + (prm.get('suffix') or ''))
+                parts.append((prm.get('prefix') or '') + label_str(v) + (prm.get('suffix') or '')); empt.append(label_str(v) == '')
                 seps.append('\n' if prm.get('linebreak') else ' ' * int(prm.get('spaces') if prm.get('spaces') is not None else 1))
             tt = self.doc['text_types'].get(lab['type']) or {}
             font = self.doc['fonts'].get(tt.get('font')) or {}
             org = gfx.transform_pts([lab['origin']], R, o)[0]
-            txt_ = ''.join((seps[k_] if k_ else '') + pt_ for k_, pt_ in enumerate(parts))      # separators between label parameters: line break or the stored number of spaces (Snowdon CW12\")
+            txt_ = join_label(parts, seps, empt)      # separators between label parameters: line break or the stored number of spaces (Snowdon CW12\")
             if lab.get('width') and not lab.get('nowrap') and txt_:           # label width (paper): Revit wraps the label text at it (rst basic beam tags: '... CHS-Circular / Hollow / Sections ...')
                 from .viewdraw import wrap_text
                 txt_ = wrap_text(txt_, lab['width'] * scale, (font.get('size') or 0.0078) * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')), break_words=True)
