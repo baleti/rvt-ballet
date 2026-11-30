@@ -103,6 +103,19 @@ class Visibility:
             if fl.get('m_bPrimary') or fl.get('m_isPrimary') or fl.get('m_primary'): out.add(r['id'])
         return out
 
+    def _struct_elev(self, eid, e):
+        """an elevation marker (or arrow) whose arrows' elevation views all have Structural discipline (RVT_MARKER_DISC_STRUCT, default on)"""
+        if os.environ.get('RVT_MARKER_DISC_STRUCT', '1') != '1': return False
+        f = self.dec.f
+        arrows = self._arrows().get(eid, []) if e['cls'] == 'InteriorElev' else [eid]
+        vs = []
+        for a in arrows:
+            fl = (f.rec(a) or {'fields': {}})['fields']
+            tv = self.doc['views'].get(f.eid(fl.get('m_dbViewId')))
+            if tv is None: return False
+            vs.append(tv.get('discipline'))
+        return bool(vs) and all(d == 2 for d in vs)
+
     def marker_in_plan(self, eid, e, v):
         """elevation/section markers in plan views (?): an arrow/section head is drawn unless Viewer.m_viewerFlags bit 0 is set and while the
         view scale is not coarser than its view's 'Hide at scales coarser than' (param -1006613); an elevation body (InteriorElev) when any arrow is"""
@@ -112,7 +125,10 @@ class Visibility:
         # Coordination plans list no section/elevation markers, Structural plans no elevation markers, Architectural plans show them
         disc = v.get('discipline')
         if disc == 4095 and e['cls'] in ('InteriorElev', 'InteriorElevArrow') and os.environ.get('RVT_MARKER_DISC', '1') == '1': return False      # coordination plans list no elevation markers; sections do show (2026 rosette 'VR plan') when no filter hides them
-        if disc == 2 and e['cls'] in ('InteriorElev', 'InteriorElevArrow') and os.environ.get('RVT_MARKER_DISC', '1') == '1': return False
+        if disc == 2 and e['cls'] in ('InteriorElev', 'InteriorElevArrow') and os.environ.get('RVT_MARKER_DISC', '1') == '1' and not self._struct_elev(eid, e):
+            return False
+        # ... unless the marker's elevation views are Structural too (RVT_MARKER_DISC_STRUCT): 2022 / 2023 rst_advanced S-1.0 structural plan
+        # '01 - Entry Level' prints all 6 markers (South / East / West / 'Elevation 1 - a' ..., elevation views discipline 2) with '-' labels
         if e['cls'] == 'InteriorElev':
             cp_ = v.get('crop') or {}
             if cp_.get('crop_active') and cp_.get('basis') and os.environ.get('RVT_MARKER_CROP', '1') == '1':
