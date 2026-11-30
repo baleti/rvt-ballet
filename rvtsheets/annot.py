@@ -657,6 +657,14 @@ def tag_of_link_room(f, tagged):
     except Exception: return False
     return bool(r) and r.get('class') == 'RvtLinkInstance'
 
+def _looks_along_z(drawer):
+    """the view looks along model z (plans, ceiling plans): model up is the view direction. In sections / elevations / detail views it lies in
+    the paper plane. Horizontal framing tags run along the beam only in the first (2022 / 2023 rst_basic S001 / S201 detail view tag
+    1457016, orientation 0: Revit prints it horizontal over a 45 deg brace; RVT_TAG_ALONG_PLANONLY)"""
+    up = getattr(drawer, '_up_view', None)
+    return up is None or abs(float(up[2])) > 0.9
+
+
 class Tags:
     """IndependentTag / RoomTag / SpaceTag / AreaTag: tag family symbol (saved graphics + labels) at the head position, paper size x scale,
     labels filled with the tagged element's parameter values (instance, then type)."""
@@ -901,7 +909,7 @@ class Tags:
             # tag orientation: 0 horizontal, 1 vertical, 2 model (rotation angle): Snowdon L2 column tags at 45 deg, beam tags at 90 deg
             if oc.get('m_orientation') == 1: ang = math.pi / 2
             elif oc.get('m_orientation') == 2 and not (r['class'] == 'BeamSystemTag' and os.environ.get('RVT_BST_MODEL', '1') == '1'): ang = float(oc.get('m_rotationAngle') or 0.0)
-            elif r['class'] == 'IndependentTag' and os.environ.get('RVT_TAG_ALONG', '1') == '1' and tagged not in (None, INVALID, -1) and ((self.d.vis.info.info.get(tagged) or {}).get('cat') == -2001320 or (os.environ.get('RVT_TAG_ALONG_PIPE', '1') == '1' and (self.d.vis.info.info.get(tagged) or {}).get('cat') == -2008044)):      # pipes: riser sections P300-P303 print vertical-pipe tags vertical (on: P300 words 260 -> 308, P303 230 -> 260; plans P100 / P101 unchanged)
+            elif r['class'] == 'IndependentTag' and os.environ.get('RVT_TAG_ALONG', '1') == '1' and (os.environ.get('RVT_TAG_ALONG_PLANONLY', '1') != '1' or _looks_along_z(self.d)) and tagged not in (None, INVALID, -1) and ((self.d.vis.info.info.get(tagged) or {}).get('cat') == -2001320 or (os.environ.get('RVT_TAG_ALONG_PIPE', '1') == '1' and (self.d.vis.info.info.get(tagged) or {}).get('cat') == -2008044)):      # pipes: riser sections P300-P303 print vertical-pipe tags vertical (on: P300 words 260 -> 308, P303 230 -> 260; plans P100 / P101 unchanged)
                 # horizontal-orientation tags of straight structural framing run along the beam, read upright (Snowdon L1 124186 vs Revit's DXF: beams along y 90 deg, along x 0 deg)
                 try:
                     cd_ = ob((self.f.rec(tagged)['fields'].get('m_pCurveDriver') or {})) or {}
