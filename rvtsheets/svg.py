@@ -247,7 +247,7 @@ class SVG:
                         it_ = bool(rl) and all(i_ for t_, b_, i_ in rl if t_.strip())
                         lines += wrap_text(para, bw_i, size_mm, p.get('font') or 'Arial', bool(p.get('bold')), italic=it_).split('\n')
                 if len(lines) != len(lines0) and os.environ.get('RVT_RTF_WRAPFIX', '1') == '1':
-                    if len(lines0) > 1 and tbx[1] > 0 and os.environ.get('RVT_TB_TEXTOFF', '1') == '1': lh = tbx[1] * FT_MM / len(lines)      # pitch = stored text height over the WRAPPED line count (General Notes: 14 lines, 6.75 pt at 6 pt)
+                    if len(lines0) > 1 and tbx[1] > 0 and os.environ.get('RVT_TB_TEXTOFF', '1') == '1' and (os.environ.get('RVT_TB_WRAPPITCH_OK', '1') != '1' or tbx_pitch_ok(tbx[1] * FT_MM / len(lines), size_mm, p.get('font'))): lh = tbx[1] * FT_MM / len(lines)      # pitch = stored text height over the WRAPPED line count (General Notes: 14 lines, 6.75 pt at 6 pt)
                     r0 = p.get('runs')
                     if r0 and len(r0) == len(lines0) and [''.join(r[0] for r in rl) for rl in r0] == lines0:      # carry bold / italic runs over the wrapped lines
                         nr = []
