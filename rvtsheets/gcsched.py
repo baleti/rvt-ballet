@@ -259,7 +259,11 @@ def rebuild(dr_, f, v, prims, vd=None):
                         # across, Revit sets the label LEFT of the member: its centre a constant 1.62 x the label size off the member line (2023 S-2.6,
                         # 150 dpi, 5 cells: 28.5 .. 29 px = 4.87 mm for a 3.0 mm label; bottom edge on the member, valign 2, was rejected: P .947 -> .919). Default 0: dx 1.62 fits cells x 1600-2900 but costs cells x 700-1300 and y 1100+ (S-2.6 P .947 -> .922)
                         # RVT_GCS_LABELDX_NARROW=1: the offset only for members drawn without a box (steel cells); boxed concrete cells keep the label centred (measured identical)
-                        if not (wide and os.environ.get('RVT_GCS_LABELDX_NARROW', '0') == '1'): t['origin'] = [t['origin'][0] - float(os.environ.get('RVT_GCS_LABELDX', '0')) * t['size'], t['origin'][1]]
+                        # RVT_GCS_LABELDX_STICK=1: the offset only for heavy stick members (no box, a vertical stored line heavier than 0.18 mm: the UC356
+                        # upper storeys of 2023 S-2.6, word_diff dx +4.83 mm on all 6; their boxed lower storey and the 0.1 mm 450 / 750 members stay centred)
+                        if os.environ.get('RVT_GCS_LABELDX_STICK', '0') == '1':
+                            if heavy_stick(ps, wide): t['origin'] = [t['origin'][0] - float(os.environ.get('RVT_GCS_LABELDX', '1.62')) * t['size'], t['origin'][1]]
+                        elif not (wide and os.environ.get('RVT_GCS_LABELDX_NARROW', '0') == '1'): t['origin'] = [t['origin'][0] - float(os.environ.get('RVT_GCS_LABELDX', '0')) * t['size'], t['origin'][1]]
                         t.pop('layer', None); t['layer'] = 'text'; out.append(t)
                 if wide and bb_:
                     x0_, x1_ = cx / FT - bb_[0] / 2, cx / FT + bb_[0] / 2; y0_, y1_ = bb_[1] + py / FT, bb_[2] + py / FT
@@ -282,6 +286,11 @@ def rebuild(dr_, f, v, prims, vd=None):
                     out.append(q)
         for q in out[k0:]: q['gcs_page'] = k            # segment index: a viewport shows only its own rows (Viewport m_rowsFrom..m_rowsThru)
     return out
+
+
+def heavy_stick(ps, wide):
+    """GCS member drawn as a stick (no box) whose vertical stored line is heavier than the 0.18 mm default (steel UC upper storeys)"""
+    return not wide and any(zero_width_only(_xs(p_)) and isinstance(p_.get('style'), dict) and p_['style'].get('w', 0) > 0.18 for p_ in ps)
 
 
 def zero_width_only(allx):

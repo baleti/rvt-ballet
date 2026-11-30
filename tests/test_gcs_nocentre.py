@@ -19,3 +19,10 @@ def test_zero_width_only():
     assert gcsched.zero_width_only([0.5, 0.5, 0.5])          # lone centre line (2023 S-2.6 lower steel storey): Revit draws the box
     assert not gcsched.zero_width_only([0.0, 1.0])            # real outline: unchanged
     assert not gcsched.zero_width_only([])                    # no stored lines: handled by RVT_GCS_BOXONLY
+
+
+def test_heavy_stick():
+    v = {'t': 'line', 'pts': [[0.5, 0.0], [0.5, 1.0]], 'style': {'w': 0.7}}
+    assert gcsched.heavy_stick([v], [])                                   # UC356 upper storey: label moves left of the member
+    assert not gcsched.heavy_stick([v], [None])                           # boxed member: label centred
+    assert not gcsched.heavy_stick([dict(v, style={'w': 0.1})], [])       # thin 450 / 750 member: centred
