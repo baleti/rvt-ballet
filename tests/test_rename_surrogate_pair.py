@@ -38,9 +38,9 @@ for eid in sorted(cand)[:20]:
 print('control renamable:', ok, '(of %d candidates)' % len(cand))
 assert ok is not None or not cand, 'no plain FamilySymbol renamable'
 
-# co-rename (209, default on for VM-proven 2020-2024 since j208): 378 is accepted and its FamSymSurrogate 379 gets the same name
+# co-rename (209, default on for VM-proven 2020-2026 since j208/j210): 378 is accepted and its FamSymSurrogate 379 gets the same name
 os.environ.pop('RVTBALLET_RENAME_COPAIR', None)
-assert edit._src_year(B) == 2024 and 2024 in edit.COPAIR_YEARS and 2025 not in edit.COPAIR_YEARS
+assert edit._src_year(B) == 2024 and all(y in edit.COPAIR_YEARS for y in range(2020, 2027))
 try:
     out = ren(378, val='c209 co name')[0]
     import tempfile; tf = tempfile.mkdtemp() + '/co.rvt'; open(tf, 'wb').write(out)
