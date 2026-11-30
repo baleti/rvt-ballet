@@ -56,6 +56,26 @@ def _identity_check():
                 _bad.append(_role + '.' + _k + '@' + str(_p)); break
     return _bad
 _idc = _identity_check()
+def _reanchor():
+    """c1x-rvtadd item 236: the fit's offsets are exact for the file it was made on; another file can hold the same doubles a few bytes later (nf235: a 1-byte shift in the Floor item).
+    For each fitted double whose template value differs from the fit's prediction at the template rectangle, move the offset to the single position within +-8 bytes where the template does hold that value.
+    Ambiguous or missing: leave it (the identity check below then refuses). Modifies only the in-memory fit."""
+    _hl = {x[0]: x for x in FT.T['fl']['hlog']}; _mm = struct.unpack_from('<6d', FT.T['fl']['hdr'], _hl['Outline.m_minmax'][1])
+    _ft = genlib2._ffeats(_mm[0], _mm[1], _mm[3] - _mm[0], _mm[4] - _mm[1]); _fit = genlib2._floorfit(); _n = 0
+    for _rk, _v in _fit.items():
+        _role, _k = _rk.split('.'); _t = FT.T[_role][_k]; _nf = {}
+        for _off, (_fn, _co) in _v.get('found', {}).items():
+            _off = int(_off); _pr = sum(c * _ft[f] for f, c in zip(_fn, _co)); _tol = 1e-6 * max(1.0, abs(_pr))
+            _ok = _off + 8 <= len(_t) and abs(struct.unpack_from('<d', _t, _off)[0] - _pr) <= _tol
+            if not _ok and _pr != 0:
+                _c = [_off + d for d in range(-8, 9) if d and 0 <= _off + d <= len(_t) - 8 and abs(struct.unpack_from('<d', _t, _off + d)[0] - _pr) <= _tol and str(_off + d) not in _v['found']]
+                if len(_c) == 1: _off = _c[0]; _n += 1
+            _nf[str(_off)] = [_fn, _co]
+        _v['found'] = _nf
+    return _n
+if _idc and 'REANCHOR_OFF' not in os.environ:
+    _moved = _reanchor(); _idc = _identity_check()
+    if not _idc: print('fit re-anchored: %d offsets moved to match the template layout; identity check passes' % _moved)
 if _idc: raise SystemExit('REFUSED: the floor fit does not reproduce the template floor from its own rectangle (%d record parts differ, e.g. %s); the template floor has a different shape or layout than the fit (portrait vs landscape?). Nothing written' % (len(_idc), _idc[:4]))
 _pr = _lg.phase_swap_refusal([FT.T[r][k] for r in FT.T for k in ('hdr', 'rec', 'item')], lambda i: G2.template(i)['cls'] if i in G2.e.m.ids else None, W=g.W)
 if _pr: raise SystemExit(_pr)      # c4x-opusadds 2026-11-29 (queue 58): make_floor's setphase would rewrite a foreign id 7019
