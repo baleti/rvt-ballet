@@ -282,10 +282,15 @@ def rebuild(dr_, f, v, prims, vd=None):
                     q = _translate(p, cx / FT - mx, py / FT)
                     # Revit's S-COLS lines are the thin default weight; RVT_GCS_STICKW=1: a member drawn without its box (steel stick, 2023 S-2.6 UC356 upper
                     # storeys) keeps its stored pen on its VERTICAL lines only (0.7 mm; the 0.7 mm horizontal flange caps are not heavy in Revit's PDF: Revit prints a 5 px round-capped band at 150 dpi there, ours was clamped to 1 px)
-                    if isinstance(q.get('style'), dict) and not (not wide and zero_width_only(_xs(p)) and os.environ.get('RVT_GCS_STICKW', '0') == '1'): q['style'] = dict(q['style'], w=min(q['style'].get('w', 0.18), 0.18))
+                    if isinstance(q.get('style'), dict) and not (os.environ.get('RVT_GCS_STICKW', '0') == '1' and keeps_pen(p, wide)): q['style'] = dict(q['style'], w=min(q['style'].get('w', 0.18), 0.18))
                     out.append(q)
         for q in out[k0:]: q['gcs_page'] = k            # segment index: a viewport shows only its own rows (Viewport m_rowsFrom..m_rowsThru)
     return out
+
+
+def keeps_pen(p, wide):
+    """stored GCS member line printed with its own pen (not the 0.18 mm clamp): a vertical line of a member drawn without its box"""
+    return not wide and zero_width_only(_xs(p))
 
 
 def heavy_stick(ps, wide):

@@ -26,3 +26,11 @@ def test_heavy_stick():
     assert gcsched.heavy_stick([v], [])                                   # UC356 upper storey: label moves left of the member
     assert not gcsched.heavy_stick([v], [None])                           # boxed member: label centred
     assert not gcsched.heavy_stick([dict(v, style={'w': 0.1})], [])       # thin 450 / 750 member: centred
+
+
+def test_keeps_pen():
+    v = {'t': 'line', 'pts': [[0.5, 0.0], [0.5, 1.0]], 'style': {'w': 0.7}}
+    cap = {'t': 'line', 'pts': [[0.3, 1.0], [0.7, 1.0]], 'style': {'w': 0.7}}
+    assert gcsched.keeps_pen(v, [])              # UC stick: Revit prints its 0.7 mm pen (1.98 pt)
+    assert not gcsched.keeps_pen(cap, [])        # flange cap: thin in Revit
+    assert not gcsched.keeps_pen(v, [None])      # boxed member: thin
