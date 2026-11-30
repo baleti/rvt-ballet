@@ -16,11 +16,6 @@ ABOVE_CUT_KEEP = {'Viewer3d', 'JoistSystem', 'BeamSystem', 'Rebar', 'RebarInSyst
 MEP_ABOVE_CUT_CATS = {-2008000, -2008010, -2008016, -2008020, -2008013, -2008044, -2008049, -2008055, -2008050, -2008099,
                       -2008130, -2008126, -2008132, -2008128, -2001140,      # ducts / pipes / cable trays / conduits with fittings, accessories, insulation, air terminals, sprinklers, mechanical equipment
                       -2001120, -2008087}      # lighting fixtures / devices (Revit 2022 rme_basic Level 2 lighting plan: 140 ceiling fixtures between cut and top drawn)
-if os.environ.get('RVT_MEP_ABOVE_CUT_ELEC', '1') == '1':
-    # electrical equipment / fixtures between the cut and the top of an MEP plan: 2024 Snowdon Electrical E100 'L0' power plan prints the
-    # 'Panel Name' tags of panels MB11 .. MAIN2 (1668942: z -12.18 .. -7.83, cut -12.92, top 0) and E102 the 'Panel / Circuit Number' tags of
-    # fixtures at z 16.1 (cut 12.08, top 18.83); Revit hides a tag with its host, so the hosts are drawn. RVT_MEP_ABOVE_CUT_ELEC=0: not listed (old)
-    MEP_ABOVE_CUT_CATS |= {-2001040, -2001060}
 MEP_DISCIPLINES = {4, 8, 16}     # Mechanical, Electrical, Plumbing view discipline
 
 
