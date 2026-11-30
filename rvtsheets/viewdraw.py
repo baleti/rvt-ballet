@@ -1892,8 +1892,11 @@ class ViewDrawer:
         """wall-join cleanup: cut regions of one category drawn with the same cut style are unioned, the shared boundaries disappear"""
         from shapely.ops import unary_union
         groups = collections.defaultdict(list); keep = []
+        # curtain walls stay out of the union (RVT_CW_NOMERGE): draw() drops prims whose elem is a curtain wall (RVT_CURTAIN_BODY), and a union keyed on a
+        # curtain wall took the cut outlines of the ordinary walls joined to it along (rme 2022 E301 plan 535282: wall 573299, 29 ft of 0.709 pt outline missing)
+        cw_ = self._curtain_walls() if os.environ.get('RVT_CW_NOMERGE', '1') == '1' and os.environ.get('RVT_CURTAIN_BODY', '1') == '1' else ()
         for p in prims:
-            if p['t'] == 'cut' and p.get('cat') in self.JOIN_CATS and not p.get('fill'):
+            if p['t'] == 'cut' and p.get('cat') in self.JOIN_CATS and not p.get('fill') and p.get('elem') not in cw_:
                 st = p['style']; groups[(p['cat'], st['w'], tuple(st['rgb']), tuple(st['dash'] or ()))].append(p)
             else: keep.append(p)
         for k, ps in groups.items():
