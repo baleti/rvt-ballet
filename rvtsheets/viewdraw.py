@@ -284,6 +284,28 @@ def discipline_halftone(v, cid, cats):
     if v.get('discipline') not in _MEP_DISC or v.get('kind') not in ('plan', 'section') or os.environ.get('RVT_MEP_HALFTONE', '0') != '1': return False
     return cid in ARCH_STRUCT_CATS or (cats.get(cid) or {}).get('parent') in ARCH_STRUCT_CATS
 
+def mep_floor_mid_on(v, shaded):
+    """RVT_MEP_FLOOR_MID: MEP coarse hidden-line sections, cut floors whose coarse fill is not drawn. Revit 2022 / 2023 PDF rme_basic E301 view 503820
+    (5 floors) and S545964 (2 floors) print each such floor's cut outline halftone (170, cut pen) and one black line at the mid-height of its cut region,
+    along its length, at twice the cut pen (EMPIRICAL width: 1.0 vs 0.5 mm at 1:50). Not in shaded sections (rme E101 risers, m_surfaces 4: the floors
+    are in the shaded image, Revit prints no floor lines)."""
+    return os.environ.get('RVT_MEP_FLOOR_MID', '0') == '1' and v.get('kind') == 'section' and not shaded
+
+
+def mep_floor_mid_segs(loops):
+    """one horizontal segment per closed cut loop, at the mid-height of the loop's extent, spanning its x extent (view coordinates)"""
+    out = []
+    for l in loops:
+        P = np.asarray(l, float)[:, :2]; ym = float((P[:, 1].min() + P[:, 1].max()) / 2)
+        out.append([[float(P[:, 0].min()), ym], [float(P[:, 0].max()), ym]])
+    return out
+
+
+def halftone_style(st):
+    from .style import HALFTONE_MIX
+    return dict(st, rgb=[int(round(a + (255 - a) * HALFTONE_MIX)) for a in st['rgb']])
+
+
 def mep_no_surfpat(v, cid, cats):
     """True when a Mechanical / Electrical / Plumbing discipline SHADED plan or section skips the surface pattern of category cid:
     the architectural / structural categories print as paper with edges only (rule 38, shaded3d._mep_paper). Revit 2023 PDF rme_basic
@@ -1421,16 +1443,9 @@ class ViewDrawer:
                 prim = {'t': 'cut', 'loops': loops2, 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in segs], 'style': st, 'elem': eid, 'cat': cid, 'layer': 'cut'}
                 self._mep_floor_mid = False
                 fill = self.cut_fill(eid, cid, gs, ov, ev.get('detail_level') or 2)
-                if self._mep_floor_mid and closed2 and os.environ.get('RVT_MEP_FLOOR_MID', '0') == '1' and not _shaded_sect_:
-                    # MEP coarse sections (floor coarse fill not drawn): Revit 2022 / 2023 PDF rme_basic E301 view 503820 (5 floors) and S545964 (2 floors) print each
-                    # cut floor's outline halftone (170, cut pen) and one black line at the mid-height of its cut region, across its length, twice the cut pen width
-                    # (EMPIRICAL width: 1.0 vs 0.5 mm at 1:50)
-                    from .style import HALFTONE_MIX
-                    for l_ in closed2:
-                        P_ = np.asarray(l_)[:, :2]; ym_ = (P_[:, 1].min() + P_[:, 1].max()) / 2
-                        prims.append({'t': 'segs', 'segs': [[[float(P_[:, 0].min()), float(ym_)], [float(P_[:, 0].max()), float(ym_)]]],
-                                      'style': dict(st, w=st['w'] * 2), 'elem': eid, 'layer': 'cut_fill', 'pat': 'MEPMID'})
-                    st = dict(st, rgb=[int(round(a + (255 - a) * HALFTONE_MIX)) for a in st['rgb']]); prim['style'] = st
+                if self._mep_floor_mid and closed2 and mep_floor_mid_on(v, _shaded_sect_):
+                    prims.append({'t': 'segs', 'segs': mep_floor_mid_segs(closed2), 'style': dict(st, w=st['w'] * 2), 'elem': eid, 'layer': 'cut_fill', 'pat': 'MEPMID'})
+                    st = halftone_style(st); prim['style'] = st
                     self.stats['mep_floor_mid'] += 1
                 if fill and ov.get('halftone'):
                     from .style import HALFTONE_MIX
