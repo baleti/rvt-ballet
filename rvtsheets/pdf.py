@@ -50,42 +50,38 @@ def snap_paper(svg, tol=2.5):
 
 
 def revit_page(svg):
-    """Revit 2022+ PDF export page = the sheet size in 1/600 inch device units, FLOORED, with the sheet centred on it (MediaBox is centred on 0):
-    2022/23 rst A1 840 x 594 mm = 19842.52 x 14031.50 units -> [-1190.52 -841.86 1190.52 841.86] pt; rme A0 1188 x 840 mm 28062.99 x 19842.52 ->
-    3367.44 x 2381.04 pt. EMPIRICAL exception: a 42 in wide sheet (25200 units exactly; Snowdon 2024-26 x 7 sets, 2022/23 rst_advanced 42 x 30)
-    prints 25202 units wide, MediaBox [-1512.12 -1080 1512.12 1080] (3024.24 x 2160 pt; the 30 in height stays 18000); no file field explains it.
-    Our page was the title block itself, so the right border line sat half off the page (Snowdon P106: P .908 -> .916 from that column alone).
-    RVT_REVIT_PAGE=0 off."""
-    if os.environ.get('RVT_REVIT_PAGE', '1') != '1': return svg
-    m = re.match(r'<svg ([^>]*?)width="([\d.]+)mm" height="([\d.]+)mm" viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"', svg)
-    if not m: return svg
-    w, h, vx, vy, vw, vh = (float(m.group(i)) for i in range(2, 8))
-    if abs(vw - w) > 1e-3 or abs(vh - h) > 1e-3: return svg                # viewBox not in paper mm: leave alone
+    """Revit 2022+ PDF export page for a sheet SVG (width / height in mm): (page_w_pt, page_h_pt) when it differs from the sheet, else None.
+    Revit's page = the sheet size in 1/600 in device units, floored, with the sheet centred (MediaBox centred on 0): rst A1 840 x 594 mm
+    (19842.52 x 14031.50) -> [-1190.52 -841.86 1190.52 841.86]. EMPIRICAL exception: a 42 in wide sheet (25200.00 units) prints 25202 units
+    wide (3024.24 pt; the 30 in height stays 18000) on all 7 Snowdon 2024-26 sets and rst_advanced's 42 x 30 sheet; no file field explains it.
+    Only a page LARGER than the sheet is applied (the 42 in case): flooring A1 / A0 by 0.03 pt per side cut our title block's top border row
+    (2022 rst_basic S001 R .955 -> .952). Our page was the sheet itself, so the right border line sat half off Revit's page (Snowdon P106:
+    P .908 -> .916 from that column alone). RVT_REVIT_PAGE=0 off."""
+    if os.environ.get('RVT_REVIT_PAGE', '1') != '1': return None
+    m = re.match(r'<svg [^>]*?width="([\d.]+)mm" height="([\d.]+)mm"', svg)
+    if not m: return None
+    w, h = float(m.group(1)), float(m.group(2))
     U = 600 / 25.4                                                          # device units per mm
     def page(mm, wide):
         u = mm * U
         if wide and abs(u - 25200) < 0.05: return 25202
         return math.floor(u + 1e-6)
-    pw, ph = page(w, True) / U, page(h, False) / U
-    # only a page LARGER than the sheet is applied (the 42 in case): shrinking an A1 / A0 page by 0.03 pt per side cut our title block's top
-    # border row off at 150 dpi (2022 rst_basic S001 R .955 -> .952), where the unshrunk page already matched Revit's edge rows
-    pw, ph = max(pw, w), max(ph, h)
-    if abs(pw - w) < 1e-6 and abs(ph - h) < 1e-6: return svg
-    nx, ny = vx - (pw - w) / 2, vy - (ph - h) / 2
-    return svg[:m.start(2)] + '%.4fmm" height="%.4fmm" viewBox="%.4f %.4f %.4f %.4f"' % (pw, ph, nx, ny, pw, ph) + svg[m.end():]
+    pw, ph = max(page(w, True) / U, w), max(page(h, False) / U, h)
+    if abs(pw - w) < 1e-6 and abs(ph - h) < 1e-6: return None
+    return pw * 72 / 25.4, ph * 72 / 25.4
 
 
-def exact_page(pdf, svg):
-    """Chromium prints the page in whole points (3024.24 pt -> 3024): set the MediaBox of the one-page `pdf` to the SVG's exact mm size,
-    top-left corner fixed (the content keeps its place). Needs pymupdf; without it the page stays rounded."""
-    m = re.match(r'<svg [^>]*?width="([\d.]+)mm" height="([\d.]+)mm"', svg)
-    if not m: return
-    W, H = float(m.group(1)) * 72 / 25.4, float(m.group(2)) * 72 / 25.4
+def exact_page(pdf, size_pt):
+    """widen the one-page `pdf`'s MediaBox symmetrically to size_pt (w, h), content untouched: the sheet sits centred like in Revit's export
+    (MediaBox [-.12 0 3024.12 2160] for Snowdon). Changing the SVG size instead made Chromium (whole-point pages) rescale the content by 8e-5,
+    which moved our top border into pixel row 0 (Snowdon P100 real render P .970 -> .966). Needs pymupdf; without it the page stays the sheet."""
+    if not size_pt: return
     try: import pymupdf
     except ImportError: return
     d = pymupdf.open(pdf); pg = d[0]; mb = pg.mediabox
-    if abs(mb.width - W) < 0.005 and abs(mb.height - H) < 0.005: d.close(); return
-    pg.set_mediabox(pymupdf.Rect(mb.x0, mb.y1 - H, mb.x0 + W, mb.y1))
+    dx = (size_pt[0] - mb.width) / 2; dy = (size_pt[1] - mb.height) / 2
+    if dx < 0.005 and dy < 0.005: d.close(); return
+    pg.set_mediabox(pymupdf.Rect(mb.x0 - max(dx, 0), mb.y0 - max(dy, 0), mb.x1 + max(dx, 0), mb.y1 + max(dy, 0)))
     tmp = pdf + '.mb'; d.save(tmp); d.close(); os.replace(tmp, pdf)
 
 
@@ -119,10 +115,10 @@ def _svgs_to_pdf_browser(svg_files, out_pdf):
     tdir = tempfile.mkdtemp(prefix='svgpdf'); parts = []
     try:
         for i, f in enumerate(svg_files):
-            t = open(f, encoding='utf-8').read(); g = revit_page(snap_paper(flatten_scaled_text(t)))
+            t = open(f, encoding='utf-8').read(); g = snap_paper(flatten_scaled_text(t))
             if g != t: f = os.path.join(tdir, '%d.svg' % i); open(f, 'w', encoding='utf-8').write(g)
             parts.append(R.svg_to_pdf(f, os.path.join(tdir, '%d.pdf' % i)))
-            if g != t and os.environ.get('RVT_REVIT_PAGE', '1') == '1': exact_page(parts[-1], g)
+            exact_page(parts[-1], revit_page(g))
         if len(parts) == 1: data = open(parts[0], 'rb').read()
         else:
             try: from pypdf import PdfWriter, PdfReader
@@ -143,7 +139,7 @@ def svgs_to_pdf(svg_files, out_pdf):
     tdir = tempfile.mkdtemp(prefix='svgpdf'); files = []
     try:
         for i, f in enumerate(svg_files):
-            t = open(f, encoding='utf-8').read(); g = revit_page(snap_paper(flatten_scaled_text(t)))
+            t = open(f, encoding='utf-8').read(); g = snap_paper(flatten_scaled_text(t))
             if g != t: f = os.path.join(tdir, '%d.svg' % i); open(f, 'w', encoding='utf-8').write(g)
             files.append(f)
         subprocess.run(['rsvg-convert', '-f', 'pdf', '-o', tmp] + files, check=True, capture_output=True, timeout=600)

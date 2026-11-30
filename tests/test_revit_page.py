@@ -1,44 +1,35 @@
-"""PDF page = Revit 2022+ export page: sheet size floored to 1/600 in, sheet centred; 42 in wide sheets print 25202 units (EMPIRICAL)"""
+"""PDF page = Revit 2022+ export page: sheet size floored to 1/600 in, sheet centred; 42 in wide sheets print 25202 units (EMPIRICAL);
+only pages larger than the sheet are applied, by widening the MediaBox symmetrically after printing (content untouched)"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
 from rvtsheets.pdf import revit_page, exact_page
 
-ARCH_E1 = '<svg xmlns="http://www.w3.org/2000/svg" width="1066.80mm" height="762.00mm" viewBox="0 0 1066.800 762.000"><rect x="0" y="0" width="1066.8" height="762"/></svg>'
+ARCH_E1 = '<svg xmlns="http://www.w3.org/2000/svg" width="1066.80mm" height="762.00mm" viewBox="0 0 1066.800 762.000"></svg>'
 A1 = '<svg xmlns="http://www.w3.org/2000/svg" width="840.00mm" height="594.00mm" viewBox="0 0 840.000 594.000"></svg>'
 
 
-def _size(svg):
-    import re
-    m = re.match(r'<svg [^>]*?width="([\d.]+)mm" height="([\d.]+)mm" viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"', svg)
-    return [float(v) for v in m.groups()]
-
-
-def test_42in_sheet_prints_3024_24pt_centred(monkeypatch):
+def test_42in_sheet_page_3024_24(monkeypatch):
     monkeypatch.delenv('RVT_REVIT_PAGE', raising=False)
-    w, h, vx, vy, vw, vh = _size(revit_page(ARCH_E1))
-    assert w * 72 / 25.4 == pytest.approx(3024.24, abs=0.005)           # Snowdon MediaBox [-1512.12 -1080 1512.12 1080]
-    assert h * 72 / 25.4 == pytest.approx(2160.0, abs=0.005)
-    assert -vx * 72 / 25.4 == pytest.approx(0.12, abs=0.005) and vy == 0  # title block 0.12 pt in from the left edge
+    w, h = revit_page(ARCH_E1)
+    assert w == pytest.approx(3024.24, abs=0.005) and h == pytest.approx(2160.0, abs=0.005)     # Snowdon MediaBox [-1512.12 -1080 1512.12 1080]
 
 
 def test_a1_page_not_shrunk(monkeypatch):
-    """Revit floors A1 840 x 594 mm to 2381.04 x 1683.72 pt, but a 0.03 pt shrink cuts our top border row: the page stays the sheet"""
     monkeypatch.delenv('RVT_REVIT_PAGE', raising=False)
-    assert revit_page(A1) == A1
+    assert revit_page(A1) is None
 
 
 def test_off_switch(monkeypatch):
     monkeypatch.setenv('RVT_REVIT_PAGE', '0')
-    assert revit_page(ARCH_E1) == ARCH_E1
+    assert revit_page(ARCH_E1) is None
 
 
-def test_exact_page_sets_fractional_mediabox(tmp_path, monkeypatch):
+def test_exact_page_widens_symmetrically_content_untouched(tmp_path):
     pymupdf = pytest.importorskip('pymupdf')
-    monkeypatch.delenv('RVT_REVIT_PAGE', raising=False)
-    svg = revit_page(ARCH_E1)
-    d = pymupdf.open(); p = d.new_page(width=3024, height=2160); p.draw_line((0.12, 10), (3024.12, 10)); f = str(tmp_path / 'a.pdf'); d.save(f)
-    exact_page(f, svg)
+    d = pymupdf.open(); p = d.new_page(width=3024, height=2160); p.draw_line((0, 10), (3024, 10)); f = str(tmp_path / 'a.pdf'); d.save(f)
+    exact_page(f, (3024.24, 2160.0))
     q = pymupdf.open(f)[0]
     assert q.rect.width == pytest.approx(3024.24, abs=0.01) and q.rect.height == pytest.approx(2160, abs=0.01)
-    assert q.get_drawings()[0]['rect'].x1 == pytest.approx(3024.12, abs=0.01)     # content kept in place
+    r = q.get_drawings()[0]['rect']
+    assert r.x0 == pytest.approx(0.12, abs=0.01) and r.x1 == pytest.approx(3024.12, abs=0.01)      # sheet 0.12 pt in from each side, as Revit
