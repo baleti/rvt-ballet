@@ -46,13 +46,38 @@ class Stream:
                 out.append(ecc.parity(tail,N_last))
         return b''.join(out)
 
+_U65=None
+def _revit_u65_sizes():
+    """last page sizes N with u==65 that Revit's writer can produce: for each data-bit count, Revit takes the (d,u,L) with the least parity
+    bits d*u, where per d: u=ceil(bits/(2^d-1-d)), u>65 -> odd u with L=2^d-1, else u=65 with the shortest L (rvt-ballet
+    tools/rvt_upgrade_lab/pagerule.py, fitted on Revit's Global pages). Cached."""
+    global _U65
+    if _U65 is None:
+        out=set(); A=sorted(ecc.ALLOWED)
+        for bits in range(0,8*PAGE_PAYLOAD+1):      # bits=0: Revit writes a parity-only last page (N=25, (3,65,3)) in a 2023 witness
+            best=None
+            for d in A:
+                Lmax=(1<<d)-1; u=-(-bits//(Lmax-d))
+                if u>65: u+=u%2==0; L=Lmax
+                else:
+                    u=65; L=d+(-(-bits//65))
+                    if L>Lmax: continue
+                if u>255: continue
+                if best is None or d*u<best[0]: best=(d*u,d,u,L)
+            if best and best[2]==65: out.add(-(-best[2]*best[3]//8))
+        _U65=out
+    return _U65
+
 def last_shape_ok(N):
-    """c5x-opusupgrade 2026-11-30: Revit only writes last ECC pages with u==65, or odd u>65 with L==2^d-1 (988/988 Revit last pages,
-    2017-2026); other shapes are CorruptModel in Revit 2022/2023 (18/18 judged outputs, 7/7 single-variable trials)."""
+    """c5x-opusupgrade 2026-11-30: a last ECC page size Revit writes: ecc.params(N)=(d,u,L) with odd u>65 and L==2^d-1, or u==65 and N one
+    of Revit's least-parity choices (_revit_u65_sizes). Other sizes are CorruptModel in Revit 2022/2023: single variable on 2023, N=5030
+    (11,65,619) FAIL where d=9 (u=79) is cheaper and Revit writes 5047; 6 of 6 judged FAIL sizes rejected, 17 of 17 PASS sizes accepted.
+    Revit-written: 988/988 corpus last pages accepted."""
     p=ecc.params(N)
     if not p: return False
     d,u,L=p
-    return u==65 or (u%2==1 and u>65 and L==(1<<d)-1)
+    if u%2==1 and u>65 and L==(1<<d)-1: return True
+    return u==65 and N in _revit_u65_sizes()
 
 def min_last_page(r):
     """smallest N whose data capacity >= r bytes AND whose page shape Revit writes (last_shape_ok); Revit's own partition last pages are
