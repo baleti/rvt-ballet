@@ -104,6 +104,19 @@ def seg_text_offset(sg, d, n):
     return a * np.asarray(d, float)[:2] + b * np.asarray(n, float)[:2]
 
 
+def symtext_wrap(txt, tn, font, tt, k):
+    """static text of a family symbol wraps at its stored line width (m_lineWidth, paper feet) like a text note, unless m_bNoWrapping
+    (Revit 2024 PDF Snowdon Structural S600 detail item note 'Use the Global Parameter ... in the' / 'detail box:' on two lines, ours one 763 pt
+    line). RVT_SYMTEXT_WRAP=0: one line (old)."""
+    if os.environ.get('RVT_SYMTEXT_WRAP', '1') != '1' or not tn.get('width') or tn.get('nowrap'): return txt
+    try:
+        from .viewdraw import wrap_text
+        size = (font.get('size') or 0.0078) * k
+        return '\n'.join(wrap_text(para, float(tn['width']) * k, size / 0.72, font.get('name') or 'Arial', bool(tt.get('bold'))) for para in txt.split('\n'))
+    except Exception:
+        return txt
+
+
 class Annotations:
     def __init__(self, drawer):
         self.d = drawer; self.f = drawer.f; self.doc = drawer.doc
@@ -672,6 +685,7 @@ class Tags:
                 xd = (Mv @ (M @ np.asarray(tn.get('base') or [1, 0, 0], float)))[:2]
                 if np.linalg.norm(xd) < 1e-9: xd = np.array([1.0, 0.0])
                 if xd[0] < -1e-6: xd = -xd
+                txt = symtext_wrap(txt, tn, font, tt, k)
                 out.append({'t': 'text', 'text': txt, 'origin': org.tolist(), 'x': (xd / np.linalg.norm(xd)).tolist(), 'size': (font.get('size') or 0.0078) * k,
                             'font': font.get('name') or 'Arial', 'bold': tt.get('bold'), 'halign': SheetComposer._halign(tn['flags'] or 0), 'valign': SheetComposer._valign(tn['flags'] or 0),
                             'anchor': True, 'elem': eid, 'layer': 'text'})
