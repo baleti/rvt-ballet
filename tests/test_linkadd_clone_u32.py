@@ -49,3 +49,11 @@ def test_non_link_source_record_refused(tmp_path, inst):
     if not os.path.exists(SRC): pytest.skip('local Revit-made 2022 file absent')
     o = tmp_path / 'o.rvt'; r = run(SRC, o, '--inst', inst, '--experimental')
     assert r.returncode == 1 and 'REFUSED' in r.stderr + r.stdout and not o.exists()
+def test_never_modifies_input_same_path_symlink_hardlink(tmp_path):
+    import hashlib, shutil
+    if not os.path.exists(SRC): pytest.skip('local Revit-made 2022 file absent')
+    s = tmp_path / 's.rvt'; shutil.copy(SRC, s); h = lambda: hashlib.sha256(s.read_bytes()).hexdigest(); before = h()
+    (tmp_path / 'sl.rvt').symlink_to(s); os.link(s, tmp_path / 'hl.rvt')
+    for name in ('s.rvt', 'sl.rvt', 'hl.rvt'):
+        run(s, tmp_path / name, '--inst', 1250030, '--experimental', '--force', '--clock', 0)
+        assert h() == before, name
