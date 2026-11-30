@@ -41,7 +41,9 @@ def annotation_frame(R, view_dir):
     x = x / np.linalg.norm(x); y = y - (y @ x) * x; y = y / (np.linalg.norm(y) or 1.0)
     # never mirrored in the view: y stays along the face normal and x turns so that x, y read like the view's right, up (rme 2022 / 2023
     # E201 / E301 'OS' switch labels: the projected family x gave a mirrored frame, text drawn 180 deg off, dx +-9; RVT_PRETAG_NOMIRROR)
-    if os.environ.get('RVT_PRETAG_NOMIRROR', '1') == '1' and float(np.cross(x, y) @ d) > 0: x = -x
+    # (the view frame's Z = X x Y points at the viewer in plans; a reflected ceiling plan flips Z to -z with X, Y unchanged)
+    t_ = -d if d[2] < -0.5 else d
+    if os.environ.get('RVT_PRETAG_NOMIRROR', '1') == '1' and float(np.cross(x, y) @ t_) < 0: x = -x
     return np.column_stack([x, y, np.cross(x, y)])
 
 
