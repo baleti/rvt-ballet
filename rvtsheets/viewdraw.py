@@ -133,6 +133,8 @@ def _plane_section(T, n, d):
     return segs
 
 
+TOPO_TYPERANGES = os.environ.get('RVT_TOPO_TYPERANGES', '0') == '1'
+TOPO_FLATSKIP = os.environ.get('RVT_TOPO_FLATSKIP', '1') == '1'
 COLMESH_CATS = {-2000100}          # architectural columns
 OCC_NOPLANE = os.environ.get('RVT_OCC_NOPLANE', '1') == '1'
 OCCLUDER_CATS = {-2000011, -2000032, -2000035, -2000038}          # walls, floors, roofs, ceilings
@@ -2749,6 +2751,32 @@ class ViewDrawer:
             self._contour_ranges = out
         return self._contour_ranges
 
+    def toposolid_type_ranges(self, eid):
+        """[(start, step, stop, subcategory)] from the toposolid's ToposolidType contour cell (m_ranges + m_useRanges, one flag byte per range;
+        Snowdon Site 2024: primary every 5 ft -2001081, secondary every 1 ft -2001082, both from -100 ft); a subdivision (m_hostTopoId, no type)
+        takes its host's type; a type with an empty range list draws no contours; None when no type cell is found (legacy ContourSpacingElem)"""
+        r = self.f.rec(eid); fl = (r or {}).get('fields') or {}
+        tid = self.f.eid(fl.get('m_TypeId'))
+        if tid in (None, -1):
+            h = self.f.eid(fl.get('m_hostTopoId'))
+            if h not in (None, -1): tid = self.f.eid(((self.f.rec(h) or {}).get('fields') or {}).get('m_TypeId'))
+        t = self.f.rec(tid) if tid not in (None, -1) else None
+        if not t: return None
+        for c in (ob(t['fields'].get('m_cellList')) or {}).get('m_cells') or []:
+            c = ob(c) or {}
+            if 'm_ranges' not in c: continue
+            use = bytes(c.get('m_useRanges') or b''); out = []
+            for i, x in enumerate(c.get('m_ranges') or []):
+                o = ob(x) or {}
+                if i < len(use) and not use[i]: continue
+                st = float(o.get('m_step') or 0)
+                if st <= 0: continue
+                a, b = float(o.get('m_start') or 0), float(o.get('m_stop') or 0)
+                out.append((a, st, b if b > a else None, self.f.eid(o.get('m_subcategoryId'))))
+            out.sort(key=lambda q: -q[1])
+            return out
+        return None
+
     def toposolid_contours(self, eid, ov, O, Mv, db, eps, res, prims):
         """plan contour lines of a Revit 2024 toposolid: its upward faces cut by horizontal planes at the contour ranges' elevations, hidden
         by what covers them (Revit 2024 PDF Snowdon Site A101; the toposolid's saved graphics hold no contour curves)"""
@@ -2768,7 +2796,9 @@ class ViewDrawer:
         if not len(T): return
         zlo, zhi = T[:, :, 2].min(), T[:, :, 2].max()
         done = set()
-        for start, step, stop, sub in self.contour_ranges():
+        rngs = self.toposolid_type_ranges(eid) if TOPO_TYPERANGES else None
+        if rngs is None: rngs = self.contour_ranges()
+        for start, step, stop, sub in rngs:
             k0 = int(np.ceil((zlo - start) / step - 1e-9)); k1 = int(np.floor((zhi - start) / step + 1e-9))
             if k1 - k0 > 2000: continue
             st = res.line(None, sub if sub not in (None, -1) else -2001079, 'proj', eid, ov=ov)
@@ -2779,6 +2809,10 @@ class ViewDrawer:
                 if round(z, 6) in done: continue
                 done.add(round(z, 6))
                 m_ = (T[:, :, 2].min(1) <= z) & (T[:, :, 2].max(1) >= z)
+                if TOPO_FLATSKIP:
+                    # a flat triangle lying on the contour plane is not a contour: its edges fanned out over the flat pads of Snowdon Site A101
+                    # (Revit 2024 prints only where the surface crosses the plane; flat edges with a sloped neighbour still come from that neighbour)
+                    m_ &= ~(np.abs(T[:, :, 2] - z) <= 1e-6).all(1)
                 if m_.any(): segs += _plane_section(T[m_], np.array([0, 0, 1.0]), z)
             if not segs: continue
             S3 = np.asarray([[a, b] for a, b in segs], float).reshape(-1, 2, 3)
