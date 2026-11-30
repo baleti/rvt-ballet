@@ -2641,6 +2641,12 @@ class ViewDrawer:
         if len(P) == 3 and fl.get('m_bDrawCircularArc'):
             a, cv, c = P
             b = (a + 2 * cv + c) / 4.0            # the stored middle point is the arc's control vertex: the arc passes halfway between it and the chord (Revit 2022 rme_basic E201 overlay)
+            m_ = (a + c) / 2.0; ch_ = float(np.linalg.norm(c - a)); h_ = float(np.linalg.norm(b - m_))
+            if os.environ.get('RVT_WIRE_SEMICAP', '1') == '1' and ch_ > 1e-9 and h_ > ch_ / 2.0:
+                # at most a half circle: a far control vertex gives the semicircle on the chord toward it (Revit 2024 PDF Snowdon Electrical E204:
+                # 5 arc wires with the vertex 3 to 19 chords away print r = chord / 2, sagitta / chord .43 to .49; uncapped they were near-full circles)
+                n_ = np.array([-(c - a)[1], (c - a)[0]]) / ch_
+                b = m_ + n_ * (ch_ / 2.0) * (1.0 if float((cv - m_) @ n_) >= 0 else -1.0)
             d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]))
             if abs(d) > 1e-12:
                 ux = ((a @ a) * (b[1] - c[1]) + (b @ b) * (c[1] - a[1]) + (c @ c) * (a[1] - b[1])) / d
