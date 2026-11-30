@@ -804,6 +804,18 @@ def _rvt_cd_partition_link(S):
     except Exception: pass
     return []
 
+def _ecc_last_shape_ok(N):
+    """c5x-opusupgrade 2026-11-30: the last ECC page of a paged stream (N bytes, ecc.params(N) = (d, u, L)) is a shape Revit writes:
+    u == 65, or odd u > 65 with L == 2**d - 1. Revit-written: 988 of 988 last pages valid (Partitions/Global/Formats, 224 corpus + sample
+    files 2017-2026). VM-judged outputs on disk: 18 with an invalid shape, all FAIL (Revit 2022/2023 CorruptModel); 416 PASS, all valid.
+    Single variable (Revit 2023, one partition member resized): invalid shape FAIL whether the member shrank (-6, -1801 B) or grew (+5000 B),
+    valid shape PASS (-101, -1001, +5, +500 B)."""
+    import ecc
+    p = ecc.params(N)
+    if not p: return False
+    d, u, L = p
+    return u == 65 or (u % 2 == 1 and u > 65 and L == (1 << d) - 1)
+
 def _rvt_contents_damage(h):
     """damage in the Contents stream header/blocks; h = stream bytes. Same rules as before the 2026-11-11 extraction plus the two constant blocks (11338 of 11338 genuine local files)."""
     import struct, zlib
@@ -1079,6 +1091,8 @@ class RvtAdapter:
             last = d[full * rvtw.PAGE_STORED:]
             if last and (ecc.params(len(last)) is None or not ecc.check(last)): bad.append(full)
             if bad: errs.append('%s: ECC bad on %d page(s), first %d' % (n, len(bad), bad[0]))
+            elif last and n.startswith(('Partitions/', 'Global/', 'Formats/')) and not _ecc_last_shape_ok(len(last)):      # c5x-opusupgrade 2026-11-30: see _ecc_last_shape_ok
+                errs.append('%s: last ECC page size %d has a shape Revit never writes %s' % (n, len(last), ecc.params(len(last))))
             try:
                 P = rvtw.Stream(d).payload
                 if n.startswith('Partitions/'):
