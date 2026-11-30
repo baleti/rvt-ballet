@@ -500,6 +500,14 @@ def family_members_missing(fpath,spath,legal):
         miss=sorted(m for m in mem if m not in po[pn]['hdr'])
         if miss: out.append((i,q,pn,miss))
     return out
+def _order_mis(pn,w):
+    # c4x-opusadds 2026-11-30 q130: Revit keeps a partition's record chain in header-chain order (Revit 2025 witness: new floor block at header
+    # position 43, its records at the same rank). A writer skip that moved only headers (q53 ch2) gave headers [old8,new8] over records
+    # [new8,old8]: VM CorruptModel; c4x-rvtdiff VM 375: silent drop. Returns [(partition, first rank, header id, record id, n_hdr, n_rec)].
+    h=[i for _,i in w['hdr']]; r=[i for _,i,_,_ in w['recs']]; n=min(len(h),len(r))
+    for k in range(n):
+        if h[k]!=r[k]: return [(pn,k,h[k],r[k],len(h),len(r))]
+    return []
 def walk_all(info):
     k=id(info)
     if k not in _WCACHE: _WCACHE[k]=(info,_walk_all(info))
@@ -508,12 +516,14 @@ def _walk_all(info):
     # every element partition, merged in partition order (single-partition files: identical to walk(info))
     pns=element_partitions(info['S'])
     if len(pns)<=1 or os.environ.get('VCHECK_FIRST_PARTITION_ONLY'):
-        w=walk(info); return w,struct.unpack_from('<I',info['pt'].hdr,14)[0]
-    m=dict(hdr=[],recs=[],badad=0,badL=0); hc=0
+        w=walk(info)
+        if w is not None: w['order']=_order_mis(info['pn'],w)
+        return w,struct.unpack_from('<I',info['pt'].hdr,14)[0]
+    m=dict(hdr=[],recs=[],badad=0,badL=0,order=[]); hc=0
     for pn in pns:
         i=info if pn==info['pn'] else analyse(None,pn,info['S']); w=walk(i)
         if w is None: E('%s: chain walk failed'%pn); return None,0
-        m['hdr']+=w['hdr']; m['recs']+=w['recs']; m['badad']+=w['badad']; m['badL']+=w['badL']; hc+=struct.unpack_from('<I',i['pt'].hdr,14)[0]
+        m['order']+=_order_mis(pn,w); m['hdr']+=w['hdr']; m['recs']+=w['recs']; m['badad']+=w['badad']; m['badL']+=w['badL']; hc+=struct.unpack_from('<I',i['pt'].hdr,14)[0]
     return m,hc
 def frames(info):
     pt=info['pt']; bad=0; out=[]
@@ -585,6 +595,26 @@ def main():
     except Exception as _e: _cd = []; print('NOTE ContentDocuments rules skipped: stream unreadable (%s)' % str(_e)[:80])
     for _m in _cd: E(_m)
     w,hc_sum=walk_all(info)
+    if w is not None and w.get('order') and not os.environ.get('VCHECK_NO_ORDER'):
+        _so=None
+        if a.seed:
+            try: _so=(walk_all(analyse(a.seed))[0] or {}).get('order')
+            except Exception: _so=None
+        (W if _so else E)('record chain out of header-chain order (Revit keeps them equal; headers-only skip = VM CorruptModel q129 / silent drop VM 375): %s%s'%(w['order'][:2],' (seed has the same shape)' if _so else ''))
+    if not os.environ.get('VCHECK_NO_ORDER'):
+        # c4x-opusadds 2026-11-30 q139: the item zone is a positional chain too (Revit witness: header order); items [new,old] under
+        # headers [old,new] = VM q129 ch3: Revit swapped two floors' geometry. Flags q53 ch2 + q129 ch3; 0 on the Revit witnesses and Snowdon 2025.
+        import frontnew; _im=[]
+        for _pn in element_partitions(info['S']):
+            _i=info if _pn==info['pn'] else analyse(None,_pn,info['S']); _r=frontnew.item_order_mis(_i['bj'],_i['W'])
+            if _r: _im.append((_pn,_r))
+        if _im:
+            _si=None
+            if a.seed:
+                try:
+                    _s0=analyse(a.seed); _si=any(frontnew.item_order_mis((_s0 if p==_s0['pn'] else analyse(None,p,_s0['S']))['bj'],_s0['W']) for p in element_partitions(_s0['S']))
+                except Exception: _si=None
+            (W if _si else E)('item zone out of header-chain order (Revit keeps it in header order; VM q129 ch3 swapped geometry): %s%s'%(_im[:2],' (seed has the same shape)' if _si else ''))
     try:
         sys.path.insert(0,'~/src/rvt-ballet/tools'); import rvt_pieces
         _n,_bad=rvt_pieces.check(a.file)

@@ -205,10 +205,31 @@ class Gen:
         # descending offsets: item zone, records, headers
         assert q_item>q_rec
         ins=q_rec+4
-        for _ in range(int(os.environ.get('REC_SKIP','0'))):          # experiment: Revit saves recently touched elements first (GCSTracker, then new ones)
-            ins=ins-4+hs+struct.unpack_from('<I',bj,ins-4+4+W+4)[0]+4
-        hpos=0
-        for _ in range(int(os.environ.get('HDR_SKIP','0'))): hpos+=self.W+4+struct.unpack_from('<I',bj,hpos+self.W)[0]+4
+        # c4x-opusadds 2026-11-30 q131: Revit keeps records in header-chain order (VM 375 headers-only skip = silent drop, 379 both = PASS;
+        # floor chain q129 headers-only = CorruptModel). REC_SKIP defaults to HDR_SKIP; a mismatch or different leading ids is refused.
+        _hk=int(os.environ.get('HDR_SKIP') or 0); _rk=int(os.environ['REC_SKIP']) if os.environ.get('REC_SKIP') else _hk
+        if _rk!=_hk and not os.environ.get('RVTGEN_SKIP_MISMATCH_OK'): raise ValueError('REFUSED: HDR_SKIP=%d but REC_SKIP=%d: headers and records would be paired out of order (Revit drops or rejects them); nothing written'%(_hk,_rk))
+        rid=[]
+        for _ in range(_rk):          # experiment: Revit saves recently touched elements first (GCSTracker, then new ones)
+            rid.append(int.from_bytes(bj[ins:ins+W],'little')); ins=ins-4+hs+struct.unpack_from('<I',bj,ins-4+4+W+4)[0]+4
+        hpos=0; hid=[]
+        for _ in range(_hk): hid.append(int.from_bytes(bj[hpos:hpos+W],'little')); hpos+=self.W+4+struct.unpack_from('<I',bj,hpos+self.W)[0]+4
+        if rid!=hid and not os.environ.get('RVTGEN_SKIP_MISMATCH_OK'): raise ValueError('REFUSED: the first %d headers %s and records %s are different elements; a skip insert would mispair them; nothing written'%(_hk,hid[:4],rid[:4]))
+        if _hk and not os.environ.get('ITEM_SKIP') and os.environ.get('RVTGEN_ITEMSKIP_FOLLOW','1')!='0':
+            # c4x-opusadds 2026-11-30 q141 (write-lab rvtgen q138): the item zone is positional too (Revit keeps it in header order; VM q129 ch3:
+            # items [new,old] under headers [old,new] swapped two floors' geometry). Items go after the skipped elements' items, else refuse.
+            hset=set(hid); p=q_item+4; seen=[]
+            while p+W+10<=len(bj):
+                i=int.from_bytes(bj[p:p+W],'little')
+                if i not in hset or bj[p+W+8:p+W+10]!=self.itag: break
+                seen.append(i); p+=W+8+struct.unpack_from('<I',bj,p+W+4)[0]+4
+            if seen!=[i for i in hid if i in set(seen)]: raise ValueError('REFUSED: item zone order %s disagrees with header order of the skipped elements; nothing written'%seen[:4])
+            _rest=hset-set(seen); _pat=bytes.fromhex('02000000')+self.itag; _j=p-1
+            while _rest:
+                _j=bj.find(_pat,_j+1)
+                if _j<0: break
+                if int.from_bytes(bj[_j-(W+4):_j-4],'little') in _rest: raise ValueError('REFUSED: an item of a skipped element lies after the insert point; nothing written')
+            q_item=p-4
         _ins=(lambda p,d: pt.replace(p,0,d)) if os.environ.get('RVTGEN_INPLACE') else pt.insert_at      # c4x-rvtdiff EXPERIMENT: insert into the existing member, cascade() carries overflow (Revit layout); default unchanged
         ops=[(q_item+4,lambda: _ins(q_item+4,items)),(ins,lambda: _ins(ins,recs)),(hpos,lambda: _ins(hpos,hdrs))]+list(getattr(self,'edits',[]))
         for off,fn in sorted(ops,key=lambda x:-x[0]): fn()

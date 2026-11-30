@@ -223,6 +223,35 @@ class Gen:
             ins=ins-4+hs+struct.unpack_from('<I',bj,ins-4+4+W+4)[0]+4
         hpos=0      # c2x-opusadds 2026-11-27: HDR_SKIP was only honoured by the front-new guard above (it disabled the refusal) while the headers still went to offset 0 = the silent mispair of VM 374/384; place them after HDR_SKIP headers as edit-lab rvtgen_e does (VM 379/381 PASS layout)
         for _ in range(int(os.environ.get('HDR_SKIP','0')) if os.environ.get('RVTGEN_HDRSKIP_POS','1')!='0' else 0): hpos+=W+4+struct.unpack_from('<I',bj,hpos+W)[0]+4      # RVTGEN_HDRSKIP_POS=0: pre-fix behaviour (headers at 0), test only
+        _hk=int(os.environ.get('HDR_SKIP','0') or 0) if os.environ.get('RVTGEN_HDRSKIP_POS','1')!='0' else 0
+        if os.environ.get('REC_SKIP') and int(os.environ['REC_SKIP'])!=_hk and not os.environ.get('RVTGEN_SKIP_MISMATCH_OK'):
+            raise ValueError('REFUSED: HDR_SKIP=%d but REC_SKIP=%s: headers and records would be paired out of order (VM 374b/375 silent drop); nothing written'%(_hk,os.environ['REC_SKIP']))
+        if _hk and not os.environ.get('REC_SKIP') and os.environ.get('RVTGEN_RECSKIP_FOLLOW','1')!='0':
+            # c4x-opusadds 2026-11-30 q129: Revit keeps the record chain in header-chain order (witness ch25f floor.rvt: record offsets rise along
+            # the header chain, new block included). HDR_SKIP moved only the headers, so the chained floor got headers [old8,new8] over records
+            # [new8,old8] = VM CorruptModel (q53 ch2). Records now skip the same leading elements; refuse if those are not the same ids in order.
+            hid=[]; p=0
+            for _ in range(_hk): hid.append(int.from_bytes(bj[p:p+W],'little')); p+=W+4+struct.unpack_from('<I',bj,p+W)[0]+4
+            rid=[]
+            for _ in range(_hk): rid.append(int.from_bytes(bj[ins:ins+W],'little')); ins=ins-4+hs+struct.unpack_from('<I',bj,ins-4+4+W+4)[0]+4
+            if rid!=hid: raise ValueError('REFUSED: header chain and record chain disagree on the first %d elements (headers %s, records %s); a skip insert would mispair them; nothing written'%(_hk,hid[:4],rid[:4]))
+        if _hk and os.environ.get('RVTGEN_ITEMSKIP_FOLLOW','1')!='0' and bytes(bj)!=_EMPTY:
+            # c4x-opusadds 2026-11-30 q138: the serialized-dummy item zone is a THIRD positional chain. Revit witness (ch25f floor.rvt): items
+            # appear in header-chain order (new SketchPlane item after the 43 front items). q129 ch3 had items [new,old] under headers
+            # [old8,new8]: Revit opened it but swapped the geometry of the two floors (VM: 7 untouched ids with the other floor's bbox).
+            # Items now go after the items of the HDR_SKIP elements; refuse unless those items are consecutive at the zone start.
+            hset=set(hid); p=q_item+4; seen=[]
+            while p+W+10<=len(bj):
+                i=int.from_bytes(bj[p:p+W],'little')
+                if i not in hset or bj[p+W+8:p+W+10]!=self.itag: break
+                seen.append(i); p+=W+8+struct.unpack_from('<I',bj,p+W+4)[0]+4
+            if seen!=[i for i in hid if i in set(seen)]: raise ValueError('REFUSED: item zone order %s disagrees with header order of the skipped elements; nothing written'%seen[:4])
+            _rest=hset-set(seen); _pat=bytes.fromhex('02000000')+self.itag; _j=p-1
+            while _rest:
+                _j=bj.find(_pat,_j+1)
+                if _j<0: break
+                if int.from_bytes(bj[_j-(W+4):_j-4],'little') in _rest: raise ValueError('REFUSED: an item of a skipped element lies after the insert point; nothing written')
+            q_item=p-4
         _ins=(lambda p,d: (inplace_guard(pt,p),pt.replace(p,0,d))[1]) if os.environ.get('RVTGEN_INPLACE') else pt.insert_at      # c4x-rvtdiff 370: refuse early when the target member is a piece of a record cut mid-record      # c4x-rvtdiff EXPERIMENT: insert INTO the existing member and let cascade() carry the overflow forward (Revit's own layout: +1 member, not +2 new tiny ones); default unchanged
         ops=[(q_item+4,lambda: _ins(q_item+4,items)),(ins,lambda: _ins(ins,recs)),(hpos,lambda: _ins(hpos,hdrs))]+list(getattr(self,'edits',[]))
         for off,fn in sorted(ops,key=lambda x:-x[0]): fn()
