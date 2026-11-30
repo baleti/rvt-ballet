@@ -325,6 +325,23 @@ ASM_MOVED = []      # (member eid, dx, dy, dz) of every nested-assembly member t
 VP_UNPLACED = []      # c6x-opusyears: views whose Viewport was deleted in this apply; the save path declares ONLY their derived sheet readouts going empty (save._sheet_unplace_only)
 
 
+def _full_decode_on():
+    """c7x-opusmoves q90 (severity-1 ESCAPE): rvt_decode fixes its geometry STOP list from RVT_GEOM at IMPORT time; when a query (fastquery) imported it
+    first, the process kept the geometry-skip decoder and every later want_all extraction (rvt_xcache.get_x_ro -> rvt_fast) cut records at GeomTable,
+    dropping the nested objects that follow (e.g. FamilyInstance m_endStructId). The edit guards that scan record fields then saw nothing: measured on the
+    Autodesk Structural 2024 sample, framing 611336 (end-attached 664895) move refused in a fresh process, ACCEPTED after one collect() in the same process.
+    Force the full decoder for the edit pass (restored afterwards; the Rust cache key includes STOP, so no cross-contamination); fail closed if impossible."""
+    for p in (EL, WL, os.path.expanduser('~/rvt-research')):
+        if p not in sys.path: sys.path.insert(0, p)
+    os.environ.setdefault('RVT_GEOM', '1')
+    try: import rvt_decode as _D
+    except ImportError: return None, None      # no decoder: the backends refuse on their own import
+    st = _D.Dec.STOP
+    if st: _D.Dec.STOP = ()
+    if _D.Dec.STOP: raise EditError('edit refused: the record decoder of this process skips geometry objects, so the safety checks cannot see full records; nothing was changed')
+    return _D, st
+
+
 def apply_full(buf, ops):
     """replay ops on bytes -> new bytes (the source bytes are never modified). Backend: env RVTBALLET_EDIT_BACKEND = wledit (default) | rvtedit"""
     for o in ops or ():      # c4x-opusyears 226: '_'-keys are internal markers (_surrogate_of, _copair, _copair_split) that skip the rename pair checks; never from a caller
@@ -332,9 +349,10 @@ def apply_full(buf, ops):
     ops = compose(ops); _DIRTY.d = {}; ASM_MOVED[:] = []; VP_UNPLACED[:] = []; COPAIR_DONE[:] = []
     if not ops: return buf, []
     _sweep_stale_edit_dirs()
-    d = tempfile.mkdtemp(prefix='rvtballet-edit-'); a = os.path.join(d, 'in.rvt'); b = os.path.join(d, 'out.rvt')
+    d = tempfile.mkdtemp(prefix='rvtballet-edit-'); a = os.path.join(d, 'in.rvt'); b = os.path.join(d, 'out.rvt'); _D = _stop0 = None
     try:
         with open(a, 'wb') as f: f.write(buf)
+        _D, _stop0 = _full_decode_on()      # c7x-opusmoves q90: guards must see FULL records in every process state
         try: deleted = (_apply_rvtedit if BACKEND() == 'rvtedit' else _apply_wledit)(a, b, ops) or []
         except struct.error as e: raise EditError('edit refused: the record layout of this file is not understood by the edit engine (%s; seen on workshared files with a short record); nothing was written' % e)
         with open(b, 'rb') as f: out = f.read()
@@ -342,6 +360,7 @@ def apply_full(buf, ops):
         _check_first_member(buf, out)
         return out, deleted
     finally:
+        if _D is not None: _D.Dec.STOP = _stop0      # c7x-opusmoves q90
         import shutil; shutil.rmtree(d, ignore_errors=True)      # everything in it, including intermediate pass files of a failed multi-partition run
 
 
