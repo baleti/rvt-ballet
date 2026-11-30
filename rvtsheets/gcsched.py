@@ -8,6 +8,7 @@ import numpy as np
 FT = 304.8
 LEVEL_CAT = -2000240
 COLUMN_CAT = -2001330
+COLUMN_TAG_CAT = -2005018
 
 
 def _off(mm):
@@ -213,6 +214,9 @@ def rebuild(dr_, f, v, prims, vd=None):
         if os.environ.get('RVT_GCS_LOCORDER', '1') == '1':
             if gkey(g0) < gkey(g1): a, b = b, a
         cols.append(('%s%s-%s%s' % (a + b), [E(x) for x in c['m_columnIdArr']]))
+    # RVT_GCS_TAGGATE=1: the member type labels Revit prints are the view's own Structural Column Tags (stored text prims, cat -2005018, one per
+    # member: 201 in rst_advanced's GCS view); a GCS view with none (rst_basic S205) prints no labels in any year
+    labels_on = has_column_tags(prims) or os.environ.get('RVT_GCS_TAGGATE', '0') != '1'
     sym = {}
     for p in prims:
         if p.get('cat') == COLUMN_CAT and p.get('elem') is not None: sym.setdefault(p['elem'], []).append(p)
@@ -283,7 +287,7 @@ def rebuild(dr_, f, v, prims, vd=None):
                 if not allx and os.environ.get('RVT_GCS_BOXONLY', '1') == '1': wide = wide or [None]      # no stored linework (upper storeys' columns): outline from the solid's box, like Revit draws every storey
                 if bb_ and not wide and zero_width_only(allx) and os.environ.get('RVT_GCS_ZEROBOX', '1') == '1': wide = [None]      # only a zero-width stored centre line: Revit prints the member's box (2023 S-2.6 lower steel storey, 44 px box at 150 dpi)
                 mx = (min(allx) + max(allx)) / 2 if allx else cx / FT
-                if bb_ and os.environ.get('RVT_GCS_TYPELABEL', '1') == '1':
+                if bb_ and os.environ.get('RVT_GCS_TYPELABEL', '1') == '1' and labels_on:
                     # Revit labels every member (each storey's column) with its type name, reading upward, CENTRED on the member's mid-height
                     # (2022 / 2023 PDFs of S-2.2: ending there left them 13.8 .. 15.3 pt low; RVT_GCS_LABELMID=0 restores the ending fit),
                     # centred on the member across; size 1.25 x the schedule text size (Revit 2022 PDF of rst_advanced S-2.1: ArialMT 12.0 pt for
@@ -322,6 +326,10 @@ def rebuild(dr_, f, v, prims, vd=None):
                     out.append(q)
         for q in out[k0:]: q['gcs_page'] = k            # segment index: a viewport shows only its own rows (Viewport m_rowsFrom..m_rowsThru)
     return out
+
+
+def has_column_tags(prims):
+    return any(p.get('t') == 'text' and p.get('cat') == COLUMN_TAG_CAT for p in prims)
 
 
 def keeps_pen(p, wide):
