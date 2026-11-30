@@ -52,6 +52,7 @@ def clone(before, out, inst, new1=None, new2=None, clock=None, guid=None, force=
     cv = int(chr(ms[0].group(1)[0])); 
     if cv >= 9: raise Refuse('counter would change digit count')
     ncv = cv + 1; lt = b_lt[:ms[0].start(1)] + str(ncv).encode() + b_lt[ms[0].start(1) + 1:]
+    if v23: raise Refuse('--v23 is known BAD: the output does not open in Revit 2023 (CorruptModelException, VM job rbu23v 2026-11-30); the instance body differs from Revit at more places than the two insertions')
     if v23:   # 2023 (Revit-made la23 pair): first add creates a third Latest field (value 1): copy of the tag in front of the counter entry + 18 B entry
         st = ms[0].start(); e = ms[0].start(1) + 2
         if b_lt[st - 12:st - 8] != b'\x01\x00\x00\x00' or b_lt[st - 8:st - 4] != b'\x97\x9f\xf0\xff': raise Refuse('2023 Latest counter entry not recognised')
