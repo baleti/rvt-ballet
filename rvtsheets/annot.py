@@ -128,6 +128,30 @@ def suffix_sep(txt, tf):
 BASE_BOTTOM_EM = 0.225      # Arial bottom anchor (svg.BASE_OFF)
 
 
+
+def upright_angle(dv):
+    """paper angle of a 2D direction, folded into (-90, 90] deg so text reads left to right / bottom to top"""
+    ang = math.atan2(dv[1], dv[0])
+    while ang > math.pi / 2 + 1e-6: ang -= math.pi
+    while ang <= -math.pi / 2 + 1e-6: ang += math.pi
+    return 0.0 if abs(ang) < 1e-4 else ang
+
+
+def span_edge_angle(f, floor_id, Mv):
+    """upright paper angle of a floor's span direction edge (m_directionId in the floor's cells -> CurveElem line), or None"""
+    fr = f.rec(floor_id)
+    if not fr: return None
+    for c in (ob(fr['fields'].get('m_cellList')) or {}).get('m_cells') or []:
+        did = f.eid((ob(c) or {}).get('m_directionId'))
+        if did in (None, INVALID, -1): continue
+        cr = f.rec(did)
+        if not cr: return None
+        dv = path(ob(cr['fields'].get('m_pCurveDriver')) or {}, 'm_pCrv', 'm_dirVec')
+        if dv is None: return None
+        d2 = (np.asarray(Mv, float) @ np.asarray(dv, float))[:2]
+        return upright_angle(d2) if np.linalg.norm(d2) > 1e-6 else None
+    return None
+
 class Annotations:
     def __init__(self, drawer):
         self.d = drawer; self.f = drawer.f; self.doc = drawer.doc
@@ -919,6 +943,14 @@ class Tags:
                         while ang > math.pi / 2 + 1e-6: ang -= math.pi
                         while ang <= -math.pi / 2 + 1e-6: ang += math.pi
                         if abs(ang) < 1e-4: ang = 0.0
+                except Exception: pass
+            elif r['class'] == 'SpanDirectionSymbol' and os.environ.get('RVT_SPAN_ALONG', '1') == '1' and tagged not in (None, INVALID, -1):
+                # orientation 0 span direction symbol: Revit turns the whole symbol (arrows and text) to the floor's span direction edge
+                # (floor cell m_directionId -> CurveElem line), read upright (Snowdon Structural 2024 S107 deck 727212: edge along model y,
+                # Revit's text runs bottom to top; S104 decks at 66 deg). RVT_SPAN_ALONG=0: horizontal (old)
+                try:
+                    a_ = span_edge_angle(self.f, tagged, Mv)
+                    if a_ is not None: ang = a_
                 except Exception: pass
             elif r['class'] == 'BeamSystemTag' and os.environ.get('RVT_BST_DIR', '1') == '1':
                 # 'Beam System Tag Direction' (not stored on the tag): Revit runs the note perpendicular to the held beams (Snowdon Parapet 2 beams along x: text vertical 90 deg;
