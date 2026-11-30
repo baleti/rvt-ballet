@@ -20,6 +20,11 @@ class T(unittest.TestCase):
             r = subprocess.run([sys.executable, os.path.join(ROOT, 'bin', 'rvt-extract'), '--only', 'families', '--out', out, SAMPLE],
                                capture_output=True, timeout=1500, preexec_fn=_limit)
             self.assertEqual(r.returncode, 5, r.stderr[-500:])
+            if not os.path.exists(os.path.join(out, 'manifest.json')):
+                # the limit hit before the manifest itself fit: fail-closed means INCOMPLETE marker present and no rfa at all
+                self.assertTrue(os.path.exists(os.path.join(out, 'families', 'INCOMPLETE')), 'no manifest and no INCOMPLETE marker')
+                self.assertEqual([f for _, _, fs in os.walk(out) for f in fs if f.endswith('.rfa')], [])
+                return
             a = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'diskaudit.py'), out], capture_output=True, text=True)
             self.assertEqual(a.returncode, 0, a.stdout + a.stderr)
         finally:
