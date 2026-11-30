@@ -562,7 +562,7 @@ class Schedules:
                 heavy = 'mid'
             gs_ = d['medium_gs'] if heavy == 'mid' and d.get('outline') and d.get('medium_gs') is not None and os.environ.get('RVT_SCHED_OUTLINE', '1') == '1' else d['outline_gs'] if heavy and d.get('outline') and d.get('outline_gs') is not None and os.environ.get('RVT_SCHED_OUTLINE', '1') == '1' else d['grid_gs']
             out.append({'t': 'line', 'pts': [[a[0], a[1], 0], [b[0], b[1], 0]], 'gs': gs_, 'cond': [], 'elem': sched_id, 'w_min': 0.457 if heavy is True and os.environ.get('RVT_SCHED_LW', '1') == '1' and (d.get('outline') or os.environ.get('RVT_SCHED_OLGAP', '1') != '1') else 0.0})      # Revit PDFs (pt widths): schedule outline 1.3 pt = 0.457 mm (Commercial Door Schedule verticals, Snowdon Sheet Index), inner grid 0.24 pt = 0.085 mm black
-        def text(s, x, yy, w, h, font, halign=1, title=False):
+        def text(s, x, yy, w, h, font, halign=1, title=False, band=None):
             size, name, bold = font
             pad = PAD_EM * size if PAD_EM else (LEFT_PAD if size < BIG_TEXT else LEFT_PAD_BIG)
             em_ = size * self.em_k(d)
@@ -573,6 +573,9 @@ class Schedules:
                 try: from .svg import BASE_OFF
                 except ImportError: BASE_OFF = {'trebuchet': (0, 0.335, 0), 'arial': (0, 0.338, 0)}      # svg's middle-anchor offsets (unit tests stub svg)
                 y_ = yy - h + (CELL_BASE + BASE_OFF['trebuchet' if 'trebuchet' in (name or '').lower() else 'arial'][1]) * em_
+                # band: a one-line band centred in a taller row (Revit 2024 PDF Snowdon E010: 'Grand total:' midway between the two lines of its
+                # wrapped '1033304 / VA' total, 7 pt above the bottom line; RVT_SCHED_GRANDMID=0: on the bottom line)
+                if band is not None and h > band and os.environ.get('RVT_SCHED_GRANDMID', '1') == '1': y_ += (h - band) / 2
             size *= 0.72 * self.em_k(d)
             out.append({'t': 'text', 'text': s, 'origin': [x + (w / 2 if halign == 1 else w - pad if halign == 2 else pad), y_, 0], 'x': [1, 0, 0], 'size': size, 'font': name, 'bold': bold,
                         'halign': halign, 'valign': 1, 'anchor': True, 'cond': [], 'gs': None, 'elem': sched_id})
@@ -691,7 +694,7 @@ class Schedules:
                         # the field's own alignment (m_oStyle.m_horizontalAlignment 0 left, 1 centre, 2 right: Snowdon E010 bus schedule Voltage right,
                         # phases centred); a footer / header row's title in the first column runs from the left
                         al_ = (f.get('align') or 0) if os.environ.get('RVT_SCHED_ALIGN', '1') == '1' and not (isinstance(rows[i], Row) and f is d['fields'][0]) else 0
-                        text(c, x, y, f['width'], rh if getattr(rows[i], 'kind', None) == 'grand' else hb, d['fonts']['m_bodyTextTypeId'], halign=al_)      # a two-line grand total row centres its title (E010)
+                        text(c, x, y, f['width'], rh if getattr(rows[i], 'kind', None) == 'grand' else hb, d['fonts']['m_bodyTextTypeId'], halign=al_, band=hb)      # a two-line grand total row centres its title (E010)
                     x += f['width']
             spans_.append((y, y - rh, bare(i)))
             y -= rh
