@@ -743,7 +743,7 @@ class Tags:
             out[pid] = v
         return out
 
-    def instance_labels(self, eid, O, Mv, res=None):
+    def instance_labels(self, eid, O, Mv, res=None, legend=False):
         """labels of an annotation family instance (generic annotations, keynote symbols): symbol labels placed with the instance
         transform; values from the instance's m_pInstParams over the symbol's m_pParams (family params, by id) and built-in params"""
         from . import gfx
@@ -790,6 +790,10 @@ class Tags:
                 v = vals.get(prm.get('param'))
                 if v is None: v = ''
                 if isinstance(v, float): v = '%g' % v
+                if legend and v == '' and prm.get('sample') and os.environ.get('RVT_LEGEND_SAMPLE', '1') == '1':
+                    # a legend component (annotation symbol placed in a legend view) prints each label's sample text when the instance has no value:
+                    # 2022 / 2023 rst_advanced S-1.0 'Symbol Legend': view title '1' / 'View Name' / 'View Scale', rebar tag '1i' (Revit PDF); RVT_LEGEND_SAMPLE=0: empty (old)
+                    v = prm['sample']
                 parts.append((prm.get('prefix') or '') + label_str(v) + (prm.get('suffix') or ''))
             txt = ' '.join(parts).strip()
             if not txt: continue
