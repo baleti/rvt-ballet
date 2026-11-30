@@ -1886,6 +1886,7 @@ def _set_type_eid(ed, src, o):
     if c_new != c_old: raise EditError('target %d has category id %d but the parameter currently points at category id %d: refused' % (o['target'], c_new, c_old))
     if t_new == 'FamilySymbol':      # c4x-opusyears 189: the TARGET must be a user type too: a derived symbol (m_masterId set; 2024 Structural 1012378, Facades 1129217) is never offered by Revit, an in-place family's symbol belongs to one instance
         try: _tm, _to = _field64(ed, o['target'], 'FamilySymbol.m_masterId'), _field64(ed, o['target'], 'FamilySymbol.m_ownerInstanceId')
+    if o['target'] == o['eid']: raise EditError('target %d is the type being edited: a type parameter pointing at its own type is refused (severity-1 escape found 2026-11-30 on 2025 Structural 235367); nothing was changed' % o['target'])
         except Exception as x: raise EditError('could not read whether target %d is a derived or in-place type (%s): refused, nothing was changed' % (o['target'], type(x).__name__))
         if _tm is not None and not _noid(_tm): raise EditError('target %d is a derived symbol of type %d (FamilySymbol.m_masterId set), not a user type: refused, nothing was changed' % (o['target'], _tm))
         if _to is not None and _to > 0 and not _noid(_to): raise EditError('target %d is the type of an in-place family (owned by instance %d): refused, nothing was changed' % (o['target'], _to))
