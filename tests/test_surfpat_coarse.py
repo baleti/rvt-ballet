@@ -23,9 +23,13 @@ def test_switch_off(monkeypatch):
 def test_draft_surfpat_3d(monkeypatch):
     from rvtsheets.viewdraw import draft_surfpat_skip_3d
     monkeypatch.delenv('RVT_SURFPAT_3D_DRAFT', raising=False)
-    assert draft_surfpat_skip_3d({'target': 0}, '3d')
-    assert draft_surfpat_skip_3d({}, '3d')
-    assert not draft_surfpat_skip_3d({'target': 1}, '3d')   # model patterns stay
-    assert not draft_surfpat_skip_3d({'target': 0}, 'plan')
+    assert draft_surfpat_skip_3d({'target': 0}, '3d', 2022)
+    assert draft_surfpat_skip_3d({}, '3d', 2024)
+    assert not draft_surfpat_skip_3d({'target': 0}, '3d', 2020)     # Revit 2020 / 2021 image export prints the stipple
+    assert not draft_surfpat_skip_3d({'target': 0}, '3d', None)
+    assert not draft_surfpat_skip_3d({'target': 1}, '3d', 2022)     # model patterns stay
+    assert not draft_surfpat_skip_3d({'target': 0}, 'plan', 2022)
     monkeypatch.setenv('RVT_SURFPAT_3D_DRAFT', '1')
-    assert not draft_surfpat_skip_3d({'target': 0}, '3d')
+    assert not draft_surfpat_skip_3d({'target': 0}, '3d', 2022)
+    monkeypatch.setenv('RVT_SURFPAT_3D_DRAFT', '0')
+    assert draft_surfpat_skip_3d({'target': 0}, '3d', 2020)

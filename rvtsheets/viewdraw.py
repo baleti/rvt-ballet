@@ -306,11 +306,14 @@ def halftone_style(st):
     return dict(st, rgb=[int(round(a + (255 - a) * HALFTONE_MIX)) for a in st['rgb']])
 
 
-def draft_surfpat_skip_3d(pat, view_kind):
-    """RVT_SURFPAT_3D_DRAFT (default 0 = skip): a DRAFTING surface pattern is not drawn in a 3D view (2022 rst_basic S202 iso:
-    Revit shows only the shade). ab21 S202 P .908 -> .944 R .946 -> .942: the R loss is Revit flat shade at grey 190-199 where ours
-    is 200-210 (our stipple used to cover it), a separate shade-value gap."""
-    if os.environ.get('RVT_SURFPAT_3D_DRAFT', '0') != '0': return False
+def draft_surfpat_skip_3d(pat, view_kind, year=None):
+    """RVT_SURFPAT_3D_DRAFT: a DRAFTING surface pattern is not drawn in a 3D view. '0' skip, '1' draw, 'auto' (default) = skip for files
+    from 2022 on (Revit PDF export; 2022 rst_basic S202 iso shows only the shade: ab21 P .908 -> .944 R .946 -> .942, the R loss being
+    Revit flat shade 190-199 vs ours 200-210 that our stipple used to cover) and draw for older files (Revit 2020 / 2021 IMAGE export prints
+    the stipple: 2020 rst_basic S202 R .855 drawn vs .738 skipped); unknown year: drawn."""
+    v = os.environ.get('RVT_SURFPAT_3D_DRAFT', 'auto')
+    if v == '1': return False
+    if v == 'auto' and not (year is not None and year >= int(os.environ.get('RVT_GTEXT_CELL_MINYEAR', '2022'))): return False
     return pat.get('target', 0) == 0 and view_kind == '3d'
 
 
@@ -564,6 +567,14 @@ def usage_gs(gs, detail, doc):
 
 
 class ViewDrawer:
+    def _file_year(self):
+        if not hasattr(self, '_fyear'):
+            try:
+                from .gcsched import file_year
+                self._fyear = file_year(getattr(self.f, 'fn', None)) if getattr(self.f, 'fn', None) else None
+            except Exception: self._fyear = None
+        return self._fyear
+
     def __init__(self, dec, doc, vis=None):
         self.dec = dec; self.doc = doc; self.f = dec.f
         self.vis = vis or Visibility(dec, doc)
@@ -3536,7 +3547,7 @@ class ViewDrawer:
             if not pat or pat.get('solid'): continue
             # RVT_SURFPAT_3D_DRAFT=0: a DRAFTING surface pattern is not drawn in a 3D view (2022 rst_basic S202 iso 1383083, fine, shaded: walls
             # with 'Sand - Dense' show only their shade in Revit's export, no stipple)
-            if draft_surfpat_skip_3d(pat, getattr(self, '_view_kind', None)):
+            if draft_surfpat_skip_3d(pat, getattr(self, '_view_kind', None), self._file_year()):
                 self.stats['draft_surfpat_3d_skipped'] += 1; continue
             from shapely.ops import unary_union
             segs = []
