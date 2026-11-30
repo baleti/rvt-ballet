@@ -330,11 +330,19 @@ class Schedules:
             return out
         except Exception: return []
 
+    def listed_sheet(self, sh):
+        """Sheets schedules leave out the internal sheet a group type owns (m_unplacedOwnerId set, sheet 'Unnamed'; Snowdon HVAC M107):
+        Revit's Sheet Index goes M106 -> M200 (RVT_SCHED_SHEETLIST=0 lists every sheet record)"""
+        if os.environ.get('RVT_SCHED_SHEETLIST', '1') != '1': return True
+        r = self.f.rec(sh.get('id'))
+        o = (r or {'fields': {}})['fields'].get('m_unplacedOwnerId')
+        return o is None or self.f.eid(o) in (None, INVALID)
+
     def rows(self, d, sheet_id=None):
         """element rows: elements of the category (instances unless a type schedule); revision schedules: revisions shown on the sheet (?)"""
         cat = d['category']; out = []
         if cat == -2003100:                                              # Sheets: one row per sheet (number, name, ...)
-            sheets = sorted(self.doc['sheets'].values(), key=lambda x: str(x.get('sheetNumber')))
+            sheets = sorted((sh for sh in self.doc['sheets'].values() if self.listed_sheet(sh)), key=lambda x: str(x.get('sheetNumber')))
             from .sheet import SHEET_FIELDS
             def cell(sh, fd):
                 n = fd.get('pname') or fd['heading']
