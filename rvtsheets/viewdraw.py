@@ -1645,6 +1645,10 @@ class ViewDrawer:
                 cats_ = self.doc['categories']
                 for eid, cid, T2, uvw, fid, gs, ov in clipped:
                     if mep_no_surfpat(v, cid, cats_): self.stats['mep_nosurfpat'] += 1; continue
+                    # RVT_SURFPAT_COARSE=1: a section at COARSE detail prints no material surface patterns (2022 rst_basic S202: wall 1141833
+                    # 'Sand - Dense' printed in Wall section 1199134 (fine), blank in Wall2 1373835 (coarse); dropping it there P .902 -> .914, R =)
+                    if v['kind'] == 'section' and (ov.get('detail_level') or v.get('detail_level') or 2) == 1 and os.environ.get('RVT_SURFPAT_COARSE', '0') == '1':
+                        self.stats['coarse_nosurfpat'] += 1; continue
                     if ov.get('_frs') is not None: self.surface_hatch(eid, cid, uvw, ov['_frs'], db, eps, scale, prims, ov)
             except Exception:
                 self.stats['surface_error'] += 1
