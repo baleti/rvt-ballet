@@ -668,7 +668,6 @@ def _struct_attached(ed, eid):
 HOST_CUT_CLASSES = ('SWall', 'Wall', 'Floor', 'ProfileRoof', 'ExtrusionRoof', 'Roof', 'Ceiling', 'FootPrintRoof', 'SlabEdge')
 
 
-def _refuse_hosted_insert(ed, o, what):
 def _refuse_inexact_bbox_rotate(ed, o):
     """c1x-rvtmatrix 284a (severity 1): a FamilyInstance rotated by an angle that is not a multiple of 90 deg gets a cached bbox derived from the
     rotated OLD bbox (too big); the Revit twin stores the tight bbox (Facades 2024 834271 rotate 30: extent 2.755x2.164 vs 2.423x2.000 ft, judge1 FAIL).
@@ -682,6 +681,7 @@ def _refuse_inexact_bbox_rotate(ed, o):
     if abs(r) > 1e-9: raise EditError('element %d: rotate by %.6g degrees refused: only multiples of 90 degrees keep the cached bounding box exact (Revit stores the tight box of the rotated geometry, which is not derivable from the old box); nothing was changed' % (o['eid'], o['deg']))
 
 
+def _refuse_hosted_insert(ed, o, what):
     """refuse moving/rotating a family instance that is hosted by (cuts) a wall/floor/roof/ceiling on its own. Strict VM twin
     (c3x-opusjudge 2026-11-28, Autodesk Facades 2024, window 802675 +0.5 ft in wall 802674): Revit recomputes the host's cut
     geometry (wall Volume 22.523 -> 22.797, Area 27.03 -> 27.36); our output kept the host at the old values (opening stale).
