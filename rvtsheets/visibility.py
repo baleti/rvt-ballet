@@ -22,6 +22,19 @@ MEP_DISCIPLINES = {4, 8, 16}     # Mechanical, Electrical, Plumbing view discipl
 LEVELS_CAT = -2000240
 
 
+def dim_floor_z(rg):
+    """z below which a plan lists no dimension (its plane lies below the view range): the range bottom; in a reflected ceiling plan
+    (bottom = cut plane) the cut level's own plane (cut - cut offset), where dimensions drawn in the view lie (2024 Snowdon Electrical
+    'L0 - Lighting - Parking': cut / bottom -13.42 = level -16.92 + 3.5, dims 1592263 / 1592270 / 1592282 at z -16.92 are on Revit's
+    E200). RVT_DIM_RCPLEVEL=0: the range bottom (old). None when the view has no bottom."""
+    b = rg.get('bottom')
+    if b is None: return None
+    if rg.get('plan_view_type') == 2 and os.environ.get('RVT_DIM_RCPLEVEL', '1') == '1':
+        off = rg.get('offsets') or []
+        if rg.get('cut') is not None and off and off[0] is not None and abs(rg['cut']) < 1e8: return min(b, rg['cut'] - off[0])
+    return b
+
+
 def grid_hidden_3d(hidden_cats):
     """3D views: Revit draws grids on the levels it shows, so a view with the Levels category hidden shows no grid (rst_basic 2020/22/23 S001 / S202 / S203:
     4 such views, 0 grid heads in Revit's export, we drew up to 16). RVT_3D_GRIDS_NEED_LEVELS=0 disables."""
@@ -798,7 +811,7 @@ class Visibility:
                 if self.dec.f.idbits == 64 and os.environ.get('RVT_DIMREF64', '0') == '1' and any(x not in (None, INVALID, -1) and x in self.info.info and self.dec.f.rec(x) is None for x in refs): del out[eid]; why[eid] = 'dim_ref_no_record'; continue
                 if os.environ.get('RVT_DIM_REFVIEW', '1') == '1' and (self.dec.f.idbits == 32 or os.environ.get('RVT_DIMREF64', '0') != '1') and any(x not in (None, INVALID, -1) and x in self.info.info and self.info.info[x]['owner'] == INVALID and x not in out and why.get(x) == 'outside_view_volume' for x in refs): del out[eid]; why[eid] = 'dim_ref_not_in_view'; continue
                 dl = ob(fl.get('m_pDimLine')) or {}
-                if v['kind'] == 'plan' and dl.get('m_origin') and rgp.get('bottom') is not None and dl['m_origin'][2] < rgp['bottom'] - 0.5: del out[eid]; why[eid] = 'dim_below_range'
+                if v['kind'] == 'plan' and dl.get('m_origin') and dim_floor_z(rgp) is not None and dl['m_origin'][2] < dim_floor_z(rgp) - 0.5: del out[eid]; why[eid] = 'dim_below_range'
         if os.environ.get('RVT_CGL_HOST', '1') == '1':
             for eid in [k for k in out if self.info.info[k]['cls'] == 'CurtainGridLine']:       # a curtain grid line is listed only with its curtain wall (Commercial detail views: 18 grid lines of walls outside the view)
                 try: h = self.dec.f.eid(self.dec.f.rec(eid)['fields'].get('m_hostId'))

@@ -10,6 +10,7 @@ import numpy as np
 from .reader import ob, path, INVALID, wref
 from .dimgeom import current_face, remeasured_value
 from . import units, spotplace
+from .visibility import dim_floor_z
 
 IN = 1 / 12.0
 
@@ -495,7 +496,7 @@ class Annotations:
         if not dl.get('m_origin'): return []
         vv_ = self.d.doc['views'].get(getattr(self.d, '_cur_vid', None)) or {}
         rg_ = vv_.get('range') or {}
-        if vv_.get('kind') == 'plan' and rg_.get('bottom') is not None and rg_.get('top') is not None and dl['m_origin'][2] < rg_['bottom'] - 0.5 and os.environ.get('RVT_DIMZ', '1') == '1':
+        if vv_.get('kind') == 'plan' and rg_.get('bottom') is not None and rg_.get('top') is not None and dl['m_origin'][2] < dim_floor_z(rg_) - 0.5 and os.environ.get('RVT_DIMZ', '1') == '1':
             self.d.stats['dim_below_range'] += 1; return []      # a dimension whose plane lies below the plan's view range (Residential first floor dim 382006 at z -8: not in Revit's collector)
         P = lambda p: ((np.asarray(p, float) - O) @ Mv.T)[:2]
         o = P(dl['m_origin']); d = (Mv @ np.asarray(dl['m_dirVec'], float))[:2]
