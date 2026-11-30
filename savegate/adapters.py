@@ -1228,6 +1228,26 @@ class RvtAdapter:
             if a is not None and a == b: bad.append(('restored_unchanged', '%s re-stored with unchanged content (stored bytes differ, decompressed bytes equal); a writer must keep the source stored bytes' % n))
         return bad
 
+    def _lastpage_resized(self, bufs):
+        """c5x-opusupgrade 2026-11-30, VM-PROVEN escape of the size-only rule (_ecc_last_shape_ok): single-variable twins (only one Global
+        stream re-stored, identical content, only the last ECC page size varies) crash Revit at sizes the shape rule accepts: 2025 DIT
+        1341 (9,65,165) and 1349 (9,65,166), 2026 DIT 1390 (9,65,171), while Revit's own sizes and some others pass (2025 1350, 1430).
+        Revit's size choice is data dependent and not modelled. Product writers never pick a new size (they keep the source's last page
+        or pad to whole pages), so: a stream present in the source whose bytes changed must keep the source's last-page size or end on
+        whole pages. Opt out (lab writers only): SAVEGATE_RVT_LASTPAGE_KEEP=0."""
+        import os, cfb, rvtw
+        if os.environ.get('SAVEGATE_RVT_LASTPAGE_KEEP', '1') == '0': return []
+        try: sa, sb = (cfb.CFB(x).streams() for x in bufs)
+        except Exception: return []
+        bad = []
+        for n in sorted(k for k in sb if k.startswith(('Partitions/', 'Global/', 'Formats/')) and k in sa):
+            a = bytes(sa[n].data); b = bytes(sb[n].data)
+            if a == b: continue
+            na = len(a) % rvtw.PAGE_STORED; nb = len(b) % rvtw.PAGE_STORED
+            if nb == na or nb == 0: continue
+            bad.append(('lastpage_resized', '%s last ECC page size changed %d -> %d (Revit accepts only its own data-dependent choice; keep the source size or pad to whole pages)' % (n, na, nb)))
+        return bad
+
     def _latest_future_ids(self, bufs):
         """c6x-opusfams 2026-11-25 (OPUS-FAMS 16): Global/Latest may not GAIN a value just above the output's own ElemTable id counter
         (counter+1 .. counter+2^16, at any byte offset; a 2^20 window hit a coincidental 2490337 in 6 VM-PASS 4-byte-id adds): no element can have that id, so it is a dangling registration. Found in research
@@ -1367,6 +1387,7 @@ class RvtAdapter:
         if len(bufs) == 2: pre = pre + self._frozen_streams(bufs, manifest.get('allow_changed_streams', ()))
         if len(bufs) == 2: pre = pre + self._restored_unchanged(bufs)
         if len(bufs) == 2: pre = pre + self._latest_future_ids(bufs)
+        if len(bufs) == 2: pre = pre + self._lastpage_resized(bufs)
         if len(bufs) == 2 and manifest.get('modified') and not manifest.get('added') and not manifest.get('deleted') and 'Global/Latest' not in manifest.get('allow_changed_streams', ()):      # c7x-fam2020 11-14: modify-only edit never changes Global/Latest (byte-identical in 10 of 10 same-source real modify pairs); closes the +16 zero append that ECC and the gzip check cannot see (Revit 2021/2024 refuse it)
             try:
                 import cfb as _c
