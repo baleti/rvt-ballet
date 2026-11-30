@@ -287,7 +287,9 @@ def rebuild(dr_, f, v, prims, vd=None):
                     for rep_ in range(2 if dbl else 1):
                         T(names_[0]['text'], x0, lv['y'] + dn, py, 0, lvl_font)
                         if rep_ == 0 or not _is_zero(names_[1]['text']): T(names_[1]['text'], x0, lv['y'] - de, py, 0, lvl_font)
-            T('Column Locations', x0, loc - dl, py, 0)
+            # RVT_GCS_LOCLEFT=1: 'Column Locations' only in the LEFT strip (Revit 2022 / 2023 PDFs of rst_basic S205 and rst_advanced S-2.0 / S-2.6:
+            # one per segment, at the left strip's x; the right strip has level names and elevations only)
+            if x0 == xl or os.environ.get('RVT_GCS_LOCLEFT', '0') != '1': T('Column Locations', x0, loc - dl, py, 0)
         for j, (lab, ids) in enumerate(part):
             cx = side + j * mesh + mesh / 2
             T(lab, cx, loc - dc, py, 1)
