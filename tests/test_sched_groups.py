@@ -13,8 +13,11 @@ def test_footer_title_count_blank_and_grand_total(monkeypatch):
     d = {'gflags': [116], 'grand': (1, 1, 1, 'Grand total')}            # Space Schedule: 'L4: 12' + blank line
     out = group_rows(rows(['L4', 'L4', 'L5']), d, 2)
     texts = [r[0] for r in out]
-    assert texts == ['0', '1', 'L4: 2', '', '2', 'L5: 1', '', 'Grand total: 3']
+    # the last blank line goes before the grand total (Revit 2024 PDF M002 Heat Recovery Unit Summary: 'L5' then 'Grand total: 37')
+    assert texts == ['0', '1', 'L4: 2', '', '2', 'L5: 1', 'Grand total: 3']
     assert isinstance(out[2], Row) and out[3].kind == 'blank'
+    monkeypatch.setenv('RVT_SCHED_GRANDBLANK', '0')
+    assert [r[0] for r in group_rows(rows(['L4', 'L4', 'L5']), d, 2)][-2:] == ['', 'Grand total: 3']
 
 
 def test_title_only_footer_and_no_grouping():
@@ -104,7 +107,7 @@ def test_grand_total_carries_column_totals(monkeypatch):
     out = group_rows(out_, d, 2)
     assert list(out[-2]) == ['B: 1', '7 VA'] and list(out[-1]) == ['Grand total: 3', '22 VA'] and out[-1].kind == 'grand'
     monkeypatch.setenv('RVT_SCHED_GRANDSUM', '0')
-    out = group_rows(out_, d, 2); assert list(out[-1]) == ['Grand total: 3', ''] and out[-2].kind == 'blank'
+    out = group_rows(out_, d, 2); assert list(out[-1]) == ['Grand total: 3', ''] and out[-2].kind != 'blank'
 
 
 def test_heading_pitch_by_font(monkeypatch):

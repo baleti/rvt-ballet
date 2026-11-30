@@ -212,7 +212,10 @@ def group_rows(out, d, nf):
         # 'Utility: 2' / 'Grand total: 49 ... 1033304 VA', no blank line between)
         sums = column_totals([r[2] for r in out], [i in tot for i in range(nf)]) if os.environ.get('RVT_SCHED_GRANDSUM', '1') == '1' else []
         if txt or any(sums):
-            if any(sums) and rows and isinstance(rows[-1], Row) and getattr(rows[-1], 'kind', None) == 'blank': rows.pop()
+            # the last group's blank line is dropped before the grand total, with or without totals columns (Revit 2024 PDF Snowdon HVAC M002
+            # 'Heat Recovery Unit Summary' flags 52: 'L5' footer then 'Grand total: 37' on the next row; RVT_SCHED_GRANDBLANK=0: only with sums)
+            nob = any(sums) or os.environ.get('RVT_SCHED_GRANDBLANK', '1') == '1'
+            if nob and rows and isinstance(rows[-1], Row) and getattr(rows[-1], 'kind', None) == 'blank': rows.pop()
             r_ = Row([txt] + [''] * (nf - 1)); r_.kind = 'grand'
             for k, v in enumerate(sums):
                 if v and k > 0: r_[k] = v
