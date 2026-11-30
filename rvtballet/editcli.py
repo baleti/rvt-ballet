@@ -127,6 +127,8 @@ async def _run(src, ops, out, in_place, say, overwrite_output=False):
             say('%s: %s (%s bytes, verified: %s unexpected differences)' % ('saved in place' if in_place else 'wrote', j.get('dest', out), j.get('size'), (j.get('verify') or {}).get('n_unexpected')))
             if j.get('backup'): say('backup: ' + j['backup'])
             for w in j.get('warnings') or []: say('warning: ' + str(w))
+            try: c.app['saves'].close()      # c1x-rvtmatrix 164e: a finished one-shot CLI edit closes its savegate sessions (journal removed), else every CLI save left an 'unfinished session' in the recovery listing
+            except Exception: pass
             return 0
     finally: shutil.rmtree(tmp, ignore_errors=True)
 
