@@ -105,7 +105,7 @@ def seg_text_offset(sg, d, n):
 
 
 def symtext_wrap(txt, tn, font, tt, k):
-    """static text of a family symbol wraps at its stored line width (m_lineWidth, paper feet) like a text note, unless m_bNoWrapping
+    """static text or label of a family symbol wraps at its stored line width (m_lineWidth, paper feet) like a text note, unless m_bNoWrapping
     (Revit 2024 PDF Snowdon Structural S600 detail item note 'Use the Global Parameter ... in the' / 'detail box:' on two lines, ours one 763 pt
     line). RVT_SYMTEXT_WRAP=0: one line (old)."""
     if os.environ.get('RVT_SYMTEXT_WRAP', '1') != '1' or not tn.get('width') or tn.get('nowrap'): return txt
@@ -705,6 +705,7 @@ class Tags:
             xd = (Mv @ (M @ np.asarray(lab.get('base') or [1, 0, 0], float)))[:2]
             if np.linalg.norm(xd) < 1e-9: xd = np.array([1.0, 0.0])
             if xd[0] < -1e-6: xd = -xd                                    # mirrored instances keep readable text
+            txt = symtext_wrap(txt, lab, font, tt, k)
             out.append({'t': 'text', 'text': txt, 'origin': org.tolist(), 'x': (xd / np.linalg.norm(xd)).tolist(), 'size': (font.get('size') or 0.0078) * k,
                         'font': font.get('name') or 'Arial', 'bold': tt.get('bold'), 'halign': SheetComposer._halign(lab['flags'] or 0),
                         'valign': SheetComposer._valign(lab['flags'] or 0), 'anchor': True, 'elem': eid, 'layer': 'text'})
