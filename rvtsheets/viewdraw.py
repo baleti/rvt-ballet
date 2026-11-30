@@ -1656,6 +1656,7 @@ class ViewDrawer:
                     # 'Sand - Dense' printed in Wall section 1199134 (fine), blank in Wall2 1373835 (coarse); dropping it there P .902 -> .914, R =)
                     if coarse_no_surfpat(v, ov):
                         self.stats['coarse_nosurfpat'] += 1; continue
+                    self._view_kind = v['kind']
                     if ov.get('_frs') is not None: self.surface_hatch(eid, cid, uvw, ov['_frs'], db, eps, scale, prims, ov)
             except Exception:
                 self.stats['surface_error'] += 1
@@ -3525,6 +3526,10 @@ class ViewDrawer:
             pid_ = ov.get('surf_fg_pattern') if ov.get('surf_fg_pattern') not in (None, -1) else sp.get('id')
             pat = self.doc['fill_patterns'].get(pid_) if pid_ is not None else None
             if not pat or pat.get('solid'): continue
+            # RVT_SURFPAT_3D_DRAFT=0: a DRAFTING surface pattern is not drawn in a 3D view (2022 rst_basic S202 iso 1383083, fine, shaded: walls
+            # with 'Sand - Dense' show only their shade in Revit's export, no stipple)
+            if pat.get('target', 0) == 0 and getattr(self, '_view_kind', None) == '3d' and os.environ.get('RVT_SURFPAT_3D_DRAFT', '1') == '0':
+                self.stats['draft_surfpat_3d_skipped'] += 1; continue
             from shapely.ops import unary_union
             segs = []
             for jdx, M_, ax_ in self._face_planes(uvw, idx, n):
