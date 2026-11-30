@@ -69,6 +69,14 @@ def joined_runs(fa, fb, pns, maxruns=int(os.environ.get('RVT_DIFF_MAXRUNS', 12))
     return out
 
 
+def reader_changed_ids(fa, fb):
+    """ids whose decoded element (geometry, params, record hash: what the savegate gate compares) differs; the header walker below never sees record bodies."""
+    os.environ.setdefault('RVT_CORE_NOCACHE', '1'); sys.path.insert(0, os.path.expanduser('~/src/savegate'))
+    from savegate import rvt_elements
+    ea = rvt_elements.elements(open(fa, 'rb').read()); eb = rvt_elements.elements(open(fb, 'rb').read())
+    return sorted(k for k in set(ea) | set(eb) if ea.get(k) != eb.get(k) and k in ea and k in eb)
+
+
 def diff(fa, fb, want_fields=True, maxrec=200, ids=()):
     sd, nstreams = stream_diff(fa, fb)
     gd = global_diff(fa, fb, [r['stream'] for r in sd if r['status'] == 'changed'])
@@ -118,7 +126,7 @@ def pretty(rep):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('before'); ap.add_argument('after'); ap.add_argument('--max', type=int, default=200)
-    ap.add_argument('--json'); ap.add_argument('--ids', default='', help='comma list of element ids to field-diff even when the header/record walker sees no change (zone-item bodies, e.g. rotated instances in 2026 files)'); ap.add_argument('--nofields', action='store_true'); a = ap.parse_args()
-    rep = diff(a.before, a.after, not a.nofields, a.max, [int(x) for x in a.ids.split(',') if x])
+    ap.add_argument('--json'); ap.add_argument('--ids', default='', help='comma list of element ids to field-diff even when the header/record walker sees no change (zone-item bodies, e.g. rotated instances in 2026 files)'); ap.add_argument('--nofields', action='store_true'); ap.add_argument('--elements', action='store_true', help='also name changed elements via the savegate reader (slow, about 75 s per 20 MB file); finds body edits the header walker cannot see'); a = ap.parse_args()
+    rep = diff(a.before, a.after, not a.nofields, a.max, [int(x) for x in a.ids.split(',') if x] + (reader_changed_ids(a.before, a.after) if a.elements else []))
     if a.json: json.dump(rep, open(a.json, 'w'), indent=1, default=str)
     print(pretty(rep))
