@@ -1087,6 +1087,13 @@ def _move_roombounding_refuse(ed, o, verb):
     with 0 rooms/spaces (Facades/Structural 2024-2026), which stay accepted."""
     if os.environ.get('RVTBALLET_MOVE_ROOMBOUNDING') == '1': return      # research bypass only
     _c = ed.g.e.trace(o['eid'])[2].get('class')
+    if _c == 'FamilyInstance':      # q91: columns carry an instance Room Bounding param (default Yes) the writer cannot read yet: fail closed in files with rooms/spaces
+        _k = _fi_category(ed, o['eid'])
+        if _k is None or _k in ROOMBOUND_FI_CATS:
+            try: _roombound_rooms_refuse(ed)
+            except EditError as e:
+                raise EditError('element %d (%s) may bound rooms (Room Bounding of columns is not read) and %s' % (o['eid'], ROOMBOUND_FI_CATS.get(_k, 'unknown category'), str(e).replace('when Room Bounding changes', 'when a bounding element is %s' % ('moved' if verb == 'move' else 'rotated')).replace('change Room Bounding in Revit', '%s it in Revit' % verb)))
+        return
     if _c not in ROOMBOUND_MOVE_CLASSES: return      # q92: floors/roofs/ceilings bound room VOLUME (room height up to a roof/floor above); a horizontal move changes it in Revit, the byte move does not
     try:
         _delete_roombounding_refuse(ed, o['eid'], _c)
