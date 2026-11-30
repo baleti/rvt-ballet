@@ -38,3 +38,15 @@ def test_label_at_stored_tag(monkeypatch):
     assert [round(v, 6) for v in got[1]['origin']] == [round(v, 6) for v in base[1]['origin']]      # one tag, used once
     far = dict(tag, origin=[ox + 50.0, oy])                                                             # another cell: not this member's
     assert [round(v, 6) for v in _labels(monkeypatch, _prims() + [far], '1')[0]['origin']] == [round(ox, 6), round(oy, 6)]
+
+
+def test_untagged_member_no_label(monkeypatch):
+    # RVT_GCS_TAGONLY: the view stores tags but none for this member (another cell): no label
+    tag = {'t': 'text', 'text': 'HSS63.5X63.5X7.9', 'origin': [0, 0], 'size': 1, 'cat': gcsched.COLUMN_TAG_CAT, 'elem': 99, 'layer': 'text'}
+    monkeypatch.setenv('RVT_GCS_TAGPOS', '1'); monkeypatch.setenv('RVT_GCS_TAGONLY', '0')
+    base = _labels(monkeypatch, _prims() + [tag], '1'); ox, oy = base[0]['origin']
+    far = dict(tag, origin=[ox + 50.0, oy])
+    assert len(_labels(monkeypatch, _prims() + [far], '1')) == 3
+    monkeypatch.setenv('RVT_GCS_TAGONLY', '1')
+    assert len(_labels(monkeypatch, _prims() + [far], '1')) == 0
+    assert len(_labels(monkeypatch, _prims() + [dict(tag, origin=[ox, oy])], '1')) == 1

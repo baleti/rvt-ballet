@@ -330,7 +330,8 @@ def rebuild(dr_, f, v, prims, vd=None):
                             # origin). 2023 S-2.1 / S-2.5 / S-2.6: six 450mm tags stored 150-200 mm above mid-height, the UC356 tags 98-148 mm below
                             # and 475 mm left of the cell centre (one UC tag centred), = Revit's printed offsets (word_diff 3.8-5.2 pt, 4.83 mm)
                             t['origin'] = [tg_['origin'][0], tg_['origin'][1]]
-                        t.pop('layer', None); t['layer'] = 'text'; out.append(t)
+                        elif tags_ and os.environ.get('RVT_GCS_TAGONLY', '0') == '1': t = None      # a member without a stored tag gets no label (2023 S-2.6: Revit prints none for 2 untagged members)
+                        if t is not None: t.pop('layer', None); t['layer'] = 'text'; out.append(t)
                 if wide and bb_:
                     x0_, x1_ = cx / FT - bb_[0] / 2, cx / FT + bb_[0] / 2; y0_, y1_ = bb_[1] + py / FT, bb_[2] + py / FT
                     out.append({'t': 'line', 'pts': [[x0_, y0_], [x1_, y0_], [x1_, y1_], [x0_, y1_], [x0_, y0_]], 'style': dict(line, w=0.18), 'elem': cid, 'cat': COLUMN_CAT, 'layer': 'projection', 'part': 'member'})
