@@ -164,7 +164,7 @@ def rebuild(dr_, f, v, prims, vd=None):
     r = f.rec(v['id']); fl = r['fields'] if r else {}
     cells = fl.get('m_visGridIntPntArr') or []
     if not cells: return prims
-    if os.environ.get('RVT_GCS_DEBUG'): import sys; print('GCSFL', v['id'], {k_: v_ for k_, v_ in fl.items() if isinstance(v_, (int, float, str, bool)) or v_ is None}, file=sys.stderr)
+    if os.environ.get('RVT_GCS_DEBUG'): import sys; print('GCSFL', v['id'], {k_: v_ for k_, v_ in fl.items() if isinstance(v_, (int, float, str, bool)) or v_ is None}, file=sys.stderr); import collections as _c; print('GCSPR', v['id'], _c.Counter((p_.get('t'), p_.get('cat'), p_.get('layer')) for p_ in prims).most_common(12), [(p_.get('text'), p_.get('cat'), p_.get('elem')) for p_ in prims if p_.get('t') == 'text'][:12], file=sys.stderr); print('GCSFX', v['id'], {k_: v_ for k_, v_ in fl.items() if k_ != 'm_visGridIntPntArr' and not (isinstance(v_, (int, float, str, bool)) or v_ is None)}, file=sys.stderr)
     E = f.eid
     per = max(int(fl.get('m_columnsPerRow') or 20), 1)
     sc = v.get('scale') or 100
