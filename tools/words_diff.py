@@ -2,7 +2,7 @@
 Per sheet, every Revit PDF word the dashboard metric misses (tools/pdf_strict.py: same text, centres within 2.8 pt, visible words only),
 with Revit x y, the nearest word of ours, offset dx dy (pt, ours - Revit) and a class:
   hidden      Revit word with no ink under it (text a viewport / crop clips away; the metric already leaves it out, counted apart)
-  shifted     same text in ours, unmatched, 2.8 .. 40 pt away (sub: dx / dy / both; 'width' when the word widths differ > 4 pct)
+  shifted     same text in ours 2.8 .. 40 pt away (unmatched, or else matched to another Revit word) (sub: dx / dy / both; 'width' when the word widths differ > 4 pct)
   width       same text within 2.8 pt in y but the box width differs > 4 pct and the centre is off by > 2.8 pt in x (font / size / kerning)
   split       Revit word = several words of ours side by side (or a prefix / part of one), i.e. runs split or merged differently
   wrong       a different word of ours sits on the Revit word (centre within 2.8 pt): wrong text (number format, value, case)
@@ -91,6 +91,10 @@ def classify(r, wo, used, A):
             elif abs(dy) < TOL and abs(dw) > .04: c = 'width'
             else: c = 'shifted'
             return c, o, dx, dy, dw
+    # same text near but already matched to another Revit word (repeated labels, e.g. a schedule title per segment): still a shift
+    taken = [o for i, o in enumerate(wo) if i in used and o[0] == t and abs(o[1] - x) < NEAR and abs(o[2] - y) < NEAR]
+    if taken:
+        o = min(taken, key=lambda o: abs(o[1] - x) + abs(o[2] - y)); return 'shifted', o, o[1] - x, o[2] - y, (o[3] - w) / max(w, .1)
     # a different word of ours on top
     on = [o for o in near if abs(o[1] - x) < TOL and abs(o[2] - y) < TOL]
     if on:

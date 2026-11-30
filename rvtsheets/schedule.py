@@ -8,8 +8,9 @@ import re
 import numpy as np
 from .reader import ob, path, INVALID
 
+WIN_EM = {'arial': 1.1172, 'trebuchet': 1.1611, 'georgia': 1.1362, 'verdana': 1.2153, 'arial black': 1.4102}     # as svg.WIN_EM: (usWinAscent + usWinDescent) / unitsPerEm
 LINE_K = float(os.environ.get('RVT_SCHED_LINEK', '1.15'))      # wrapped-line pitch in em (Arial line box 1.15; was 1.22: Commercial cover sheet PDF 17.25 pt pitch at 12.5 pt text)
-LEFT_PAD_H = float(os.environ.get('RVT_SCHED_LEFTPAD_H', '0.0063'))
+LEFT_PAD_H = float(os.environ.get('RVT_SCHED_LEFTPAD_H', '0.0027'))      # merged header-row text 2.3 pt inside the schedule box (Revit PDFs: rst_basic 2022 S001 12.5 pt 88.7 -> 91.0, Commercial 2020 cover 15.5 pt 1872.2 -> 1874.5; was 0.0063 = 5.4 pt)
 LEFT_PAD_B = float(os.environ.get('RVT_SCHED_LEFTPAD_B', '0.004'))
 PAD_EM = float(os.environ.get('RVT_SCHED_PADEM', '0.32'))      # left cell margin = 0.32 em of the cell text (Commercial A-04 3/32in text: 0.0026 ft, A-00 1/4in Sheet List: 0.0063-0.0067 ft)
 BIG_TEXT = 0.015      # ft: schedule text bigger than this (Sheet List 1/4 inch Arial) uses the wider left pad
@@ -140,6 +141,22 @@ def cell_text_size(st, sched_font=None):
     hp = ob(st.get('m_oHelper')) or {}
     if 'm_fontSize' not in hp or hp.get('m_fontSize'): return ts
     return float(sched_font['size'])
+
+def heading_aligns(secs):
+    """column heading alignment per visible column: m_horizontalAlignment of the body section's heading-row cells (0 left, 1 centre, 2 right).
+    Revit 2022 / 2023 PDFs: rme_basic title block revision schedules store 0 (helper override bit set) and print 'No.' / 'Description' / 'Date'
+    4.3 pt inside the left of each column; rst_basic stores 1 and prints them centred. [] when absent or RVT_SCHED_HEADALIGN=0 (all centred)."""
+    if os.environ.get('RVT_SCHED_HEADALIGN', '1') != '1': return []
+    try:
+        cells = [ob(c) or {} for c in ob(ob(secs[1])['m_tableCells'][0])['m_arrCells']]
+    except Exception:
+        return []
+    out = []
+    for c in cells:
+        a = (ob(c.get('m_oTableCellStyle')) or {}).get('m_horizontalAlignment')
+        out.append(a if a in (0, 1, 2) else 1)
+    return out
+
 
 class Row(list):
     """a generated schedule row (group footer / blank line / grand total): text runs across the columns, never wraps"""
@@ -302,6 +319,7 @@ class Schedules:
                 hdr_rows.append({'text': txt, 'size': cell_text_size(st, sched_font), 'font': st.get('m_fontName') or 'Arial',
                                  'halign': (ob(st.get('m_oHelper')) or {}).get('m_horAlignment') or 0, 'height': rowh_i(sd0, ri)})
         except Exception: hdr_rows = []
+        for f_, a_ in zip(fields, heading_aligns(secs)): f_['head_align'] = a_
         return {'name': fl.get('m_viewName'), 'title': sch.get('m_altScheduleTitle') or fl.get('m_viewName'), 'fields': fields,
                 'show_title': sch.get('m_showTitle', 1), 'show_headers': sch.get('m_showHeaders', 1), 'initial_spacer': sch.get('m_showInitialSpacer'),
                 'grid_lines': sch.get('m_showGridLines', 1), 'outline': sch.get('m_showOutline', 1), 'fixed': sch.get('m_bFixedHeight'),
@@ -335,11 +353,19 @@ class Schedules:
             return out
         except Exception: return []
 
+    def listed_sheet(self, sh):
+        """Sheets schedules leave out the internal sheet a group type owns (m_unplacedOwnerId set, sheet 'Unnamed'; Snowdon HVAC M107):
+        Revit's Sheet Index goes M106 -> M200 (RVT_SCHED_SHEETLIST=0 lists every sheet record)"""
+        if os.environ.get('RVT_SCHED_SHEETLIST', '1') != '1': return True
+        r = self.f.rec(sh.get('id'))
+        o = (r or {'fields': {}})['fields'].get('m_unplacedOwnerId')
+        return o is None or self.f.eid(o) in (None, INVALID)
+
     def rows(self, d, sheet_id=None):
         """element rows: elements of the category (instances unless a type schedule); revision schedules: revisions shown on the sheet (?)"""
         cat = d['category']; out = []
         if cat == -2003100:                                              # Sheets: one row per sheet (number, name, ...)
-            sheets = sorted(self.doc['sheets'].values(), key=lambda x: str(x.get('sheetNumber')))
+            sheets = sorted((sh for sh in self.doc['sheets'].values() if self.listed_sheet(sh)), key=lambda x: str(x.get('sheetNumber')))
             from .sheet import SHEET_FIELDS
             def cell(sh, fd):
                 n = fd.get('pname') or fd['heading']
@@ -589,6 +615,8 @@ class Schedules:
         from .viewdraw import wrap_text
         for hr in d.get('header_rows') or []:                                # merged note rows under the title (clipped to the row height with '...' like Revit)
             em = hr['size'] / 0.72; pitch = em * LINE_K; hh = hr['height'] or pitch
+            if os.environ.get('RVT_SCHED_HDRPITCH', '1') == '1':          # wrapped header-row lines at the font's win height (Arial 1.117 em: Commercial cover 17.2 pt at 15.5, rst_basic S001 14.1 at 12.5; 1.15 drifted 0.3 pt a line)
+                fn_ = (hr.get('font') or 'arial').lower(); pitch = em * (WIN_EM['arial black'] if 'black' in fn_ else next((v for k_, v in WIN_EM.items() if k_ in fn_), LINE_K)); hh = hr['height'] or pitch
             lines = wrap_text(hr['text'], W - float(os.environ.get('RVT_SCHED_HDRINSET', '0.0178')), em, hr['font']).split('\n')
             maxl = max(1, int(hh / pitch + 0.05))
             if len(lines) > maxl:
@@ -653,7 +681,7 @@ class Schedules:
             nl = max(len(lines_of(f)) for f in d['fields']); extra = (nl - 1) * lr; h = hh + extra
             for f in d['fields']:
                 ls = lines_of(f)
-                for i, t_ in enumerate(ls): text(t_, x, y - extra + (len(ls) - 1) * lr - i * lp, f['width'], hh, hf)
+                for i, t_ in enumerate(ls): text(t_, x, y - extra + (len(ls) - 1) * lr - i * lp, f['width'], hh, hf, halign=f.get('head_align', 1))
                 x += f['width']
             line((x0, y), (x0 + W, y), 'ut'); y -= h; line((x0, y), (x0 + W, y), 'uh')
         gap = None

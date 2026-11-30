@@ -224,7 +224,7 @@ def test_note_row_merges_width_and_clips_lines(layout):
     p = s.prims(1, (0, 0))
     assert [t['text'] for t in texts(p)][:2] == ['Title', 'note...']
     assert texts(p)[0]['size'] == pytest.approx(.02)
-    assert texts(p)[1]['origin'][0] == pytest.approx(.0063)
+    assert texts(p)[1]['origin'][0] == pytest.approx(.0027)      # 2.3 pt (Revit PDFs rst_basic S001, Commercial cover)
     assert texts(p)[2]['origin'][1] == pytest.approx(-.17)
     inner = [l for l in lines(p) if l['pts'][0][0] == l['pts'][1][0] == 1]
     assert len(inner) == 1
@@ -345,7 +345,7 @@ def test_note_without_explicit_height_uses_one_line_pitch(layout):
     d['header_rows'] = [{'text': 'note', 'size': .01, 'font': 'Arial', 'height': None}]
     p = s.prims(1, (0, 0))
     assert texts(p)[0]['text'] == 'note'
-    assert texts(p)[1]['origin'][1] == pytest.approx(-.01/.72*1.15 - .05)
+    assert texts(p)[1]['origin'][1] == pytest.approx(-.01/.72*1.1172 - .05)
 
 
 def test_gridless_minimum_body_pitch(layout):

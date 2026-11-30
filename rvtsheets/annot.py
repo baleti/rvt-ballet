@@ -90,6 +90,44 @@ def label_str(v):
 DIM_TXT_OFF = 0.0 if os.environ.get('RVT_TEXTBASE', '1') == '1' else 0.3      # dimension text sits on the dimension line: its bottom-aligned baseline is the descent above (Revit PDF: baseline 0.227 em above the line)
 
 
+def seg_text_offset(sg, d, n):
+    """dragged text of a dimension segment: m_offset = (along the dimension line, across it) in model feet from the default text position
+    (Revit 2024 PDF Snowdon Structural S600, 1:4 drafting view: '1 1/2" Min' (-0.178, 0.107) ft = 13.6 / 8.1 mm paper, '3" Min' (0, 0.087) =
+    18.8 pt, our texts sat at the default spot). RVT_DIM_SEGOFF=0: ignored (old)."""
+    if os.environ.get('RVT_DIM_SEGOFF', '1') != '1': return np.zeros(2)
+    off = sg.get('m_offset') if isinstance(sg, dict) else None
+    try:
+        a, b = float(off[0]), float(off[1])
+    except Exception:
+        return np.zeros(2)
+    if abs(a) > 50 or abs(b) > 50: return np.zeros(2)
+    return a * np.asarray(d, float)[:2] + b * np.asarray(n, float)[:2]
+
+
+def symtext_wrap(txt, tn, font, tt, k):
+    """static text or label of a family symbol wraps at its stored line width (m_lineWidth, paper feet) like a text note, unless m_bNoWrapping
+    (Revit 2024 PDF Snowdon Structural S600 detail item note 'Use the Global Parameter ... in the' / 'detail box:' on two lines, ours one 763 pt
+    line). RVT_SYMTEXT_WRAP=0: one line (old)."""
+    if os.environ.get('RVT_SYMTEXT_WRAP', '1') != '1' or not tn.get('width') or tn.get('nowrap'): return txt
+    try:
+        from .viewdraw import wrap_text
+        size = (font.get('size') or 0.0078) * k
+        return '\n'.join(wrap_text(para, float(tn['width']) * k, size / 0.72, font.get('name') or 'Arial', bool(tt.get('bold'))) for para in txt.split('\n'))
+    except Exception:
+        return txt
+
+
+def suffix_sep(txt, tf):
+    """separator between a dimension value and its suffix: a space after a mixed number ('1 1/2" Min'), none after a plain one ('1/2"Max'),
+    and none when the dimension type suppresses spaces (m_suppressSpaces: Snowdon Structural S600 'Default NO CenterLine' prints '1 1/2"Min',
+    'Default' '1 1/2" Min'; RVT_DIM_SUPSP=0 ignores the flag)"""
+    if os.environ.get('RVT_DIM_SUPSP', '1') == '1' and (tf or {}).get('m_suppressSpaces'): return ''
+    return ' ' if ' ' in txt else ''
+
+
+BASE_BOTTOM_EM = 0.225      # Arial bottom anchor (svg.BASE_OFF)
+
+
 class Annotations:
     def __init__(self, drawer):
         self.d = drawer; self.f = drawer.f; self.doc = drawer.doc
@@ -299,6 +337,44 @@ class Annotations:
                     'halign': 0 if dx > 0 else 2, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
 
+    P_DIM_CENTERLINE_SYMBOL = -1006430
+    CL_OUT = 0.0270       # paper ft from the dimension line to the centreline symbol origin along the witness line (fitted: Snowdon Structural S600, 8 marks)
+
+    def centerline_texts(self, tf):
+        """static texts of the dimension type's centreline symbol (param -1006430, Snowdon 'Sym_CenterLine': 'C' and 'L'); [] when none
+        (rst / rme types: -1, they keep the centreline dot)"""
+        try:
+            for q in (ob(tf.get('m_pParamValueSetElementId')) or {}).get('m_paramSet') or []:
+                pid = self.f.eid(q.get('m_paramId')); pid = pid - 2 ** 32 if pid > 2 ** 31 else pid
+                if pid != self.P_DIM_CENTERLINE_SYMBOL: continue
+                sym = self.d.dec.titleblock_symbol(self.f.eid(q.get('m_value')))
+                return [t for t in (sym or {}).get('texts') or [] if t.get('origin')]
+        except Exception:
+            pass
+        return []
+
+    def centerline_symbol(self, texts, q, u, d, scale, eid):
+        """centreline symbol at a centre witness line (Revit 2024 PDF Snowdon Structural S600: 'CL' just beyond the dimension line, centred on
+        the witness line, reading along the dimension line, the linear tick kept, no dot): origin CL_OUT paper ft out along the witness
+        line, symbol x along the readable text direction, y = its glyph up; each text's origin is its baseline start"""
+        from .gfx import rtf_text
+        ang = math.atan2(d[1], d[0])
+        X = -d if (ang > math.pi / 2 + 1e-6 or ang <= -math.pi / 2 + 1e-6) else d
+        X = np.asarray(X, float); Y = np.array([-X[1], X[0]])
+        Q = np.asarray(q, float) + np.asarray(u, float) * self.CL_OUT * scale
+        out = []
+        for tn in texts:
+            txt = rtf_text(tn.get('rtf')).strip()
+            if not txt: continue
+            tt = self.doc['text_types'].get(tn.get('type')) or {}; font = self.doc['fonts'].get(tt.get('font')) or {}
+            size = (font.get('size') or 0.0078) * scale
+            lx, ly = float(tn['origin'][0]), float(tn['origin'][1])
+            base = Q + (lx * X + ly * Y) * scale
+            org = base - Y * BASE_BOTTOM_EM * size / 0.72                  # bottom-aligned prim: baseline BASE_BOTTOM_EM em over its origin
+            out.append({'t': 'text', 'text': txt, 'origin': org.tolist(), 'x': X.tolist(), 'size': size, 'font': font.get('name') or 'Arial',
+                        'bold': bool(tt.get('bold')), 'halign': 0, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text', 'part': 'centerline'})
+        return out
+
     def angular_dimension(self, eid, O, Mv, scale, res):
         """angular dimension (AngularDim): the arc through m_origin about the centre of m_pDimArc between the directions of the two reference points, a filled 15 degree
         arrowhead (3 mm of paper) plus a radial tick of the same length at each arc end (pointing out of the arc), the value in degrees (style m_oAngFormatOptions) centred
@@ -491,6 +567,7 @@ class Annotations:
                     if r_ and r_['class'] == 'FamilyInstance' and (os.environ.get('RVT_CEN_STRUCT', '0') == '1' or self.d.vis.info.info.get(r_['id'], {}).get('cat') not in (-2001320, -2001330, -2001300)): cen.add(i_)      # structural framing / columns / foundations take the linear tick (rst_basic 1214432 EQ dimension on joists: slash ticks in Revit's PNG, windows / doors keep the centerline dot)
                 except Exception: pass
         cdia = 1 / 16 * IN * scale
+        cl_texts = self.centerline_texts(tf) if os.environ.get('RVT_DIM_CLSYM', '1') == '1' else []
         cst = self.f.rec(self.f.eid(tf.get('m_centerlineTickMarkStyleId')))
         if cst:
             import re as _re
@@ -507,7 +584,9 @@ class Annotations:
             if L > gap_i:
                 u = v / L
                 out.append({'t': 'line', 'pts': [(p + u * gap_i).tolist(), (q + u * ext).tolist()], 'style': line, 'elem': eid, 'layer': 'annotation', 'part': 'witness'})
-            if i_ in cen:
+            if i_ in cen and cl_texts:
+                out += self.centerline_symbol(cl_texts, q, (u if L > gap_i else n), d, scale, eid)   # the type's centreline symbol instead of the dot, with the linear tick below
+            elif i_ in cen:
                 th = np.linspace(0, 2 * math.pi, 25)
                 out.append({'t': 'line', 'pts': [(q + (d * math.cos(x) + n * math.sin(x)) * cdia / 2).tolist() for x in th], 'style': dict(tickst, w=line['w']), 'elem': eid, 'layer': 'annotation', 'part': 'arrow'})
                 continue
@@ -535,12 +614,13 @@ class Annotations:
                 tfv = ob((vals[0] if vals else {}).get('m_oTextFields')) or {}
                 if os.environ.get('RVT_DIMFIELDS', '1') == '1':
                     if tfv.get('m_valueOverride'): txt = tfv['m_valueOverride']
-                    else: txt = (tfv.get('m_prefix') or '') + txt + ((' ' if ' ' in txt else '') + tfv['m_suffix'] if tfv.get('m_suffix') else '')      # Revit PDFs: '1 1/2" Min' (mixed number: space) but '1/2"Max' / '3/8"Max' (no space); 'From Origin  110'-6"' is the prefix's own space
+                    else: txt = (tfv.get('m_prefix') or '') + txt + (suffix_sep(txt, tf) + tfv['m_suffix'] if tfv.get('m_suffix') else '')      # Revit PDFs: '1 1/2" Min' (mixed number: space) but '1/2"Max' / '3/8"Max' (no space); 'From Origin  110'-6"' is the prefix's own space
             except Exception: pass
             eq = bool((fl.get('m_flags') or 0) & 0x80) and len(ts) > 2          # equality display (flag 0x80 of the dimension): every segment reads 'EQ' (rst basic cross section roof dimension)
             if eq: txt = tf.get('m_equalityText') or 'EQ'
             org = sg.get('m_origin')
             pos = P(org) if org and any(org) else o + d * (ts[i] + ts[i + 1]) / 2
+            pos = pos + seg_text_offset(sg, d, n)
             if os.environ.get('RVT_DIMDBG'): print('DIM', eid, i, 'org', org, 'flags', fl.get('m_flags'), 'segkeys', {k: v for k, v in sg.items() if k != 'm_values'}, 'o', o.tolist(), 'd', d.tolist(), 'pos', pos.tolist(), file=sys.stderr)
             out.append({'t': 'text', 'text': txt, 'origin': (pos + np.array([-d_txt[1], d_txt[0]]) * (size * DIM_TXT_OFF + toff)).tolist(), 'x': d_txt.tolist(), 'size': size,
                         'font': font.get('name') or 'Arial', 'bold': bool(la.get('m_bBold')), 'italic': bool(la.get('m_bItalic')), 'halign': 1, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text'})
@@ -657,6 +737,7 @@ class Tags:
                 xd = (Mv @ (M @ np.asarray(tn.get('base') or [1, 0, 0], float)))[:2]
                 if np.linalg.norm(xd) < 1e-9: xd = np.array([1.0, 0.0])
                 if xd[0] < -1e-6: xd = -xd
+                txt = symtext_wrap(txt, tn, font, tt, k)
                 out.append({'t': 'text', 'text': txt, 'origin': org.tolist(), 'x': (xd / np.linalg.norm(xd)).tolist(), 'size': (font.get('size') or 0.0078) * k,
                             'font': font.get('name') or 'Arial', 'bold': tt.get('bold'), 'halign': SheetComposer._halign(tn['flags'] or 0), 'valign': SheetComposer._valign(tn['flags'] or 0),
                             'anchor': True, 'elem': eid, 'layer': 'text'})
@@ -676,6 +757,7 @@ class Tags:
             xd = (Mv @ (M @ np.asarray(lab.get('base') or [1, 0, 0], float)))[:2]
             if np.linalg.norm(xd) < 1e-9: xd = np.array([1.0, 0.0])
             if xd[0] < -1e-6: xd = -xd                                    # mirrored instances keep readable text
+            txt = symtext_wrap(txt, lab, font, tt, k)
             out.append({'t': 'text', 'text': txt, 'origin': org.tolist(), 'x': (xd / np.linalg.norm(xd)).tolist(), 'size': (font.get('size') or 0.0078) * k,
                         'font': font.get('name') or 'Arial', 'bold': tt.get('bold'), 'halign': SheetComposer._halign(lab['flags'] or 0),
                         'valign': SheetComposer._valign(lab['flags'] or 0), 'anchor': True, 'elem': eid, 'layer': 'text'})
@@ -941,6 +1023,9 @@ class Tags:
                 if isinstance(v, float) and prm.get('fmt'):
                     v = units.fmt_length(v, dict(prm['fmt'], m_displayUnits=units.du_of(prm['fmt'])), units.length_format(self.f))      # the label's own number format (CW12")
                     if (ob(prm['fmt'].get('m_symbolTypeId') if isinstance(prm['fmt'].get('m_symbolTypeId'), dict) else {}) or {}).get('m_typeId', '') == '': pass
+                if isinstance(v, float) and tr and nm in ('Diameter', 'Width', 'Height', 'Outside Diameter', 'Inside Diameter') and os.environ.get('RVT_MEP_SIZEFMT', '1') == '1':
+                    fm_ = units.mep_size_format(self.f, tr['class'])      # MEP curve sizes in the project's Duct / Pipe / Conduit / Cable Tray Size units (Snowdon HVAC flex duct tags '6"ø', not '0.5ø')
+                    if fm_: v = units.fmt_length(v, fm_)
                 if isinstance(v, float):
                     if any(w in nm for w in ('Length', 'Width', 'Height', 'Elevation', 'Offset', 'Thickness', 'Depth', 'Perimeter')): v = units.fmt_length(v, {'m_bUseDefault': 1}, units.length_format(self.f))
                     elif 'Area' in nm: v = (('{:,} SF' if units.area_grouping(self.f) else '{} SF').format(int(round(v)))) if units.is_imperial(self.f) else ('%.2f m²' % (v * 0.09290304))

@@ -325,6 +325,9 @@ def mirror_box_shift(q):
     q['origin'] = (np.asarray(q['origin'], float)[:2] - float(q['box'][1]) * yu_).tolist()
     return True
 
+STAIR_TEXT_UP = 0.77      # sketch stair Up / Down text lift over the riser, em (see legacy_stairs_text)
+
+
 class _ScaledFont:
     """a substitute font whose advances are scaled to the missing font's (measured mean width ratio on typical Revit label strings)"""
     def __init__(self, f, k): self.f, self.k = f, k
@@ -409,18 +412,38 @@ def _carry_runs(plain, styled, final):
     return lines
 
 
-def wrap_text(txt, width, em, name, bold=False, break_words=False, italic=False, char_width=None):
+def wrap_text(txt, width, em, name, bold=False, break_words=False, italic=False, char_width=None, styles=None):
     """word-wrap a text note to its width (model feet; em = rendered font size in model feet); measured with the system font of the same name
-    (Liberation Sans is metric-compatible with Arial), 0.5 em per character when no font is found"""
+    (Liberation Sans is metric-compatible with Arial), 0.5 em per character when no font is found. styles: per paragraph a list of per-character
+    (bold, italic) from the RTF runs, so a bold run inside a regular note is measured bold (Snowdon cover note '\\b Auto - By Shared
+    Coordinates\\b0 ... optional as': Revit wraps before 'as', measured all regular 'as' fitted)"""
     f = _font(name, bold, italic) if italic else _font(name, bold)
-    wd = (lambda t: f.getlength(t) / 200.0 * em) if f else (lambda t: len(t) * 0.5 * em)
+    wd0 = (lambda t: f.getlength(t) / 200.0 * em) if f else (lambda t: len(t) * 0.5 * em)
     out = []
-    for para in txt.split('\n'):
+    paras = txt.split('\n')
+    if styles is not None and (len(styles) != len(paras) or any(len(s_) != len(p_) for s_, p_ in zip(styles, paras))): styles = None
+    for pi_, para in enumerate(paras):
+        sty = styles[pi_] if styles is not None and any(styles[pi_]) else None
+        if sty is not None and f:
+            fonts_ = {}
+            def wd(t, sty=sty, para=para):
+                # t is a prefix-free slice of para (words joined by single spaces): find it at the current line start
+                k0 = cur[0]; w_ = 0.0; j = 0
+                while j < len(t):
+                    st_ = sty[k0 + j] if k0 + j < len(sty) else (False, False); e = j
+                    while e < len(t) and (sty[k0 + e] if k0 + e < len(sty) else (False, False)) == st_: e += 1
+                    key = (bold or st_[0], italic or st_[1])
+                    if key not in fonts_: fonts_[key] = (_font(name, key[0], key[1]) if key[1] else _font(name, key[0])) or f
+                    w_ += fonts_[key].getlength(t[j:e]) / 200.0 * em; j = e
+                return w_
+        else: wd = wd0
+        cur = [0]; pos = 0
         line = ''
         for w in para.split(' '):
             t = (line + ' ' + w) if line else w
-            if line and wd(t) > width: out.append(line); line = w
+            if line and wd(t) > width: out.append(line); line = w; cur[0] = pos
             else: line = t
+            pos += len(w) + 1
             cw = char_width or width          # text notes: an over-wide word breaks against the full stored width, words wrap inside the margin
             if break_words and wd(line) > cw * float(os.environ.get("RVT_WRAP_BREAK_RATIO", "1.0")) and (break_words == 'note' or os.environ.get("RVT_WRAP_BREAKWORD", "0") == "1"):      # off by default: splits Snowdon Electrical tag words Revit keeps (F11, SWITCHBOARD) and does not yet match M601 Retu / rn
                 # a word wider than the label by itself: Revit breaks it between characters (2022 rme_basic M601 duct tags: Retu / rn)
@@ -428,7 +451,7 @@ def wrap_text(txt, width, em, name, bold=False, break_words=False, italic=False,
                 while len(line) > 1 and wd(line) > cw:
                     k = len(line) - 1
                     while k > 1 and wd(line[:k]) > cw: k -= 1
-                    out.append(line[:k]); line = line[k:]
+                    out.append(line[:k]); line = line[k:]; cur[0] += k
         out.append(line)
     return '\n'.join(out)
 
@@ -2076,6 +2099,13 @@ class ViewDrawer:
             if tab_ft: ind = [int(round(tab_ft * 12 * 1440)) if l_ else t_ for t_, l_ in zip(ind, lst)]
             else: lst = None
         indl = None; lstl = None
+        psty = None
+        if raw is not None and os.environ.get('RVT_WRAP_RUNS', '1') == '1':
+            # per-paragraph per-character (bold, italic) so wrap_text measures bold runs bold (RVT_WRAP_RUNS=0: whole note in the type's style)
+            try:
+                pr_ = _carry_runs(txt, gfx.rtf_styled(raw), txt)
+                if pr_ is not None: psty = [[(b_, i_) for t_, b_, i_ in ln for _ in t_] for ln in pr_]
+            except Exception: psty = None
         if ind is not None:
             # paragraph left indents (\li / \fi, twips) -> per final line offsets in model feet; each paragraph wraps in the width left of its indent
             tw = lambda t_: t_ / 1440.0 / 12.0 * scale
@@ -2084,10 +2114,10 @@ class ViewDrawer:
                 l_ = bool(lst and lst[k_])
                 ws = [para]
                 avail = wid_w - tw(max(t_, 0)) - (tab_ft * scale if l_ else 0.0)          # list item text starts one tab after the number
-                if wid and para and not fl.get('m_bNoWrapping'): ws = wrap_text(para, max(avail, wid_w * 0.2), size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')), break_words=('note' if note_breaks_words(cls) else False), char_width=wid).split('\n')
+                if wid and para and not fl.get('m_bNoWrapping'): ws = wrap_text(para, max(avail, wid_w * 0.2), size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')), break_words=('note' if note_breaks_words(cls) else False), char_width=wid, styles=[psty[k_]] if psty else None).split('\n')
                 outl += ws; indl += [tw(t_)] * len(ws); lstl += [l_] * len(ws)
             txt = '\n'.join(outl)
-        elif wid and txt and not fl.get('m_bNoWrapping'): txt = wrap_text(txt, wid_w, size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')), break_words=('note' if note_breaks_words(cls) else False), char_width=wid)
+        elif wid and txt and not fl.get('m_bNoWrapping'): txt = wrap_text(txt, wid_w, size * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')), break_words=('note' if note_breaks_words(cls) else False), char_width=wid, styles=psty)
         runs = None
         if raw is not None and os.environ.get('RVT_VIEWTEXT_RUNS', '1') == '1':
             try: runs = _carry_runs(gfx.rtf_text(raw), gfx.rtf_styled(raw), txt)
@@ -3012,7 +3042,11 @@ class ViewDrawer:
             for sg in sym.get(seg_k) or []: ends((self.f.rec(self.f.eid(sg)) or {}).get('fields'))
             if not P: continue
             m = np.mean(P, 0) + np.asarray(fl.get(off_k) or [0, 0, 0], float)
-            out.append({'t': 'text', 'text': txt, 'origin': ((m - O) @ Mv.T)[:2].tolist(), 'x': [1.0, 0.0], 'size': (font.get('size') or 3 / 32 / 12) * scale, 'font': font.get('name') or 'Arial',
+            uv_ = ((m - O) @ Mv.T)[:2]; sz_ = (font.get('size') or 3 / 32 / 12) * scale
+            # Revit prints the text just above its riser on the sheet whatever the stair direction: baseline 4.3 pt over the riser at 10 pt
+            # (rme_basic 2022 E201 all 8 'AUF' / 'AB', ours middle-aligned 7.7 pt lower = 0.77 em; RVT_STAIR_TEXT_UP, em of the PDF size)
+            if os.environ.get('RVT_STAIR_TEXT_UP', '1') == '1': uv_ = uv_ + np.array([0.0, STAIR_TEXT_UP * sz_ / 0.72])
+            out.append({'t': 'text', 'text': txt, 'origin': uv_.tolist(), 'x': [1.0, 0.0], 'size': sz_, 'font': font.get('name') or 'Arial',
                         'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
 

@@ -2,7 +2,7 @@
 (m_visGridIntPntArr, in the view's order), level lines at their true elevations across the page, level names/elevations in a side strip at both ends,
 a 'Column Locations' row at the bottom. The columns' own symbolic graphics are drawn at the view origin by Revit's stored view; every instance is moved into its cell.
 Measured against Revit's DXF of rst_basic view 1250040 (gt_views): lines at x 0, 2925, 3000 + 3000 n, right strip double line; page pitch height + heightBetween."""
-import os
+import math, os
 import numpy as np
 
 FT = 304.8
@@ -138,6 +138,27 @@ def attr_font(f, fl, k):
     except Exception: return None
 
 
+
+def loc_key(sf):
+    """Sort key of a grid in a column location label, from its plane (m_pSurface obj): lines running -y first, then lines along +x or -x,
+    then +y, arcs (m_center) and unknown last. Fits all 23 labels of the 2022 / 2023 rst_advanced S-2.x PDFs: '.75-B.1', '.5-E', '.5-.25',
+    'C-1.1', 'D.1-1' (D.1 runs -x, so a plain atan2 order put it after '1')."""
+    if not isinstance(sf, dict) or 'm_center' in sf: return 2
+    xv = sf.get('m_xVec')
+    if not xv or len(xv) < 2: return 2
+    if xv[1] < -0.5: return -1
+    if xv[1] > 0.5: return 1
+    return 0 if abs(xv[0]) >= 0.5 else 2
+
+def loc_order(name, sf):
+    """Full sort key of a grid in a column location label: arcs last, then a name starting with a digit after one that does not
+    (rst_basic 2022 / 2023 S205: 'A(-102)-2', 'D-6', the -y number grid after the x letter grid; rst_advanced S-2.x: '.75-C', '.5-E', 'D.1-1'),
+    then the axis fold of loc_key (RVT_GCS_LOCNAME=0: axis fold only, which printed '2-A' on rst_basic)."""
+    k = loc_key(sf)
+    if os.environ.get('RVT_GCS_LOCNAME', '1') != '1': return (k,)
+    return (k == 2, (name or '')[:1].isdigit(), k)
+
+
 def rebuild(dr_, f, v, prims, vd=None):
     """prims of the stored drawing -> prims of the schedule table"""
     r = f.rec(v['id']); fl = r['fields'] if r else {}
@@ -178,10 +199,20 @@ def rebuild(dr_, f, v, prims, vd=None):
         if g not in names:
             gr = f.rec(g); names[g] = (gr['fields'].get('m_text') or '') if gr else ''
         return names[g]
+    # name order (RVT_GCS_LOCORDER): see loc_key; the stored grid0 / grid1 order (by element id) gave '1.1-C'; RVT_GCS_LOCORDER=0 keeps grid1 first
+    keys = {}
+    def gkey(g):
+        if g not in keys:
+            gr = f.rec(g); sf = ((gr or {}).get('fields') or {}).get('m_pSurface') or {}
+            keys[g] = loc_order(gname(g), sf.get('obj', sf) if isinstance(sf, dict) else {})
+        return keys[g]
     cols = []
     for c in cells:
         g0, g1 = E(c['m_grid0Id']), E(c['m_grid1Id'])
-        cols.append(('%s%s-%s%s' % (gname(g1), _off(c['m_offset1'] * FT), gname(g0), _off(c['m_offset0'] * FT)), [E(x) for x in c['m_columnIdArr']]))
+        a = (gname(g1), _off(c['m_offset1'] * FT)); b = (gname(g0), _off(c['m_offset0'] * FT))
+        if os.environ.get('RVT_GCS_LOCORDER', '1') == '1':
+            if gkey(g0) < gkey(g1): a, b = b, a
+        cols.append(('%s%s-%s%s' % (a + b), [E(x) for x in c['m_columnIdArr']]))
     sym = {}
     for p in prims:
         if p.get('cat') == COLUMN_CAT and p.get('elem') is not None: sym.setdefault(p['elem'], []).append(p)
@@ -218,7 +249,11 @@ def rebuild(dr_, f, v, prims, vd=None):
         for x in [0, side - 75, side] + [side + i * mesh for i in range(1, n + 1)] + [xr + 75]: L(x, bot, x, top, py)
         L(0, top, 0, top + title_h, py); L(width, bot, width, top + title_h, py)
         if title_h and fl.get('m_title'):
-            t = dict(tmpl); t.update({'text': fl['m_title'], 'origin': [width / 2 / FT, (top + 480.0 * k_ + py) / FT], 'halign': 1, 'valign': 0, 'anchor': True,
+            # Revit centres the title 5.35 pt (1.887 mm paper) RIGHT of the frame centre: rst_advanced 2022 / 2023 S-2.x PDFs, every segment, frame
+            # widths 1559 and 1700 pt alike, so a constant in paper space, not width-dependent (fitted on the only titled schedule in the public
+            # oracles; cause unknown: not a char advance, not the 75 mm strip lines; RVT_GCS_TITLEDX in paper mm, 0 = plain centre)
+            tdx = float(os.environ.get('RVT_GCS_TITLEDX', '1.887')) * 100.0 * k_
+            t = dict(tmpl); t.update({'text': fl['m_title'], 'origin': [(width / 2 + tdx) / FT, (top + 480.0 * k_ + py) / FT], 'halign': 1, 'valign': 0, 'anchor': True,
                                       'elem': v['id'], 'cat': None, 'part': 'title', 'size': tmpl['size'] * float(os.environ.get('RVT_GCS_LABELK', '1.25'))})
             at0 = (fl.get('m_aoAttrs') or [{}])[0]; at0 = at0.get('obj', at0) if isinstance(at0, dict) else {}
             fn0 = attr_font(f, fl, 0)

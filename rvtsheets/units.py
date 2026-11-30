@@ -27,6 +27,27 @@ def length_format(f):
     return {'m_displayUnits': 2, 'm_accuracy': 1.0}
 
 
+MEP_SPECS = (('Duct', 'autodesk.spec.aec.hvac:ductSize-'), ('Pipe', 'autodesk.spec.aec.piping:pipeSize-'), ('Conduit', 'autodesk.spec.aec.electrical:conduitSize-'),
+             ('CableTray', 'autodesk.spec.aec.electrical:cableTraySize-'))
+
+
+def spec_format(f, spec):
+    """the project's format options of one unit spec (2022+ m_formatOptionsMap key prefix, e.g. 'autodesk.spec.aec.hvac:ductSize-'), None when not stored"""
+    for r in f.recs('UnitsElem'):
+        u = ob(r['fields'].get('m_units')) or {}
+        for e in u.get('m_formatOptionsMap') or []:
+            if (ob(e).get('first') or {}).get('m_typeId', '').startswith(spec):
+                d = dict(ob(ob(e).get('second'))); d['m_displayUnits'] = du_of(d); return d
+    return None
+
+
+def mep_size_format(f, cls):
+    """size format of an MEP curve class (RbsFlexDuctCurve -> Duct Size units): Revit prints a duct tag's Diameter 0.5 ft as 6" (Snowdon HVAC M101 '6"ø'), not in length units"""
+    for k, spec in MEP_SPECS:
+        if k in (cls or ''): return spec_format(f, spec)
+    return None
+
+
 def area_grouping(f):
     """digit grouping of the project's area format ('1310 SF' Residential / Commercial, '13,032 SF' Snowdon); default on"""
     for r in f.recs('UnitsElem'):
