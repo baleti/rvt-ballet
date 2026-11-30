@@ -4,16 +4,13 @@ sys.path.insert(0, os.path.expanduser("~/src/savegate")); from savegate import b
 BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin", "rvt-ballet")
 sha = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()
 res = {}
-for S in sorted(glob.glob(os.path.expanduser("~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte"))):
+for S in sorted(glob.glob(os.path.expanduser("~/rvt-research/write-lab/scenes/classtests/2024_*.rte"))):
     n = os.path.basename(S); T = tempfile.mkdtemp()
     try:
         P = T + "/m.rte"; shutil.copy(S, P); h0 = sha(P); open(T + "/g.json", "w").write('{"rvt": {"2024": "open"}}')
         env = dict(os.environ, RVTBALLET_ALLOW_OVERWRITE="1", SAVEGATE_GATE=T + "/g.json", RVTPLAT_MEM_GB="3", RVT_CORE_NOCACHE="1", SAVEGATE_JOURNAL=T + "/j", SAVEGATE_CACHE=T + "/c")
-        cands = []
-        for cl in ("Wall", "FamilyInstance", "Floor", "Grid", "TextNote"):
-            q = subprocess.run([BIN, "query", "collect", P, "--class", cl, "--json", "--limit", "4"], capture_output=True, text=True, env=env, timeout=600)
-            try: cands += [e["id"] for e in json.loads(q.stdout)][:4]
-            except Exception: pass
+        sys.path.insert(0, os.path.expanduser("~/rvt-research")); import rvt_params
+        d = rvt_params.params(S); cands = [e for e, v in d.items() if isinstance(v.get("params", v).get("Comments"), str)][:3]
         r = None
         for eid in cands:
             r = subprocess.run([BIN, "edit", P, "--in-place", "--set-string", str(eid), "Comments", "sw"], capture_output=True, text=True, env=env, timeout=1500, cwd=T)
