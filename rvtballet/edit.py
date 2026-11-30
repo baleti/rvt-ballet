@@ -895,6 +895,8 @@ def _change_type(ed, o):
     if cur == o['type_eid']: raise EditError('element %d already has type %d' % (o['eid'], cur))
     mid = _field64(ed, o['type_eid'], 'FamilySymbol.m_masterId')      # surrogate/derived symbol: Revit API ChangeTypeId refused it (2024 HVAC: 1530089, m_masterId=1379030, empty name)
     if mid is not None and not _noid(mid) and os.environ.get('RVTBALLET_TEST_ALLOW_DERIVED_TYPE') != '1': raise EditError('type %d is a derived symbol of type %d (FamilySymbol.m_masterId set), not a user type: change_type refused (Revit rejects it)' % (o['type_eid'], mid))
+    _own = _field64(ed, o['type_eid'], 'FamilySymbol.m_ownerInstanceId')      # c4x-opusyears 194: same in-place target guard as set_type_eid (189); an in-place family's symbol belongs to one instance
+    if _own is not None and _own > 0 and not _noid(_own): raise EditError('type %d is the type of an in-place family (owned by instance %d): change_type refused' % (o['type_eid'], _own))
     if os.environ.get('RVTBALLET_CHANGETYPE_NESTED') != '1': _change_type_nested_refuse(ed, o['eid'])      # research bypass only
     sym = _change_type_derived_inst_refuse(ed, o['eid'], cur)
     _change_type_joined_refuse(ed, o['eid'], cur)
