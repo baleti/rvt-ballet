@@ -55,6 +55,11 @@ def place(a, off, Mv, ang, dirx, scale, neg_enabled=True):
             b += np.array([ca, sa]) * (2.0 * off[0] - 34.1 / 864.0 * sc) + np.array([-sa, ca]) * (-22.0 / 864.0 * sc)
     elif rot:
         b += np.array([-0.003, -0.0085]) * sc
+        if os.environ.get('RVT_SPOT_ROTPOS_PDF', '1') == '1':
+            # rotated text with a positive offset y (not the neg branch): 2024/25/26 Snowdon Structural S102, 26 vertical spots (offset y +1.92 ft,
+            # along-text 1.62 .. 2.96 ft): Revit PDF prints the text 2.9 pt left of its reading direction's right side and 2.0 pt back along it,
+            # the same for every along-text offset (a constant, not offset-proportional); pdf_shift's perpendicular was fitted on the neg branch (S105)
+            b += np.array([ca, sa]) * (-2.0 / 864.0 * sc) + np.array([sa, -ca]) * (-2.9 / 864.0 * sc)
     elif endh and os.environ.get('RVT_SPOT_ENDH_PDF', '1') == '1':
         # end-aligned text on a beam running along -x: Revit 2024 PDF of Snowdon S107 (3 spots, offsets 0.35 / 0.94 / 2.48 ft) puts the text's
         # right end at anchor + offset - 0.0034 x scale, i.e. the along-text offset NOT mirrored; the constant absorbs pdf_shift (2.26 mm back)
