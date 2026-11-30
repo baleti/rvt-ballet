@@ -44,3 +44,10 @@ def test_invalid_last_page_shape_flagged(tmp_path):
     errs = adapters.RvtAdapter().source_damage(open(p, 'rb').read())
     assert not any('ECC bad' in e for e in errs), errs           # every page is valid ECC: only the shape rule catches it
     assert any(e.startswith(n) and 'shape Revit never writes' in e for e in errs), errs
+
+def test_shape_rule_values_2024_2026():
+    # c5x-opusupgrade 2026-11-30 j23/j25 (Revit 2024/2025/2026 VM, full readback, single variable: only the last page size differs)
+    # PASS: Revit's own sizes (Snowdon Site 61155/60131/8385) and Revit's least-parity 3762 (9,65,463) on HVAC 2024/2025/2026
+    for N in (61155, 60131, 8385, 3762): assert adapters._ecc_last_shape_ok(N), N
+    # FAIL CorruptModel: 61166 (11,242,2022) 2024, 8390 (11,68,987) 2026, 4160 (11,65,512) u==65 non-least-parity on 2024/2025/2026
+    for N in (61166, 8390, 4160): assert not adapters._ecc_last_shape_ok(N), (N, ecc.params(N))
