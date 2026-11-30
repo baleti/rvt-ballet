@@ -1,4 +1,5 @@
 """c1x-rvtmove item 111: chain of in-place SAVE!s, each in a FRESH session that reloads the file from disk (move +1, rotate 30, rotate -30, move -1; SRC/EID env, default HVAC 2024 sample id 1467511): every save accepted and verified, the file changes each time, the final bounding box of the element equals the original within 1e-5 ft, backups kept, no temp. Offline only, not a VM verdict."""
+import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: this test exercises writer/gate mechanics, not the instance-bbox angle guard
 import os, sys, tempfile, hashlib, shutil, json
 T = tempfile.mkdtemp(dir=os.environ.get('TMPDIR'))
 os.environ.update(SAVEGATE_JOURNAL=T + '/j', SAVEGATE_CACHE=T + '/c', RVTBALLET_SNAPSHOT_CACHE=T + '/snap', RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ALLOW_OVERWRITE='1', SAVEGATE_GATE=T + '/gate.json')

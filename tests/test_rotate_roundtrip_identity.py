@@ -1,4 +1,5 @@
 """c4x-rvtdiff 163: rotate +30 then -30 of column 301592 in two separate saves (cols2 sample) restores the decompressed partition body: any residue (float drift, checksum, zone copy) shows as differing byte runs."""
+import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: this test exercises writer/gate mechanics, not the instance-bbox angle guard
 import os, subprocess, sys, tempfile, unittest
 S = os.path.expanduser('~/c2x-cols2.rvt'); E = os.path.expanduser('~/rvt-research/edit-lab/rvtedit.py')
 T = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'rvt_diff.py')

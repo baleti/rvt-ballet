@@ -1,4 +1,5 @@
 """in-place SAVE! (save_overwrite, gate forced open on a private copy) of move +2 ft AND rotate 30 of ONE instance (301595, cols2 scene): accepted, the file changes, then restore_backup returns the original byte-exact."""
+import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: this test exercises writer/gate mechanics, not the instance-bbox angle guard
 import atexit, shutil as _sh, tempfile as _tf
 _made = []
 _mkd0 = _tf.mkdtemp

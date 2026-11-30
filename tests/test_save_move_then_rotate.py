@@ -1,5 +1,6 @@
 """regression: move then rotate (and rotate then move) of the SAME instance in one save: the gate must accept the honest composed output for its declared ops
 and refuse it when only one of the two ops is claimed. Synthetic scene classtests cols2 (local); skipped when absent."""
+import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: this test exercises writer/gate mechanics, not the instance-bbox angle guard
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'

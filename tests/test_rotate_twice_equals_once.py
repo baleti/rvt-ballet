@@ -1,4 +1,5 @@
 """c4x-rvtdiff 352: column rotate +30 then +30 (two saves) vs +60 (one save). The stored bbox is derived from the current geometry, so a chain may differ from a single step only in that element's header/bbox; pinned: no second element, no record change, no add/remove."""
+import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: this test exercises writer/gate mechanics, not the instance-bbox angle guard
 import os, re, shutil, subprocess, sys, tempfile, unittest
 S = os.path.expanduser('~/c2x-cols2.rvt'); E = os.path.expanduser('~/rvt-research/edit-lab/rvtedit.py')
 T = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools', 'rvt_diff.py')

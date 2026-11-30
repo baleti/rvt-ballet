@@ -1,4 +1,5 @@
 """c1x-rvtsave 215: the same edit batch applied twice (fresh process state each time) yields byte-identical output; and move +1 then -1 on the same buffer leaves every element's readback equal to the original. Synthetic 2024 .rte."""
+import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: this test exercises writer/gate mechanics, not the instance-bbox angle guard
 import os, sys, tempfile, hashlib
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))

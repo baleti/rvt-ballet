@@ -1,5 +1,6 @@
 """Moving a railing (house3 301949 / its symbol 301950) used to save with ONLY Trf.m_or changed while its path sketch (VarSketch 301952),
 top rail (301959) and balusters stayed in place (c4x-rvtdiff 2026-11-16). Must be refused; fails without the guard in edit-lab rvtedit.py."""
+import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: this test exercises writer/gate mechanics, not the instance-bbox angle guard
 import os,subprocess,sys,tempfile,unittest
 S=os.path.expanduser('~/rvt-research/write-lab/scenes/2024_house3.rte'); E=os.path.expanduser('~/rvt-research/edit-lab/rvtedit.py')
 @unittest.skipUnless(os.path.exists(S) and os.path.exists(E),'lab files absent')

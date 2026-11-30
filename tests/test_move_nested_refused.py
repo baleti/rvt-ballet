@@ -1,6 +1,7 @@
 """Revit-made move of nested sub-component 301619 (house3, Generic Model inside window 301612) moved the PARENT window and its 3 siblings
 (c4x-rvtdiff witness gm_mv: 5 records, hostParam of the parent +0.5, Trf.m_or of the 4 children +0.5). The writer used to move 301619 alone.
 Children and parents with nested children are refused; plain windows/doors still move. Fails without the guards in edit-lab rvtedit.py."""
+import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: this test exercises writer/gate mechanics, not the instance-bbox angle guard
 import os,subprocess,sys,tempfile,unittest
 S=os.path.expanduser('~/rvt-research/write-lab/scenes/2024_house3.rte'); E=os.path.expanduser('~/rvt-research/edit-lab/rvtedit.py')
 @unittest.skipUnless(os.path.exists(S) and os.path.exists(E),'lab files absent')

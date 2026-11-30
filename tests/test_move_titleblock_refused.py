@@ -1,5 +1,6 @@
 """Revit-made move and rotate of a title block (house3 302064, category -2000280) commit but change NO element (c4x-rvtdiff witnesses tb_mv, tb_rot),
 yet the writer saved a moved/rotated title block. Must be refused; doors still move. Fails without the category guard in edit-lab rvtedit.py."""
+import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: this test exercises writer/gate mechanics, not the instance-bbox angle guard
 import os,subprocess,sys,tempfile,unittest
 S=os.path.expanduser('~/rvt-research/write-lab/scenes/2024_house3.rte'); E=os.path.expanduser('~/rvt-research/edit-lab/rvtedit.py')
 @unittest.skipUnless(os.path.exists(S) and os.path.exists(E),'lab files absent')

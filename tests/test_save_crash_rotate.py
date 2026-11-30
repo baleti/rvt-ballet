@@ -2,6 +2,7 @@
 Original docstring: c4x-rvtmatrix item 13: SIGKILL at every savegate step of a SAVE! that carries a REAL edit (test_save_crash.py only saves identity bytes, so it cannot tell old from new).
 Invariants: after the kill the source is complete and equals either the original (tmp_written, before_replace) or the edited result (after_replace), never a mix; for after_replace a
 backup equal to the original exists and restore_backup puts the original back byte for byte; a following normal SAVE! works. Autodesk 2024 template only."""
+import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: this test exercises writer/gate mechanics, not the instance-bbox angle guard
 import os, sys, tempfile, hashlib, shutil, subprocess, signal, json
 _T = tempfile.mkdtemp(); J = _T + '/j'; C = _T + '/c'
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, HERE)

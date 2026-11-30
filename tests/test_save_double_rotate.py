@@ -1,4 +1,5 @@
 """regression: rotate 30 then rotate 60 of the SAME instance in one save: output must not pass for a single-rotation claim of 30 or 60 alone; 90 total (or the honest pair) is fine. cols2 synthetic scene (local)."""
+import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: this test exercises writer/gate mechanics, not the instance-bbox angle guard
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'

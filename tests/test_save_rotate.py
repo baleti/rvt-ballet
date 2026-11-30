@@ -1,5 +1,6 @@
 """rotate op (rvtedit backend): FamilyInstance 301595 rotated by 30 degrees about its origin: SAVE AS verify clean (manifest only that element), re-convert: its bounding box changed, no other element's
 bounding box/row changed; invalid rotations (zero, 360, NaN, string, wledit backend) refused."""
+import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: this test exercises writer/gate mechanics, not the instance-bbox angle guard
 import os, sys, asyncio, tempfile, shutil, subprocess, sqlite3, json
 _T = tempfile.mkdtemp(); os.environ['SAVEGATE_JOURNAL'] = _T + '/j'; os.environ['SAVEGATE_CACHE'] = _T + '/c'; os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, HERE)

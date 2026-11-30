@@ -1,6 +1,7 @@
 """Revit-made rotate of a wall-hosted door (house3 301609, 30 deg) committed but changed no element
 (c4x-rvtdiff door_rot witness), so the writer must refuse instead of saving a state Revit never makes.
 Fails without the guard in edit-lab rvtedit.py (rotate would save)."""
+import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: this test exercises writer/gate mechanics, not the instance-bbox angle guard
 import os,subprocess,sys,tempfile,unittest
 S=os.path.expanduser('~/rvt-research/write-lab/scenes/2024_house3.rte')
 E=os.path.expanduser('~/rvt-research/edit-lab/rvtedit.py')

@@ -1,4 +1,5 @@
 """RVT in place: a writer that moves/rotates by another amount than requested (move 3 for 2, rotate 30 for 15) must be refused by the read-back; source stays byte-identical. Honest writer passes."""
+import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: this test exercises writer/gate mechanics, not the instance-bbox angle guard
 import os, sys, tempfile, shutil, hashlib, json
 _T = tempfile.mkdtemp(); os.environ['SAVEGATE_JOURNAL'] = _T + '/j'; os.environ['SAVEGATE_CACHE'] = _T + '/c'; os.environ['SAVEGATE_BACKUPS'] = _T + '/bk'; os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; os.environ['RVTBALLET_SNAPSHOT_CACHE'] = _T + '/snap'
 os.environ['RVTBALLET_ALLOW_LAYOUT_CHANGE'] = '1'          # the template move changes the page layout; irrelevant for this check
