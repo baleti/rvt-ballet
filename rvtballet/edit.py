@@ -437,6 +437,7 @@ def _apply_rvtedit(a, b, ops):
         except Exception: n_parts = 1      # not parseable here: let the editor report the real problem
         if n_parts > 1:
             probe = rvtedit.Edit(a)
+            if os.environ.get('RVTBALLET_RENAME_COPAIR_SPLIT') == '1': ops = _copair_split_ops(probe, a, ops)      # c4x-opusyears 213: opt-in until VM proof
             for o in ops:
                 try:
                     pn = (getattr(probe, 'latest_partition', lambda e: None)(o['eid']) or probe.g.e.trace(o['eid'])[0])
@@ -1507,6 +1508,10 @@ def _rvtedit_pass(a, b, ops):
             elif o['op'] == 'set_type_yesno': _set_type_yesno(ed, a, o)
             elif o['op'] == 'set_type_material': _set_type_material(ed, a, o)
             elif o['op'] == 'set_room_bounding': _set_room_bounding(ed, o)
+            elif o['op'] == 'set_string' and o.get('_surrogate_of'):      # c4x-opusyears 213: surrogate half of a cross-partition co-rename
+                old_n = [l[4] for l in ed.g.e.trace(o['eid'])[3] if l[1] == 'FamilySurrogateBase.m_name']
+                if len(old_n) != 1: raise EditError('surrogate %d of type %d has no single name field: rename refused, nothing was changed' % (o['eid'], o['_surrogate_of']))
+                if old_n[0] != o['value']: ed._str_edit(o['eid'], 'FamilySurrogateBase.m_name', o['value'], old_n[0])
             elif o['op'] == 'set_string' and o.get('kind') == 'AString': _set_string_by_pid(ed, o)
             elif o['field'] == 'ParamValueAString.m_value': ed.set_string(o['eid'], o['match'], o['value'])
             else:
@@ -1515,6 +1520,7 @@ def _rvtedit_pass(a, b, ops):
                 if o['field'] == 'SymbolInfo.m_name': _check_type_rename_class(ed, o); _check_symbol_name_unique(a, o); _check_typeclass_name_unique(ed, a, o); _check_rename_surrogate_pair(ed, a, o)
                 ed._str_edit(o['eid'], o['field'], o['value'], o['match'])
                 for sid in o.pop('_copair', []):      # c4x-opusyears 202 opt-in: same partition required (the backend refuses a cross-partition save)
+                    if sid in o.get('_copair_split', ()): continue      # 213: rewritten by its own pass in the surrogate's partition
                     if ed.g.e.trace(sid)[0] != ed.g.e.trace(o['eid'])[0]: raise EditError('type %d and its surrogate %d live in different partitions: co-rename not supported, nothing was changed' % (o['eid'], sid))
                     old_n = [l[4] for l in ed.g.e.trace(sid)[3] if l[1] == 'FamilySurrogateBase.m_name']
                     if len(old_n) != 1: raise EditError('surrogate %d of type %d has no single name field: rename refused, nothing was changed' % (sid, o['eid']))
@@ -2086,6 +2092,32 @@ def _copair_on(ed):
     except Exception: return False
 
 
+def _copair_split_ops(probe, src, ops):
+    """c4x-opusyears 213 (opt-in RVTBALLET_RENAME_COPAIR_SPLIT=1, no VM proof yet): on 2025 samples the type and its FamSymSurrogate live in
+    different partitions (census 212: 2025 HVAC 96/96, Structural 468/468 split), so the same-partition co-rename refuses every rename.
+    Add the surrogate rename as its own op so the per-partition passes rewrite both records in one save. Same pairing rules as
+    _check_rename_surrogate_pair (m_partitionSurrogateId <-> m_elemId, names equal); anything else is left to that check (fail closed)."""
+    out = list(ops)
+    if not any(o.get('op') == 'set_string' and o.get('field') == 'SymbolInfo.m_name' for o in ops) or not _copair_on(probe): return out
+    for pth in ('~/rvt-research', '~/rvt-research/write-lab'):
+        if os.path.expanduser(pth) not in sys.path: sys.path.insert(0, os.path.expanduser(pth))
+    import rvt_xcache
+    recs = rvt_xcache.get_x(src)['recs']
+    for o in ops:
+        if not (o.get('op') == 'set_string' and o.get('field') == 'SymbolInfo.m_name'): continue
+        for k, v in recs.items():
+            f = v.get('fields', {}); ps = str(f.get('m_partitionSurrogateId', 'None'))
+            if k[0] != o['eid'] or k[1] not in ('FamilySymbol', 'SysMullionFamSym') or ps in _NONE_EIDS: continue
+            sid = int(ps[4:-1]); sf = [w.get('fields', {}) for kk, w in recs.items() if kk[0] == sid and kk[1] == 'FamSymSurrogate']
+            if not (len(sf) == 1 and str(sf[0].get('m_elemId')) == 'EID(%d)' % o['eid'] and sf[0].get('m_name') == ((f.get('m_symbolInfo') or {}).get('obj') or {}).get('m_name')): continue
+            try: same = probe.g.e.trace(sid)[0] == probe.g.e.trace(o['eid'])[0]
+            except Exception: continue
+            if same: continue
+            o.setdefault('_copair_split', []).append(sid)
+            out.append({'op': 'set_string', 'eid': sid, 'field': 'FamilySurrogateBase.m_name', 'value': o['value'], 'match': None, '_surrogate_of': o['eid']})
+    return out
+
+
 def _check_rename_surrogate_pair(ed, src, o):
     """c4x-opusyears 202: a type or family can have a partition surrogate record that mirrors its name (SysMullionFamSym/FamilySymbol
     m_partitionSurrogateId -> FamSymSurrogate whose m_elemId points back; Family <- FamilySurrogate.m_elemId). Revit renames both (strict twin
@@ -2106,7 +2138,7 @@ def _check_rename_surrogate_pair(ed, src, o):
         ps = str(f.get('m_partitionSurrogateId', 'None'))
         if ps not in _NONE_EIDS and _copair_on(ed) and cls in ('FamilySymbol', 'SysMullionFamSym'):
             sid = int(ps[4:-1]); sf = [v.get('fields', {}) for k, v in recs.items() if k[0] == sid and k[1] == 'FamSymSurrogate']
-            if len(sf) == 1 and str(sf[0].get('m_elemId')) == me and sf[0].get('m_name') == ((f.get('m_symbolInfo') or {}).get('obj') or {}).get('m_name'):
+            if len(sf) == 1 and str(sf[0].get('m_elemId')) == me and (sf[0].get('m_name') == ((f.get('m_symbolInfo') or {}).get('obj') or {}).get('m_name') or (sid in o.get('_copair_split', ()) and sf[0].get('m_name') == o['value'])):
                 o.setdefault('_copair', []).append(sid); continue      # opt-in co-rename (Revit renames both): the caller rewrites FamilySurrogateBase.m_name of sid too
         if ps not in _NONE_EIDS:
             raise EditError('type %d (%s) has a partition surrogate record %s that mirrors its name; Revit renames both and only one would be rewritten: rename refused, nothing was changed' % (o['eid'], cls, ps[4:-1]))
