@@ -313,20 +313,6 @@ def mirror_box_shift(q):
     q['origin'] = (np.asarray(q['origin'], float)[:2] - float(q['box'][1]) * yu_).tolist()
     return True
 
-def legacy_riser2(ordered, up):
-    """sketch stair 'Up' / 'Down' text anchor: the midpoint of the second riser from the bottom (Up) or from the top (Down) of the stair's ordered
-    risers (Revit 2022 / 2023 PDF rme_basic E201 / E301: 'AUF' / 'AB' centred one tread (0.896 ft) inside the end riser, dy 7.8 pt at 1:100;
-    RVT_STAIR_RISER2); None when fewer than 3 risers or no riser curve"""
-    try:
-        if not ordered or len(ordered) < 3: return None
-        o = ordered[1] if up else ordered[-2]
-        c = o['m_pRiserCurve']; c = c.get('obj', c)
-        a = np.asarray(c['m_origin'], float); d = np.asarray(c['m_dirVec'], float); t0, t1 = c['m_endParams']
-        return a + d * (t0 + t1) / 2
-    except Exception:
-        return None
-
-
 class _ScaledFont:
     """a substitute font whose advances are scaled to the missing font's (measured mean width ratio on typical Revit label strings)"""
     def __init__(self, f, k): self.f, self.k = f, k
@@ -3037,10 +3023,7 @@ class ViewDrawer:
                     for x in o[:50]: ends(x, d + 1)
             for sg in sym.get(seg_k) or []: ends((self.f.rec(self.f.eid(sg)) or {}).get('fields'))
             if not P: continue
-            m = np.mean(P, 0)
-            m2 = legacy_riser2(sym.get('m_orderedRisers'), lv_k == 'm_bottomId') if os.environ.get('RVT_STAIR_RISER2', '1') == '1' else None
-            if m2 is not None: m = np.array([m[0], m[1], m[2]]) + (m2 - m) * np.array([1.0, 1.0, 0.0])
-            m = m + np.asarray(fl.get(off_k) or [0, 0, 0], float)
+            m = np.mean(P, 0) + np.asarray(fl.get(off_k) or [0, 0, 0], float)
             out.append({'t': 'text', 'text': txt, 'origin': ((m - O) @ Mv.T)[:2].tolist(), 'x': [1.0, 0.0], 'size': (font.get('size') or 3 / 32 / 12) * scale, 'font': font.get('name') or 'Arial',
                         'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
