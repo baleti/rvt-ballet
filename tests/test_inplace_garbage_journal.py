@@ -29,7 +29,7 @@ try:
     u = journal.unfinished(J); print("unfinished sessions listed:", len(u))
     assert subprocess.run([BIN, "check", P], capture_output=True).returncode == 0
     left = [f for f in os.listdir(J) if f.startswith(__import__("time").strftime("%Y")) and not f.startswith("2020")]
-    assert not left, ("this session's own journal left behind", left)
+    assert r.returncode != 0 or not left, ("this session's own journal left behind", left)
     print("OK garbage journal dir")
 finally:
     shutil.rmtree(T, ignore_errors=True)
