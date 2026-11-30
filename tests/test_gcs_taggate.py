@@ -22,12 +22,14 @@ def test_stored_tags_keep_labels(monkeypatch):
     # rst_advanced S-2.x: tags stored (cat -2005018), labels kept
     tag = {'t': 'text', 'text': 'UC356', 'origin': [0, 5], 'size': 1, 'cat': gcsched.COLUMN_TAG_CAT, 'elem': 99, 'layer': 'text'}
     assert gcsched.has_column_tags([tag]) and not gcsched.has_column_tags(_prims())
+    monkeypatch.setenv('RVT_GCS_TAGONLY', '0')      # untagged members keep their synthetic label here
     assert len(_labels(monkeypatch, _prims() + [tag], '1')) == 3
 
 
 def test_label_at_stored_tag(monkeypatch):
     # RVT_GCS_TAGPOS: a label whose stored tag sits off mid-height / off centre prints at the tag (2023 S-2.1 450mm +150 mm, S-2.6 UC356 left)
     tag = {'t': 'text', 'text': 'HSS63.5X63.5X7.9', 'origin': [0, 0], 'size': 1, 'cat': gcsched.COLUMN_TAG_CAT, 'elem': 99, 'layer': 'text'}
+    monkeypatch.setenv('RVT_GCS_TAGONLY', '0')
     monkeypatch.setenv('RVT_GCS_TAGPOS', '0')
     base = _labels(monkeypatch, _prims() + [tag], '1')
     ox, oy = base[0]['origin']

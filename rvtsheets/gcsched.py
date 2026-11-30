@@ -229,7 +229,7 @@ def rebuild(dr_, f, v, prims, vd=None):
         cols.append(('%s%s-%s%s' % (a + b), [E(x) for x in c['m_columnIdArr']]))
     # RVT_GCS_TAGGATE=1: the member type labels Revit prints are the view's own Structural Column Tags (stored text prims, cat -2005018, one per
     # member: 201 in rst_advanced's GCS view); a GCS view with none (rst_basic S205) prints no labels in any year
-    tags_ = [p_ for p_ in prims if p_.get('t') == 'text' and p_.get('cat') == COLUMN_TAG_CAT and p_.get('origin')] if os.environ.get('RVT_GCS_TAGPOS', '0') == '1' else []
+    tags_ = [p_ for p_ in prims if p_.get('t') == 'text' and p_.get('cat') == COLUMN_TAG_CAT and p_.get('origin')] if os.environ.get('RVT_GCS_TAGPOS', '1') == '1' else []
     used_ = set()
     labels_on = has_column_tags(prims) or os.environ.get('RVT_GCS_TAGGATE', '1') != '1'
     sym = {}
@@ -330,7 +330,7 @@ def rebuild(dr_, f, v, prims, vd=None):
                             # origin). 2023 S-2.1 / S-2.5 / S-2.6: six 450mm tags stored 150-200 mm above mid-height, the UC356 tags 98-148 mm below
                             # and 475 mm left of the cell centre (one UC tag centred), = Revit's printed offsets (word_diff 3.8-5.2 pt, 4.83 mm)
                             t['origin'] = [tg_['origin'][0], tg_['origin'][1]]
-                        elif tags_ and os.environ.get('RVT_GCS_TAGONLY', '0') == '1': t = None      # a member without a stored tag gets no label (2023 S-2.6: Revit prints none for 2 untagged members)
+                        elif tags_ and os.environ.get('RVT_GCS_TAGONLY', '1') == '1': t = None      # a member without a stored tag gets no label (2023 S-2.6: Revit prints none for 2 untagged members)
                         if t is not None: t.pop('layer', None); t['layer'] = 'text'; out.append(t)
                 if wide and bb_:
                     x0_, x1_ = cx / FT - bb_[0] / 2, cx / FT + bb_[0] / 2; y0_, y1_ = bb_[1] + py / FT, bb_[2] + py / FT
