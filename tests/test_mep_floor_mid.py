@@ -7,7 +7,7 @@ from rvtsheets.viewdraw import mep_floor_mid_on, mep_floor_mid_segs, halftone_st
 
 
 def test_switch_and_view_gate(monkeypatch):
-    monkeypatch.setenv('RVT_MEP_FLOOR_MID', '1')
+    monkeypatch.delenv('RVT_MEP_FLOOR_MID', raising=False)                # default on
     assert mep_floor_mid_on({'kind': 'section'}, shaded=False)
     assert not mep_floor_mid_on({'kind': 'section'}, shaded=True)      # shaded riser sections (rme E101): floors are in the shaded image
     assert not mep_floor_mid_on({'kind': 'plan'}, shaded=False)

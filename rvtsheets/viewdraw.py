@@ -289,7 +289,7 @@ def mep_floor_mid_on(v, shaded):
     (5 floors) and S545964 (2 floors) print each such floor's cut outline halftone (170, cut pen) and one black line at the mid-height of its cut region,
     along its length, at twice the cut pen (EMPIRICAL width: 1.0 vs 0.5 mm at 1:50). Not in shaded sections (rme E101 risers, m_surfaces 4: the floors
     are in the shaded image, Revit prints no floor lines)."""
-    return os.environ.get('RVT_MEP_FLOOR_MID', '0') == '1' and v.get('kind') == 'section' and not shaded
+    return os.environ.get('RVT_MEP_FLOOR_MID', '1') == '1' and v.get('kind') == 'section' and not shaded
 
 
 def mep_floor_mid_segs(loops):
