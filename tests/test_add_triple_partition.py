@@ -7,6 +7,7 @@ CASES = [  # (sample, src, env, sha256 of the Revit-opened output)
     ('2024/42_Snowdon_Towers_Sample_HVAC.rvt', '1365188', {}, '50abe7a7ac6a7202'),
     ('2025/48_Snowdon_Towers_Sample_HVAC.rvt', '1365188', {'RVT_ADD_YEAR_FORCE': '1', 'RVT_ADD_PROFILE_B_MULTI': '1'}, 'd4d1c169b68e3c67'),      # 2 non-empty partitions, built in the last one: Revit PASS (pb25); guard must admit it
     ('2023/36_rst_basic_sample_project.rvt', '512451', {'RVT_ADD_PROFILE_B_MULTI': '1'}, '307cfdd12c30051a'),
+    ('2023/36_rst_basic_sample_project.rvt', '975217', {'RVT_ADD_PROFILE_B_MULTI': '1'}, '611d5c7c8aeddda0'),      # childless source (dependents guard passes): OFFLINE pin only (deterministic, +1 id 1480130, reader diff clean); NOT yet opened in Revit
 ]
 class T(unittest.TestCase):
     def test_pass_builds_unchanged(self):
