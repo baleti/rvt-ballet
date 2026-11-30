@@ -188,9 +188,19 @@ class SVG:
         self.x0, self.y1 = x0, y1
         self.w = (x1 - x0) * FT_MM; self.h = (y1 - y0) * FT_MM
         self.sty = styler; self.parts = []
+        self.edge = None                    # (x, y) mm: image-export edge clamp, see edge_clamp()
+
+    def edge_clamp(self):
+        """Revit 2020 / 2021 sheet IMAGE export (the oracles of files older than 2022) draws ink lying on the right / bottom sheet edge INTO the
+        image's last pixel column / row: the title block frame at x = 840 mm prints at pixel 4959 of a 4960 px wide 150 dpi image, where our
+        vector frame rasterises one column further out (pixel 4960, off Revit's image). From then on geometry within 1 px (150 dpi) of the
+        right / bottom edge is drawn 1 px inside (34 public PNG-oracle sheets, simulated: R .907 -> .927, P +.001, none down)."""
+        px = 25.4 / 150; self.edge = (self.w - px, self.h - px)
 
     def P(self, p):
-        return ((p[0] - self.x0) * FT_MM, (self.y1 - p[1]) * FT_MM)
+        x, y = (p[0] - self.x0) * FT_MM, (self.y1 - p[1]) * FT_MM
+        if self.edge: x = min(x, self.edge[0]) if x <= self.w + 0.01 else x; y = min(y, self.edge[1]) if y <= self.h + 0.01 else y
+        return (x, y)
 
     def path_d(self, pts, close=False):
         s = ' '.join(('M' if i == 0 else 'L') + '%.3f %.3f' % self.P(p) for i, p in enumerate(pts))

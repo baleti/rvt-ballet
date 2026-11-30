@@ -48,12 +48,22 @@ def _touching(prims, rc):
     return {id(p) for p in prims if p.get('elem') in ok}
 
 
+def edge_clamp_on(fn):
+    """RVT_EDGE_CLAMP: '1' on, '0' off, 'auto' (default) = files older than RVT_GTEXT_CELL_MINYEAR (2022), whose Revit export is an image (SVG.edge_clamp)"""
+    v = os.environ.get('RVT_EDGE_CLAMP', 'auto')
+    if v != 'auto': return v == '1'
+    from .gcsched import file_year
+    y = file_year(fn) if fn else None
+    return y is not None and y < int(os.environ.get('RVT_GTEXT_CELL_MINYEAR', '2022'))
+
+
 def sheet_svg(dec, sheet_id, doc=None, drawer=None, log=print):
     sc = SheetComposer(dec, doc)
     doc = sc.doc
     vd = drawer or ViewDrawer(dec, doc)
     dr = sc.compose(sheet_id)
     s = SVG(dr['extent'], sc.sty)
+    if edge_clamp_on(getattr(getattr(dec, 'f', None), 'fn', None)): s.edge_clamp()
     for p in dr['prims']: s.prim(p)
     # elements owned by the sheet itself (text notes, detail lines, symbols, masking regions): Revit prints them OVER the viewports
     # (2020 rme_basic E101: the 1.4 mm sheet detail lines of the power riser diagram run across the riser views; drawn first they
