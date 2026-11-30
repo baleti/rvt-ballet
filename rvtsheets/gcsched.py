@@ -108,6 +108,18 @@ def _column_box(f, eid):
     except Exception: return None
 
 
+def param_material(f, eid, mats):
+    """material of a column whose solid faces carry none (-1, by category: every rst_basic member): its instance 'Structural Material', else
+    its type's (rst_basic S205: HSS 1168302, 200UB 509467, 450 concrete 1177727); Revit fills the GCS member with it (2022 PDF: HSS 128/64/64 bands)"""
+    try:
+        P = f.params(); ip = (P.get(eid) or {}).get('params') or {}
+        tid = ip.get('Family and Type'); tp = ((P.get(tid) or {}).get('params') or {}) if isinstance(tid, int) else {}
+        for m in (ip.get('Structural Material'), tp.get('Structural Material')):
+            if isinstance(m, int) and m in mats: return m
+    except Exception: pass
+    return None
+
+
 def _column_fill(vd, f, eid):
     """colour of the column's material surface pattern: solid pattern -> its colour (Metal - Steel 128,64,64), other pattern -> its colour, none -> None"""
     try:
@@ -115,8 +127,9 @@ def _column_fill(vd, f, eid):
         import rvt_elemmesh as E
         mats = vd.materials()
         c = collections.Counter(int(m) for m in (E.element_mesh(f.g, eid).get('mat') or []) if m is not None and int(m) in mats)
-        if not c: return None
-        sp = (mats[c.most_common(1)[0][0]].get('surface_pattern') or {})
+        mid = c.most_common(1)[0][0] if c else param_material(f, eid, mats) if os.environ.get('RVT_GCS_PARAMMAT', '0') == '1' else None
+        if mid is None: return None
+        sp = (mats[mid].get('surface_pattern') or {})
         col = sp.get('color')
         if not (isinstance(col, (list, tuple)) and len(col) >= 3 and sp.get('id') is not None): return None
         pat = vd.doc['fill_patterns'].get(sp['id']) or {}
@@ -308,7 +321,7 @@ def rebuild(dr_, f, v, prims, vd=None):
                 if wide and bb_:
                     x0_, x1_ = cx / FT - bb_[0] / 2, cx / FT + bb_[0] / 2; y0_, y1_ = bb_[1] + py / FT, bb_[2] + py / FT
                     out.append({'t': 'line', 'pts': [[x0_, y0_], [x1_, y0_], [x1_, y1_], [x0_, y1_], [x0_, y0_]], 'style': dict(line, w=0.18), 'elem': cid, 'cat': COLUMN_CAT, 'layer': 'projection', 'part': 'member'})
-                col_ = _column_fill(vd, f, cid) if bb_ is not None and bb_[0] * FT >= 100 else None
+                col_ = _column_fill(vd, f, cid) if bb_ is not None and bb_[0] * FT >= float(os.environ.get('RVT_GCS_FILLMIN', '100')) else None
                 if os.environ.get('RVT_GCS_DEBUG'): import sys; print('GCSDBG', cid, _type_name(f, cid), 'bb', None if bb_ is None else round(bb_[0] * FT), 'wide', len(wide), 'ps', [(round(min(_xs(p_)) * FT), round(max(_xs(p_)) * FT)) for p_ in ps if _xs(p_)][:6], 'col', col_, 'mx', round(mx * FT), 'w', [(p_.get('t'), (p_.get('style') or {}).get('w') if isinstance(p_.get('style'), dict) else p_.get('style'), len(p_.get('pts') or [])) for p_ in ps][:6], file=sys.stderr)
                 if col_:        # the column's profile (smaller horizontal extent of its solid, base to top) carries its material surface pattern colour (Revit DXF: one S-COLS HATCH per column; HSS tubes are hollow rings, not filled here)
                     x0_, x1_ = cx / FT - bb_[0] / 2, cx / FT + bb_[0] / 2; y0_, y1_ = bb_[1] + py / FT, bb_[2] + py / FT
