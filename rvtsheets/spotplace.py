@@ -30,13 +30,22 @@ def place(a, off, Mv, ang, dirx, scale, neg_enabled=True):
     # along the reversed text direction too, so the y term flips (our error -7.5 pt per ft of offset in y, constant -6.2 / +0.55 pt)
     fskew = (not rot) and 0.2 < abs(sa) < 0.9 and os.environ.get('RVT_SPOT_SKEW', '1') == '1'
     my = -1.0 if fskew else 1.0
-    b = np.asarray(a, dtype=float) + (
-        Mv @ np.array([
-            -(mx * ca * o0 - sa * off[1]),
-            my * sa * o0 + ca * off[1],
-            off[2],
-        ])
-    )[:2]
+    trot = os.environ.get('RVT_SPOT_TROT', '1')
+    # nearly horizontal text (not rot, not end-aligned, |sin| < 0.2): Revit's offset is the horizontal-case offset (-o0, off1) turned by the text
+    # angle; the mirrored form put 2024 Snowdon Structural S105 spot 873526 (3.7 deg) at (2 sa off1, 2 sa o0) = (-0.9, -2.5) pt predicted, (-1.0, -3.2)
+    # measured. RVT_SPOT_TROT=0: mirrored form (old); 2: also for the skewed range (tried: no word change on S104-S107)
+    tr_ = (not rot) and not endh and ((trot == '1' and abs(sa) < 0.2) or trot == '2')
+    if tr_:
+        fskew = False
+        b = np.asarray(a, dtype=float) + (Mv @ np.array([-ca * o0 - sa * off[1], -sa * o0 + ca * off[1], off[2]]))[:2]
+    else:
+        b = np.asarray(a, dtype=float) + (
+            Mv @ np.array([
+                -(mx * ca * o0 - sa * off[1]),
+                my * sa * o0 + ca * off[1],
+                off[2],
+            ])
+        )[:2]
     if neg:
         b += np.array([1, 0]) * (0.0115 * sc) + np.array([ca, sa]) * (-0.0034 * sc)
         if skew: b += np.array([-0.65, 1.8]) / 72 / 12 * sc        # page pt (x right, y down) -> view feet (y up)
