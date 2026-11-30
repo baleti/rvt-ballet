@@ -349,8 +349,15 @@ class Collector:
                     fn = ((ob((fr_ or {'fields': {}})['fields'].get('m_pFont')) or {}).get('m_name'))
                 except Exception: fn = None
                 h = float(o.get('m_height') or 0.0)
-                self.prims.append(dict(p, t='text', text=txt, origin=o.get('m_point'), x=o.get('m_baseVec'), y=o.get('m_upVec'), size=h / self._gtext_em(), font=fn or 'Arial',
-                                       halign=GTEXT_ALIGN.get(o.get('m_textAlign') or 0, 0), valign=GTEXT_VALIGN.get(o.get('m_textAlign') or 0, 0), anchor=True, descent=float(o.get('m_descent') or 0.0),
+                org_, ha_ = o.get('m_point'), GTEXT_ALIGN.get(o.get('m_textAlign') or 0, 0)
+                if ha_ == 1 and o.get('m_width') and org_ and o.get('m_baseVec') and os.environ.get('RVT_GTEXT_STOREDW', '0') == '1':
+                    # a centred CAD text starts half its STORED width (m_width, the CAD font's measure) left of m_point; Revit's printed glyphs then run
+                    # past the far end (2022 PDF rst_basic S204: 'Continuous footing (1178029)' / 'Position: 1.1.1' / 'Number of elements: 1' start
+                    # 3.2 / 1.5 / 2.6 pt right of a glyph-centred line; half of printed minus stored width: 3.3 / 1.6 / 2.7 pt)
+                    b_ = o['m_baseVec']; w2_ = float(o['m_width']) / 2
+                    org_ = [org_[i_] - b_[i_] * w2_ for i_ in range(len(org_))]; ha_ = 0
+                self.prims.append(dict(p, t='text', text=txt, origin=org_, x=o.get('m_baseVec'), y=o.get('m_upVec'), size=h / self._gtext_em(), font=fn or 'Arial',
+                                       halign=ha_, valign=GTEXT_VALIGN.get(o.get('m_textAlign') or 0, 0), anchor=True, descent=float(o.get('m_descent') or 0.0),
                                        bold=bool(o.get('m_bBold')), italic=bool(o.get('m_bItalic')), width_scale=o.get('m_widthScale'), gtext=True))
         elif cls == 'GImage':
             ii = ob(o.get('m_imageInfo')) or {}
