@@ -1079,12 +1079,34 @@ ROOMBOUND_MOVE_CLASSES = ('SWall', 'Floor', 'ProfileRoof', 'ExtrusionRoof', 'Cei
 ROOMBOUND_FI_CATS = {-2000100: 'column', -2001330: 'structural column'}      # c7x-opusmoves q91: family categories with an instance Room Bounding parameter
 
 
+def _room_member_refuse(ed, o, verb):
+    """c7x-opusmoves q98: a FamilyInstance stores the room / space it stands in (FamInstDesignPropertyManager.m_idRoom / m_idSpace). Revit
+    reassigns it when the instance moves: VM twin c7firm20 (Autodesk 2020 Residential FI 152547 moved onto room 159925's point) rewrote the
+    stored m_idRoom 159931 -> 159925. The writer does not know room geometry, so a byte move would leave the old room (room schedules and
+    'Room' parameter wrong, file opens clean). Refused when either id names an element; fail closed when the field cannot be read."""
+    if os.environ.get('RVTBALLET_MOVE_ROOMMEMBER') == '1': return      # research bypass only
+    try:
+        T = ed.g.e.trace(o['eid'])
+        if T[2].get('class') != 'FamilyInstance': return
+        hit = []
+        for l in T[3]:
+            n = str(l[1])
+            if n.endswith(('.m_idRoom', '.m_idSpace')) and l[3] - l[2] in (4, 8):
+                import struct
+                v = struct.unpack_from('<Q' if l[3] - l[2] == 8 else '<I', _body(ed, o['eid']), l[2])[0]
+                if not _noid(v): hit.append('%s %d' % ('room' if n.endswith('m_idRoom') else 'space', v))
+    except Exception as x:
+        raise EditError('element %d: cannot read its stored room/space membership (%s): %s refused, nothing was changed' % (o['eid'], str(x)[:80], verb))
+    if hit: raise EditError('element %d stores its room/space (%s): Revit reassigns it when the instance is %s into another room, the writer cannot (no room geometry), so the stored room would go stale; %s refused, nothing was changed; %s it in Revit' % (o['eid'], ', '.join(hit), 'moved' if verb == 'move' else 'rotated', verb, verb))
+
+
 def _move_roombounding_refuse(ed, o, verb):
     """c7x-opusmoves q74: refuse moving/rotating a room-bounding WALL (HostObj.m_roomBounding = 1) in a file with rooms or spaces. Revit
     recomputes the boundary, area and volume of the rooms the wall bounds when it moves (same mechanism as the Room Bounding toggle, VM twin
     c7x j131: bounded areas changed); a byte move leaves them stale (semantically wrong, opens clean). Fail closed: an unreadable flag counts
     as bounding. Floors/roofs/ceilings (q92) bound room volume: same refusal (ROOMBOUND_MOVE_CLASSES). The VM-PASS wall moves are on files
     with 0 rooms/spaces (Facades/Structural 2024-2026), which stay accepted."""
+    _room_member_refuse(ed, o, verb)      # q98
     if os.environ.get('RVTBALLET_MOVE_ROOMBOUNDING') == '1': return      # research bypass only
     _c = ed.g.e.trace(o['eid'])[2].get('class')
     if _c == 'RvtLinkInstance':      # q96: a room-bounding link (RvtLinkInstance.m_isRoomBounding) bounds host rooms/spaces with its walls; moving it changes them in Revit
