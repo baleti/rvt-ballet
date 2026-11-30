@@ -21,4 +21,6 @@ class T(unittest.TestCase):
                     R.elements(open(f, 'rb').read()); seen.append((at, 'complete'))
                 except Exception as e: seen.append((at, 'BAD %s' % e)); bad.append(at)
         print('KILL_OUTCOMES', seen); self.assertEqual(bad, [])
+        # a refused edit leaves 'original' at every point and would pass vacuously: after_replace must hold the applied edit
+        self.assertEqual(dict(seen).get('after_replace'), 'complete', 'edit was not applied, test is vacuous')
 if __name__ == '__main__': unittest.main()
