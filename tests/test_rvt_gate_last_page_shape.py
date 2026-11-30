@@ -51,3 +51,8 @@ def test_shape_rule_values_2024_2026():
     for N in (61155, 60131, 8385, 3762): assert adapters._ecc_last_shape_ok(N), N
     # FAIL CorruptModel: 61166 (11,242,2022) 2024, 8390 (11,68,987) 2026, 4160 (11,65,512) u==65 non-least-parity on 2024/2025/2026
     for N in (61166, 8390, 4160): assert not adapters._ecc_last_shape_ok(N), (N, ecc.params(N))
+
+@pytest.mark.xfail(strict=True, reason='KNOWN ESCAPE (c5x-opusupgrade 2026-11-30): Revit 2025 crashes on DocumentIncrementTable last page 1341 (9,65,165) '
+                   'where it writes 1350 (7,85,127) for the same data; the size-only rule accepts 1341. See NEEDS-FROM-SAVEGATE.md')
+def test_known_escape_1341():
+    assert not adapters._ecc_last_shape_ok(1341)
