@@ -150,6 +150,15 @@ def loc_key(sf):
     if xv[1] > 0.5: return 1
     return 0 if abs(xv[0]) >= 0.5 else 2
 
+def loc_order(name, sf):
+    """Full sort key of a grid in a column location label: arcs last, then a name starting with a digit after one that does not
+    (rst_basic 2022 / 2023 S205: 'A(-102)-2', 'D-6', the -y number grid after the x letter grid; rst_advanced S-2.x: '.75-C', '.5-E', 'D.1-1'),
+    then the axis fold of loc_key (RVT_GCS_LOCNAME=0: axis fold only, which printed '2-A' on rst_basic)."""
+    k = loc_key(sf)
+    if os.environ.get('RVT_GCS_LOCNAME', '1') != '1': return (k,)
+    return (k == 2, (name or '')[:1].isdigit(), k)
+
+
 def rebuild(dr_, f, v, prims, vd=None):
     """prims of the stored drawing -> prims of the schedule table"""
     r = f.rec(v['id']); fl = r['fields'] if r else {}
@@ -194,7 +203,7 @@ def rebuild(dr_, f, v, prims, vd=None):
     def gkey(g):
         if g not in keys:
             gr = f.rec(g); sf = ((gr or {}).get('fields') or {}).get('m_pSurface') or {}
-            keys[g] = loc_key(sf.get('obj', sf) if isinstance(sf, dict) else {})
+            keys[g] = loc_order(gname(g), sf.get('obj', sf) if isinstance(sf, dict) else {})
         return keys[g]
     cols = []
     for c in cells:
