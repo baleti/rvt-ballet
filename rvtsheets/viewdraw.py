@@ -313,6 +313,9 @@ def mirror_box_shift(q):
     q['origin'] = (np.asarray(q['origin'], float)[:2] - float(q['box'][1]) * yu_).tolist()
     return True
 
+STAIR_TEXT_UP = 0.77      # sketch stair Up / Down text lift over the riser, em (see legacy_stairs_text)
+
+
 class _ScaledFont:
     """a substitute font whose advances are scaled to the missing font's (measured mean width ratio on typical Revit label strings)"""
     def __init__(self, f, k): self.f, self.k = f, k
@@ -3024,7 +3027,11 @@ class ViewDrawer:
             for sg in sym.get(seg_k) or []: ends((self.f.rec(self.f.eid(sg)) or {}).get('fields'))
             if not P: continue
             m = np.mean(P, 0) + np.asarray(fl.get(off_k) or [0, 0, 0], float)
-            out.append({'t': 'text', 'text': txt, 'origin': ((m - O) @ Mv.T)[:2].tolist(), 'x': [1.0, 0.0], 'size': (font.get('size') or 3 / 32 / 12) * scale, 'font': font.get('name') or 'Arial',
+            uv_ = ((m - O) @ Mv.T)[:2]; sz_ = (font.get('size') or 3 / 32 / 12) * scale
+            # Revit prints the text just above its riser on the sheet whatever the stair direction: baseline 4.3 pt over the riser at 10 pt
+            # (rme_basic 2022 E201 all 8 'AUF' / 'AB', ours middle-aligned 7.7 pt lower = 0.77 em; RVT_STAIR_TEXT_UP, em of the PDF size)
+            if os.environ.get('RVT_STAIR_TEXT_UP', '1') == '1': uv_ = uv_ + np.array([0.0, STAIR_TEXT_UP * sz_ / 0.72])
+            out.append({'t': 'text', 'text': txt, 'origin': uv_.tolist(), 'x': [1.0, 0.0], 'size': sz_, 'font': font.get('name') or 'Arial',
                         'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
 
