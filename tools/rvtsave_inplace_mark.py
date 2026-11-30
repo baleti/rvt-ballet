@@ -14,7 +14,7 @@ async def run(orig, keep):
     c0 = [(e, v['params']['Mark']) for e, v in sorted(pr.items()) if e >= 1000 and isinstance(v.get('params', {}).get('Mark'), str)]
     res = {'size_mb': round(os.path.getsize(src) / 1e6, 1), 'mark_candidates': len(c0)}
     if not c0: print(res, 'NO_CANDIDATE'); return
-    e, old = c0[0]; md = tempfile.mkdtemp(dir=_T); models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}
+    e, old = (next(x for x in c0 if x[0] == int(os.environ['MARKEID'])) if os.environ.get('MARKEID') else c0[0]); md = tempfile.mkdtemp(dir=_T); models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}
     async with TestClient(TestServer(server.make_app(models))) as c:
         await c.get('/api/m/m/saveinfo')
         r = await c.post('/api/m/m/edit', json={'op': 'set_string', 'eid': e, 'param': 'Mark', 'value': os.environ.get('MARKVAL', 'MKIP'), 'match': old}); res['edit'] = r.status
