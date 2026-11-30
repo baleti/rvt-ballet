@@ -711,8 +711,32 @@ def _refuse_vertical_workplane(ed, o):
     raise EditError('element %d: rotate refused, it is a work-plane-based family instance and %s (Revit 2022 rolls back a Z rotation off the plane: "Can\'t rotate element into this position"); nothing changed' % (o['eid'], why))
 
 
+_GEOMIDS = {}
+
+
+def _geom_derived(ed, eid):
+    """ids named by eid's OWN geometry-generator lists ('m_ids': [EID(..)]), other than itself and 'no element'. Revit 2026 twin (c7x-opusmoves q65 j114,
+    Autodesk Facades 2026, Wall.AddAttachment top of wall 802667 to a new roof 1412803): the attachment is stored only in the WALL's record (new GeomGenerator
+    m_ids -> roof); the roof does not name the wall, so _struct_attached (target -> records naming it) cannot see it. Same shape on 25 Facades 2024 walls naming
+    a RefPlane. Revit re-solves such a wall's top/base when it moves; the byte move does not. Map built once per source file."""
+    import rvt_xcache, re as _re
+    st = os.stat(ed.src); key = (os.path.abspath(ed.src), st.st_size, st.st_mtime_ns)
+    if key not in _GEOMIDS:
+        pl = _re.compile(r"'m_ids': \[([^\]]*)\]"); pe = _re.compile(r'EID\((\d+)\)'); m = {}
+        for k, r in rvt_xcache.get_x_ro(ed.src)['recs'].items():
+            s = str(r.get('fields'))
+            if "'m_ids'" not in s: continue
+            ids = {int(x) for g in pl.findall(s) for x in pe.findall(g)} - {int(k[0])}
+            ids = sorted(i for i in ids if not _noid(i) and i > 0)
+            if ids: m.setdefault(int(k[0]), set()).update(ids)
+        _GEOMIDS.clear(); _GEOMIDS[key] = m
+    return sorted(_GEOMIDS[key].get(int(eid), ()))
+
+
 def _refuse_attached(ed, o, verb):
     if os.environ.get('RVTBALLET_MOVE_ANY') == '1' or os.environ.get('RVTBALLET_ATTACH_CHECK', '1') == '0': return
+    g = _geom_derived(ed, o['eid'])
+    if g: raise EditError('element %d: %s refused, its own geometry is derived from %d other element(s) %s (e.g. a wall top/base attached to a roof, floor or reference plane); Revit re-solves it when it %ss, the writer would not; nothing changed' % (o['eid'], verb, len(g), g[:4], verb))
     a = _struct_attached(ed, o['eid'])
     if a: raise EditError('element %d: %s refused, %d element(s) are attached to it or are its analytical model %s; Revit %ss them with it (framing ends, analytical nodes, loads), the writer would leave them behind; nothing changed' % (o['eid'], verb, len(a), [x[:2] for x in a[:4]], verb))
 
@@ -2037,7 +2061,7 @@ def _check_typeclass_name_unique(ed, src, o):
 _NONE_EIDS = ('None', 'EID(18446744073709551615)', 'EID(4294967295)', 'EID(-1)')
 
 
-COPAIR_YEARS = (2020, 2021, 2022, 2023, 2024)      # c4x-opusyears 208/209: co-rename strict VM twin PASS 2020 rst_basic 975202, 2021-2023 Construction template 407, 2024 Structural 378
+COPAIR_YEARS = (2020, 2021, 2022, 2023, 2024, 2025, 2026)      # c4x-opusyears 208/209/210: co-rename strict VM twin PASS 2020 rst_basic 975202, 2021-2023 Construction template 407, 2024 Structural 378, 2025/2026 Construction template 407, 2026 Structural 378
 
 
 def _copair_on(ed):
