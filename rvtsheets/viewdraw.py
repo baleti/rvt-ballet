@@ -306,6 +306,13 @@ def halftone_style(st):
     return dict(st, rgb=[int(round(a + (255 - a) * HALFTONE_MIX)) for a in st['rgb']])
 
 
+def coarse_no_surfpat(v, ov):
+    """RVT_SURFPAT_COARSE (default on): a section shown at COARSE detail prints no material surface patterns
+    (2022 rst_basic S202: same wall patterned in a fine section, blank in a coarse one; ab21 S202 P .908 -> .920, 0 sheets down)."""
+    if os.environ.get('RVT_SURFPAT_COARSE', '1') != '1': return False
+    return v.get('kind') == 'section' and (ov.get('detail_level') or v.get('detail_level') or 2) == 1
+
+
 def mep_no_surfpat(v, cid, cats):
     """True when a Mechanical / Electrical / Plumbing discipline SHADED plan or section skips the surface pattern of category cid:
     the architectural / structural categories print as paper with edges only (rule 38, shaded3d._mep_paper). Revit 2023 PDF rme_basic
@@ -1647,7 +1654,7 @@ class ViewDrawer:
                     if mep_no_surfpat(v, cid, cats_): self.stats['mep_nosurfpat'] += 1; continue
                     # RVT_SURFPAT_COARSE=1: a section at COARSE detail prints no material surface patterns (2022 rst_basic S202: wall 1141833
                     # 'Sand - Dense' printed in Wall section 1199134 (fine), blank in Wall2 1373835 (coarse); dropping it there P .902 -> .914, R =)
-                    if v['kind'] == 'section' and (ov.get('detail_level') or v.get('detail_level') or 2) == 1 and os.environ.get('RVT_SURFPAT_COARSE', '0') == '1':
+                    if coarse_no_surfpat(v, ov):
                         self.stats['coarse_nosurfpat'] += 1; continue
                     if ov.get('_frs') is not None: self.surface_hatch(eid, cid, uvw, ov['_frs'], db, eps, scale, prims, ov)
             except Exception:
