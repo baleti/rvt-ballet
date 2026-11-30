@@ -98,6 +98,26 @@ def _run_spans(chars):
     return ''.join('<tspan%s%s>%s</tspan>' % (' font-weight="bold"' if b_ else '', ' font-style="italic"' if i_ else '', html.escape(t_)) for t_, b_, i_ in g)
 
 
+def _walk_runs(paras, runs, lines):
+    """bold / italic runs per wrapped line: each line must be the next slice of its paragraph (wrapping only drops the spaces at a break); None if not"""
+    out = []; pi = 0; pos = 0
+    st = [[(b_, i_) for t_, b_, i_ in rl for _ in t_] for rl in runs]
+    for ln in lines:
+        while pi < len(paras) and pos >= len(paras[pi]) and (ln or pos > len(paras[pi])): pi += 1; pos = 0
+        if pi >= len(paras): return None
+        para = paras[pi]
+        if para[pos:pos + len(ln)] != ln: return None
+        seg = []
+        for jj, ch in enumerate(ln):
+            sv = st[pi][pos + jj]
+            if seg and seg[-1][1:] == list(sv): seg[-1][0] += ch
+            else: seg.append([ch, sv[0], sv[1]])
+        out.append([tuple(x) for x in seg]); pos += len(ln)
+        while pos < len(para) and para[pos] == ' ': pos += 1
+        if pos >= len(para): pi += 1; pos = 0
+    return out if pi >= len(paras) else None
+
+
 def tspans(lines, dx, first, lh, runs=None, measure=None, tab_mm=12.7, indents=None, lists=None, list_tab=None):
     """one tspan per non-empty line; a blank line only advances the next line by one more pitch (an empty tspan's dy is dropped by SVG renderers)"""
     out = []; pend = 0; dx0 = dx; list_x = None
@@ -252,7 +272,12 @@ class SVG:
                         # RVT_RTF_WRAPPITCH (default 1): only when that pitch is plausible for the font, as for unwrapped text (Snowdon cover consultant block
                         # 'Landscape Architecture & / Community Planning:' wrapped: stored height gives 28.6 pt at 19 pt Trebuchet, Revit prints 23.8)
                     r0 = p.get('runs')
-                    if r0 and len(r0) == len(lines0) and [''.join(r[0] for r in rl) for rl in r0] == lines0:      # carry bold / italic runs over the wrapped lines
+                    if r0 and len(r0) == len(lines0) and [''.join(r[0] for r in rl) for rl in r0] == lines0 and os.environ.get('RVT_RTF_RUNSWALK', '1') == '1':
+                        # RVT_RTF_RUNSWALK (default 1): carry the runs over the lines actually wrapped above, not a fresh regular-face wrap (Snowdon cover consultant
+                        # block: the italic paragraph wraps with the italic face, the regular re-wrap differed, so every run was dropped and the block printed regular)
+                        nr = _walk_runs(lines0, r0, lines)
+                        if nr is not None: p = dict(p); p['runs'] = nr
+                    elif r0 and len(r0) == len(lines0) and [''.join(r[0] for r in rl) for rl in r0] == lines0:      # carry bold / italic runs over the wrapped lines
                         nr = []
                         for pi, para in enumerate(lines0):
                             st = [(b_, i_) for t_, b_, i_ in r0[pi] for _ in t_]
