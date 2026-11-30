@@ -1243,7 +1243,7 @@ class RvtAdapter:
         for n in sorted(k for k in sb if k.startswith(('Partitions/', 'Global/', 'Formats/')) and k in sa):
             a = bytes(sa[n].data); b = bytes(sb[n].data)
             if a == b: continue
-            na = len(a) % rvtw.PAGE_STORED; nb = len(b) % rvtw.PAGE_STORED
+            PS = getattr(rvtw, 'PAGE_STORED', 65249); na = len(a) % PS; nb = len(b) % PS      # format constant (stored bytes per ECC page); stubbed rvtw modules in synthetic tests lack it
             if nb == na or nb == 0: continue
             bad.append(('lastpage_resized', '%s last ECC page size changed %d -> %d (Revit accepts only its own data-dependent choice; keep the source size or pad to whole pages)' % (n, na, nb)))
         return bad
