@@ -1060,6 +1060,20 @@ def _delete_roombounding_refuse(ed, eid, cls):
         raise EditError('element %d (%s) bounds rooms and %s' % (eid, cls, str(e).replace('Revit recomputes their boundaries, area and volume when Room Bounding changes', 'Revit recomputes their boundaries, area and volume when a bounding element is deleted').replace('change Room Bounding in Revit', 'delete it in Revit')))
 
 
+def _move_roombounding_refuse(ed, o, verb):
+    """c7x-opusmoves q74: refuse moving/rotating a room-bounding WALL (HostObj.m_roomBounding = 1) in a file with rooms or spaces. Revit
+    recomputes the boundary, area and volume of the rooms the wall bounds when it moves (same mechanism as the Room Bounding toggle, VM twin
+    c7x j131: bounded areas changed); a byte move leaves them stale (semantically wrong, opens clean). Fail closed: an unreadable flag counts
+    as bounding. Floors/roofs/ceilings only bound room volume (not area); not covered here (queue 74b). The VM-PASS wall moves are on files
+    with 0 rooms/spaces (Facades/Structural 2024-2026), which stay accepted."""
+    if os.environ.get('RVTBALLET_MOVE_ROOMBOUNDING') == '1': return      # research bypass only
+    if ed.g.e.trace(o['eid'])[2].get('class') != 'SWall': return
+    try:
+        _delete_roombounding_refuse(ed, o['eid'], 'SWall')
+    except EditError as e:
+        raise EditError(str(e).replace('a bounding element is deleted', 'a bounding element is %s' % ('moved' if verb == 'move' else 'rotated')).replace('delete it in Revit', '%s it in Revit' % verb))
+
+
 def _set_room_bounding(ed, o):
     """Room Bounding yes/no on a host object (wall/floor/...): one byte HostObj.m_roomBounding (paired Revit experiment, Structural 2024 wall: 01 -> 00, only that byte plus regenerated caches changed). Refused unless the field is exactly 1 byte holding 0 or 1."""
     try: log = ed.g.e.trace(o['eid'])[3]
@@ -1468,6 +1482,7 @@ def _rvtedit_pass(a, b, ops):
                     if os.environ.get('RVTBALLET_ENABLE_RAILMOVE') == '1' and ed.g.e.trace(o['eid'])[2].get('class') == 'BaseRailing': _move_railing(ed, o); continue
                     if any(str(x[1]).startswith('StructFootingUserData.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: move refused, it is a structural footing (StructFootingUserData / StructAttachInfo): its bounding box does not follow the placement origin (rst_basic 2023 element 512451: box shift 0 for a requested 1 ft move)' % o['eid'])
                     if _o0 == (0.0, 0.0, 0.0) and ed.g.e.trace(o['eid'])[2].get('class') != 'RvtLinkInstance' and not any(str(x[1]).startswith('GLine') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: move refused, its placement origin Trf.m_or is exactly (0,0,0) (host-relative or unplaced), so a move would not change the record; nothing was changed' % o['eid'])
+                    _move_roombounding_refuse(ed, o, 'move')      # c7x-opusmoves q74
                     _refuse_attached(ed, o, 'move')      # c4x-opusyears 74: attached framing / coupled analytical model (Revit twin moves them too)
                     _refuse_hosted_insert(ed, o, 'move')
                     if any(str(x[1]).startswith('FamInstCurveDriver.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: move refused, it is a curve-located family instance (beam / brace: FamInstCurveDriver with its own curve, end joins and cached extents); moving only its placement origin makes the box inconsistent (measured on Snowdon Structural 2024 and rst_basic 2023). Columns and point-located instances are supported' % o['eid'])
@@ -1515,6 +1530,7 @@ def _rvtedit_pass(a, b, ops):
                 _grp_refuse(ed, o)
                 if _is_pinned(ed, o['eid']): raise EditError('element %d is pinned (Element.m_locked): rotating a pinned element is refused, as Revit does; unpin it first' % o['eid'])
                 if any(str(x[1]).startswith('StructFootingUserData.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: rotate refused, it is a structural footing (StructFootingUserData / StructAttachInfo): its box does not follow the placement frame (a 1 ft move measured box shift 0 on rst_basic 2023 512451)' % o['eid'])
+                _move_roombounding_refuse(ed, o, 'rotate')      # c7x-opusmoves q74
                 _refuse_attached(ed, o, 'rotate')
                 _refuse_hosted_insert(ed, o, 'rotate')
                 _refuse_vertical_workplane(ed, o)      # c2x-rvtdiff 2026-11-26: Revit 2022 twin opm_rot22_254131 rolled back the Z rotate of a work-plane-based generic model on a vertical plane ('Can't rotate element into this position'); the writer used to accept it
