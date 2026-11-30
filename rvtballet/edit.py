@@ -9,6 +9,7 @@ BACKEND = lambda: os.environ.get('RVTBALLET_EDIT_BACKEND', 'wledit')
 DEFAULT_FIELD = 'ParamValueAString.m_value'
 FIELDS = ('ParamValueAString.m_value', 'DatumPlane.m_text', 'DBView.m_viewName', 'SymbolInfo.m_name')   # string fields validated in write-lab (e3/e4)
 LINKNAME_FIELD = 'RvtLinkInstance.m_name'      # opt-in only (RVTBALLET_ENABLE_LINKNAME=1), see validate_op
+FAMNAME_FIELD = 'FamilyBase.m_name'      # c4x-opusyears 233/237: loadable family rename (+ its FamilySurrogate), opt-in only (RVTBALLET_ENABLE_FAMRENAME=1), see _check_family_rename
 
 
 class EditError(Exception): pass
@@ -201,6 +202,8 @@ def validate_op(op):
     f = op.get('field') or DEFAULT_FIELD
     if f == LINKNAME_FIELD and os.environ.get('RVTBALLET_ENABLE_LINKNAME') == '1':      # c7x-opusyears 2026-11-23: Revit link instance Name, opt-in research (VM PASS 1 file: Revit 2022 rst_basic, j54); not in FIELDS so no year gets it by default
         if BACKEND() != 'rvtedit': raise EditError('renaming a link instance needs the rvtedit backend (RVTBALLET_EDIT_BACKEND=rvtedit)')
+    elif f == FAMNAME_FIELD and os.environ.get('RVTBALLET_ENABLE_FAMRENAME') == '1':      # c4x-opusyears 237: research twin VM PASS (2025 template) + mirror check identical to Revit's twin; opt-in until the product output is judged on more years
+        if BACKEND() != 'rvtedit': raise EditError('renaming a family needs the rvtedit backend (RVTBALLET_EDIT_BACKEND=rvtedit)')
     elif f not in FIELDS: raise EditError('field %r is not writable (writable: %s)' % (f, ', '.join(FIELDS)))
     m = op.get('match')
     if m is not None and not isinstance(m, str): raise EditError('match must be a string')
@@ -346,7 +349,7 @@ def apply_full(buf, ops):
     """replay ops on bytes -> new bytes (the source bytes are never modified). Backend: env RVTBALLET_EDIT_BACKEND = wledit (default) | rvtedit"""
     for o in ops or ():      # c4x-opusyears 226: '_'-keys are internal markers (_surrogate_of, _copair, _copair_split) that skip the rename pair checks; never from a caller
         if isinstance(o, dict) and any(str(k).startswith('_') for k in o): raise EditError('op for element %s carries internal key(s) %s: refused, nothing was changed' % (o.get('eid'), sorted(k for k in o if str(k).startswith('_'))))
-    ops = compose(ops); _DIRTY.d = {}; ASM_MOVED[:] = []; VP_UNPLACED[:] = []; COPAIR_DONE[:] = []
+    ops = compose(ops); _DIRTY.d = {}; ASM_MOVED[:] = []; VP_UNPLACED[:] = []; COPAIR_DONE[:] = []; FAMRENAME_DONE[:] = []
     if not ops: return buf, []
     _sweep_stale_edit_dirs()
     d = tempfile.mkdtemp(prefix='rvtballet-edit-'); a = os.path.join(d, 'in.rvt'); b = os.path.join(d, 'out.rvt'); _D = _stop0 = None
@@ -412,7 +415,7 @@ def _apply_wledit(a, b, ops):
     ed = wledit.Editor(a)
     for o in ops:
         if o['op'] != 'set_string': raise EditError('op %s needs the rvtedit backend' % o['op'])
-        if o.get('field') == 'SymbolInfo.m_name': raise EditError('type/family renames need the rvtedit backend (RVTBALLET_EDIT_BACKEND=rvtedit): the class, duplicate-name and surrogate checks run only there; nothing was changed')      # c4x-opusyears 202: the wledit path skipped them
+        if o.get('field') in ('SymbolInfo.m_name', FAMNAME_FIELD): raise EditError('type/family renames need the rvtedit backend (RVTBALLET_EDIT_BACKEND=rvtedit): the class, duplicate-name and surrogate checks run only there; nothing was changed')      # c4x-opusyears 202: the wledit path skipped them
         try: ed.set_string(o['eid'], o['field'], o['value'], match=o['match'])
         except (IndexError, KeyError, StopIteration, AssertionError, struct_error()) as e:
             raise EditError('element %d has no %s to edit (%s)' % (o['eid'], o.get('field') or ('parameter %s' % o.get('pid')), type(e).__name__))
@@ -1050,6 +1053,13 @@ def _delete_roombounding_refuse(ed, eid, cls):
     would leave them at the old area. Not reachable on the 2024 Autodesk samples today (the files with rooms are 2020-2023, where wall delete
     is year-gated); this keeps the gap closed when years are enabled (c3x-opusjudge 2026-11-28)."""
     if os.environ.get('RVTBALLET_DELETE_ROOMBOUNDING') == '1': return      # research bypass only
+    if cls == 'FamilyInstance':      # c7x-opusmoves q91: column Room Bounding (instance param, default Yes) is not read: fail closed in files with rooms/spaces
+        _k = _fi_category(ed, eid)
+        if _k is None or _k in ROOMBOUND_FI_CATS:
+            try: _roombound_rooms_refuse(ed)
+            except EditError as e:
+                raise EditError('element %d (%s) may bound rooms (Room Bounding of columns is not read) and %s' % (eid, ROOMBOUND_FI_CATS.get(_k, 'unknown category'), str(e).replace('when Room Bounding changes', 'when a bounding element is deleted').replace('change Room Bounding in Revit', 'delete it in Revit')))
+        return
     try:
         log = ed.g.e.trace(eid)[3]
         f = [l for l in log if l[1] == 'HostObj.m_roomBounding']
@@ -1564,6 +1574,12 @@ def _rvtedit_pass(a, b, ops):
                 if len(old_n) != 1: raise EditError('surrogate %d of type %d has no single name field: rename refused, nothing was changed' % (o['eid'], o['_surrogate_of']))
                 if old_n[0] != o['value']: ed._str_edit(o['eid'], 'FamilySurrogateBase.m_name', o['value'], old_n[0])
                 COPAIR_DONE.append((o['eid'], o['_surrogate_of'], o['value']))      # c4x-opusyears 227: declared by the save path after a strict readback
+            elif o['op'] == 'set_string' and o.get('field') == FAMNAME_FIELD:      # c4x-opusyears 237: family + FamilySurrogate co-rename (same partition), declared by the save path after a strict read-back
+                _check_element_name(o['value'])
+                sid, old_n = _check_family_rename(ed, a, o)
+                ed._str_edit(o['eid'], FAMNAME_FIELD, o['value'], old_n)
+                ed._str_edit(sid, 'FamilySurrogateBase.m_name', o['value'], old_n)
+                COPAIR_DONE.append((sid, o['eid'], o['value'])); FAMRENAME_DONE.append((o['eid'], old_n, o['value']))
             elif o['op'] == 'set_string' and o.get('kind') == 'AString': _set_string_by_pid(ed, o)
             elif o['field'] == 'ParamValueAString.m_value': ed.set_string(o['eid'], o['match'], o['value'])
             else:
@@ -2050,7 +2066,7 @@ def _check_batch_names(ops):
     """two renames of one batch onto the same name (same field, case-insensitive) would create a duplicate that the per-op check on the source cannot see (c5x-rvtread); conservative: also refuses a Level and a Grid sharing a name"""
     seen = {}
     for o in ops:
-        if o.get('op') == 'set_string' and o.get('field') in ('DatumPlane.m_text', 'DBView.m_viewName', 'SymbolInfo.m_name') and o.get('pid') is None:      # c4x-opusyears 174: type/family renames too (two types renamed onto one new name in one save passed both per-op checks)
+        if o.get('op') == 'set_string' and o.get('field') in ('DatumPlane.m_text', 'DBView.m_viewName', 'SymbolInfo.m_name', FAMNAME_FIELD) and o.get('pid') is None:      # c4x-opusyears 174: type/family renames too (two types renamed onto one new name in one save passed both per-op checks)
             k = (o['field'], _nk(o['value']))
             if k in seen and seen[k] != o['eid']: raise EditError('elements %d and %d would get the same name %r in one save: Revit does not allow duplicate names; nothing was changed' % (seen[k], o['eid'], o['value']))
             seen[k] = o['eid']
@@ -2170,6 +2186,40 @@ def _copair_split_ops(probe, src, ops):
             o.setdefault('_copair_split', []).append(sid)
             out.append({'op': 'set_string', 'eid': sid, 'field': 'FamilySurrogateBase.m_name', 'value': o['value'], 'match': None, '_surrogate_of': o['eid']})
     return out
+
+
+def _check_family_rename(ed, src, o):
+    """c4x-opusyears 237: Revit renames a loadable family in exactly two records, FamilyBase.m_name of the Family and FamilySurrogateBase.m_name of
+    its FamilySurrogate (strict twin j237 2025 template 299184/299518: decoded name holders and raw UTF-16 counts identical to Revit's own twin; the
+    family type table, m_seekItemId and m_path keep the old text in Revit's file too). Refuse anything else: not a Family record, in-place or ad-hoc
+    family, no single same-partition surrogate pointing back with the same name, a second surrogate, or a name another family already has
+    (case-insensitive, whole file). Returns (surrogate id, old name). Fails closed when the records cannot be listed."""
+    import sys
+    for pth in ('~/rvt-research', '~/rvt-research/write-lab'):
+        if os.path.expanduser(pth) not in sys.path: sys.path.insert(0, os.path.expanduser(pth))
+    try:
+        import rvt_xcache
+        recs = rvt_xcache.get_x(src)['recs']
+    except Exception as x: raise EditError('cannot list the family records of this file to check the rename (%s): rename refused, nothing was changed' % str(x)[:80])
+    fam = [v.get('fields', {}) for k, v in recs.items() if k[0] == o['eid'] and k[1] == 'Family']
+    if len(fam) != 1 or any(k[0] == o['eid'] and k[1] != 'Family' for k in recs): raise EditError('element %d is not a loadable family (FamilyBase.m_name renames families only): nothing was changed' % o['eid'])
+    f = fam[0]; old = f.get('m_name')
+    if not isinstance(old, str) or not old: raise EditError('family %d has no readable name: rename refused, nothing was changed' % o['eid'])
+    if str(f.get('m_inPlace')) != '0' or str(f.get('m_bAdHoc')) != '0': raise EditError('family %d is an in-place or ad-hoc family: renaming it is not supported, nothing was changed' % o['eid'])
+    ps = str(f.get('m_surrogateId', 'None'))
+    if ps in _NONE_EIDS or not ps.startswith('EID('): raise EditError('family %d has no surrogate record: rename not supported (every proven family has one), nothing was changed' % o['eid'])
+    sid = int(ps[4:-1]); me = 'EID(%d)' % o['eid']
+    sur = [v.get('fields', {}) for k, v in recs.items() if k[0] == sid and k[1] == 'FamilySurrogate']
+    back = [k[0] for k, v in recs.items() if k[1] in ('FamilySurrogate', 'FamSymSurrogate') and str(v.get('fields', {}).get('m_elemId')) == me]
+    if len(sur) != 1 or str(sur[0].get('m_elemId')) != me or sur[0].get('m_name') != old or back != [sid]:
+        raise EditError('family %d: its surrogate record %d does not mirror it exactly (pointer, name or a second surrogate): rename refused, nothing was changed' % (o['eid'], sid))
+    if ed.g.e.trace(sid)[0] != ed.g.e.trace(o['eid'])[0]: raise EditError('family %d and its surrogate %d live in different partitions: rename not supported, nothing was changed' % (o['eid'], sid))
+    new = _nk(o['value'])
+    for k, v in recs.items():
+        if k[1] in ('Family', 'FamilySurrogate') and k[0] not in (o['eid'], sid) and _nk(str(v.get('fields', {}).get('m_name', ''))) == new:
+            raise EditError('a family named %r already exists (element %d): Revit does not allow duplicate family names; nothing was changed' % (o['value'], k[0]))
+    if o.get('match') is not None and o['match'] != old: raise EditError('family %d is named %r, not %r: nothing was changed' % (o['eid'], old, o['match']))
+    return sid, old
 
 
 def _check_rename_surrogate_pair(ed, src, o):
@@ -2682,6 +2732,7 @@ def _dangling_net(ed, eid, ids):
     if bad: raise EditError('element %d: %d surviving record(s) (%s) still name elements of its delete set; Revit would cascade or rewrite them and this editor does not reproduce that; nothing was changed' % (eid, len(bad), bad[:5]))
 
 
+FAMRENAME_DONE = []      # c4x-opusyears 237: (family eid, old name, new name) of every family renamed in this apply; save.derived_echoes accepts its types' 'Family Name' echo (old -> new exactly)
 COPAIR_DONE = []      # c4x-opusyears 227: (surrogate eid, type eid, new name) of every FamSymSurrogate co-renamed with its type in this apply; the save path declares them modified after checking the output name
 MOVE_EXTRA = []      # c7x-opusmoves: sketch + boundary lines that a roof/floor move rewrites with its element (declared modified by the save path)
 HDR_DROPS = {}      # c2x-opusmoves 2026-11-27: {survivor: removed ids dropped from its header parent lists} (header-only change, Revit twin opus_delroom26 76001); the save path declares it as manifest header_parent_drops, which savegate verifies byte-exactly

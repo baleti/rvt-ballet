@@ -113,6 +113,7 @@ def frozen_add_bad(base, out):
     return ['%d stream(s) outside ElemTable/Latest/Partitions changed: %s' % (len(ch), ', '.join(ch[:6]))] if ch else []
 
 
+import time as _time; _T0_NS = _time.time_ns()      # import time ~ process start of every lab ADD tool
 def atomic_commit(g, out, base=None):
     """commit to OUT.part, re-read it with the reader, then rename; a crash or failure leaves no OUT and no .part"""
     import os, sys
@@ -153,6 +154,10 @@ def atomic_commit(g, out, base=None):
         if base is not None and os.environ.get('RVT_ADD_FROZEN_GATE', '1') == '1':
             _bad = frozen_add_bad(base, part)
             if _bad: raise SystemExit('REFUSED: the ADD changed a stream no verified ADD changes (%s); nothing written' % '; '.join(_bad)[:300])
+        if base is not None:      # c1x-rvtadd 229: the lab tools read the base several times; a base rewritten after this process started (Revit save, sync, another tool) would give an output built from two versions
+            try: _bm = os.stat(base).st_mtime_ns
+            except OSError as _x: raise SystemExit('REFUSED: the input file vanished while the ADD was being built (%s); nothing written' % _x)
+            if _bm > _T0_NS: raise SystemExit('REFUSED: the input file was modified after this ADD started (mtime newer than process start); output removed, nothing written. Retry on a stable copy.')
         if os.path.dirname(os.path.abspath(__file__)) not in sys.path: sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import rvt_publish as _pb      # c3x-opusdiag 11-28: never replace an output created during the build
         try: _pb.publish_new(part, out, overwrite=os.environ.get('RVT_ADD_OVERWRITE') == '1')

@@ -946,8 +946,8 @@ def _copair_readback(src_buf, nb, done):
         with open(pa, 'wb') as f: f.write(src_buf)
         with open(pb, 'wb') as f: f.write(nb)
         ra, rb = rvt_xcache.get_x(pa)['recs'], rvt_xcache.get_x(pb)['recs']
-        def tname(r, e): return [((v.get('fields', {}).get('m_symbolInfo') or {}).get('obj') or {}).get('m_name') for k, v in r.items() if k[0] == e and k[1] in ('FamilySymbol', 'SysMullionFamSym')]
-        def sur(r, s): return [v.get('fields', {}) for k, v in r.items() if k == (s, 'FamSymSurrogate')]
+        def tname(r, e): return [((v.get('fields', {}).get('m_symbolInfo') or {}).get('obj') or {}).get('m_name') if k[1] != 'Family' else v.get('fields', {}).get('m_name') for k, v in r.items() if k[0] == e and k[1] in ('FamilySymbol', 'SysMullionFamSym', 'Family')]      # c4x-opusyears 237: Family + FamilySurrogate pair too
+        def sur(r, s): return [v.get('fields', {}) for k, v in r.items() if k in ((s, 'FamSymSurrogate'), (s, 'FamilySurrogate'))]
         for sid, teid, new in sorted(set(done)):
             sa, sb, ta, tb = sur(ra, sid), sur(rb, sid), tname(ra, teid), tname(rb, teid)
             if not (len(sa) == len(sb) == len(ta) == len(tb) == 1): bad.append('surrogate %d / type %d: not exactly one record each in source and output' % (sid, teid)); continue
@@ -1099,7 +1099,9 @@ def derived_echoes(src_buf, nb, ops):
     tg = [o for o in ops if o.get('op') in ('set_string', 'set_num') and o.get('param')]
     rn = [o for o in ops if o.get('op') == 'set_string' and o.get('field') == 'DBView.m_viewName']
     lvmv = [o for o in ops if o.get('op') == 'move' and o.get('dz') and not o.get('dx') and not o.get('dy')]      # pure vertical move: may be a Level elevation edit
-    if not tg and not rn and not lvmv and not any(o.get('field') == 'DatumPlane.m_text' for o in ops): return []
+    from . import edit as _edf
+    fr = [(o, q) for o in ops if o.get('op') == 'set_string' and o.get('field') == 'FamilyBase.m_name' for q in _edf.FAMRENAME_DONE if q[0] == o['eid'] and q[2] == o['value']]      # c4x-opusyears 237
+    if not tg and not rn and not lvmv and not fr and not any(o.get('field') == 'DatumPlane.m_text' for o in ops): return []
     g = lambda x: (x.get('params', x) if isinstance(x, dict) else {})
     try: a, b = _read_params(src_buf), _read_params(nb)
     except Exception: return []
@@ -1111,6 +1113,11 @@ def derived_echoes(src_buf, nb, ops):
             if e in edited or e not in b: continue
             p0, p1 = g(d0), g(b[e]); ch = {k for k in set(p0) | set(p1) if p0.get(k) != p1.get(k)}
             if ch and ch <= _VIEWNAME_KEYS and all(p0.get(k) == old and p1.get(k) == new for k in ch): out.add(e)
+    for o, (_f, old, new) in fr:      # family rename (j237 strict twin: Revit changes the family's types exactly like this, same element hash): an unedited element whose ONLY changed key is its Family Name, exactly old -> new (family names are unique, case-insensitive, checked by the writer)
+        for e, d0 in a.items():
+            if e in edited or e not in b or e == _f: continue
+            p0, p1 = g(d0), g(b[e]); ch = {k for k in set(p0) | set(p1) if p0.get(k) != p1.get(k)}
+            if ch and ch <= {'Family Name', 'Family Name|String'} and all(p0.get(k) == old and p1.get(k) == new for k in ch): out.add(e)
     for o in [o for o in ops if o.get('op') == 'set_string' and o.get('field') == 'DatumPlane.m_text']:    # level rename: hosted elements show 'Level : <name>' under Work Plane / Host (strict: every changed key of the dependent is one of them and goes exactly 'Level : old' -> 'Level : new')
         x, y = g(a.get(o['eid'])), g(b.get(o['eid'])); ck = {k: (x.get(k), y.get(k)) for k in set(x) | set(y) if x.get(k) != y.get(k)}
         pairs = {v for v in ck.values() if isinstance(v[0], str) and isinstance(v[1], str)}
