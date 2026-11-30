@@ -82,20 +82,36 @@ def deflate_to_size(raw, target, pick=None):
     """raw-deflate stream of exactly `target` bytes that inflates to raw (padding with empty stored blocks)"""
     best=None; cands=[]
     pick=int(os.environ.get('WL_PICK','0')) if pick is None else pick
-    for lvl in range(1,10):
-        for mem in (8,9):
-            for strat in (zlib.Z_DEFAULT_STRATEGY, zlib.Z_FILTERED):
-                co=zlib.compressobj(lvl,zlib.DEFLATED,-15,mem,strat)
-                z=co.compress(raw)+co.flush(zlib.Z_FULL_FLUSH)
-                for fin in _FIXED_TAILS:      # c4x-opusadds 2026-11-23: always end with an empty FIXED final block, as Revit does (a STORED final block = 8/8 VM FAIL on re-stored Latest)
-                    s=len(z)+len(fin)
-                    pad=target-s
-                    if pad>=0 and pad%5==0:
-                        cand=z+b'\x00\x00\x00\xff\xff'*(pad//5)+fin
-                        cands.append((pad,lvl,mem,strat,fin,cand))
-    if not cands: raise ValueError('cannot reach exact size %d'%target)
-    cands.sort(key=lambda x:x[:5])
-    return cands[min(pick,len(cands)-1)][5]
+    combos=[(lvl,mem,strat) for lvl in range(1,10) for mem in (8,9) for strat in (zlib.Z_DEFAULT_STRATEGY, zlib.Z_FILTERED)]
+    def _one(c):
+        co=zlib.compressobj(c[0],zlib.DEFLATED,-15,c[1],c[2])
+        z=co.compress(raw)+co.flush(zlib.Z_FULL_FLUSH)
+        out=[]
+        for fin in _FIXED_TAILS:      # c3x-opusadds 2026-11-23: always end with an empty FIXED final block, as Revit does (a STORED final block = 8/8 VM FAIL on re-stored Latest)
+            pad=target-(len(z)+len(fin))
+            if pad>=0 and pad%5==0: out.append((pad,c[0],c[1],c[2],fin))
+        # c4x-rvtdiff 396b: return only a size-key, keep z only for the running best (36 outputs of a 30 MB member held at once = 3.5 GB RSS)
+        return out,z
+    nthr=int(os.environ.get('WL_DEFLATE_THREADS','4'))
+    best=None      # (key, z); key sorts exactly like the old cands list: (pad,lvl,mem,strat,fin)
+    def _take(res):
+        nonlocal best
+        out,z=res
+        for k in out:
+            if pick: cands.append((k,z))      # WL_PICK>0 needs the full ordered list (old behaviour, memory heavy)
+            if best is None or k<best[0]: best=(k,z)
+    if nthr>1 and len(raw)>1000000:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        with ThreadPoolExecutor(nthr) as ex:
+            futs=[ex.submit(_one,c) for c in combos]
+            for f in as_completed(futs): _take(f.result()); 
+    else:
+        for c in combos: _take(_one(c))
+    if best is None: raise ValueError('cannot reach exact size %d'%target)
+    if pick:
+        cands.sort(key=lambda x:x[0]); (pad,lvl,mem,strat,fin),z=cands[min(pick,len(cands)-1)]
+    else: (pad,lvl,mem,strat,fin),z=best
+    return z+b'\x00\x00\x00\xff\xff'*(pad//5)+fin
 
 def gz_member(raw, hdr, target_deflate_len=None):
     z=deflate_to_size(raw,target_deflate_len) if target_deflate_len else None
