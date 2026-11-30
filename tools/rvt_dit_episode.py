@@ -35,7 +35,7 @@ def top_counters(x):
     return list(struct.unpack_from('<10I', x, r + 12 + 4 * nw(r) + 24)) + list(struct.unpack_from('<I', x, r + 12 + 4 * nw(r) + 24 + 44))
 def dit_next(x, now, drows=0, newname=None, old_key=0):
     """old_key: value written as the superseded record's inserted pair 2nd word and trailing id word. 0 (default) = 213/215 Revit pairs;
-    the Electrical 2026 vendor-original twin wrote 2 (= the element count left in its old top partition; meaning unproven, lab use only).
+    the Electrical 2026 vendor-original twin wrote 2 (= the element count left in its old top partition; confirmed 2026-11-30 by a per-partition membership scan of that twin: exactly 2 records (PartMaker+DPart) stay in old P41, and drows=81 = new ids; with drows=81, newname=User, old_key=2 the model is byte-exact apart from the time word; 1 pair only, lab use only).
     newname: name of the saving user for the NEW record; default = the superseded record's own name (Revit-saved files: 'User').
     ORIGINAL files: pass the saving user's name (Revit wrote 'User' in the VM)."""
     recs = _recs(x)
