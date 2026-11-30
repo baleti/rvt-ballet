@@ -44,3 +44,8 @@ def test_v23_third_counter_and_body_field(tmp_path):
     t = lambda x: re.findall(rb'\x0d\xb9\xf0\xff\xff\xff\xff\xff\x01\x00\x00\x00([0-9])\x00', x)
     assert len(t(a)) == len(t(b)) + 1      # Revit's la23_added: third counter field appears
     r2 = run(s, tmp_path / 'p.rvt', '--inst', 1250030, '--experimental', '--clock', 0); assert r2.returncode == 0
+@pytest.mark.parametrize('inst', [1457000, 1316567])
+def test_non_link_source_record_refused(tmp_path, inst):
+    if not os.path.exists(SRC): pytest.skip('local Revit-made 2022 file absent')
+    o = tmp_path / 'o.rvt'; r = run(SRC, o, '--inst', inst, '--experimental')
+    assert r.returncode == 1 and 'REFUSED' in r.stderr + r.stdout and not o.exists()
