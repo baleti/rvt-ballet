@@ -150,6 +150,9 @@ _NUM = re.compile(r'^\s*(-?[0-9][0-9,]*(?:\.[0-9]+)?)\s*(.*?)\s*$')
 
 
 def number_of(v):
+    # a cell that keeps its unrounded number (elecload.Num) adds that number: Revit sums before rounding (2024 Snowdon E010 group footers
+    # 'Commercial Tenant' 332664 VA, 'Residential' 649811 VA; the printed cells add to 332662 / 649810). RVT_SCHED_RAWSUM=0: printed text
+    if isinstance(getattr(v, 'raw', None), (int, float)) and os.environ.get('RVT_SCHED_RAWSUM', '1') == '1': return float(v.raw)
     m = _NUM.match(v) if isinstance(v, str) else None
     return float(m.group(1).replace(',', '')) if m else 0.0
 

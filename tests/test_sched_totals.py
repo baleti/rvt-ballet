@@ -26,3 +26,15 @@ def test_no_total_flag_keeps_plain_footer():
 def test_format():
     assert column_format(['1.50 m', 'x', '2 m']) == (2, 'm') and column_format(['Not Enclosed']) is None
     assert format_total(332664.0, 0, 'VA') == '332664 VA'
+
+
+def test_group_footer_sums_raw_values(monkeypatch):
+    # Revit 2024 Snowdon E010: footer 332664 VA = sum of the unrounded loads; the printed cells add to 332662
+    from rvtsheets.elecload import Num
+    vals = [28543.4, 30030.4, 35177.4, 51676.4, 30306.4, 54563.4, 48539.4, 53828.4]
+    out = [(i, [((0, 'A', 'Commercial Tenant'),)], ['x', Num('%d VA' % round(v), v)]) for i, v in enumerate(vals)]
+    d = {'gflags': [4], 'fields': [{}, {'total': True}], 'grand': (0, 0, 0, '')}
+    monkeypatch.delenv('RVT_SCHED_RAWSUM', raising=False)
+    assert group_rows(out, d, 2)[-1][1] == '332665 VA'
+    monkeypatch.setenv('RVT_SCHED_RAWSUM', '0')
+    assert group_rows(out, d, 2)[-1][1] == '332662 VA'
