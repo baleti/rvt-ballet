@@ -10,6 +10,9 @@ sys.excepthook = _refuse_hook
 WL = os.path.expanduser('~/rvt-research/write-lab'); sys.path[:0] = [WL, os.path.expanduser('~/rvt-research'), os.path.dirname(os.path.abspath(__file__))]; os.environ['RVT_GEOM'] = '1'
 import rvtgen, genlib, genlib2, adiff, rvt_geometry as G
 base, tf, out = sys.argv[1:4]; x0, y0, W, D = map(float, sys.argv[4:8])
+import math      # c4x-opusadds 2026-11-30: NaN/inf/zero/negative/far sizes went straight into the floor geometry; refuse before anything is read or written
+if not all(math.isfinite(v) for v in (x0, y0, W, D)) or W < 0.1 or D < 0.1 or max(abs(x0), abs(y0), abs(x0 + W), abs(y0 + D)) > 105600:
+    raise SystemExit('REFUSED: floor rectangle must be finite, at least 0.1 ft per side and inside 20 miles (105600 ft) of the origin (got %r); nothing written' % ((x0, y0, W, D),))
 import rvt_layout_guard as _lg
 _y = _lg.year_of(base)
 if _y not in ('2024', '2025'): raise AssertionError('floor ADD is only judge-verified for Revit 2024/2025 (this base is %s); nothing written' % _y)
