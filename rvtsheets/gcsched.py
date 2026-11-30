@@ -127,7 +127,7 @@ def _column_fill(vd, f, eid):
         import rvt_elemmesh as E
         mats = vd.materials()
         c = collections.Counter(int(m) for m in (E.element_mesh(f.g, eid).get('mat') or []) if m is not None and int(m) in mats)
-        mid = c.most_common(1)[0][0] if c else param_material(f, eid, mats) if os.environ.get('RVT_GCS_PARAMMAT', '0') == '1' else None
+        mid = c.most_common(1)[0][0] if c else param_material(f, eid, mats) if os.environ.get('RVT_GCS_PARAMMAT', '1') == '1' else None
         if mid is None: return None
         sp = (mats[mid].get('surface_pattern') or {})
         col = sp.get('color')
@@ -265,7 +265,7 @@ def rebuild(dr_, f, v, prims, vd=None):
         for y in [lv['y'] for lv in shown] + [top, bot, loc] + ([top + title_h] if title_h else []): L(0, y, width, y, py)
         # each strip has a double line next to the cells: 0.025 x the strip width apart (RVT_GCS_STRIPREL=1; Revit 2022 / 2023 PDFs: rst_basic S205
         # side 30 mm paper -> 0.75 mm, rst_advanced S-2.x side 50 mm -> 1.25 mm); RVT_GCS_STRIPREL=0: a constant 75 model mm (fits S205 only)
-        sg_ = 0.025 * side if os.environ.get('RVT_GCS_STRIPREL', '0') == '1' else 75
+        sg_ = 0.025 * side if os.environ.get('RVT_GCS_STRIPREL', '1') == '1' else 75
         for x in [0, side - sg_, side] + [side + i * mesh for i in range(1, n + 1)] + [xr + sg_]: L(x, bot, x, top, py)
         L(0, top, 0, top + title_h, py); L(width, bot, width, top + title_h, py)
         if title_h and fl.get('m_title'):
@@ -292,7 +292,7 @@ def rebuild(dr_, f, v, prims, vd=None):
                         if rep_ == 0 or not _is_zero(names_[1]['text']): T(names_[1]['text'], x0, lv['y'] - de, py, 0, lvl_font)
             # RVT_GCS_LOCLEFT=1: 'Column Locations' only in the LEFT strip (Revit 2022 / 2023 PDFs of rst_basic S205 and rst_advanced S-2.0 / S-2.6:
             # one per segment, at the left strip's x; the right strip has level names and elevations only)
-            if x0 == xl or os.environ.get('RVT_GCS_LOCLEFT', '0') != '1': T('Column Locations', x0, loc - dl, py, 0)
+            if x0 == xl or os.environ.get('RVT_GCS_LOCLEFT', '1') != '1': T('Column Locations', x0, loc - dl, py, 0)
         for j, (lab, ids) in enumerate(part):
             cx = side + j * mesh + mesh / 2
             T(lab, cx, loc - dc, py, 1)
