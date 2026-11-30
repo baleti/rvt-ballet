@@ -14,6 +14,7 @@ def _labels(monkeypatch, prims, gate):
 def test_no_stored_tags_no_labels(monkeypatch):
     # rst_basic S205: the GCS view stores no Structural Column Tag texts; Revit prints no member type labels (2020 / 2022 / 2023)
     assert _labels(monkeypatch, _prims(), '1') == []
+    monkeypatch.delenv('RVT_GCS_TAGGATE'); assert gcsched.has_column_tags(_prims()) is False
     assert len(_labels(monkeypatch, _prims(), '0')) == 3
 
 

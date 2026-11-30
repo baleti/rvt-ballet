@@ -216,7 +216,7 @@ def rebuild(dr_, f, v, prims, vd=None):
         cols.append(('%s%s-%s%s' % (a + b), [E(x) for x in c['m_columnIdArr']]))
     # RVT_GCS_TAGGATE=1: the member type labels Revit prints are the view's own Structural Column Tags (stored text prims, cat -2005018, one per
     # member: 201 in rst_advanced's GCS view); a GCS view with none (rst_basic S205) prints no labels in any year
-    labels_on = has_column_tags(prims) or os.environ.get('RVT_GCS_TAGGATE', '0') != '1'
+    labels_on = has_column_tags(prims) or os.environ.get('RVT_GCS_TAGGATE', '1') != '1'
     sym = {}
     for p in prims:
         if p.get('cat') == COLUMN_CAT and p.get('elem') is not None: sym.setdefault(p['elem'], []).append(p)
