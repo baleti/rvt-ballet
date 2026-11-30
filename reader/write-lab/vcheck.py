@@ -127,7 +127,7 @@ def owned_share(path,new_ids,rowset,W,cap=200):
         for v in sorted(vs)[:cap]: cand[wh.get(v)].append((n,v))
     for p,pairs in cand.items():
         if not p: continue
-        g=rvtgen.Gen(path,part=p); seen={}
+        g=rvtgen.Gen(path,part=p); seen={}; vcls={}
         def _owner_cls(ow):
             if ow not in ocls:
                 po=wh.get(ow); ocls[ow]=None
@@ -140,13 +140,15 @@ def owned_share(path,new_ids,rowset,W,cap=200):
         for n,v in pairs:
             if v not in seen:
                 try:
-                    T=g.template(v); seen[v]=[(nm,int.from_bytes(T['rec'][o:e],'little')) for nm,o,e,_ in T['log'] if nm.endswith('.m_ownerId') and not nm.startswith('Element.') and e-o==W]
+                    T=g.template(v); vcls[v]=T['cls']; seen[v]=[(nm,int.from_bytes(T['rec'][o:e],'little')) for nm,o,e,_ in T['log'] if nm.endswith('.m_ownerId') and not nm.startswith('Element.') and e-o==W]
                 except Exception: seen[v]=[]
             for nm,ow in seen[v]:
                 if ow in (n,(1<<(8*W))-1): continue
                 if v in newset and ow in newset: continue      # c5x-opusdiag 2026-11-23: cascade clone (type + its own new sub-elements, like Revit's Duplicate twin)
                 if ow in refs[n] and ncls.get(n)!=_owner_cls(ow):  # c2x-opusadds 2026-11-27: an INSTANCE that references its type directly and the type's
                     continue                                       # sub-categories (Revit's own sketch LinearDimString -> DimensionStyle 16 + CategoryElem 17/19, VM-clean)
+                if v not in newset and vcls.get(v)=='CategoryElem' and ncls.get(n)!=_owner_cls(ow):      # c4x-opusadds 2026-11-30: Revit's own Floor (HVAC 2025 witness)
+                    continue      # references the existing DimensionStyle 16's CategoryElem 17 WITHOUT 16; product build VM PASS (c4x-q53j2). A clone of the owning TYPE (same class as the owner, cases41) stays flagged
                 if True: out.append('new element %d references %d (%s = %d): a sub-element owned by another element; a record-only clone of an owner type is silently dropped by Revit (VM cases41)'%(n,v,nm,ow))
         del g; ogen.clear(); _gc.collect()
     return out
