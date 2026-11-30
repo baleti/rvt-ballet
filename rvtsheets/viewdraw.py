@@ -1417,7 +1417,19 @@ class ViewDrawer:
                     except Exception: self.stats['carve_error'] += 1
                 if not (os.environ.get('RVT_TRANSP_OCC', '1') == '1' and ov.get('transparency')): caps.append(loops2); cap_eids_.append(eid)       # a transparent cut face hides nothing below it
                 prim = {'t': 'cut', 'loops': loops2, 'segs': [[a[:2].tolist(), b[:2].tolist()] for a, b in segs], 'style': st, 'elem': eid, 'cat': cid, 'layer': 'cut'}
+                self._mep_floor_mid = False
                 fill = self.cut_fill(eid, cid, gs, ov, ev.get('detail_level') or 2)
+                if self._mep_floor_mid and closed2 and os.environ.get('RVT_MEP_FLOOR_MID', '0') == '1':
+                    # MEP coarse sections (floor coarse fill not drawn): Revit 2022 / 2023 PDF rme_basic E301 view 503820 (5 floors) and S545964 (2 floors) print each
+                    # cut floor's outline halftone (170, cut pen) and one black line at the mid-height of its cut region, across its length, twice the cut pen width
+                    # (EMPIRICAL width: 1.0 vs 0.5 mm at 1:50)
+                    from .style import HALFTONE_MIX
+                    for l_ in closed2:
+                        P_ = np.asarray(l_)[:, :2]; ym_ = (P_[:, 1].min() + P_[:, 1].max()) / 2
+                        prims.append({'t': 'segs', 'segs': [[[float(P_[:, 0].min()), float(ym_)], [float(P_[:, 0].max()), float(ym_)]]],
+                                      'style': dict(st, w=st['w'] * 2), 'elem': eid, 'layer': 'cut_fill', 'pat': 'MEPMID'})
+                    st = dict(st, rgb=[int(round(a + (255 - a) * HALFTONE_MIX)) for a in st['rgb']]); prim['style'] = st
+                    self.stats['mep_floor_mid'] += 1
                 if fill and ov.get('halftone'):
                     from .style import HALFTONE_MIX
                     fill = dict(fill, color=[int(round(a + (255 - a) * HALFTONE_MIX)) for a in fill['color']])
@@ -2467,7 +2479,7 @@ class ViewDrawer:
             if getattr(self, '_cur_disc', None) in (4, 8, 16) and cid in (-2000032, -2000038, -2000035) and os.environ.get('RVT_MEP_NO_COARSE', '1') == '1':
                 # MEP discipline views do not show the coarse scale fill of floors / ceilings / roofs (Revit 2023 PDF rme_basic E101 / E301 Electrical
                 # coarse sections: the floor types' coarse 'Solid fill' black is not drawn, only the cut outline; walls keep their solid fill)
-                self.stats['mep_no_coarse_fill'] += 1; return None
+                self.stats['mep_no_coarse_fill'] += 1; self._mep_floor_mid = cid == -2000032; return None
             cs_ = self._compound_of(eid)
             if cs_ is not None:                              # the coarse fill lives in the type's compound structure (basement concrete walls)
                 pid_ = self.f.eid(cs_.get('m_coarseScaleFillPatternElemId'))
