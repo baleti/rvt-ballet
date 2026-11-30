@@ -196,7 +196,9 @@ def main(argv=None):
                     sys.stdout = open(os.devnull, 'w')
                 except OSError: pass
         rc = editcli.edit_main(argv[1:], say=_say)
-        try: sys.stdout.flush(); sys.stderr.flush()
+        try:
+            for _s in (sys.stdout, sys.stderr):
+                if _s is not None: _s.flush()      # None when the fd was closed at start (`>&-`): the completed save crashed here with AttributeError, rc 1 (c5x-opusupgrade 83)
         except OSError:
             try: dn = os.open(os.devnull, os.O_WRONLY); os.dup2(dn, 1); os.dup2(dn, 2)
             except OSError: pass
