@@ -45,19 +45,21 @@ def main(before, edited, out):
     dit0 = adiff.graw(before, 'Global/DocumentIncrementTable')
     EP = D.top_epb(dit0)
     et0 = adiff.graw(before, 'Global/ElemTable'); n0 = struct.unpack_from('<I', et0, 2)[0]
-    old = {struct.unpack_from('<Q', et0, 6 + 40 * k)[0]: et0[6 + 40 * k:6 + 40 * k + 40] for k in range(n0)}
+    import rvtw
+    W = rvtw.elemtable_id_width(et0); RW = 40 if W == 8 else 28; IDF = '<Q' if W == 8 else '<I'      # 2020-2023: 4-byte ids, 28-byte rows, triple at +8 too (Revit 2023 twin q106)
+    old = {struct.unpack_from(IDF, et0, 6 + RW * k)[0]: et0[6 + RW * k:6 + RW * k + RW] for k in range(n0)}
     ed = wledit.Editor(edited)
     st = {}
     def et(raw):
         raw = bytearray(raw); n = struct.unpack_from('<I', raw, 2)[0]; st['rows'] = n; st['new'] = st['chg'] = 0
         for k in range(n):
-            o = 6 + 40 * k; i = struct.unpack_from('<Q', raw, o)[0]
+            o = 6 + RW * k; i = struct.unpack_from(IDF, raw, o)[0]
             if i not in old: struct.pack_into('<3I', raw, o + 8, EP, EP, EP); st['new'] += 1
-            elif os.environ.get('EP_BUMP_F1_FROM') and struct.unpack_from('<I', raw, o + 12)[0] == int(os.environ['EP_BUMP_F1_FROM']) and bytes(raw[o:o+40]) == old[i]:      # LAB c3x-opusdiag 11-28: Revit 2026 twin re-points f1 of every element of the renamed newest partition (1260 -> 1261, 2705 rows; f0/f2 kept)
+            elif os.environ.get('EP_BUMP_F1_FROM') and struct.unpack_from('<I', raw, o + 12)[0] == int(os.environ['EP_BUMP_F1_FROM']) and bytes(raw[o:o+RW]) == old[i]:      # LAB c3x-opusdiag 11-28: Revit 2026 twin re-points f1 of every element of the renamed newest partition (1260 -> 1261, 2705 rows; f0/f2 kept)
                 struct.pack_into('<I', raw, o + 12, EP); st['chg'] += 1
             elif str(i) in os.environ.get('EP_TOUCH', '').split(','):      # experiment: rows Revit touched without a content diff in OUR edit (B := EP)
                 a, _, c = struct.unpack_from('<3I', raw, o + 8); struct.pack_into('<3I', raw, o + 8, a, EP, c)
-            elif bytes(raw[o:o+40]) != old[i]:
+            elif bytes(raw[o:o+RW]) != old[i]:
                 a = struct.unpack_from('<I', raw, o + 8)[0]; struct.pack_into('<3I', raw, o + 8, a, EP, EP); st['chg'] += 1
         return bytes(raw)
     hist = lambda raw: hist_next(raw, EP, EPG)
@@ -85,6 +87,9 @@ def main(before, edited, out):
             def _dit(x):
                 stub = D.top_counters(x) is not None and _top_nelem(x) == 0
                 print('DIT new partition %s: %d elements, %s' % (added[0], nelem, 'stub superseded' if stub else 'record inserted'))
+                if W == 4:      # c3x-opusdiag 2026-11-30: Revit 2023 in-place twin (q106): counters 6+13 kept, tail byte 0; no 2020-2023 stub-supersede twin exists
+                    if stub: sys.exit('REFUSED: 2020-2023 file whose newest DIT record is an empty stub: not modelled')
+                    return D.dit_next_newpart(x, now_, nelem, newname=usr, keep=(6, 13), tail=b'\x00')
                 return D.dit_next(x, now_, nelem, newname=usr) if stub else D.dit_next_newpart(x, now_, nelem, newname=usr)
             ed.global_edit('Global/DocumentIncrementTable', _dit)
         else:

@@ -73,13 +73,15 @@ def dit_next(x, now, drows=0, newname=None, old_key=0):
         ob = struct.pack('<3I', hdr[0] + 1, hdr[1], hdr[2]) + struct.pack('<2I', rest[4], old_key) + nameb + struct.pack('<18I', *orr) + tail
         y[r:r+L+4] = ob + nb + U.pack(T + 1 if r == min(tops) else T)      # only the first copy's trailer is the save counter
     return bytes(y)
-def dit_next_newpart(x, now, nelem, newname='User', keep=(13,)):
+def dit_next_newpart(x, now, nelem, newname='User', keep=(13,), tail=None):
     """c3x-opusdiag 2026-11-28: DIT change of a save that writes a NEW partition (Revit 2025 Duplicate twin on the HVAC sample: new /25, 956
     elements). Unlike dit_next (save into the existing newest partition: the superseded record gets count+1 and a (save, key) pair), Revit
     leaves every existing record byte-identical and INSERTS one new record after each mirrored copy of the newest record:
     hdr (1, ffffffff, nelem) + name + [epB, epB+1, 0, now, save+1, nelem, counters+1 except index 13 (kept: 405 HVAC twin, 408 Electrical
     twin), ffffffff, last+1] + tail byte; the first copy's trailing save counter moves behind the new record (+1); u32 at 2 +1.
-    nelem = element count of the new partition (its head word at +14). Exact against the twin (test_dit_newpart)."""
+    nelem = element count of the new partition (its head word at +14). Exact against the twin (test_dit_newpart).
+    c3x-opusdiag 2026-11-30 (Revit 2023 in-place Duplicate twin, 37 rst_advanced, new /10 with 87 elements): keep=(6, 13) and tail=b'\x00'
+    (counter 273 and 261 kept, the new record's tail byte 0 where the seed's was 1) reproduce it byte-exact apart from the time word."""
     recs = _recs(x)
     nwords = lambda r: _name_words(U.unpack_from(x, r+12)[0])
     epb = lambda r: U.unpack_from(x, r + 12 + 4 * nwords(r) + 4)[0]
@@ -89,11 +91,11 @@ def dit_next_newpart(x, now, nelem, newname='User', keep=(13,)):
     for r in sorted(tops, reverse=True):
         nw = nwords(r); L = _rec_len(U.unpack_from(x, r+12)[0]); T = U.unpack_from(x, r+L)[0]
         nameb = _name_block(newname) if newname else bytes(x[r+12:r+12+4*nw])
-        rest = list(struct.unpack_from('<18I', x, r+12+4*nw)); tail = bytes(x[r+L-1:r+L])
+        rest = list(struct.unpack_from('<18I', x, r+12+4*nw)); tb = bytes(x[r+L-1:r+L]) if tail is None else tail
         nr = rest[:]; nr[0] = rest[1]; nr[1] = rest[1] + 1; nr[2] = 0; nr[3] = now; nr[4] = rest[4] + 1; nr[5] = nelem
         for k in range(6, 16): nr[k] += 0 if k in keep else 1
         nr[17] += 1
-        nb = struct.pack('<3I', 1, 0xffffffff, nelem) + nameb + struct.pack('<18I', *nr) + tail
+        nb = struct.pack('<3I', 1, 0xffffffff, nelem) + nameb + struct.pack('<18I', *nr) + tb
         y[r+L:r+L+4] = nb + U.pack(T + 1 if r == min(tops) else T)
     return bytes(y)
 if __name__ == '__main__':
