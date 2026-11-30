@@ -117,6 +117,14 @@ def symtext_wrap(txt, tn, font, tt, k):
         return txt
 
 
+def suffix_sep(txt, tf):
+    """separator between a dimension value and its suffix: a space after a mixed number ('1 1/2" Min'), none after a plain one ('1/2"Max'),
+    and none when the dimension type suppresses spaces (m_suppressSpaces: Snowdon Structural S600 'Default NO CenterLine' prints '1 1/2"Min',
+    'Default' '1 1/2" Min'; RVT_DIM_SUPSP=0 ignores the flag)"""
+    if os.environ.get('RVT_DIM_SUPSP', '1') == '1' and (tf or {}).get('m_suppressSpaces'): return ''
+    return ' ' if ' ' in txt else ''
+
+
 class Annotations:
     def __init__(self, drawer):
         self.d = drawer; self.f = drawer.f; self.doc = drawer.doc
@@ -562,7 +570,7 @@ class Annotations:
                 tfv = ob((vals[0] if vals else {}).get('m_oTextFields')) or {}
                 if os.environ.get('RVT_DIMFIELDS', '1') == '1':
                     if tfv.get('m_valueOverride'): txt = tfv['m_valueOverride']
-                    else: txt = (tfv.get('m_prefix') or '') + txt + ((' ' if ' ' in txt else '') + tfv['m_suffix'] if tfv.get('m_suffix') else '')      # Revit PDFs: '1 1/2" Min' (mixed number: space) but '1/2"Max' / '3/8"Max' (no space); 'From Origin  110'-6"' is the prefix's own space
+                    else: txt = (tfv.get('m_prefix') or '') + txt + (suffix_sep(txt, tf) + tfv['m_suffix'] if tfv.get('m_suffix') else '')      # Revit PDFs: '1 1/2" Min' (mixed number: space) but '1/2"Max' / '3/8"Max' (no space); 'From Origin  110'-6"' is the prefix's own space
             except Exception: pass
             eq = bool((fl.get('m_flags') or 0) & 0x80) and len(ts) > 2          # equality display (flag 0x80 of the dimension): every segment reads 'EQ' (rst basic cross section roof dimension)
             if eq: txt = tf.get('m_equalityText') or 'EQ'
