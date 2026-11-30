@@ -142,6 +142,22 @@ def cell_text_size(st, sched_font=None):
     if 'm_fontSize' not in hp or hp.get('m_fontSize'): return ts
     return float(sched_font['size'])
 
+def heading_aligns(secs):
+    """column heading alignment per visible column: m_horizontalAlignment of the body section's heading-row cells (0 left, 1 centre, 2 right).
+    Revit 2022 / 2023 PDFs: rme_basic title block revision schedules store 0 (helper override bit set) and print 'No.' / 'Description' / 'Date'
+    4.3 pt inside the left of each column; rst_basic stores 1 and prints them centred. [] when absent or RVT_SCHED_HEADALIGN=0 (all centred)."""
+    if os.environ.get('RVT_SCHED_HEADALIGN', '1') != '1': return []
+    try:
+        cells = [ob(c) or {} for c in ob(ob(secs[1])['m_tableCells'][0])['m_arrCells']]
+    except Exception:
+        return []
+    out = []
+    for c in cells:
+        a = (ob(c.get('m_oTableCellStyle')) or {}).get('m_horizontalAlignment')
+        out.append(a if a in (0, 1, 2) else 1)
+    return out
+
+
 class Row(list):
     """a generated schedule row (group footer / blank line / grand total): text runs across the columns, never wraps"""
     kind = 'footer'
@@ -297,6 +313,7 @@ class Schedules:
                 hdr_rows.append({'text': txt, 'size': cell_text_size(st, sched_font), 'font': st.get('m_fontName') or 'Arial',
                                  'halign': (ob(st.get('m_oHelper')) or {}).get('m_horAlignment') or 0, 'height': rowh_i(sd0, ri)})
         except Exception: hdr_rows = []
+        for f_, a_ in zip(fields, heading_aligns(secs)): f_['head_align'] = a_
         return {'name': fl.get('m_viewName'), 'title': sch.get('m_altScheduleTitle') or fl.get('m_viewName'), 'fields': fields,
                 'show_title': sch.get('m_showTitle', 1), 'show_headers': sch.get('m_showHeaders', 1), 'initial_spacer': sch.get('m_showInitialSpacer'),
                 'grid_lines': sch.get('m_showGridLines', 1), 'outline': sch.get('m_showOutline', 1), 'fixed': sch.get('m_bFixedHeight'),
@@ -652,7 +669,7 @@ class Schedules:
             nl = max(len(lines_of(f)) for f in d['fields']); extra = (nl - 1) * lr; h = hh + extra
             for f in d['fields']:
                 ls = lines_of(f)
-                for i, t_ in enumerate(ls): text(t_, x, y - extra + (len(ls) - 1) * lr - i * lp, f['width'], hh, hf)
+                for i, t_ in enumerate(ls): text(t_, x, y - extra + (len(ls) - 1) * lr - i * lp, f['width'], hh, hf, halign=f.get('head_align', 1))
                 x += f['width']
             line((x0, y), (x0 + W, y), 'ut'); y -= h; line((x0, y), (x0 + W, y), 'uh')
         gap = None
