@@ -252,20 +252,23 @@ GTEXT_VALIGN = {0: 0, 126: 1}      # 0: m_point = top-left (table cells within 1
 
 
 class Collector:
+    def _gtext_pdf(self, var):
+        """True when the PDF-export layout of imported CAD text applies (switch var: '1' on, '0' off, 'auto' = files from RVT_GTEXT_CELL_MINYEAR
+        (2022) on). Revit 2020 / 2021 have no PDF exporter; their oracles are image exports (GDI raster), whose text layout fits the old rules."""
+        m = os.environ.get(var, 'auto')
+        if m in ('0', '1'): return m == '1'
+        if not hasattr(self, '_gtext_year'):
+            from .gcsched import file_year
+            self._gtext_year = file_year(getattr(getattr(self, 'f', None), 'fn', None) or '')
+        return self._gtext_year is None or self._gtext_year >= int(os.environ.get('RVT_GTEXT_CELL_MINYEAR', '2022'))
+
     def _gtext_em(self):
         """m_height / printed size of imported CAD text. Revit 2022+ PDF export sizes it by the Arial GDI cell (win ascent + descent 1.1172 em):
         rst_basic S204 2022 / 2023, 57 texts print 16 / 20 / 30 pt where m_height / 1.15 gave 15.50 / 19.50 / 29.00, baselines 0.5 pt lower
         (P +.001, R +.005, words 273 -> 276). RVT_GTEXT_CELL=auto keeps 1.15 for files older than RVT_GTEXT_CELL_MINYEAR (2022): their only oracle
         is Revit 2020 / 2021's image export (no PDF exporter; 2020 S204 PNG P .910 -> .890 with the cell size), an oracle-path split, not PDF behaviour."""
         if 'RVT_GTEXT_EM' in os.environ: return GTEXT_EM
-        m = os.environ.get('RVT_GTEXT_CELL', '0')
-        if m == '0': return GTEXT_EM
-        if m == 'auto':
-            if not hasattr(self, '_gtext_year'):
-                from .gcsched import file_year
-                self._gtext_year = file_year(getattr(self.f, 'fn', None) or '')
-            if self._gtext_year is not None and self._gtext_year < int(os.environ.get('RVT_GTEXT_CELL_MINYEAR', '2022')): return GTEXT_EM
-        return 1.1172 / 0.72
+        return 1.1172 / 0.72 if self._gtext_pdf('RVT_GTEXT_CELL') else GTEXT_EM
 
     def __init__(self, f, cond_ok=None):
         self.f = f; self.prims = []; self.unknown = {}
@@ -350,7 +353,7 @@ class Collector:
                 except Exception: fn = None
                 h = float(o.get('m_height') or 0.0)
                 org_, ha_ = o.get('m_point'), GTEXT_ALIGN.get(o.get('m_textAlign') or 0, 0)
-                if ha_ == 1 and o.get('m_width') and org_ and o.get('m_baseVec') and os.environ.get('RVT_GTEXT_STOREDW', '0') == '1':
+                if ha_ == 1 and o.get('m_width') and org_ and o.get('m_baseVec') and self._gtext_pdf('RVT_GTEXT_STOREDW'):
                     # a centred CAD text starts half its STORED width (m_width, the CAD font's measure) left of m_point; Revit's printed glyphs then run
                     # past the far end (2022 PDF rst_basic S204: 'Continuous footing (1178029)' / 'Position: 1.1.1' / 'Number of elements: 1' start
                     # 3.2 / 1.5 / 2.6 pt right of a glyph-centred line; half of printed minus stored width: 3.3 / 1.6 / 2.7 pt)
