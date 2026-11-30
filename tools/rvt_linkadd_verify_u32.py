@@ -20,11 +20,11 @@ def main(src, out):
     cands = [c for c in Hs if c != C.NEG and c + 1 in Hs and stub(po, Ho, new[0]).replace(pk(new[0]), pk(c)) == stub(ps, Hs, c) and stub(po, Ho, new[1]).replace(pk(new[1]), pk(c + 1)).replace(pk(new[0]), pk(c)) == stub(ps, Hs, c + 1)][:5]
     if not cands: fail('no source record pair matches the new header records')
     tmp = tempfile.mkdtemp(); ba = open(out, 'rb').read(); last = None
-    for c in cands:
+    for c, fl in [(c, fl) for c in cands for fl in ([], ['--v23'])]:
         t = tmp + '/t.rvt'
-        r = subprocess.run([sys.executable, os.path.expanduser('~/src/rvt-extract/tools/rvt_linkadd_clone_u32.py'), src, t, '--inst', str(c), '--new1', str(new[0]), '--new2', str(new[1]), '--clock', str(clock), '--guid', guid.hex(), '--experimental'], capture_output=True, text=True)
+        r = subprocess.run([sys.executable, os.path.expanduser('~/src/rvt-extract/tools/rvt_linkadd_clone_u32.py'), src, t, '--inst', str(c), '--new1', str(new[0]), '--new2', str(new[1]), '--clock', str(clock), '--guid', guid.hex(), '--experimental'] + fl, capture_output=True, text=True)
         if r.returncode == 0 and os.path.exists(t):
-            if open(t, 'rb').read() == ba: print('VERIFY OK: output is byte-identical to the exact rebuild of the add of %s from source record %s' % (new, c)); return 0
+            if open(t, 'rb').read() == ba: print('VERIFY OK: output is byte-identical to the exact rebuild of the add of %s from source record %s%s' % (new, c, ' (2023 variant)' if fl else '')); return 0
             last = c; os.remove(t)
     fail('no rebuild from the %d matching source pair(s) reproduces the output byte for byte%s' % (len(cands), ' (a rebuild from %s differed)' % last if last else ''))
 if __name__ == '__main__':
