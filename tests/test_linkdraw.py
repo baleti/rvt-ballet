@@ -25,7 +25,9 @@ def test_host_frame_maps_to_same_view_coordinates():
 
 def test_halftone_mixes_with_white():
     p = LD._halftone({'style': {'rgb': [0, 100, 200], 'halftone': False}, 'fill': [0, 0, 0]})
-    assert p['style']['rgb'] == [128, 178, 228] and p['style']['halftone'] and p['fill'] == [128, 128, 128]
+    from rvtsheets.style import HALFTONE_MIX                       # 2/3 since 4cd179a (Revit PDFs: black halftone prints 170)
+    mix = lambda c: [int(round(a + (255 - a) * HALFTONE_MIX)) for a in c]
+    assert p['style']['rgb'] == mix([0, 100, 200]) and p['style']['halftone'] and p['fill'] == mix([0, 0, 0])
 
 
 def test_by_host_moves_range_and_takes_host_settings():
