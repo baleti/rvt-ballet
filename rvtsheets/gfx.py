@@ -252,6 +252,21 @@ GTEXT_VALIGN = {0: 0, 126: 1}      # 0: m_point = top-left (table cells within 1
 
 
 class Collector:
+    def _gtext_em(self):
+        """m_height / printed size of imported CAD text. Revit 2022+ PDF export sizes it by the Arial GDI cell (win ascent + descent 1.1172 em):
+        rst_basic S204 2022 / 2023, 57 texts print 16 / 20 / 30 pt where m_height / 1.15 gave 15.50 / 19.50 / 29.00, baselines 0.5 pt lower
+        (P +.001, R +.005, words 273 -> 276). RVT_GTEXT_CELL=auto keeps 1.15 for files older than RVT_GTEXT_CELL_MINYEAR (2022): their only oracle
+        is Revit 2020 / 2021's image export (no PDF exporter; 2020 S204 PNG P .910 -> .890 with the cell size), an oracle-path split, not PDF behaviour."""
+        if 'RVT_GTEXT_EM' in os.environ: return GTEXT_EM
+        m = os.environ.get('RVT_GTEXT_CELL', '0')
+        if m == '0': return GTEXT_EM
+        if m == 'auto':
+            if not hasattr(self, '_gtext_year'):
+                from .gcsched import file_year
+                self._gtext_year = file_year(getattr(self.f, 'fn', None) or '')
+            if self._gtext_year is not None and self._gtext_year < int(os.environ.get('RVT_GTEXT_CELL_MINYEAR', '2022')): return GTEXT_EM
+        return 1.1172 / 0.72
+
     def __init__(self, f, cond_ok=None):
         self.f = f; self.prims = []; self.unknown = {}
         self.cond_ok = cond_ok or (lambda conds: True)
@@ -334,7 +349,7 @@ class Collector:
                     fn = ((ob((fr_ or {'fields': {}})['fields'].get('m_pFont')) or {}).get('m_name'))
                 except Exception: fn = None
                 h = float(o.get('m_height') or 0.0)
-                self.prims.append(dict(p, t='text', text=txt, origin=o.get('m_point'), x=o.get('m_baseVec'), y=o.get('m_upVec'), size=h / GTEXT_EM, font=fn or 'Arial',
+                self.prims.append(dict(p, t='text', text=txt, origin=o.get('m_point'), x=o.get('m_baseVec'), y=o.get('m_upVec'), size=h / self._gtext_em(), font=fn or 'Arial',
                                        halign=GTEXT_ALIGN.get(o.get('m_textAlign') or 0, 0), valign=GTEXT_VALIGN.get(o.get('m_textAlign') or 0, 0), anchor=True, descent=float(o.get('m_descent') or 0.0),
                                        bold=bool(o.get('m_bBold')), italic=bool(o.get('m_bItalic')), width_scale=o.get('m_widthScale'), gtext=True))
         elif cls == 'GImage':
