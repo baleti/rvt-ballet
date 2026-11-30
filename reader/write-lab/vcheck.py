@@ -544,6 +544,32 @@ def reencoded_streams(fpath,spath):
         except Exception: pass
     return out
 
+def fut_excuse(lo, ls, fn, ctr_, w):
+    # c3x-opusdiag 11-29 (queue 105): at W=4 a misaligned read across an edited count field can look like a new future id
+    # (2023 p37: seed 00 56 04 00 = 284160, out 00 57 04 00 = 284416). Excuse a gained hit only when its read STARTS in the
+    # unchanged prefix (or ENDS in the unchanged suffix) and the seed bytes at the mapped offset are also a future-window
+    # value (provably non-id bytes in a valid seed). Hits wholly inside the changed middle are never excused.
+    import numpy as np, collections
+    n, m = len(lo), len(ls); P = 0; lim = min(n, m)
+    while P < lim and lo[P] == ls[P]: P += 1
+    S_ = 0
+    while S_ < lim - P and lo[n - 1 - S_] == ls[m - 1 - S_]: S_ += 1
+    fmt = '<Q' if w == 8 else '<I'; left = collections.Counter(fn)
+    def fut_at(r, o): return 0 <= o and o + w <= len(r) and ctr_ < struct.unpack_from(fmt, r, o)[0] <= ctr_ + (1 << 16)
+    dt = '<u8' if w == 8 else '<u4'; want = np.array(sorted(fn), dtype=np.uint64)
+    for k in range(w):
+        cnt = (n - k) // w
+        if cnt <= 0: continue
+        v = np.frombuffer(lo, dtype=dt, count=cnt, offset=k).astype(np.uint64)
+        for i in np.nonzero(np.isin(v, want))[0]:
+            o = k + int(i) * w; val = int(v[i])
+            if left[val] <= 0: continue
+            if o + w <= P or o >= n - S_: continue  # identical bytes in the seed: already counted there, not a gain
+            ok = (o < P and fut_at(ls, o)) or (o + w > n - S_ and fut_at(ls, o - (n - m)))
+            if ok: left[val] -= 1
+    return +left
+
+
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('file'); ap.add_argument('--seed'); ap.add_argument('--manifest'); ap.add_argument('--quiet',action='store_true'); a=ap.parse_args()
     _c,_S0=load(a.file)
@@ -719,7 +745,9 @@ def main():
                         if m > 0: v = _np.frombuffer(raw, dtype=dt, count=m, offset=k); c.update(int(x) for x in v[(v > ctr) & (v <= ctr + (1 << 16))])
                     return c
                 if 'Global/Latest' in S and 'Global/Latest' in si['S']:
-                    _fn = _fut(graw(S, 'Global/Latest')[1]) - _fut(graw(si['S'], 'Global/Latest')[1])
+                    _lo, _ls = graw(S, 'Global/Latest')[1], graw(si['S'], 'Global/Latest')[1]
+                    _fn = _fut(_lo) - _fut(_ls)
+                    if _fn: _fn = fut_excuse(_lo, _ls, _fn, ctr, Wd)
                     if _fn: E('Global/Latest gained %d reference(s) to ids above the ElemTable id counter %d (no such element can exist; OPUS-FAMS 16), e.g. %s' % (sum(_fn.values()), ctr, sorted(_fn)[:3]))
             except Exception as _ex: W('Latest id-list existence rule skipped: %s' % type(_ex).__name__)
             # c1x-opusadds 2026-11-23, WRITER-GOAL layer 1 PROVEN RULE: never re-store a Global stream whose decompressed content is unchanged
