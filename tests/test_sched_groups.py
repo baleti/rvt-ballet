@@ -114,3 +114,16 @@ def test_heading_pitch_by_font(monkeypatch):
     from rvtsheets.schedule import heading_pitch
     monkeypatch.delenv('RVT_SCHED_HDR_PITCH', raising=False)
     assert heading_pitch('Arial') == 1.124 and heading_pitch('Trebuchet MS') == 1.26
+
+
+def test_low_id_level_prints_its_name(monkeypatch):
+    """Snowdon HVAC 2024 M002 Heat Recovery Unit Summary: HRU109A's Level is element 30 ('L1 - Block 43'); ids <= 1000 used to print as numbers"""
+    from rvtsheets.schedule import Schedules
+    S = Schedules.__new__(Schedules)
+    S._params = {30: {'class': 'Level', 'params': {'Name': 'L1 - Block 43'}}}
+    S.name_of = lambda eid, pname='': 'L1 - Block 43' if eid == 30 else str(eid)
+    monkeypatch.delenv('RVT_SCHED_LOWID', raising=False)
+    assert S.fmt(30, 'Level') == 'L1 - Block 43'
+    assert S.fmt(30, 'Count') == '30' and S.fmt(31, 'Level') == '31'
+    monkeypatch.setenv('RVT_SCHED_LOWID', '0')
+    assert S.fmt(30, 'Level') == '30'

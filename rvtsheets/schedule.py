@@ -514,6 +514,9 @@ class Schedules:
         if isinstance(v, int) and not isinstance(v, bool) and (abs(v) > 1000 or v == -1) and pname not in ('Count',):
             if v == -1: return ''
             return self.name_of(v, pname)
+        if isinstance(v, int) and not isinstance(v, bool) and 0 < v <= 1000 and 'Level' in pname and os.environ.get('RVT_SCHED_LOWID', '1') == '1' \
+                and (self.params().get(v) or {}).get('class') == 'Level':
+            return self.name_of(v, pname)          # a low element id naming a Level (Snowdon HVAC 2024 M002 HRU109A: m_assocLevelId 30 = 'L1 - Block 43', not '30')
         if isinstance(v, float):
             if any(w in pname for w in self.LENGTHS): return units.fmt_length(v, {'m_bUseDefault': 1}, units.length_format(self.f))
             if 'Area' in pname: return ('%.2f m²' % (v * 0.09290304)) if not units.is_imperial(self.f) else '%d SF' % round(v)
