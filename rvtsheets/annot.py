@@ -125,6 +125,9 @@ def suffix_sep(txt, tf):
     return ' ' if ' ' in txt else ''
 
 
+BASE_BOTTOM_EM = 0.225      # Arial bottom anchor (svg.BASE_OFF)
+
+
 class Annotations:
     def __init__(self, drawer):
         self.d = drawer; self.f = drawer.f; self.doc = drawer.doc
@@ -334,6 +337,44 @@ class Annotations:
                     'halign': 0 if dx > 0 else 2, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
 
+    P_DIM_CENTERLINE_SYMBOL = -1006430
+    CL_OUT = 0.0270       # paper ft from the dimension line to the centreline symbol origin along the witness line (fitted: Snowdon Structural S600, 8 marks)
+
+    def centerline_texts(self, tf):
+        """static texts of the dimension type's centreline symbol (param -1006430, Snowdon 'Sym_CenterLine': 'C' and 'L'); [] when none
+        (rst / rme types: -1, they keep the centreline dot)"""
+        try:
+            for q in (ob(tf.get('m_pParamValueSetElementId')) or {}).get('m_paramSet') or []:
+                pid = self.f.eid(q.get('m_paramId')); pid = pid - 2 ** 32 if pid > 2 ** 31 else pid
+                if pid != self.P_DIM_CENTERLINE_SYMBOL: continue
+                sym = self.d.dec.titleblock_symbol(self.f.eid(q.get('m_value')))
+                return [t for t in (sym or {}).get('texts') or [] if t.get('origin')]
+        except Exception:
+            pass
+        return []
+
+    def centerline_symbol(self, texts, q, u, d, scale, eid):
+        """centreline symbol at a centre witness line (Revit 2024 PDF Snowdon Structural S600: 'CL' just beyond the dimension line, centred on
+        the witness line, reading along the dimension line, the linear tick kept, no dot): origin CL_OUT paper ft out along the witness
+        line, symbol x along the readable text direction, y = its glyph up; each text's origin is its baseline start"""
+        from .gfx import rtf_text
+        ang = math.atan2(d[1], d[0])
+        X = -d if (ang > math.pi / 2 + 1e-6 or ang <= -math.pi / 2 + 1e-6) else d
+        X = np.asarray(X, float); Y = np.array([-X[1], X[0]])
+        Q = np.asarray(q, float) + np.asarray(u, float) * self.CL_OUT * scale
+        out = []
+        for tn in texts:
+            txt = rtf_text(tn.get('rtf')).strip()
+            if not txt: continue
+            tt = self.doc['text_types'].get(tn.get('type')) or {}; font = self.doc['fonts'].get(tt.get('font')) or {}
+            size = (font.get('size') or 0.0078) * scale
+            lx, ly = float(tn['origin'][0]), float(tn['origin'][1])
+            base = Q + (lx * X + ly * Y) * scale
+            org = base - Y * BASE_BOTTOM_EM * size / 0.72                  # bottom-aligned prim: baseline BASE_BOTTOM_EM em over its origin
+            out.append({'t': 'text', 'text': txt, 'origin': org.tolist(), 'x': X.tolist(), 'size': size, 'font': font.get('name') or 'Arial',
+                        'bold': bool(tt.get('bold')), 'halign': 0, 'valign': 2, 'anchor': True, 'elem': eid, 'layer': 'text', 'part': 'centerline'})
+        return out
+
     def angular_dimension(self, eid, O, Mv, scale, res):
         """angular dimension (AngularDim): the arc through m_origin about the centre of m_pDimArc between the directions of the two reference points, a filled 15 degree
         arrowhead (3 mm of paper) plus a radial tick of the same length at each arc end (pointing out of the arc), the value in degrees (style m_oAngFormatOptions) centred
@@ -526,6 +567,7 @@ class Annotations:
                     if r_ and r_['class'] == 'FamilyInstance' and (os.environ.get('RVT_CEN_STRUCT', '0') == '1' or self.d.vis.info.info.get(r_['id'], {}).get('cat') not in (-2001320, -2001330, -2001300)): cen.add(i_)      # structural framing / columns / foundations take the linear tick (rst_basic 1214432 EQ dimension on joists: slash ticks in Revit's PNG, windows / doors keep the centerline dot)
                 except Exception: pass
         cdia = 1 / 16 * IN * scale
+        cl_texts = self.centerline_texts(tf) if os.environ.get('RVT_DIM_CLSYM', '1') == '1' else []
         cst = self.f.rec(self.f.eid(tf.get('m_centerlineTickMarkStyleId')))
         if cst:
             import re as _re
@@ -542,7 +584,9 @@ class Annotations:
             if L > gap_i:
                 u = v / L
                 out.append({'t': 'line', 'pts': [(p + u * gap_i).tolist(), (q + u * ext).tolist()], 'style': line, 'elem': eid, 'layer': 'annotation', 'part': 'witness'})
-            if i_ in cen:
+            if i_ in cen and cl_texts:
+                out += self.centerline_symbol(cl_texts, q, (u if L > gap_i else n), d, scale, eid)   # the type's centreline symbol instead of the dot, with the linear tick below
+            elif i_ in cen:
                 th = np.linspace(0, 2 * math.pi, 25)
                 out.append({'t': 'line', 'pts': [(q + (d * math.cos(x) + n * math.sin(x)) * cdia / 2).tolist() for x in th], 'style': dict(tickst, w=line['w']), 'elem': eid, 'layer': 'annotation', 'part': 'arrow'})
                 continue
