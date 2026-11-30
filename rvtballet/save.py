@@ -615,7 +615,18 @@ def _cfb_structure_bad(buf, ssz, nsec, nfat, dstart, ndif):
             st, sz = struct.unpack_from('<I', raw, 128 * i + 116)[0], struct.unpack_from('<Q', raw, 128 * i + 120)[0]
             if sz < 4096 and i != 0: continue
             if i == 0 and sz == 0: continue
-            if i == 0 and sz % 64: out.append(('CFB directory (root entry size is not a multiple of the 64-byte mini sector)', 0)); return out      # c6x-rvtwrite 183: root size 10240->10241 was ACCEPTED (2025/2026 scenes); 115 of 115 corpus files have a multiple of 64
+            if i == 0 and sz % 64: out.append(('CFB directory (root entry size is not a multiple of the 64-byte mini sector)', 0)); return out
+            if i == 0 and mch is not None:      # c6x-rvtwrite 189: root size +256 (10240 -> 10496, still a multiple of 64 and inside the same sector count) was ACCEPTED: it must equal 64 * (highest used mini sector + 1) (127 of 127 corpus files exact)
+                mf = [e for c in mch for e in struct.unpack_from('<%dI' % per, buf, (c + 1) * ssz)]; hi, bad_chain = 0, False
+                for k in range(n):
+                    if raw[128 * k + 66] != 2: continue
+                    ssz_k = struct.unpack_from('<Q', raw, 128 * k + 120)[0]
+                    if not 0 < ssz_k < 4096: continue
+                    m, seen = struct.unpack_from('<I', raw, 128 * k + 116)[0], 0
+                    while m < 0xFFFFFFFA and seen <= len(mf):
+                        if m >= len(mf): bad_chain = True; break
+                        hi = max(hi, m + 1); m = mf[m]; seen += 1
+                if not bad_chain and sz != hi * 64: out.append(('CFB directory (root entry size does not match the mini stream extent)', 0)); return out
             ch = chain(st)
             if ch is None or len(ch) * ssz < sz or (len(ch) - 1) * ssz >= sz or any(owner.setdefault(c, i) != i for c in ch):
                 out.append(('CFB FAT chain (stream %d)' % i, 0)); break
