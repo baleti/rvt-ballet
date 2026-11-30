@@ -2495,7 +2495,11 @@ def _delete(ed, eid):
     if cls == 'FamilyInstance' and os.environ.get('RVTBALLET_DELETE_TRACKED') == '1':
         _t = _delete_tracked_column(ed, eid)
         if _t is not None: return _t
-    ids = ed.owned_set(eid); ids = sorted(set(ids) | _orphan_followers(ed, ids)); ed.delete(*ids); _dangling_net(ed, eid, ids); return list(ids)
+    ids = ed.owned_set(eid); ids = sorted(set(ids) | _orphan_followers(ed, ids))
+    _wsh = _room_survivor_headers(ed, ids, eid) if (cls == 'SWall' and ed.g.W == 8 and os.environ.get('RVTBALLET_WALL_HDR_REWRITE', '1') == '1') else []      # c1x-rvtdel 176: wall 585072 (Structural 2024) VM probe 173: survivors that name the wall in header parent lists stay present when the lists drop the ids (Revit's own delete does the same); the save path declares them (HDR_DROPS)
+    ed.delete(*ids)
+    for s_, h_ in _wsh: ed.g.replace_existing(s_, hdr=h_)
+    _dangling_net(ed, eid, ids); return list(ids)
 
 
 DIMSTYLE_PARTS = ('m_fontId', 'm_categoryId', 'm_tickCategoryId', 'm_centerlinePatternCatId')
@@ -2948,7 +2952,9 @@ def _room_survivor_headers(ed, ids, eid, skip=()):
     for s in sorted({h[0] for h in hits} - set(skip)):
         if g.e.trace(s)[0] != g.pn: raise EditError('room %d: survivor %d that names the room in its header lives in another partition; refused, nothing changed' % (eid, s))
         if s in getattr(ed, 'ex_hdr', {}): raise EditError('room %d: survivor %d header is already being rewritten by another op of this save; refused, nothing changed' % (eid, s))
-        T = g.template(s); nh = _hdr_drop_ids(T['hdr'], T['hlog'], ids, g.W)
+        try: T = g.template(s)
+        except KeyError: raise EditError('element %d: survivor %d names a removed id in its header but has no ElemTable row, so its header cannot be rewritten here; refused, nothing changed' % (eid, s))      # c1x-rvtdel 176: Structural 2024 survivor 670565
+        nh = _hdr_drop_ids(T['hdr'], T['hlog'], ids, g.W)
         if nh is None: raise EditError('room %d: survivor %d names a removed id in its header but not in a plain id list; refused, nothing changed' % (eid, s))
         out.append((s, nh)); HDR_DROPS[int(s)] = sorted(int(h[2]) for h in hits if h[0] == s)      # one entry per (list, id) occurrence
     return out
