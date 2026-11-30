@@ -58,7 +58,12 @@ def place(a, off, Mv, ang, dirx, scale, neg_enabled=True):
     elif endh and os.environ.get('RVT_SPOT_ENDH_PDF', '1') == '1':
         # end-aligned text on a beam running along -x: Revit 2024 PDF of Snowdon S107 (3 spots, offsets 0.35 / 0.94 / 2.48 ft) puts the text's
         # right end at anchor + offset - 0.0034 x scale, i.e. the along-text offset NOT mirrored; the constant absorbs pdf_shift (2.26 mm back)
-        b += (Mv @ np.array([2.0 * ca * o0, 0.0, 0.0]))[:2]          # x term -(ca o0) becomes +(ca o0)
+        if trot != '0' and os.environ.get('RVT_SPOT_TROT_ENDH', '1') == '1' and abs(sa) > 1e-6:
+            # rotated end-aligned text: the horizontal end-aligned offset (o0, off1) turned by the text angle (2024 Snowdon Structural S104
+            # spots 871751 / 871753 at 24.5 deg: the mirrored / skew-flipped form was off by (2 sa off1, -2 sa o0) = (0.69, 0.91) ft measured)
+            b = np.asarray(a, dtype=float) + (Mv @ np.array([ca * o0 - sa * off[1], sa * o0 + ca * off[1], off[2]]))[:2]
+        else:
+            b += (Mv @ np.array([2.0 * ca * o0, 0.0, 0.0]))[:2]          # x term -(ca o0) becomes +(ca o0)
         b += np.array([ca, sa]) * ((-0.0034 - 2.26 / 304.8) * sc)
     elif endh:
         b += np.array([ca, sa]) * (0.0197 * sc)
