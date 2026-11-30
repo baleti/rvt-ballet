@@ -30,6 +30,15 @@ def gz_revit(raw, partial=True):
     return b'\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x0b' + z + struct.pack('<II', zlib.crc32(raw) & 0xffffffff, len(raw) & 0xffffffff)
 NOPARTIAL = {'Global/DocumentIncrementTable', 'Global/PartitionTable'}
 
+def frames_reproduce(pt, raws, secs, W=4):
+    """c5x-opusupgrade 2026-11-30: the frame writer (framer.frames) assumes 4-byte record ids by default; on 2024+ partitions only W=8
+    rebuilds Revit's frames byte-exact (Snowdon HVAC 2024/2025/2026: W=4/5/6 differ at hdr byte 20, W=8 identical). True only if the
+    writer reproduces the source's own hdr, gaps and tail, so a wider-id source is refused instead of getting wrong frame fields."""
+    comps = [m['end'] - m['pos'] for m in pt.mem]
+    h0, g0, t0 = framer.frames(bytearray(pt.hdr), [bytearray(g) for g in pt.gaps], bytearray(pt.tail), comps, raws, secs,
+                               struct.unpack_from('<H', bytes(pt.gaps[0]), 0)[0], struct.unpack_from('<H', bytes(pt.hdr), 18)[0], W=W)
+    return bytes(h0) == bytes(pt.hdr) and len(g0) == len(pt.gaps) and all(bytes(a) == bytes(b) for a, b in zip(g0, pt.gaps)) and bytes(t0) == bytes(pt.tail)
+
 def guid_str_le(h):
     return str(uuid.UUID(bytes_le=bytes.fromhex(h)))
 
@@ -133,6 +142,7 @@ class Up:
         offs = [0]
         for r in raws: offs.append(offs[-1] + len(r))
         secs = framegen.sections(gl, len(raws))
+        if not frames_reproduce(pt, raws, secs): raise Refuse('frame writer does not reproduce the source partition frames (record id width other than 4?)')
         # sanity: the cut rule reproduces the source's own member boundaries (else we do not understand this file)
         newraws = []; newsecs = []
         for a, b in secs:
