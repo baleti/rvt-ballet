@@ -27,7 +27,7 @@ def lists(j):
             if i == NEG: break
     return H, R, Z, o1, o2
 _CNT = re.compile(rb'\x01\x00\x00\x00([0-9])\x00(\xf8\x76\xe1\xff)')       # Latest: second counter field (single digit), tag f876e1ff
-def clone(before, out, inst, new1=None, new2=None, clock=None, guid=None, force=False):
+def clone(before, out, inst, new1=None, new2=None, clock=None, guid=None, force=False, v23=False):
     if os.path.realpath(before) == os.path.realpath(out): raise Refuse('output equals input')
     if os.path.lexists(out) and not force: raise Refuse('output exists')
     sys.path.insert(0, os.path.expanduser('~/src/rvt-ballet'))
@@ -52,6 +52,10 @@ def clone(before, out, inst, new1=None, new2=None, clock=None, guid=None, force=
     cv = int(chr(ms[0].group(1)[0])); 
     if cv >= 9: raise Refuse('counter would change digit count')
     ncv = cv + 1; lt = b_lt[:ms[0].start(1)] + str(ncv).encode() + b_lt[ms[0].start(1) + 1:]
+    if v23:   # 2023 (Revit-made la23 pair): first add creates a third Latest field (value 1): copy of the tag in front of the counter entry + 18 B entry
+        st = ms[0].start(); e = ms[0].start(1) + 2
+        if b_lt[st - 12:st - 8] != b'\x01\x00\x00\x00' or b_lt[st - 8:st - 4] != b'\x97\x9f\xf0\xff': raise Refuse('2023 Latest counter entry not recognised')
+        lt = lt[:e] + b_lt[st - 16:st - 12] + bytes.fromhex('010000000db9f0ffffffffff0100000031 00'.replace(' ', '')) + lt[e:]
     cut = lambda D: part[D[I1][0]:D[I1][1]] + part[D[I2][0]:D[I2][1]]
     def remap(x):
         for o, n in ((I1, N1), (I2, N2)): x = x.replace(struct.pack('<I', o), struct.pack('<I', n))
@@ -64,8 +68,9 @@ def clone(before, out, inst, new1=None, new2=None, clock=None, guid=None, force=
                 fs = [m for m in re.finditer(rb'\x01\x00\x00\x00([0-9])\x00', bytes(body))]
                 if len(fs) != 1: raise Refuse('instance body holds %d counter fields (expected 1)' % len(fs))
                 body[fs[0].start(1)] = ord(str(ncv))
-            hd = bytearray(x[o:o + 12]); struct.pack_into('<I', hd, 4, zlib.adler32(bytes(body)) & 0xffffffff)
-            out_ += hd + body + struct.pack('<I', L); o += 12 + L + 4
+                if v23: body[fs[0].start(1) + 2:fs[0].start(1) + 2] = bytes.fromhex('010000000db9f0ff0100000031 00'.replace(' ', ''))
+            hd = bytearray(x[o:o + 12]); struct.pack_into('<I', hd, 4, zlib.adler32(bytes(body)) & 0xffffffff); struct.pack_into('<I', hd, 8, len(body))
+            out_ += hd + body + struct.pack('<I', len(body)); o += 12 + L + 4
         if o != len(x): raise Refuse('record frame mismatch')
         return bytes(out_)
     stubs, bodies, tab = remap(cut(H)), rebuild(remap(cut(R))), remap(cut(Z))
@@ -102,10 +107,10 @@ def clone(before, out, inst, new1=None, new2=None, clock=None, guid=None, force=
     ed.save(out + '.part'); os.replace(out + '.part', out); return N1, N2
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('before'); ap.add_argument('out'); ap.add_argument('--inst', type=int, required=True)
-    ap.add_argument('--new1', type=int); ap.add_argument('--new2', type=int); ap.add_argument('--clock', type=int); ap.add_argument('--guid'); ap.add_argument('--force', action='store_true'); ap.add_argument('--experimental', action='store_true')
+    ap.add_argument('--new1', type=int); ap.add_argument('--new2', type=int); ap.add_argument('--clock', type=int); ap.add_argument('--guid'); ap.add_argument('--force', action='store_true'); ap.add_argument('--experimental', action='store_true'); ap.add_argument('--v23', action='store_true')
     a = ap.parse_args()
     if not a.experimental: sys.exit('REFUSED: research prototype, pass --experimental (output is NOT Revit-verified)')
-    try: print('saved', a.out, 'new ids', *clone(a.before, a.out, a.inst, a.new1, a.new2, a.clock, bytes.fromhex(a.guid) if a.guid else None, a.force))
+    try: print('saved', a.out, 'new ids', *clone(a.before, a.out, a.inst, a.new1, a.new2, a.clock, bytes.fromhex(a.guid) if a.guid else None, a.force, a.v23))
     except Refuse as e: sys.exit('REFUSED: %s; nothing written' % e)
     except OSError as e: sys.exit('REFUSED: cannot read or write a file or not an OLE file (%s); nothing written' % e)
     except Exception as e: sys.exit('REFUSED: unsupported or unexpected file layout (%s: %s); nothing written' % (type(e).__name__, e))

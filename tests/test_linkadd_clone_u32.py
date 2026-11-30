@@ -33,3 +33,14 @@ def test_2021_giant_first_record_new_member(tmp_path):
     import wledit
     ed = wledit.Editor(str(o)); pt = ed.part([k for k in ed.m.c.streams() if k.startswith('Partitions/')][0])
     assert pt.n == 370 and len(pt.mem[17]['raw']) == 131084      # Revit's own layout in la21_added: a new member before the member that starts with the giant record
+def test_v23_third_counter_and_body_field(tmp_path):
+    s = os.path.expanduser('~/c5x-link/fl/la23_noop.rvt')
+    if not os.path.exists(s): pytest.skip('local Revit-made 2023 file absent')
+    sys.path[:0] = [os.path.dirname(T)] + [os.path.expanduser(x) for x in ('~/rvt-research', '~/rvt-research/write-lab')]
+    import olefile, rvtfmt, re
+    o = tmp_path / 'o.rvt'; r = run(s, o, '--inst', 1250030, '--experimental', '--v23', '--clock', 0); assert r.returncode == 0, r.stdout + r.stderr
+    a = rvtfmt.inflate_stream(olefile.OleFileIO(str(o)).openstream('Global/Latest').read())[1]
+    b = rvtfmt.inflate_stream(olefile.OleFileIO(s).openstream('Global/Latest').read())[1]
+    t = lambda x: re.findall(rb'\x0d\xb9\xf0\xff\xff\xff\xff\xff\x01\x00\x00\x00([0-9])\x00', x)
+    assert len(t(a)) == len(t(b)) + 1      # Revit's la23_added: third counter field appears
+    r2 = run(s, tmp_path / 'p.rvt', '--inst', 1250030, '--experimental', '--clock', 0); assert r2.returncode == 0
