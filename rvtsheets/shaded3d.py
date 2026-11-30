@@ -294,6 +294,9 @@ def _param_material_color(drawer, eid, mats):
     return None
 
 
+SINGLELINE_DUCT_CATS = (-2008000, -2008010, -2008020)      # Ducts, Duct Fittings, Flex Ducts
+
+
 def collect(drawer, vid, max_tris=2_000_000):
     """world-space triangles of 3D view `vid` with colours, alphas and category ids, and the camera: (T, C, A, (O, X, Y, Z, crop, persp), K) or None"""
     import collections
@@ -316,6 +319,8 @@ def collect(drawer, vid, max_tris=2_000_000):
         except Exception: continue
         cid = info['cat']
         base = (drawer.doc['categories'].get(cid) or {}).get('proj') or {}
+        if cid in SINGLELINE_DUCT_CATS and (ev.get('detail_level') or 2) == 1 and os.environ.get('RVT_DUCT_SINGLELINE', '1') == '1' \
+                and os.environ.get('RVT_SHADE_DUCT_SINGLE', '0') == '1': continue      # coarse ducts are single lines (viewdraw): no body in the shaded image (Revit 2022 PDF rme_basic E101 'Power Riser - North': duct strips white, ours grey 176)
         if cid == -2003500 and os.environ.get('RVT_SKIP_STACKED', '1') == '1': continue      # stacked-wall parents duplicate their child walls (grey slab over the brick facade)
         if not pieces['solids'] or (info['cls'] == 'Text3dElem' and os.environ.get('RVT_TEXT3D_MESH', '1') == '1') or (cid == -2000011 and os.environ.get('RVT_WALL_MESH', '0') == '1'):      # model text: the walker adds a 16-triangle bounding box next to the letters (Commercial 'Pharmacy' sign: a solid red slab); the reader's element mesh is the exact letter solid
             # no own B-rep solids (topography polymesh, family instances whose geometry sits in the symbol): the reader's element mesh
