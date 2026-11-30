@@ -873,6 +873,10 @@ def _set_link_path(ed, o):
                 _n = struct.unpack_from('<I', _body(ed, _e), _l[2])[0]; _op = bytes(_body(ed, _e)[_l[2] + 4:_l[2] + 4 + 2 * _n]).decode('utf-16le', 'replace')
                 if _nrm(_op) == _nv: raise EditError('link type %d already points at %r: Revit keeps one link type per file (two on one path both fail to load); nothing was changed' % (_e, _op))
                 break
+    _pend = getattr(ed, '_lp_pending', None)
+    if _pend is None: _pend = ed._lp_pending = {}      # eid -> normalised path set earlier in THIS apply (the loop above reads only the source file)
+    for _e, _pv in _pend.items():
+        if _e != o['eid'] and _pv == _nv: raise EditError('link type %d was already given this path in the same edit batch: Revit keeps one link type per file (two on one path both fail to load); nothing was changed' % _e)
     if o['value'] == old: raise EditError('link type %d already has this path: nothing to change (a same-value edit rewrote and re-compressed the whole partition; refused, file untouched)' % o['eid'])
     edits = []
     for l in log:
@@ -885,6 +889,7 @@ def _set_link_path(ed, o):
             edits.append((l[2], l[3] - l[2], _u16(nd)))
     if len(edits) < 2: raise EditError('element %d: unexpected link record layout (%d path spans): refused' % (o['eid'], len(edits)))
     ed._rec_edit(o['eid'], edits)
+    _pend[o['eid']] = _nv
 
 
 # one RvtLinkDisplaySettings map (count 1 + one std::pair<ElementId,RvtLinkDisplaySettings> entry), 142 bytes, copied from the Revit 2024 VM result of View.SetLinkOverrides(linkTypeId, ByLinkView + LinkedViewId) on the Autodesk HVAC sample (view record 1363877): key at [4:12], RvtLinkDisplaySettings.m_linkedView at [20:28]
@@ -1537,8 +1542,8 @@ def _rvtedit_pass(a, b, ops):
                 _move_roombounding_refuse(ed, o, 'rotate')      # c7x-opusmoves q74
                 _refuse_attached(ed, o, 'rotate')
                 _refuse_hosted_insert(ed, o, 'rotate')
-                _refuse_vertical_workplane(ed, o)      # c2x-rvtdiff 2026-11-26: Revit 2022 twin opm_rot22_254131 rolled back the Z rotate of a work-plane-based generic model on a vertical plane ('Can't rotate element into this position'); the writer used to accept it
                 _refuse_inexact_bbox_rotate(ed, o)
+                _refuse_vertical_workplane(ed, o)      # c2x-rvtdiff 2026-11-26: Revit 2022 twin opm_rot22_254131 rolled back the Z rotate of a work-plane-based generic model on a vertical plane ('Can't rotate element into this position'); the writer used to accept it
                 if any(str(x[1]).startswith('FamInstCurveDriver.') for x in ed.g.e.trace(o['eid'])[3]): raise EditError('element %d: rotate refused, it is a curve-located family instance (beam / brace: FamInstCurveDriver with its own curve, end joins and cached extents); rotating only its placement frame makes the record inconsistent. Columns and point-located instances are supported' % o['eid'])
                 if ed.g.e.trace(o['eid'])[2].get('class') == 'SWall' and _hosted_on(ed, o['eid']) and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # c1x-opusmoves 2026-11-23: the opt-in isolated-wall rotate accepted Facades 2024 wall 802674, which hosts window 802675 + 4 nested GMs (m_hostId only): they would stay at their old position
                     _h = _hosted_on(ed, o['eid']); raise EditError('element %d is a wall that hosts %d element(s) %s: rotating it would leave them at their old position (Revit rotates hosted doors/windows with their wall; not reproduced); nothing changed' % (o['eid'], len(_h), _h[:4]))
