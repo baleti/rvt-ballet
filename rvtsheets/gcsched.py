@@ -263,7 +263,10 @@ def rebuild(dr_, f, v, prims, vd=None):
         width = side + n * mesh + side
         xr = side + n * mesh                                         # right strip starts here
         for y in [lv['y'] for lv in shown] + [top, bot, loc] + ([top + title_h] if title_h else []): L(0, y, width, y, py)
-        for x in [0, side - 75, side] + [side + i * mesh for i in range(1, n + 1)] + [xr + 75]: L(x, bot, x, top, py)
+        # each strip has a double line next to the cells: 0.025 x the strip width apart (RVT_GCS_STRIPREL=1; Revit 2022 / 2023 PDFs: rst_basic S205
+        # side 30 mm paper -> 0.75 mm, rst_advanced S-2.x side 50 mm -> 1.25 mm); RVT_GCS_STRIPREL=0: a constant 75 model mm (fits S205 only)
+        sg_ = 0.025 * side if os.environ.get('RVT_GCS_STRIPREL', '0') == '1' else 75
+        for x in [0, side - sg_, side] + [side + i * mesh for i in range(1, n + 1)] + [xr + sg_]: L(x, bot, x, top, py)
         L(0, top, 0, top + title_h, py); L(width, bot, width, top + title_h, py)
         if title_h and fl.get('m_title'):
             # Revit centres the title 5.35 pt (1.887 mm paper) RIGHT of the frame centre: rst_advanced 2022 / 2023 S-2.x PDFs, every segment, frame
