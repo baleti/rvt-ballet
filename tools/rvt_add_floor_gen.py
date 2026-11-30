@@ -15,11 +15,16 @@ if not all(math.isfinite(v) for v in (x0, y0, W, D)) or W < 0.1 or D < 0.1 or ma
     raise SystemExit('REFUSED: floor rectangle must be finite, at least 0.1 ft per side and inside 20 miles (105600 ft) of the origin (got %r); nothing written' % ((x0, y0, W, D),))
 import rvt_layout_guard as _lg
 _y = _lg.year_of(base)
-if _y not in ('2024', '2025'): raise AssertionError('floor ADD is only judge-verified for Revit 2024/2025 (this base is %s); nothing written' % _y)
+if _y not in ('2024', '2025') and not (_y == '2026' and os.environ.get('RVT_FLOOR_LAB2026') == '1'):      # c4x-opusadds 2026-11-30 (queue 120): 2026 lab-only until a VM PASS
+    raise AssertionError('floor ADD is only judge-verified for Revit 2024/2025 (this base is %s); nothing written' % _y)
 genlib2.YEAR = int(_y)      # c4x-opusadds 2026-11-29: per-year fit (files/floorfit_2025.json from a Revit 2025 floors12 witness); the 2024 offsets wrote the bbox over Revit 2025's id slots (VM flp: 5 of 8 dropped)
 g = rvtgen.Gen(base); G2 = rvtgen.Gen(tf)
 new = sorted(set(G2.e.m.ids) - set(g.e.m.ids))
 _gone = set(g.e.m.ids) - set(G2.e.m.ids)
+# c4x-opusadds 2026-11-29 (queue 53/55): a Revit witness save regenerates its warning bookkeeping (PostedWarningElem added/removed: HVAC 2025 -1/+67,
+# chained floor +1), which is not part of the floor; ignore that churn only (any other class still refuses), and refuse below if a floor record names one of those ids
+_warn = {i for i in new if G2.template(i)['cls'] == 'PostedWarningElem'} | {i for i in _gone if g.template(i)['cls'] == 'PostedWarningElem'}
+new = [i for i in new if i not in _warn]; _gone -= _warn
 if _gone: raise AssertionError('BASE is not the template project: %d base ids missing from template (e.g. %s)' % (len(_gone), sorted(_gone)[:3]))
 if len(new) != 8: raise AssertionError('template has %d extra elements, expected 8' % len(new))
 FT = genlib2.FloorTpl(G2, new)
@@ -30,16 +35,20 @@ if _y != '2024':      # fitted offsets are only valid on blobs of the length the
 _pr = _lg.phase_swap_refusal([FT.T[r][k] for r in FT.T for k in ('hdr', 'rec', 'item')], lambda i: G2.template(i)['cls'] if i in G2.e.m.ids else None, W=g.W)
 if _pr: raise SystemExit(_pr)      # c4x-opusadds 2026-11-29 (queue 58): make_floor's setphase would rewrite a foreign id 7019
 cls = [G2.template(i)['cls'] for i in new]
+if _warn and any(struct.pack('<Q', w) in FT.T[r][k] for w in _warn for r in FT.T for k in ('hdr', 'rec', 'item')):
+    raise SystemExit('REFUSED: the template floor records reference a regenerated warning element; nothing written')
 if cls != ['SketchPlane', 'VarSketch', 'Floor'] + ['CurveElem'] * 5: raise AssertionError('template classes %s' % cls)
 et = g._et(); n = struct.unpack_from('<I', et, 2)[0]
 best = max(range(n), key=lambda k: (struct.unpack_from('<I', et, 6 + 40 * k + 12)[0], struct.unpack_from('<I', et, 6 + 40 * k + 8)[0]))
 ea, eb, _ = struct.unpack_from('<3I', et, 6 + 40 * best + 8); tr = (ea, eb, eb)
-if _y == '2025':      # the target partition's newest CREATION episode (lab replay of Revit's Floor.Create, rows 1056x3, VM fl25 PASS); the global pick is the row pattern Revit 2025 drops elsewhere (text b72, grid b76, sheet b77)
-    _cf = g.best_triple(own_partition=True, by_created=True)[0]; tr = (_cf, _cf, _cf); print('2025: partition', g.pn, 'creation-episode triple', tr)
+if _y in ('2025', '2026'):      # the target partition's newest CREATION episode (lab replay of Revit's Floor.Create, rows 1056x3, VM fl25 PASS); the global pick is the row pattern Revit 2025 drops elsewhere (text b72, grid b76, sheet b77)
+    _cf, _c1, _ = g.best_triple(own_partition=True, by_created=True)
+    if _y == '2026' and _cf != _c1: raise SystemExit('REFUSED: newest creation row of %s has f0 %d != f1 %d (Revit 2026 drops that pattern, level b35/b45); nothing written' % (g.pn, _cf, _c1))
+    tr = (_cf, _cf, _cf); print('%s: partition' % _y, g.pn, 'creation-episode triple', tr)
 nids = []
 for _ in range(8): nids.append(g.nextid); g.nextid += 1
 _f2ff = set()
-if _y == '2025':      # Revit's own rows keep f2 = 0xffffffff on the span-arrow CurveElem (fl25 witness (1060,1060,ffffffff)): copy that marker from the template rows
+if _y in ('2025', '2026'):      # Revit's own rows keep f2 = 0xffffffff on the span-arrow CurveElem (fl25 witness (1060,1060,ffffffff)): copy that marker from the template rows
     _te = G2._et(); _tn = struct.unpack_from('<I', _te, 2)[0]
     _trw = {struct.unpack_from('<Q', _te, 6 + 40 * k)[0]: struct.unpack_from('<3I', _te, 6 + 40 * k + 8) for k in range(_tn)}
     _f2ff = {k for k, t_ in enumerate(new) if _trw.get(t_, (0, 0, 0))[2] == 0xffffffff}
