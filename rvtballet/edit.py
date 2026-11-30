@@ -467,7 +467,12 @@ def _apply_rvtedit(a, b, ops):
                     if o['op'] == 'rotate' and pn != probe.g.e.trace(o['eid'])[0]:      # older copy elsewhere: the reader sees the OLD copy, so the rotation could not be verified (QUEUE 59e)
                         raise EditError('element %d has records in several partitions (the edit would go to the newest copy, which the viewer cannot read back): rotate refused' % o['eid'])
                 except EditError: raise
-                except Exception: pn = None
+                except Exception as _pe:      # c4x-opusadds 2026-11-30: fail CLOSED. rvtedit.latest_partition raises ValueError ('copy Revit reads is ambiguous, refused')
+                    # for elements with records in several partitions whose row f1 names no single-copy layer (2026 Electrical: 1403442 in P39+P41); swallowing it dropped
+                    # the partition pin and only a later backend mismatch happened to refuse
+                    _allcopies = o['op'] in ('set_link_path', 'set_link_load') or (o['op'] in ('set_string', 'set_num') and o.get('kind') in ('AString', 'Double', 'Int') and os.environ.get('RVTBALLET_MULTIPART_PARAM') == '1')      # these edit EVERY copy (below)
+                    if isinstance(o.get('eid'), int) and not _allcopies: raise EditError('element %d has records in several partitions and it cannot be told which copy Revit reads (%s): %s refused; nothing was changed' % (o['eid'], str(_pe)[:160], o['op']))
+                    pn = None
                 if o['op'] in ('set_link_path', 'set_link_load') or (o['op'] in ('set_string', 'set_num') and o.get('kind') in ('AString', 'Double', 'Int') and os.environ.get('RVTBALLET_MULTIPART_PARAM') == '1'):      # c5x-rvtlink: edit EVERY partition copy of the link type (2026 Electrical: 39 and 41, Revit reads 41); one pass per partition
                     try: _ps = sorted({str(q) for q, *_ in probe.g.e.m.find(o['eid'])})
                     except Exception: _ps = []
