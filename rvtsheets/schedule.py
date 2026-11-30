@@ -290,7 +290,8 @@ class Schedules:
             x = {'heading': o.get('m_columnHeading') or '', 'width': o.get('m_columnWidth') or 0.08, 'param': pid, 'index': i,
                  'groups': list(o.get('m_headerIds') or []),
                  'pname': self.dec.param_names.get(str(pid)), 'source': o.get('m_sourceType'), 'total': o.get('m_displayType') == 1,
-                 'align': (ob(o.get('m_oStyle')) or {}).get('m_horizontalAlignment') or 0}
+                 'align': (ob(o.get('m_oStyle')) or {}).get('m_horizontalAlignment') or 0,
+                 'hstyle_align': (ob(o.get('m_oHeaderStyle')) or {}).get('m_horizontalAlignment')}
             all_fields.append(x)
             if not o.get('m_hidden'): fields.append(x)
         data = ob(fl.get('m_pData')) or {}
@@ -320,6 +321,12 @@ class Schedules:
                                  'halign': (ob(st.get('m_oHelper')) or {}).get('m_horAlignment') or 0, 'height': rowh_i(sd0, ri)})
         except Exception: hdr_rows = []
         for f_, a_ in zip(fields, heading_aligns(secs)): f_['head_align'] = a_
+        if os.environ.get('RVT_SCHED_HDRSTYLE', '1') == '1':
+            # no body-section heading cells: the field's own heading style decides (m_oHeaderStyle.m_horizontalAlignment, 0 left / 1 centre /
+            # 2 right). Revit 2022 / 2023 PDFs: every rme_basic schedule stores 0 and prints its headings left ('Level 2 WSHP Schedule' on M701,
+            # 2.7 pt inside each column), rst_basic stores 1 and centres them. RVT_SCHED_HDRSTYLE=0: centred (old)
+            for f_ in fields:
+                if 'head_align' not in f_ and f_.get('hstyle_align') in (0, 1, 2): f_['head_align'] = f_['hstyle_align']
         return {'name': fl.get('m_viewName'), 'title': sch.get('m_altScheduleTitle') or fl.get('m_viewName'), 'fields': fields,
                 'show_title': sch.get('m_showTitle', 1), 'show_headers': sch.get('m_showHeaders', 1), 'initial_spacer': sch.get('m_showInitialSpacer'),
                 'grid_lines': sch.get('m_showGridLines', 1), 'outline': sch.get('m_showOutline', 1), 'fixed': sch.get('m_bFixedHeight'),
