@@ -46,6 +46,9 @@ fake_edit = types.ModuleType('rvtedit'); fake_edit.Edit = FakeEdit; real_edit = 
 os.environ['RVTBALLET_DELETE_ANY'] = '1'      # fake class is not delete-verified
 edit.tags_hosting = lambda ed, eid: []      # fake backend has no reader cache (ce47c26 dangling-tag guard has its own test)
 edit._check_member_limit = lambda src, out: None
+edit._inplace_refuse = lambda ed, ops: None      # fake backend has no reader cache (a9334bd in-place family guard has its own test)
+edit._delete_roombounding_refuse = edit._room_member_refuse = edit._move_roombounding_refuse = lambda *a, **k: None      # fake backend cannot count rooms (room-bounding guards have their own tests)
+edit._refuse_attached = lambda *a, **k: None      # fake backend has no source file (attached/derived-geometry guards have their own tests)
 dirs = []; real_mk = tempfile.mkdtemp
 def mk(*a, **k): d = real_mk(*a, **k); dirs.append(d); return d
 tempfile.mkdtemp = mk
