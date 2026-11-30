@@ -1060,16 +1060,20 @@ def _delete_roombounding_refuse(ed, eid, cls):
         raise EditError('element %d (%s) bounds rooms and %s' % (eid, cls, str(e).replace('Revit recomputes their boundaries, area and volume when Room Bounding changes', 'Revit recomputes their boundaries, area and volume when a bounding element is deleted').replace('change Room Bounding in Revit', 'delete it in Revit')))
 
 
+ROOMBOUND_MOVE_CLASSES = ('SWall', 'Floor', 'ProfileRoof', 'ExtrusionRoof', 'Ceiling')      # HostObj subclasses carrying HostObj.m_roomBounding
+
+
 def _move_roombounding_refuse(ed, o, verb):
     """c7x-opusmoves q74: refuse moving/rotating a room-bounding WALL (HostObj.m_roomBounding = 1) in a file with rooms or spaces. Revit
     recomputes the boundary, area and volume of the rooms the wall bounds when it moves (same mechanism as the Room Bounding toggle, VM twin
     c7x j131: bounded areas changed); a byte move leaves them stale (semantically wrong, opens clean). Fail closed: an unreadable flag counts
-    as bounding. Floors/roofs/ceilings only bound room volume (not area); not covered here (queue 74b). The VM-PASS wall moves are on files
+    as bounding. Floors/roofs/ceilings (q92) bound room volume: same refusal (ROOMBOUND_MOVE_CLASSES). The VM-PASS wall moves are on files
     with 0 rooms/spaces (Facades/Structural 2024-2026), which stay accepted."""
     if os.environ.get('RVTBALLET_MOVE_ROOMBOUNDING') == '1': return      # research bypass only
-    if ed.g.e.trace(o['eid'])[2].get('class') != 'SWall': return
+    _c = ed.g.e.trace(o['eid'])[2].get('class')
+    if _c not in ROOMBOUND_MOVE_CLASSES: return      # q92: floors/roofs/ceilings bound room VOLUME (room height up to a roof/floor above); a horizontal move changes it in Revit, the byte move does not
     try:
-        _delete_roombounding_refuse(ed, o['eid'], 'SWall')
+        _delete_roombounding_refuse(ed, o['eid'], _c)
     except EditError as e:
         raise EditError(str(e).replace('a bounding element is deleted', 'a bounding element is %s' % ('moved' if verb == 'move' else 'rotated')).replace('delete it in Revit', '%s it in Revit' % verb))
 
