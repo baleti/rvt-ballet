@@ -265,7 +265,7 @@ def rebuild(dr_, f, v, prims, vd=None):
                     x0_, x1_ = cx / FT - bb_[0] / 2, cx / FT + bb_[0] / 2; y0_, y1_ = bb_[1] + py / FT, bb_[2] + py / FT
                     out.append({'t': 'line', 'pts': [[x0_, y0_], [x1_, y0_], [x1_, y1_], [x0_, y1_], [x0_, y0_]], 'style': dict(line, w=0.18), 'elem': cid, 'cat': COLUMN_CAT, 'layer': 'projection', 'part': 'member'})
                 col_ = _column_fill(vd, f, cid) if bb_ is not None and bb_[0] * FT >= 100 else None
-                if os.environ.get('RVT_GCS_DEBUG'): import sys; print('GCSDBG', cid, _type_name(f, cid), 'bb', None if bb_ is None else round(bb_[0] * FT), 'wide', len(wide), 'ps', [(round(min(_xs(p_)) * FT), round(max(_xs(p_)) * FT)) for p_ in ps if _xs(p_)][:6], 'col', col_, 'mx', round(mx * FT), file=sys.stderr)
+                if os.environ.get('RVT_GCS_DEBUG'): import sys; print('GCSDBG', cid, _type_name(f, cid), 'bb', None if bb_ is None else round(bb_[0] * FT), 'wide', len(wide), 'ps', [(round(min(_xs(p_)) * FT), round(max(_xs(p_)) * FT)) for p_ in ps if _xs(p_)][:6], 'col', col_, 'mx', round(mx * FT), 'w', [(p_.get('t'), (p_.get('style') or {}).get('w') if isinstance(p_.get('style'), dict) else p_.get('style'), len(p_.get('pts') or [])) for p_ in ps][:6], file=sys.stderr)
                 if col_:        # the column's profile (smaller horizontal extent of its solid, base to top) carries its material surface pattern colour (Revit DXF: one S-COLS HATCH per column; HSS tubes are hollow rings, not filled here)
                     x0_, x1_ = cx / FT - bb_[0] / 2, cx / FT + bb_[0] / 2; y0_, y1_ = bb_[1] + py / FT, bb_[2] + py / FT
                     out.append({'t': 'fill', 'loops': [[[x0_, y0_], [x1_, y0_], [x1_, y1_], [x0_, y1_]]], 'color': col_, 'elem': cid, 'layer': 'surface_fill'})
@@ -276,7 +276,9 @@ def rebuild(dr_, f, v, prims, vd=None):
                     ps = drop_centre_lines(ps, bb_[0])
                 for p in ps:
                     q = _translate(p, cx / FT - mx, py / FT)
-                    if isinstance(q.get('style'), dict): q['style'] = dict(q['style'], w=min(q['style'].get('w', 0.18), 0.18))        # Revit's S-COLS lines are the thin default weight
+                    # Revit's S-COLS lines are the thin default weight; RVT_GCS_STICKW=1: a member drawn without its box (steel stick, 2023 S-2.6 UC356 upper
+                    # storeys) keeps its stored pen (0.7 mm: Revit prints a 5 px round-capped band at 150 dpi there, ours was clamped to 1 px)
+                    if isinstance(q.get('style'), dict) and not (not wide and os.environ.get('RVT_GCS_STICKW', '0') == '1'): q['style'] = dict(q['style'], w=min(q['style'].get('w', 0.18), 0.18))
                     out.append(q)
         for q in out[k0:]: q['gcs_page'] = k            # segment index: a viewport shows only its own rows (Viewport m_rowsFrom..m_rowsThru)
     return out
