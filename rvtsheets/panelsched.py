@@ -86,7 +86,10 @@ def circuit_cells(circ, nrows, heads):
                 if len(cols) == 2 and val: out.append((r, cols[side], str(val), ha))
             pc = ph[r % 3]
             ld = pv.get('Apparent Load Phase ' + 'ABC'[r % 3])
-            if pc is not None and isinstance(ld, (int, float)) and ld:
+            # a circuit's zero load on a phase prints '0 VA' (Revit 2024 PDF Snowdon E300 / E301 / E302 / E306: 33 such cells, multi-pole
+            # continuation rows, the other side of a row, Solar PV generator circuits); RVT_PANEL_ZEROVA=0 leaves them blank as before
+            zero_ok = os.environ.get('RVT_PANEL_ZEROVA', '1') == '1'
+            if pc is not None and isinstance(ld, (int, float)) and not isinstance(ld, bool) and (ld or zero_ok):
                 out.append((r, pc + side, '%d VA' % round(ld / VA_INTERNAL), 1))
     return out
 

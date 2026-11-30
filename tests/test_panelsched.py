@@ -137,3 +137,16 @@ def test_load_classes_follow_view_order():
     vf = {'m_oTableData': {'obj': {'x': [{'m_elemArrLoadClassifications': [1, 2, 3, 4]}]}}}
     assert [n for n, c, d in P.load_classes(F(), 9, P.class_order(F(), vf))] == ['HVAC', 'Other', 'Receptacle', 'Power', 'Zeta']
     assert [n for n, c, d in P.load_classes(F(), 9)] == ['HVAC', 'Other', 'Power', 'Receptacle', 'Zeta']
+
+
+def test_circuit_zero_phase_load_prints_0_va(monkeypatch):
+    """a circuit whose load on its row's phase is exactly 0 prints '0 VA' (Revit 2024 PDF Snowdon E300 / E301 / E306); a missing value stays blank"""
+    heads = {'Circuit Description': [2, 13], 'Trip': [3, 12], 'Poles': [4, 11], 'A': [5], 'B': [7], 'C': [9]}
+    circ = {1: {'Load Name': 'Solar PV', 'Rating': 20.0, 'Number of Poles': 1, 'Apparent Load Phase A': 0.0},
+            2: {'Load Name': 'Spare', 'Rating': 20.0, 'Number of Poles': 1}}
+    monkeypatch.delenv('RVT_PANEL_ZEROVA', raising=False)
+    got = {(r, c): t for r, c, t, ha in panelsched.circuit_cells(circ, 21, heads)}
+    assert got[(0, 5)] == '0 VA' and (0, 6) not in got
+    monkeypatch.setenv('RVT_PANEL_ZEROVA', '0')
+    got = {(r, c): t for r, c, t, ha in panelsched.circuit_cells(circ, 21, heads)}
+    assert (0, 5) not in got
