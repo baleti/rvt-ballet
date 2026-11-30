@@ -52,7 +52,7 @@ def clone(before, out, inst, new1=None, new2=None, clock=None, guid=None, force=
     cv = int(chr(ms[0].group(1)[0])); 
     if cv >= 9: raise Refuse('counter would change digit count')
     ncv = cv + 1; lt = b_lt[:ms[0].start(1)] + str(ncv).encode() + b_lt[ms[0].start(1) + 1:]
-    if v23: raise Refuse('--v23 is known BAD: the output does not open in Revit 2023 (CorruptModelException, VM job rbu23v 2026-11-30); the instance body differs from Revit at more places than the two insertions')
+    if v23 and not os.environ.get('RVT_V23_RESEARCH'): raise Refuse('--v23 is known BAD: the output does not open in Revit 2023 (CorruptModelException, VM job rbu23v 2026-11-30); the instance body differs from Revit at more places than the two insertions')
     if v23:   # 2023 (Revit-made la23 pair): first add creates a third Latest field (value 1): copy of the tag in front of the counter entry + 18 B entry
         st = ms[0].start(); e = ms[0].start(1) + 2
         if b_lt[st - 12:st - 8] != b'\x01\x00\x00\x00' or b_lt[st - 8:st - 4] != b'\x97\x9f\xf0\xff': raise Refuse('2023 Latest counter entry not recognised')
@@ -70,6 +70,9 @@ def clone(before, out, inst, new1=None, new2=None, clock=None, guid=None, force=
                 if len(fs) != 1: raise Refuse('instance body holds %d counter fields (expected 1)' % len(fs))
                 body[fs[0].start(1)] = ord(str(ncv))
                 if v23: body[fs[0].start(1) + 2:fs[0].start(1) + 2] = bytes.fromhex('010000000db9f0ff0100000031 00'.replace(' ', ''))
+                if v23:   # Revit 2023: body[10:14] 00000000 -> ffffffff + u16 0x0ba1 (lz23 a1/a2, la23: constant)
+                    if bytes(body[10:14]) != b'\0\0\0\0': raise Refuse('2023 instance body offset 10 not zero')
+                    body[10:14] = bytes.fromhex('ffffffffa10b')
             hd = bytearray(x[o:o + 12]); struct.pack_into('<I', hd, 4, zlib.adler32(bytes(body)) & 0xffffffff); struct.pack_into('<I', hd, 8, len(body))
             out_ += hd + body + struct.pack('<I', len(body)); o += 12 + L + 4
         if o != len(x): raise Refuse('record frame mismatch')
