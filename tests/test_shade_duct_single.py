@@ -8,7 +8,8 @@ DUCT, DUCT_FITTING, FLEX_DUCT, PIPE, WALL = -2008000, -2008010, -2008020, -20080
 
 
 def test_coarse_ducts_skipped(monkeypatch):
-    monkeypatch.setenv('RVT_SHADE_DUCT_SINGLE', '1'); monkeypatch.delenv('RVT_DUCT_SINGLELINE', raising=False)
+    monkeypatch.delenv('RVT_SHADE_DUCT_SINGLE', raising=False)     # default on
+    monkeypatch.delenv('RVT_DUCT_SINGLELINE', raising=False)
     for c in (DUCT, DUCT_FITTING, FLEX_DUCT): assert shade_skip_singleline(c, 1)
 
 

@@ -14,7 +14,8 @@ class _D:
 
 
 def test_mep_section_drops_arch(monkeypatch):
-    monkeypatch.setenv('RVT_MEP_ARCH_NOOCC', '1'); monkeypatch.delenv('RVT_MEP_SHADE_PAPER', raising=False)
+    monkeypatch.delenv('RVT_MEP_ARCH_NOOCC', raising=False)     # default on
+    monkeypatch.delenv('RVT_MEP_SHADE_PAPER', raising=False)
     keep = mep_arch_noocc(_D(), {'discipline': sorted(_MEP_DISC)[0]}, np.array([WALL, PIPE, FLOOR, DUCT]))
     assert keep.tolist() == [False, True, False, True]
 

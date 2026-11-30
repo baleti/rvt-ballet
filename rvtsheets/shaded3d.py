@@ -300,7 +300,7 @@ SINGLELINE_DUCT_CATS = (-2008000, -2008010, -2008020)      # Ducts, Duct Fitting
 def shade_skip_singleline(cid, detail):
     """RVT_SHADE_DUCT_SINGLE: coarse ducts / duct fittings / flex ducts are single lines (viewdraw, RVT_DUCT_SINGLELINE): no body in the shaded image"""
     return cid in SINGLELINE_DUCT_CATS and (detail or 2) == 1 and os.environ.get('RVT_DUCT_SINGLELINE', '1') == '1' \
-        and os.environ.get('RVT_SHADE_DUCT_SINGLE', '0') == '1'
+        and os.environ.get('RVT_SHADE_DUCT_SINGLE', '1') == '1'
 
 
 def collect(drawer, vid, max_tris=2_000_000):
@@ -443,10 +443,10 @@ def _mep_paper(drawer, v, C, K):
 
 
 def mep_arch_noocc(drawer, v, K):
-    """RVT_MEP_ARCH_NOOCC (default off, A/B): in MEP-discipline shaded sections the architectural / structural faces (paper white, see _mep_paper) do not hide
+    """RVT_MEP_ARCH_NOOCC (default on): in MEP-discipline shaded sections the architectural / structural faces (paper white, see _mep_paper) do not hide
     MEP elements behind them. Revit 2022 PDF rme_basic E301 'Section 18' prints flex duct 490596 and pipe 730453 behind the opaque brick walls 580916 / 573756
     (no overrides, openings or worksets). Returns the mask of triangles to keep, or None."""
-    if os.environ.get('RVT_MEP_ARCH_NOOCC', '0') != '1' or os.environ.get('RVT_MEP_SHADE_PAPER', '1') != '1': return None
+    if os.environ.get('RVT_MEP_ARCH_NOOCC', '1') != '1' or os.environ.get('RVT_MEP_SHADE_PAPER', '1') != '1': return None
     from .viewdraw import _MEP_DISC, ARCH_STRUCT_CATS
     if v.get('discipline') not in _MEP_DISC: return None
     cats = drawer.doc['categories']
