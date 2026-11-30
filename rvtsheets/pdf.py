@@ -1,7 +1,7 @@
 """PDF export of sheets: the cached sheet SVGs (paper size in mm) -> one PDF page each through rsvg-convert (cairo, vector).
 CLI:  rvt-sheets pdf FILE.rvt OUT.pdf [SHEET_NUMBER...]   (all sheets by default, in sheet-number order; missing drawings are rendered)
 The server serves GET /api/{mid}/sheet/{id}.pdf and /api/{mid}/sheets.pdf from the same function."""
-import os, sys, re, html, shutil, subprocess, tempfile
+import math, os, sys, re, html, shutil, subprocess, tempfile
 
 _TEXT_SCALED = re.compile(r'<text\b([^>]*?)transform="([^"]*?)scale\(([\d.]+) 1\)"([^>]*)>(.*?)</text>', re.S)
 _FONT = {}
@@ -49,6 +49,43 @@ def snap_paper(svg, tol=2.5):
     return svg
 
 
+def revit_page(svg):
+    """Revit 2022+ PDF export page = the sheet size in 1/600 inch device units, FLOORED, with the sheet centred on it (MediaBox is centred on 0):
+    2022/23 rst A1 840 x 594 mm = 19842.52 x 14031.50 units -> [-1190.52 -841.86 1190.52 841.86] pt; rme A0 1188 x 840 mm 28062.99 x 19842.52 ->
+    3367.44 x 2381.04 pt. EMPIRICAL exception: a 42 in wide sheet (25200 units exactly; Snowdon 2024-26 x 7 sets, 2022/23 rst_advanced 42 x 30)
+    prints 25202 units wide, MediaBox [-1512.12 -1080 1512.12 1080] (3024.24 x 2160 pt; the 30 in height stays 18000); no file field explains it.
+    Our page was the title block itself, so the right border line sat half off the page (Snowdon P106: P .908 -> .916 from that column alone).
+    RVT_REVIT_PAGE=0 off."""
+    if os.environ.get('RVT_REVIT_PAGE', '1') != '1': return svg
+    m = re.match(r'<svg ([^>]*?)width="([\d.]+)mm" height="([\d.]+)mm" viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"', svg)
+    if not m: return svg
+    w, h, vx, vy, vw, vh = (float(m.group(i)) for i in range(2, 8))
+    if abs(vw - w) > 1e-3 or abs(vh - h) > 1e-3: return svg                # viewBox not in paper mm: leave alone
+    U = 600 / 25.4                                                          # device units per mm
+    def page(mm, wide):
+        u = mm * U
+        if wide and abs(u - 25200) < 0.05: return 25202
+        return math.floor(u + 1e-6)
+    pw, ph = page(w, True) / U, page(h, False) / U
+    if abs(pw - w) < 1e-6 and abs(ph - h) < 1e-6: return svg
+    nx, ny = vx - (pw - w) / 2, vy - (ph - h) / 2
+    return svg[:m.start(2)] + '%.4fmm" height="%.4fmm" viewBox="%.4f %.4f %.4f %.4f"' % (pw, ph, nx, ny, pw, ph) + svg[m.end():]
+
+
+def exact_page(pdf, svg):
+    """Chromium prints the page in whole points (3024.24 pt -> 3024): set the MediaBox of the one-page `pdf` to the SVG's exact mm size,
+    top-left corner fixed (the content keeps its place). Needs pymupdf; without it the page stays rounded."""
+    m = re.match(r'<svg [^>]*?width="([\d.]+)mm" height="([\d.]+)mm"', svg)
+    if not m: return
+    W, H = float(m.group(1)) * 72 / 25.4, float(m.group(2)) * 72 / 25.4
+    try: import pymupdf
+    except ImportError: return
+    d = pymupdf.open(pdf); pg = d[0]; mb = pg.mediabox
+    if abs(mb.width - W) < 0.005 and abs(mb.height - H) < 0.005: d.close(); return
+    pg.set_mediabox(pymupdf.Rect(mb.x0, mb.y1 - H, mb.x0 + W, mb.y1))
+    tmp = pdf + '.mb'; d.save(tmp); d.close(); os.replace(tmp, pdf)
+
+
 def flatten_scaled_text(svg):
     """cairo's PDF backend squeezes text carrying a non-uniform scale (width factor: the glyph advances are not scaled): such strings become glyph outlines"""
     def rep(m):
@@ -79,9 +116,10 @@ def _svgs_to_pdf_browser(svg_files, out_pdf):
     tdir = tempfile.mkdtemp(prefix='svgpdf'); parts = []
     try:
         for i, f in enumerate(svg_files):
-            t = open(f, encoding='utf-8').read(); g = snap_paper(flatten_scaled_text(t))
+            t = open(f, encoding='utf-8').read(); g = revit_page(snap_paper(flatten_scaled_text(t)))
             if g != t: f = os.path.join(tdir, '%d.svg' % i); open(f, 'w', encoding='utf-8').write(g)
             parts.append(R.svg_to_pdf(f, os.path.join(tdir, '%d.pdf' % i)))
+            if g != t and os.environ.get('RVT_REVIT_PAGE', '1') == '1': exact_page(parts[-1], g)
         if len(parts) == 1: data = open(parts[0], 'rb').read()
         else:
             try: from pypdf import PdfWriter, PdfReader
@@ -102,7 +140,7 @@ def svgs_to_pdf(svg_files, out_pdf):
     tdir = tempfile.mkdtemp(prefix='svgpdf'); files = []
     try:
         for i, f in enumerate(svg_files):
-            t = open(f, encoding='utf-8').read(); g = snap_paper(flatten_scaled_text(t))
+            t = open(f, encoding='utf-8').read(); g = revit_page(snap_paper(flatten_scaled_text(t)))
             if g != t: f = os.path.join(tdir, '%d.svg' % i); open(f, 'w', encoding='utf-8').write(g)
             files.append(f)
         subprocess.run(['rsvg-convert', '-f', 'pdf', '-o', tmp] + files, check=True, capture_output=True, timeout=600)
