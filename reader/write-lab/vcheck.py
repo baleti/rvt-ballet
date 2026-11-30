@@ -21,6 +21,8 @@ def stream_checks(S):
         if last:
             if ecc.params(len(last)) is None: E('%s: last page size %d has no valid layout'%(n,len(last)))
             elif not ecc.check(last): E('%s: ECC bad on last page (N=%d)'%(n,len(last)))
+            elif n.startswith(('Partitions/','Global/','Formats/')) and hasattr(rvtw,'last_shape_ok') and not rvtw.last_shape_ok(len(last)):      # c5x-opusupgrade 2026-11-30: Revit 2022/2023 CorruptModel on any last-page size Revit's writer never picks (5030 FAIL vs 5047 PASS, same data); 1127 judged PASS outputs all accepted, 21 FAIL refused
+                E('%s: last page size %d %s is not a size Revit writes'%(n,len(last),ecc.params(len(last))))
         # gzip members CRC/ISIZE (single member streams + partition members)
         s=rvtw.Stream(d); P=s.payload
         if n.startswith('Partitions/'):
