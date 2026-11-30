@@ -245,7 +245,7 @@ def rebuild(dr_, f, v, prims, vd=None):
                 allx = [x for p in ps for x in _xs(p)]
                 if not allx and not bb_: continue
                 if not allx and os.environ.get('RVT_GCS_BOXONLY', '1') == '1': wide = wide or [None]      # no stored linework (upper storeys' columns): outline from the solid's box, like Revit draws every storey
-                if allx and bb_ and not wide and max(allx) - min(allx) < 1e-6 and os.environ.get('RVT_GCS_ZEROBOX', '0') == '1': wide = [None]      # only a zero-width stored centre line: Revit prints the member's box (2023 S-2.6 lower steel storey, 44 px box at 150 dpi)
+                if bb_ and not wide and zero_width_only(allx) and os.environ.get('RVT_GCS_ZEROBOX', '1') == '1': wide = [None]      # only a zero-width stored centre line: Revit prints the member's box (2023 S-2.6 lower steel storey, 44 px box at 150 dpi)
                 mx = (min(allx) + max(allx)) / 2 if allx else cx / FT
                 if bb_ and os.environ.get('RVT_GCS_TYPELABEL', '1') == '1':
                     # Revit labels every member (each storey's column) with its type name, reading upward, CENTRED on the member's mid-height
@@ -280,6 +280,11 @@ def rebuild(dr_, f, v, prims, vd=None):
                     out.append(q)
         for q in out[k0:]: q['gcs_page'] = k            # segment index: a viewport shows only its own rows (Viewport m_rowsFrom..m_rowsThru)
     return out
+
+
+def zero_width_only(allx):
+    """True when a GCS member's stored linework is only a zero-width (vertical) centre line: Revit prints the member's box instead"""
+    return bool(allx) and max(allx) - min(allx) < 1e-6
 
 
 def drop_centre_lines(ps, box_w):

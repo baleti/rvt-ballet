@@ -13,3 +13,9 @@ def test_narrow_centre_line_dropped_inside_box():
 
 def test_quarter_width_kept():
     assert gcsched.drop_centre_lines([_ln(0.0, 0.25)], 1.0) == [_ln(0.0, 0.25)]
+
+
+def test_zero_width_only():
+    assert gcsched.zero_width_only([0.5, 0.5, 0.5])          # lone centre line (2023 S-2.6 lower steel storey): Revit draws the box
+    assert not gcsched.zero_width_only([0.0, 1.0])            # real outline: unchanged
+    assert not gcsched.zero_width_only([])                    # no stored lines: handled by RVT_GCS_BOXONLY
