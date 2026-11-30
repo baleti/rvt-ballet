@@ -1,6 +1,10 @@
 import os, tempfile
 # pytest runs must not write pending-edit stores into the user's real data dir
 os.environ.setdefault('RVTBALLET_EDITSTORE', os.path.join(tempfile.mkdtemp(prefix='rvt-editstore-'), 'es'))
+# 360f67e refuses moving a column in a file with rooms/spaces; 123 tests use column 301595 of the synthetic cols2 scene (1 room/space)
+# as SETUP for save/in-place/gate subjects and failed on that guard instead. The guard's own tests pop this variable explicitly
+# (test_move_roombounding_*_refused, test_move_room_member_refused), so they still prove the refusal.
+os.environ.setdefault('RVTBALLET_MOVE_ROOMBOUNDING', '1')
 
 # Script-style tests (no test_ functions; the file asserts at import time) become ONE pytest item each:
 # run in a subprocess, pass on rc 0, fail with the output tail otherwise. Before this, pytest imported them
