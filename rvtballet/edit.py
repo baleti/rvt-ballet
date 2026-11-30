@@ -1087,6 +1087,17 @@ def _move_roombounding_refuse(ed, o, verb):
     with 0 rooms/spaces (Facades/Structural 2024-2026), which stay accepted."""
     if os.environ.get('RVTBALLET_MOVE_ROOMBOUNDING') == '1': return      # research bypass only
     _c = ed.g.e.trace(o['eid'])[2].get('class')
+    if _c == 'RvtLinkInstance':      # q96: a room-bounding link (RvtLinkInstance.m_isRoomBounding) bounds host rooms/spaces with its walls; moving it changes them in Revit
+        try:
+            f = [l for l in ed.g.e.trace(o['eid'])[3] if l[1] == 'RvtLinkInstance.m_isRoomBounding']
+            if len(f) != 1 or f[0][3] - f[0][2] != 1: raise ValueError('m_isRoomBounding is not one byte')
+            if _body(ed, o['eid'])[f[0][2]] == 0: return
+            why = 'is room-bounding (m_isRoomBounding = 1)'
+        except Exception as x: why = 'cannot be read as non room-bounding (%s)' % str(x)[:60]
+        try: _roombound_rooms_refuse(ed)
+        except EditError as e:
+            raise EditError('link instance %d %s and %s' % (o['eid'], why, str(e).replace('when Room Bounding changes', 'when a bounding link is %s' % ('moved' if verb == 'move' else 'rotated')).replace('change Room Bounding in Revit', '%s it in Revit' % verb)))
+        return
     if _c == 'FamilyInstance':      # q91: columns carry an instance Room Bounding param (default Yes) the writer cannot read yet: fail closed in files with rooms/spaces
         _k = _fi_category(ed, o['eid'])
         if _k is None or _k in ROOMBOUND_FI_CATS:
