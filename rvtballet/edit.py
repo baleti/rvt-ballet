@@ -327,6 +327,8 @@ VP_UNPLACED = []      # c6x-opusyears: views whose Viewport was deleted in this 
 
 def apply_full(buf, ops):
     """replay ops on bytes -> new bytes (the source bytes are never modified). Backend: env RVTBALLET_EDIT_BACKEND = wledit (default) | rvtedit"""
+    for o in ops or ():      # c4x-opusyears 226: '_'-keys are internal markers (_surrogate_of, _copair, _copair_split) that skip the rename pair checks; never from a caller
+        if isinstance(o, dict) and any(str(k).startswith('_') for k in o): raise EditError('op for element %s carries internal key(s) %s: refused, nothing was changed' % (o.get('eid'), sorted(k for k in o if str(k).startswith('_'))))
     ops = compose(ops); _DIRTY.d = {}; ASM_MOVED[:] = []; VP_UNPLACED[:] = []
     if not ops: return buf, []
     _sweep_stale_edit_dirs()
