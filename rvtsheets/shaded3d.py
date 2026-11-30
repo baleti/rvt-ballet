@@ -432,6 +432,18 @@ def _mep_paper(drawer, v, C, K):
     return C
 
 
+def mep_arch_noocc(drawer, v, K):
+    """RVT_MEP_ARCH_NOOCC (default off, A/B): in MEP-discipline shaded sections the architectural / structural faces (paper white, see _mep_paper) do not hide
+    MEP elements behind them. Revit 2022 PDF rme_basic E301 'Section 18' prints flex duct 490596 and pipe 730453 behind the opaque brick walls 580916 / 573756
+    (no overrides, openings or worksets). Returns the mask of triangles to keep, or None."""
+    if os.environ.get('RVT_MEP_ARCH_NOOCC', '0') != '1' or os.environ.get('RVT_MEP_SHADE_PAPER', '1') != '1': return None
+    from .viewdraw import _MEP_DISC, ARCH_STRUCT_CATS
+    if v.get('discipline') not in _MEP_DISC: return None
+    cats = drawer.doc['categories']
+    arch = np.array([int(k) in ARCH_STRUCT_CATS or (cats.get(int(k)) or {}).get('parent') in ARCH_STRUCT_CATS for k in K], bool)
+    return ~arch if arch.any() else None
+
+
 def section_sky(drawer, vid):
     """background of a shaded section / elevation image: ((top rgb), (bottom rgb)), linear over the full height.
     ViewDisplayMgr.m_background m_type 257 (gradient): m_skyColor at the top of the crop fading linearly to m_backgroundColor at its bottom
@@ -463,6 +475,10 @@ def section_image(drawer, vid, width_px=2400, max_tris=2_000_000):
     if wf is not None and wf > -1e8 and len(T): T, C, A, K = _clip_attr(T, C, A, K, -Zs, float(-(O @ Zs) - wf))   # keep w >= far
     if not len(T): return None
     C = _mep_paper(drawer, v, C, K)
+    keep_ = mep_arch_noocc(drawer, v, K)
+    if keep_ is not None:
+        T, C, A, K = T[keep_], np.asarray(C)[keep_], np.asarray(A)[keep_], np.asarray(K)[keep_]
+        if not len(T): return None
     half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2); ctr = ((b[0][0] + b[0][1]) / 2, (b[1][0] + b[1][1]) / 2)
     eye = O + Zs * (float(((T - O) @ Zs).max()) + 10.0)
     sky_, lin_ = section_sky(drawer, vid)
