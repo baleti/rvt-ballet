@@ -143,6 +143,7 @@ def rebuild(dr_, f, v, prims, vd=None):
     r = f.rec(v['id']); fl = r['fields'] if r else {}
     cells = fl.get('m_visGridIntPntArr') or []
     if not cells: return prims
+    if os.environ.get('RVT_GCS_DEBUG'): import sys; print('GCSFL', v['id'], {k_: v_ for k_, v_ in fl.items() if isinstance(v_, (int, float, str, bool)) or v_ is None}, file=sys.stderr)
     E = f.eid
     per = max(int(fl.get('m_columnsPerRow') or 20), 1)
     sc = v.get('scale') or 100
