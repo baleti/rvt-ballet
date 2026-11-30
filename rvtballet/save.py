@@ -615,6 +615,7 @@ def _cfb_structure_bad(buf, ssz, nsec, nfat, dstart, ndif):
             st, sz = struct.unpack_from('<I', raw, 128 * i + 116)[0], struct.unpack_from('<Q', raw, 128 * i + 120)[0]
             if sz < 4096 and i != 0: continue
             if i == 0 and sz == 0: continue
+            if i == 0 and sz % 64: out.append(('CFB directory (root entry size is not a multiple of the 64-byte mini sector)', 0)); return out      # c6x-rvtwrite 183: root size 10240->10241 was ACCEPTED (2025/2026 scenes); 115 of 115 corpus files have a multiple of 64
             ch = chain(st)
             if ch is None or len(ch) * ssz < sz or (len(ch) - 1) * ssz >= sz or any(owner.setdefault(c, i) != i for c in ch):
                 out.append(('CFB FAT chain (stream %d)' % i, 0)); break

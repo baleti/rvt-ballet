@@ -15,9 +15,23 @@ def dup(i, j, k=512):
 for p1, p2 in ((10, 60), (30, 90), (50, 51)):
     i, j = int(n * p1 / 100) // 512 * 512, int(n * p2 / 100) // 512 * 512
     if b[i:i + 512] != b[j:j + 512]: cases += [('swap512@%d,%d' % (p1, p2), swap(i, j)), ('swap4k@%d,%d' % (p1, p2), swap(i, j, 4096)), ('dup512@%d<-%d' % (p1, p2), dup(i, j))]
+import struct
+shift = struct.unpack_from('<H', b, 0x1E)[0]; ssz = 1 << shift; dir0 = struct.unpack_from('<I', b, 0x30)[0]; fat0 = struct.unpack_from('<I', b, 0x4C)[0]; mini0 = struct.unpack_from('<I', b, 0x3C)[0]
+def flip(o, x=0x01):
+    a = bytearray(b); a[o] ^= x; return bytes(a)
+for nm, o in (('byteorder', 0x1C), ('sectorshift', 0x1E), ('nfat', 0x2C), ('dirstart', 0x30), ('cutoff', 0x38), ('minifatstart', 0x3C), ('difat0', 0x4C)): cases.append(('hdr-' + nm, flip(o)))
+for k in (0, 1, 2, 3):      # directory entries 0..3: name, type, start sector, size
+    base = (dir0 + 1) * ssz + k * 128
+    if base + 128 <= n: cases += [('dir%d-name' % k, flip(base)), ('dir%d-start' % k, flip(base + 0x74)), ('dir%d-size' % k, flip(base + 0x78))]
+fb = (fat0 + 1) * ssz
+for k in (0, 1, 5, 40): cases.append(('fat[%d]' % k, flip(fb + 4 * k)))
+a = bytearray(b); a[fb + 20:fb + 24], a[fb + 24:fb + 28] = b[fb + 24:fb + 28], b[fb + 20:fb + 24]
+if bytes(a) != b: cases.append(('fat-swap5,6', bytes(a)))
 for name, y in cases:
-    dest = os.path.join(_T, 'o.rvt')
+    dest = os.path.join(_T, 'o.rvt'); import signal, time; t0 = time.time(); signal.signal(signal.SIGALRM, lambda *a: (_ for _ in ()).throw(TimeoutError('HANG'))); signal.alarm(int(os.environ.get('CASE_TIMEOUT', '60')))
     try:
         save.save_as(ss, 'm', src, dest, new_bytes=y, manifest={'modified': []}); print('ESCAPE', name); bad += 1; os.remove(dest)
-    except Exception as e: print('refused', name, type(e).__name__)
+    except TimeoutError: print('HANG', name); bad += 1
+    except Exception as e: print('refused', name, type(e).__name__, '%.0fs' % (time.time() - t0), flush=True)
+    signal.alarm(0)
 print('ESCAPES', bad); shutil.rmtree(_T, ignore_errors=True); sys.exit(1 if bad else 0)
