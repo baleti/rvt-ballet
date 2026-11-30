@@ -282,6 +282,18 @@ def discipline_halftone(v, cid, cats):
     if v.get('discipline') not in _MEP_DISC or v.get('kind') not in ('plan', 'section') or os.environ.get('RVT_MEP_HALFTONE', '0') != '1': return False
     return cid in ARCH_STRUCT_CATS or (cats.get(cid) or {}).get('parent') in ARCH_STRUCT_CATS
 
+def mep_no_surfpat(v, cid, cats):
+    """True when a Mechanical / Electrical / Plumbing discipline SHADED plan or section skips the surface pattern of category cid:
+    the architectural / structural categories print as paper with edges only (rule 38, shaded3d._mep_paper). Revit 2023 PDF rme_basic
+    E101 'Power Riser - East' draws wall 576044's course lines halftone (grey 170) inside its raster at a 50 mm phase from ours; omitting
+    them: E101 P .867 -> .911, R .907 -> .901. RVT_MEP_NOSURFPAT=0 off"""
+    if os.environ.get('RVT_MEP_NOSURFPAT', '1') != '1' or os.environ.get('RVT_MEP_SHADE_PAPER', '1') != '1' or v.get('discipline') not in _MEP_DISC: return False
+    from . import shaded3d
+    if not (shaded3d.is_shaded_section(v) or shaded3d.is_shaded_plan(v)): return False
+    try: c = int(cid)
+    except Exception: return False
+    return c in ARCH_STRUCT_CATS or (cats.get(c) or {}).get('parent') in ARCH_STRUCT_CATS
+
 def _hatch_w(doc, scale):
     """fill-pattern (hatch) line width: Revit draws pattern lines with pen 1 of the model pen table at the view scale (private 1:20/1:50
     sections: 0.18 mm = 0.51 pt for every wall-layer hatch stroke, where pen 1 = 0.18 mm up to 1:50 and 0.1 mm at 1:100); RVT_HATCH_PEN1=0: fixed 0.1 mm"""
@@ -1575,18 +1587,10 @@ class ViewDrawer:
         # projected front-facing triangles, kept where the depth test says the face is visible (sample points of the hatch lines)
         if v['kind'] in ('section', '3d', 'plan') and scale <= 200:
             try:
-                # MEP-discipline shaded plans / sections (rule 38, shaded3d._mep_paper): the architectural / structural categories print as paper
-                # with edges only, and without their surface patterns (Revit 2023 PDF rme_basic E101 'Power Riser - East': no wall course lines,
-                # ours 17 lines at 150 mm on wall 576044). RVT_MEP_NOSURFPAT=0 off
-                from . import shaded3d as shaded3d_
-                mep_np_ = (os.environ.get('RVT_MEP_NOSURFPAT', '1') == '1' and os.environ.get('RVT_MEP_SHADE_PAPER', '1') == '1' and v.get('discipline') in _MEP_DISC
-                           and (shaded3d_.is_shaded_section(v) or shaded3d_.is_shaded_plan(v)))
+                # MEP-discipline shaded plans / sections: architectural / structural surface patterns skipped (mep_no_surfpat)
                 cats_ = self.doc['categories']
                 for eid, cid, T2, uvw, fid, gs, ov in clipped:
-                    if mep_np_:
-                        try: ci_ = int(cid)
-                        except Exception: ci_ = None
-                        if ci_ in ARCH_STRUCT_CATS or (cats_.get(ci_) or {}).get('parent') in ARCH_STRUCT_CATS: self.stats['mep_nosurfpat'] += 1; continue
+                    if mep_no_surfpat(v, cid, cats_): self.stats['mep_nosurfpat'] += 1; continue
                     if ov.get('_frs') is not None: self.surface_hatch(eid, cid, uvw, ov['_frs'], db, eps, scale, prims, ov)
             except Exception:
                 self.stats['surface_error'] += 1
