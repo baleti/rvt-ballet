@@ -2,7 +2,44 @@
 returns {element_id: comparable} (class + geometry bbox/confidence + solids hash). Heavy for big files: run the
 save verification for RVT on a worker host; for the small writer scenes it takes seconds."""
 from .envpath import env_dir
-import os, sys, tempfile, hashlib, json
+import os, sys, tempfile, hashlib, json, re
+
+MIRRORS = {}      # c4x-opusyears 221: sha256(file) -> name-mirror pairs, filled by the record pass of _elements (see mirror_pairs)
+
+
+def _mirror_from_recs(recs):
+    """{element id: [surrogate id, element name, surrogate name]} for every type (m_symbolInfo.m_name + m_partitionSurrogateId) or
+    family (m_name + m_surrogateId) whose surrogate record (FamSymSurrogate / FamilySurrogate) points back at it (m_elemId).
+    Revit renames both halves together (VM twins j208/j210/j213/j237), so a pair whose names agree in the source must still agree."""
+    nm, sur = {}, {}
+    for (eid, c), r in recs.items():
+        f = r.get('fields') or {}
+        if c in ('FamSymSurrogate', 'FamilySurrogate'):
+            m = re.search(r'EID\((\d+)\)', str(f.get('m_elemId')))
+            if m and isinstance(f.get('m_name'), str): sur[eid] = (int(m.group(1)), f['m_name'])
+            continue
+        si = f.get('m_symbolInfo'); n = si.get('obj', {}).get('m_name') if isinstance(si, dict) and isinstance(si.get('obj'), dict) else f.get('m_name')
+        if not isinstance(n, str): continue
+        for k in ('m_partitionSurrogateId', 'm_surrogateId'):
+            m = re.search(r'EID\((\d+)\)', str(f.get(k)))
+            if m: nm[eid] = (int(m.group(1)), n); break
+    return {a: [s, n, sur[s][1]] for a, (s, n) in nm.items() if s in sur and sur[s][0] == a}
+
+
+def mirror_pairs(buf, reader_dir=None):
+    """name-mirror pairs of a file (memoized by SHA-256; decoded on demand when the element snapshot came from the disk cache)"""
+    h = hashlib.sha256(buf).hexdigest()
+    if h in MIRRORS: return MIRRORS[h]
+    reader_dir = reader_dir or os.environ.get('SAVEGATE_RVT_READER') or os.path.expanduser('~/rvt-research')
+    if reader_dir not in sys.path: sys.path.insert(0, reader_dir)
+    import rvt_xcache
+    fd, p = tempfile.mkstemp(suffix='.rvt'); os.close(fd)
+    try:
+        with open(p, 'wb') as f: f.write(buf)
+        MIRRORS[h] = _mirror_from_recs(rvt_xcache.get_x_ro(p)['recs'])
+    finally: os.remove(p)
+    while len(MIRRORS) > 8: MIRRORS.pop(next(iter(MIRRORS)))
+    return MIRRORS[h]
 
 
 def _geom_one(a):
@@ -64,6 +101,8 @@ def _elements(buf, reader_dir=None, with_geometry=True, with_params=True, with_r
         if with_records:    # every decoded record field per element (text notes, tags and other classes without geometry or parameters)
             import rvt_xcache
             x = rvt_xcache.get_x_ro(p); acc = {}
+            MIRRORS[hashlib.sha256(buf).hexdigest()] = _mirror_from_recs(x['recs'])      # c4x-opusyears 221: same decode, no second pass
+            while len(MIRRORS) > 8: MIRRORS.pop(next(iter(MIRRORS)))
             for (eid, c), r in x['recs'].items():
                 acc.setdefault(eid, []).append((c, hashlib.sha1(repr(r.get('fields')).encode()).hexdigest()))
             for eid, lst in acc.items():

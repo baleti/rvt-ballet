@@ -1207,6 +1207,23 @@ class RvtAdapter:
         new = ub - ua
         return [('latest_ids', '%d id(s) in Global/Latest id-lists have no element record (e.g. %s)' % (len(new), sorted(i for _, i in new)[:3]))] if new else []
 
+    def _name_mirror_broken(self, bufs):
+        """c4x-opusyears 221 (WRITER-GOAL layer 5, mirror records): a family type and its FamSymSurrogate, and a loadable Family and its
+        FamilySurrogate, carry the same name, and Revit renames both together (VM strict twins j208/j210/j213/j237). The writer co-renames
+        them, but a raw new_bytes caller could rename one half; the declared-set compare would accept that. Refused: any pair whose names
+        agree in the source and disagree in the output. Pairs already different in the source are left alone (no false refusal)."""
+        try:
+            from .rvt_elements import mirror_pairs
+            pa, pb = mirror_pairs(bufs[0]), mirror_pairs(bufs[1])
+        except MemoryError: raise
+        except Exception as e: return [('name_mirror', 'the type/family name mirror check could not decode the files (%s): refused' % type(e).__name__)]
+        bad = []
+        for a, (sid, na, ns) in sorted(pa.items()):
+            q = pb.get(a)
+            if na == ns and q and q[0] == sid and q[1] != q[2]:
+                bad.append(('name_mirror', 'element %d is named %r but its surrogate %d is named %r (both were %r in the source); Revit renames both together, a half rename is refused' % (a, q[1], sid, q[2], na)))
+        return bad[:20]
+
     def _restored_unchanged(self, bufs):
         """c1x-opusadds 2026-11-23, WRITER-GOAL layer 1 PROVEN RULE: a Global/* stream whose stored bytes differ from the source while its
         decompressed content is identical (re-deflated / new post-trailer bytes only) is refused. Revit 2020 CorruptModel and 2022
@@ -1388,6 +1405,7 @@ class RvtAdapter:
         if len(bufs) == 2: pre = pre + self._restored_unchanged(bufs)
         if len(bufs) == 2: pre = pre + self._latest_future_ids(bufs)
         if len(bufs) == 2: pre = pre + self._lastpage_resized(bufs)
+        if len(bufs) == 2 and self.elements_fn: pre = pre + self._name_mirror_broken(bufs)      # c4x-opusyears 221
         if len(bufs) == 2 and manifest.get('modified') and not manifest.get('added') and not manifest.get('deleted') and 'Global/Latest' not in manifest.get('allow_changed_streams', ()):      # c7x-fam2020 11-14: modify-only edit never changes Global/Latest (byte-identical in 10 of 10 same-source real modify pairs); closes the +16 zero append that ECC and the gzip check cannot see (Revit 2021/2024 refuse it)
             try:
                 import cfb as _c
