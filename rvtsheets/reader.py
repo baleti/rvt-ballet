@@ -31,6 +31,17 @@ try: _memoise_get_x()
 except Exception: pass
 
 
+def trim():
+    """give freed heap back to the OS after a big transient load (gc + glibc malloc_trim): the reader's whole-file walks (element worksets,
+    parameters) leave hundreds of MB freed but resident; Snowdon Plumbing P100 render peaked 3.13 GB (killed at a 3 GB scope) and 2.79 GB with a
+    trim after the workset state (2.43 -> 1.93 GB). RVT_MALLOC_TRIM=0 off; a no-op where glibc is missing (Windows / macOS)"""
+    if os.environ.get('RVT_MALLOC_TRIM', '1') != '1': return False
+    import gc, ctypes
+    gc.collect()
+    try: ctypes.CDLL('libc.so.6').malloc_trim(0); return True
+    except Exception: return False
+
+
 class Rec(dict):
     """record fields with helpers; .id .cls"""
     __slots__ = ('id', 'cls')
@@ -129,7 +140,7 @@ class File:
 
     def params(self):
         m = self.__dict__.get('_params_memo')
-        if m is None: m = self._params_memo = self._params_load()           # the filters and the schedules both ask: one walk of the whole file (7 s on Structural)
+        if m is None: m = self._params_memo = self._params_load(); trim()   # the filters and the schedules both ask: one walk of the whole file (7 s on Structural)
         return m
 
     def _params_load(self):

@@ -448,6 +448,7 @@ class Visibility:
                 if hid_any or any(not w['default_visible'] for w in ws.values()):
                     self._wsx = ({int(e): w for e, w in W.element_worksets(self.dec.f.fn).items()}, {w['id']: g for g, w in ws.items()}, {g for g, w in ws.items() if not w['default_visible']})
             except Exception: self._wsx = None
+            from .reader import trim; trim()          # the worksets walk leaves ~0.5 GB freed but resident (Snowdon Plumbing P100)
         return self._wsx
 
     def workset_hidden(self, v, eid):
