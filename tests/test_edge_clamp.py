@@ -19,7 +19,8 @@ def test_edge_points_move_one_pixel_inside():
 
 def test_interior_and_left_top_unchanged():
     s = _svg(); s.edge_clamp()
-    assert s.P((0.0, 594 / FT_MM)) == (0.0, 0.0)
+    x, y = s.P((0.0, 594 / FT_MM))                             # top left corner: centre of pixel 0
+    assert abs(x - PX / 2) < 1e-9 and abs(y - PX / 2) < 1e-9
     x, y = s.P((420 / FT_MM, 300 / FT_MM))
     assert abs(x - 420) < 1e-9 and abs(y - 294) < 1e-9
 

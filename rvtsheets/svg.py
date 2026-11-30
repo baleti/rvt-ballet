@@ -199,7 +199,12 @@ class SVG:
 
     def P(self, p):
         x, y = (p[0] - self.x0) * FT_MM, (self.y1 - p[1]) * FT_MM
-        if self.edge: x = min(x, self.edge[0]) if x <= self.w + 0.01 else x; y = min(y, self.edge[1]) if y <= self.h + 0.01 else y
+        if self.edge:
+            h_ = 0.5 * 25.4 / 150                                       # top / left: a thin frame line ON the edge inks pixel 0 only faintly in our
+            if -0.01 <= x < h_: x = h_                                  # raster; Revit's image has it solid in row / column 0 (2020 Residential top border)
+            if -0.01 <= y < h_: y = h_
+            if self.edge[0] < x <= self.w + 0.01: x = self.edge[0]
+            if self.edge[1] < y <= self.h + 0.01: y = self.edge[1]
         return (x, y)
 
     def path_d(self, pts, close=False):
