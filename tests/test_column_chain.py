@@ -4,7 +4,7 @@ H = os.path.expanduser('~'); T = os.path.dirname(os.path.abspath(__file__)) + '/
 if not all(os.path.exists(W + n) for n in ('A.rvt', 'col.rvt')): print('skip'); sys.exit(0)
 d = tempfile.mkdtemp(); l, c = d + '/l.rvt', d + '/lc.rvt'
 subprocess.run([sys.executable, T + 'rvt_add_level_gen.py', W + 'A.rvt', l, 'chain test lvl', '150'], check=True, capture_output=True)
-subprocess.run([sys.executable, T + 'rvt_add_column_gen3.py', l, '606069', W + 'col.rvt', '1028040', '12', '13', c], check=True, capture_output=True, env=dict(os.environ, RVT_COLGEN3_ANYPOS='1'))      # id-structure test only; off-template positions are refused by default (stale companion geometry, VM 2026-11-28)
+subprocess.run([sys.executable, T + 'rvt_add_column_gen3.py', l, '606069', W + 'col.rvt', '1028040', '12', '13', c], check=True, capture_output=True, env=dict(os.environ, RVT_COLGEN3_ANYPOS='1', RVT_FRONT_NEW_OK='1'))      # id-structure test only; off-template positions are refused by default (stale companion geometry, VM 2026-11-28)
 sys.path[:0] = [H + '/rvt-research/write-lab', H + '/rvt-research']; os.environ['RVT_GEOM'] = '1'
 import rvt_geometry as G
 a, b = G.file_geometry_index(W + 'A.rvt'), G.file_geometry_index(c)
