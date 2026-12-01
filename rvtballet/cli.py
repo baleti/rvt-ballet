@@ -189,7 +189,7 @@ def main(argv=None):
     if argv and argv[0] == 'edit':
         from . import editcli
         def _say(*a):      # a dead stdout (closed pipe, /dev/full) must not turn a completed save into a failure or abort the run half way
-            try: print(*a, flush=True)      # flush now: a buffered line only fails at a LATER flush (multiprocessing flushes before each fork)
+            try: print(*[x.encode('utf-8', 'backslashreplace').decode('utf-8') if isinstance(x, str) else x for x in a], flush=True)      # flush now: a buffered line only fails at a LATER flush (multiprocessing flushes before each fork); lone surrogates echoed from user input are escaped, not fatal
             except OSError:      # the failed bytes stay in sys.stdout's buffer and every later flush raises again: multiprocessing flushes before each fork, so the in-place family census (fastquery workers) failed and the edit was REFUSED (c5x-opusupgrade 82); point stdout at /dev/null for the rest of the run
                 try:
                     dn = os.open(os.devnull, os.O_WRONLY); os.dup2(dn, 1); os.close(dn)
