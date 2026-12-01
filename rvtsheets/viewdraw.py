@@ -456,6 +456,15 @@ def _carry_runs(plain, styled, final):
     return lines
 
 
+def _fitstr(t, sty=None):
+    """the line text Revit measures when wrapping: a run of spaces between words counts as one space (2022 / 2023 rst_advanced S-3.0 note
+    '150mm  MAX. (TYP)': Revit prints both spaces and keeps 'MAX.' on the first line, 118.8 pt measured as is vs a 116.0 pt wrap width).
+    Unchanged with per-character styles (their indices) or RVT_WRAP_MULTISP=0 (old)"""
+    if sty is not None or os.environ.get('RVT_WRAP_MULTISP', '1') != '1': return t
+    import re as re_
+    return re_.sub(r'(?<=\S)  +(?=\S)', ' ', t)
+
+
 def wrap_text(txt, width, em, name, bold=False, break_words=False, italic=False, char_width=None, styles=None):
     """word-wrap a text note to its width (model feet; em = rendered font size in model feet); measured with the system font of the same name
     (Liberation Sans is metric-compatible with Arial), 0.5 em per character when no font is found. styles: per paragraph a list of per-character
@@ -490,7 +499,7 @@ def wrap_text(txt, width, em, name, bold=False, break_words=False, italic=False,
         for w in (para[len(lead):] if lead else para).split(' '):
             has = line.strip() != '' if lead else bool(line)
             t = (line + ' ' + w) if has else (line + w)
-            if has and wd(t) > width: out.append(line); line = w; cur[0] = pos
+            if has and wd(_fitstr(t, sty)) > width: out.append(line); line = w; cur[0] = pos
             else: line = t
             pos += len(w) + 1
             cw = char_width or width          # text notes: an over-wide word breaks against the full stored width, words wrap inside the margin
