@@ -2,7 +2,7 @@
 = exactly the bytes of the Revit 2026 VM-verified output (unl26e: Electrical Loaded->Unloaded, other links unchanged, no repair); reload restores the source bytes;
 2020 file, multi-partition link type, non-link element and non-bool value are refused. Needs the local sample files (skips otherwise)."""
 import os, sys, pytest
-A = os.path.expanduser('~/c2x-tmp/ip25/2026_55_Snowdon_Towers_Sample_Structural.rvt'); V = os.path.expanduser('~/c5x-link/w/unl26e_unload.rvt')
+A = next((p for p in (os.path.expanduser('~/c2x-tmp/ip25/2026_55_Snowdon_Towers_Sample_Structural.rvt'), '/srv/tank/archives/remote-host-scratch-2026-11-25/c2x-tmp/ip25/2026_55_Snowdon_Towers_Sample_Structural.rvt') if os.path.exists(p)), ''); V = os.path.expanduser('~/c5x-link/w/unl26e_unload.rvt')
 B = os.path.expanduser('~/rvt-samples/2020_1_HYPERLOOP_MASTER.rvt')
 pytestmark = pytest.mark.skipif(not all(os.path.exists(x) for x in (A, V, B)), reason='needs local samples')
 
