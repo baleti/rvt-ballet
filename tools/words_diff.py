@@ -118,11 +118,12 @@ def sheet_diff(ours_pdf, revit_pdf, sheet, cache=None, src=None):
     a = pymupdf.open(ours_pdf)[0]; b = pymupdf.open(revit_pdf)[0]
     A = pdf_strict.mask(a); B = pdf_strict.mask(b)
     wo_all = words_full(a); wr_all = words_full(b)
-    wo = [o for o in wo_all if ink(A, o[1], o[2])]; wr = [r for r in wr_all if ink(B, r[1], r[2])]
+    wo_i = [i for i, o in enumerate(wo_all) if ink(A, o[1], o[2])]; wo = [wo_all[i] for i in wo_i]; wr = [r for r in wr_all if ink(B, r[1], r[2])]
     hidden = [r for r in wr_all if not ink(B, r[1], r[2])]
-    used = set(); miss = []
+    used = set(); miss = []                       # used: indices into wo_all (classify looks at wo_all, so an ours word without ink reads 'ours_hidden')
     for r in wr:                                  # same greedy order as pdf_strict.meas, so hit counts equal the dashboard's
-        for i, o in enumerate(wo):
+        for i in wo_i:
+            o = wo_all[i]
             if i not in used and o[0] == r[0] and abs(r[1] - o[1]) < TOL and abs(r[2] - o[2]) < TOL: used.add(i); break
         else: miss.append(r)
     R = regions(sheet) if sheet else []; ids = svg_ids(cache, src, sheet['id']) if sheet else []
