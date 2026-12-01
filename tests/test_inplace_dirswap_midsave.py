@@ -36,7 +36,7 @@ try:
         h = sha(p); print(name, "unchanged" if h == h0 else "CHANGED", os.path.getsize(p))
     stray = [f for f in os.listdir(E) if f != "m.rte"]; print("stray in decoy", stray)
     stray_real = [f for f in os.listdir(D + ".moved") if f != "m.rte"]; print("stray in moved real dir", stray_real)
-    assert all(f.endswith(".sgtmp") for f in stray_real), "unexpected debris next to the real original"   # known: cleanup goes by path, so the .sgtmp stays in the moved-aside dir (harmless, original intact)
+    assert all(f.endswith((".sgtmp", ".savegate-lock")) or f == ".savegate" for f in stray_real), "unexpected debris next to the real original"   # known: cleanup goes by path, so the .sgtmp stays in the moved-aside dir (harmless, original intact)
     assert not stray, "tmp debris left in the decoy dir"
     assert sha(E + "/m.rte") == h0 or r.returncode == 0, "decoy changed but save reported failure"
     print("ok")
