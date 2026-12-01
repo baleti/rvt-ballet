@@ -1,4 +1,4 @@
-"""c1x-rvtadd item 245/249: portrait Revit floor template (Snowdon Electrical 2024 pair nf224b, 5x20). Default: REFUSED (span-arrow rule unjudged on a second rect).
+"""c1x-rvtadd item 245/249: portrait Revit floor template (Snowdon Electrical 2024 pair nf224b, 5x20). Default 2024: builds since the judge1 PASS on 8x30 (item 248); other years: REFUSED, rule unjudged.
 With RVT_FLOOR_PORTRAIT=1 the shorter-side rule + re-anchor make the identity check pass and an 8x30 floor builds, base untouched. Offline only, NOT a Revit verdict.
 Skips when the local pair is absent."""
 import os, subprocess, sys, hashlib, pytest
@@ -8,7 +8,7 @@ T = os.path.join(os.path.dirname(__file__), '..', 'tools', 'rvt_add_floor_gen.py
 def _run(out, env):
     return subprocess.run([sys.executable, T, BASE, TPL, str(out), '30', '40', '8', '30'], capture_output=True, text=True, timeout=1500, env={**os.environ, **env})
 @pytest.mark.skipif(not (os.path.exists(BASE) and os.path.exists(TPL)), reason='Revit pair nf224b not present')
-def test_portrait_default_refused_optin_builds(tmp_path):
+def test_portrait_env0_refused_optin_builds(tmp_path):
     h = hashlib.sha256(open(BASE, 'rb').read()).hexdigest()
     o1, o2 = tmp_path / 'a.rvt', tmp_path / 'b.rvt'
     r = _run(o1, {'RVT_FLOOR_PORTRAIT': '0'})
