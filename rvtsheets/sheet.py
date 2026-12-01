@@ -1,7 +1,7 @@
 """Stage 2: compose a sheet: title block (symbol saved graphics + static texts + labels with the sheet's parameter values) and viewports.
 Output: a 'drawing' dict {size:[w,h] ft, prims:[...]} in sheet feet coordinates, styles resolved (stroke mm, rgb, dash mm)."""
 import datetime
-import os
+import os, re
 import numpy as np
 from . import gfx
 from .decode import Decoder, color, FT_MM, SOLID_LINE
@@ -204,6 +204,16 @@ class SheetComposer:
             self._imp = bool(sc) and all(x in self.IMPERIAL for x in sc) and any(x in (48, 96, 24, 192) for x in sc)
         return self._imp
 
+    METRIC_STD = {1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 1250, 2000, 2500, 5000}
+
+    def viewscale_spaced(self, values):
+        """False when a metric project prints a non-standard scale: Revit's PDF writes standard scales with a leading space (' 1 : 50',
+        ' 1 : 100': VIEWSCALE_DX is that space) and a custom one without (2022 / 2023 rst_advanced S-1.0 '1 : 96' starts at the label origin, ours
+        was 3.7 pt right). RVT_VIEWSCALE_CUSTOM=0: always spaced (old)"""
+        if os.environ.get('RVT_VIEWSCALE_CUSTOM', '1') != '1': return True
+        m_ = re.fullmatch(r'1 : (\d+)', str(values.get('View Scale') or ''))
+        return not (m_ and not self.imperial() and int(m_.group(1)) not in self.METRIC_STD)
+
     def scale_text(self, scale):
         if self.imperial() and scale in self.IMPERIAL: return self.IMPERIAL[scale]
         return '1 : %d' % scale
@@ -221,7 +231,7 @@ class SheetComposer:
         sym = self.dec.titleblock_symbol(sid)
         for lab in (sym or {}).get('labels', []):
             parts = [(prm.get('prefix') or '') + str(values.get(prm.get('name'), prm.get('sample') or '')) + (prm.get('suffix') or '') for prm in lab.get('params') or []]
-            if any(prm.get('name') == 'View Scale' for prm in lab.get('params') or []) and VIEWSCALE_DX:      # Revit prints the viewport title scale label 3.6 pt right of its stored origin (Commercial A-00 and A-04 PDFs, every scale label)
+            if any(prm.get('name') == 'View Scale' for prm in lab.get('params') or []) and VIEWSCALE_DX and self.viewscale_spaced(values):      # Revit prints the viewport title scale label 3.6 pt right of its stored origin (Commercial A-00 and A-04 PDFs, every scale label)
                 lab = dict(lab, origin=[lab['origin'][0] + VIEWSCALE_DX] + list(lab['origin'][1:]))
             out += self._place(self._note_prim(lab, ' '.join(parts)), R, o, eid)
         return out
