@@ -1213,6 +1213,11 @@ class Markers:
         size = ((font or {}).get('size') or 3 / 32 * IN) * scale; name = (font or {}).get('name') or 'Arial'
         if dn:
             p0 = c[:2] + d * 1.4 * rad + np.array([0.0, 0.33 / 48 * scale])
+            if os.environ.get('RVT_ELEV_DNPOS', '1') == '1' and _is_2022_plus(self.f):
+                # Revit 2022 / 2023 PDF rst_advanced S-1.0, markers 2339 / 4789 / 4801 (arrows up / right / left, body radius 17.0 pt): the number
+                # is centred 1.244 body radii out along the arrow with no upward offset (we were 2.7 pt further out and 5.9 pt up). The 1.4 radii
+                # + 0.33 / 48 ft rule came from a Revit 2020 DXF, kept for older files. RVT_ELEV_DNPOS=0: the old rule for every file
+                p0 = c[:2] + d * 1.244 * rad
             out.append({'t': 'text', 'text': str(dn), 'origin': p0.tolist(), 'x': [1.0, 0.0], 'size': size, 'font': name, 'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
         vn_ = view_name_label(af, c, d, rad, (self.doc['views'].get(vid) or {}).get('name'))
         if vn_: out.append({'t': 'text', 'text': vn_[0], 'origin': vn_[1], 'x': vn_[2], 'size': size, 'font': name, 'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
@@ -1222,6 +1227,17 @@ class Markers:
                     org = np.asarray(lab['origin'], float)[:2] * scale + c[:2]
                     out.append({'t': 'text', 'text': str(sn), 'origin': org.tolist(), 'x': [1.0, 0.0], 'size': size, 'font': name, 'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
+
+
+def _is_2022_plus(f):
+    c = f.__dict__.get('_c1x_2022p')
+    if c is None:
+        try:
+            from .units import is_2022_plus
+            c = bool(is_2022_plus(f))
+        except Exception: c = False
+        f.__dict__['_c1x_2022p'] = c
+    return c
 
 
 def view_name_label(af, c, d, rad, vname):
