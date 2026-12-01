@@ -147,7 +147,7 @@ def class_order(f, view_fields):
 
 def load_classes(f, panel_id, order=None):
     """[(name, connected, demand)] (internal power units) of a panel: m_pDesignPropManager.m_LCLoadMap (classification id ->
-    (connected, demand)), names from ElectricalLoadClassification.m_name. Rows follow ORDER (the schedule view's m_elemArrLoadClassifications:
+    (demand, connected), RVT_PANEL_LCSWAP), names from ElectricalLoadClassification.m_name. Rows follow ORDER (the schedule view's m_elemArrLoadClassifications:
     Revit 2024 PDF E300-E307, every panel: 'HVAC', 'Lighting - Dwelling Unit', 'Other', 'Receptacle', 'Power', i.e. that list, not by
     name); classes missing from it come after, by name"""
     names = {r['id']: (r['fields'].get('m_name') or '') for r in f.recs('ElectricalLoadClassification')}
@@ -158,9 +158,13 @@ def load_classes(f, panel_id, order=None):
         elif isinstance(e, dict): key, val = e.get('first'), e.get('second')
         else: continue
         val = _u(val)
-        if isinstance(val, dict) and isinstance(_u(val.get('second')), dict): key, val = val.get('first'), _u(val.get('second'))      # (id, (id, (connected, demand)))
+        if isinstance(val, dict) and isinstance(_u(val.get('second')), dict): key, val = val.get('first'), _u(val.get('second'))      # (id, (id, (demand, connected)))
         try: con, dem = float(val.get('first') or 0), float(val.get('second') or 0)
         except (TypeError, ValueError, AttributeError): continue
+        if os.environ.get('RVT_PANEL_LCSWAP', '1') == '1':
+            # the stored pair is (demand, connected): Revit 2024 PDF E300-E307, every row whose values differ ('Lighting - Dwelling Unit' 4860 VA
+            # connected, 75.12 %, 3651 VA demand; 'Lighting - Exterior' 1300 VA, 125.00 %, 1625 VA). RVT_PANEL_LCSWAP=0: (connected, demand) (old)
+            con, dem = dem, con
         cid = f.eid(key)
         if cid in names: out.append((names[cid], con, dem, cid))
     rank = {c: i for i, c in enumerate(order or [])}
