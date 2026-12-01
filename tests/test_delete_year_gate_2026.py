@@ -1,4 +1,4 @@
-"""c3x-rvtdel: year gate on 2026 (Snowdon HVAC): a TextNote delete (whitelisted for 2024 only) must be refused with the year message; a FamilyInstance delete must NOT be refused by the year gate (any other refusal reason is fine)."""
+"""c3x-rvtdel: year gate on 2026 (Snowdon HVAC): a DBViewPlan delete (whitelisted for 2024 only) must be refused with the year message; a FamilyInstance delete must NOT be refused by the year gate (any other refusal reason is fine)."""
 import os, sys, tempfile, shutil
 _T = tempfile.mkdtemp(); os.environ.update(SAVEGATE_JOURNAL=_T+'/j', SAVEGATE_CACHE=_T+'/c', RVTBALLET_SNAPSHOT_CACHE=_T+'/snap', RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ENABLE_DELETE='1')
 os.environ.pop('RVTBALLET_DELETE_ANY', None)
@@ -11,7 +11,7 @@ if not os.path.exists(SRC) or not save.SaveSessions().available: print('skip'); 
 try:
     src = os.path.join(_T, 's.rvt'); shutil.copy(SRC, src); d = save.SaveSessions().doc('m', src); pr = rvt_params.params(src)
     pick = lambda c: [e for e, v in pr.items() if isinstance(v, dict) and v.get('class') == c][:1]
-    for c, must_year_refuse in (('TextNote', True), ('FamilyInstance', False), ('RoomTag', False)):
+    for c, must_year_refuse in (('DBViewPlan', True), ('TextNote', False), ('FamilyInstance', False), ('RoomTag', False)):
         ids = pick(c)
         if not ids: print('no', c); continue
         try: edit.apply_full(d.buf, [edit.validate_op({'op': 'delete', 'eid': ids[0]})]); msg = ''
