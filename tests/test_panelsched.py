@@ -70,7 +70,7 @@ def test_unit_text_power_and_current():
 def test_load_classes_from_panel_map_and_summary_cells():
     lc = [(566466, {'first': 566466, 'second': {'first': 20000 * VA, 'second': 20000 * VA}}),
           (566470, {'first': 566470, 'second': {'first': 0.0, 'second': 0.0}}),
-          (614220, {'first': 614220, 'second': {'first': 4140 * VA, 'second': 2070 * VA}})]
+          (614220, {'first': 614220, 'second': {'first': 2070 * VA, 'second': 4140 * VA}})]      # stored (demand, connected): RVT_PANEL_LCSWAP
     f = F2({1: {'fields': {'m_pDesignPropManager': {'m_LCLoadMap': lc}}}}, {566466: 'HVAC', 566470: 'Other', 614220: 'Receptacle'})
     cls = panelsched.load_classes(f, 1)
     assert [c[0] for c in cls] == ['HVAC', 'Other', 'Receptacle']
@@ -167,3 +167,25 @@ def test_vertical_merge_moves_bottom_rule(monkeypatch):
     monkeypatch.setenv('RVT_PANEL_VMERGE', '0')
     b = panelsched.cell_borders(F({}), rows)
     assert b[(1, 1)][1] is True
+
+
+def test_load_class_pair_is_demand_connected(monkeypatch):
+    # Revit 2024 PDF Snowdon E300: 'Receptacle 83700 VA 55.97% 46850 VA' (NEC 10 kVA + 50 %) from the stored pair (46850, 83700)
+    lc = [(5, {'first': 5, 'second': {'first': 46850 * VA, 'second': 83700 * VA}})]
+    f = F2({1: {'fields': {'m_pDesignPropManager': {'m_LCLoadMap': lc}}}}, {5: 'Receptacle'})
+    monkeypatch.delenv('RVT_PANEL_LCSWAP', raising=False)
+    (n, con, dem), = panelsched.load_classes(f, 1)
+    assert round(con / VA) == 83700 and round(dem / VA) == 46850
+    monkeypatch.setenv('RVT_PANEL_LCSWAP', '0')
+    (n, con, dem), = panelsched.load_classes(f, 1)
+    assert round(con / VA) == 46850
+
+
+def test_fit_cuts_at_the_cell_edge_without_space(monkeypatch):
+    # Revit 2024 PDF Snowdon E302 / E304, 205.2 pt cells, text size 9 (printed 9.5 pt Arial)
+    W = 205.2 / 864.0
+    monkeypatch.delenv('RVT_PANEL_FITEDGE', raising=False)
+    assert panelsched._fit('Lighting - Dwelling Unit Two Story Studio Unit-1 406-1', W, 9.0, "Arial", False) == 'Lighting - Dwelling Unit Two Story Studio Unit-...'
+    assert panelsched._fit('Lighting - Dwelling Unit Live/Work Loft Unit-1 405-1', W, 9.0, "Arial", False) == 'Lighting - Dwelling Unit Live/Work Loft Unit-1...'
+    monkeypatch.setenv('RVT_PANEL_FITEDGE', '0')
+    assert panelsched._fit('Lighting - Dwelling Unit Live/Work Loft Unit-1 405-1', W, 9.0, "Arial", False) == 'Lighting - Dwelling Unit Live/Work Loft Unit-1 ...'

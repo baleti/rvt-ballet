@@ -47,10 +47,14 @@ def _fit(txt, width_ft, size_pt, font, bold):
         if F is None: return txt
         k = size_pt * SIZE_K / 200.0            # _font is a 200 px face; width in points at the printed size
         wpt = lambda t: F.getlength(t) * k
-        avail = width_ft * 72 * 12 - 2 * 1.8
+        edge = os.environ.get('RVT_PANEL_FITEDGE', '1') == '1'
+        # Revit keeps only the left pad: the cut text may end at the cell's right line, and a space before the '...' is dropped (Revit 2024 PDF
+        # Snowdon E302 / E304, 205.2 pt cells: 'Lighting - Dwelling Unit Two Story Studio Unit-...' ends 0.2 pt inside the line, 'Live/Work Loft
+        # Unit-1...'; ours cut to 'Unit...' / 'Unit-1 ...'). RVT_PANEL_FITEDGE=0: 1.8 pt pad on both sides, space kept (old)
+        avail = width_ft * 72 * 12 - (2.2 if edge else 2 * 1.8)
         if wpt(txt) <= avail: return txt
         while txt and wpt(txt + '...') > avail: txt = txt[:-1]
-        return txt + '...'
+        return (txt.rstrip() if edge else txt) + '...'
     except Exception: return txt
 
 
@@ -147,7 +151,7 @@ def class_order(f, view_fields):
 
 def load_classes(f, panel_id, order=None):
     """[(name, connected, demand)] (internal power units) of a panel: m_pDesignPropManager.m_LCLoadMap (classification id ->
-    (connected, demand)), names from ElectricalLoadClassification.m_name. Rows follow ORDER (the schedule view's m_elemArrLoadClassifications:
+    (demand, connected), RVT_PANEL_LCSWAP), names from ElectricalLoadClassification.m_name. Rows follow ORDER (the schedule view's m_elemArrLoadClassifications:
     Revit 2024 PDF E300-E307, every panel: 'HVAC', 'Lighting - Dwelling Unit', 'Other', 'Receptacle', 'Power', i.e. that list, not by
     name); classes missing from it come after, by name"""
     names = {r['id']: (r['fields'].get('m_name') or '') for r in f.recs('ElectricalLoadClassification')}
@@ -158,9 +162,13 @@ def load_classes(f, panel_id, order=None):
         elif isinstance(e, dict): key, val = e.get('first'), e.get('second')
         else: continue
         val = _u(val)
-        if isinstance(val, dict) and isinstance(_u(val.get('second')), dict): key, val = val.get('first'), _u(val.get('second'))      # (id, (id, (connected, demand)))
+        if isinstance(val, dict) and isinstance(_u(val.get('second')), dict): key, val = val.get('first'), _u(val.get('second'))      # (id, (id, (demand, connected)))
         try: con, dem = float(val.get('first') or 0), float(val.get('second') or 0)
         except (TypeError, ValueError, AttributeError): continue
+        if os.environ.get('RVT_PANEL_LCSWAP', '1') == '1':
+            # the stored pair is (demand, connected): Revit 2024 PDF E300-E307, every row whose values differ ('Lighting - Dwelling Unit' 4860 VA
+            # connected, 75.12 %, 3651 VA demand; 'Lighting - Exterior' 1300 VA, 125.00 %, 1625 VA). RVT_PANEL_LCSWAP=0: (connected, demand) (old)
+            con, dem = dem, con
         cid = f.eid(key)
         if cid in names: out.append((names[cid], con, dem, cid))
     rank = {c: i for i, c in enumerate(order or [])}
