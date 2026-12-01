@@ -483,9 +483,14 @@ def wrap_text(txt, width, em, name, bold=False, break_words=False, italic=False,
         else: wd = wd0
         cur = [0]; pos = 0
         line = ''
-        for w in para.split(' '):
-            t = (line + ' ' + w) if line else w
-            if line and wd(t) > width: out.append(line); line = w; cur[0] = pos
+        # leading spaces of a paragraph are text: Revit measures and prints them (2022 / 2023 rst_basic S204 note '\\fs40  Spread footing
+        # (1177820) (F)': with its leading space the line is 263.4 pt > 260.4 pt stored width, so '(F)' wraps). RVT_WRAP_LEADSP=0: dropped (old)
+        lead = para[:len(para) - len(para.lstrip(' '))] if os.environ.get('RVT_WRAP_LEADSP', '1') == '1' else ''
+        line = lead; pos = len(lead)
+        for w in (para[len(lead):] if lead else para).split(' '):
+            has = line.strip() != '' if lead else bool(line)
+            t = (line + ' ' + w) if has else (line + w)
+            if has and wd(t) > width: out.append(line); line = w; cur[0] = pos
             else: line = t
             pos += len(w) + 1
             cw = char_width or width          # text notes: an over-wide word breaks against the full stored width, words wrap inside the margin
@@ -1058,7 +1063,7 @@ class ViewDrawer:
             if info['cls'] == 'Toposolid': toposolids.append((eid, cid, ov))
             anno = CAT_TYPES.get(cid) == 'Annotation' or CAT_TYPES.get((self.doc['categories'].get(cid) or {}).get('parent')) == 'Annotation'
             if anno and info['cls'] == 'FamilyInstance':
-                try: prims += self.tags.instance_labels(eid, O, Mv, res)
+                try: prims += self.tags.instance_labels(eid, O, Mv, res, legend=v['kind'] == 'legend')
                 except Exception: self.stats['label_error'] += 1
                 try:                                                      # leaders of generic annotations / keynote notes: anchor -> elbow -> end (Residential details 4 and 5 of sheet A-2)
                     for lo_ in (self.f.rec(eid)['fields'].get('m_leaders') or []):

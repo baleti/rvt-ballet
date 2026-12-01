@@ -10,6 +10,7 @@ import numpy as np
 from .reader import ob, path, INVALID, wref
 from .dimgeom import current_face, remeasured_value
 from . import units, spotplace
+from .visibility import dim_floor_z
 
 IN = 1 / 12.0
 
@@ -127,6 +128,40 @@ def suffix_sep(txt, tf):
 
 BASE_BOTTOM_EM = 0.225      # Arial bottom anchor (svg.BASE_OFF)
 
+
+
+def upright_angle(dv):
+    """paper angle of a 2D direction, folded into (-90, 90] deg so text reads left to right / bottom to top"""
+    ang = math.atan2(dv[1], dv[0])
+    while ang > math.pi / 2 + 1e-6: ang -= math.pi
+    while ang <= -math.pi / 2 + 1e-6: ang += math.pi
+    return 0.0 if abs(ang) < 1e-4 else ang
+
+
+def span_edge_angle(f, floor_id, Mv):
+    """upright paper angle of a floor's span direction edge (m_directionId in the floor's cells -> CurveElem line), or None"""
+    fr = f.rec(floor_id)
+    if not fr: return None
+    for c in (ob(fr['fields'].get('m_cellList')) or {}).get('m_cells') or []:
+        did = f.eid((ob(c) or {}).get('m_directionId'))
+        if did in (None, INVALID, -1): continue
+        cr = f.rec(did)
+        if not cr: return None
+        dv = path(ob(cr['fields'].get('m_pCurveDriver')) or {}, 'm_pCrv', 'm_dirVec')
+        if dv is None: return None
+        d2 = (np.asarray(Mv, float) @ np.asarray(dv, float))[:2]
+        return upright_angle(d2) if np.linalg.norm(d2) > 1e-6 else None
+    return None
+
+
+def join_label(parts, seps, empt=None):
+    """a tag label's parameter texts joined: separator k (line break or the stored number of spaces) goes before part k (Snowdon CW12\").
+    A parameter with no value is left out with its separator (2024 Snowdon Structural S600 detail tags 'Type Comments' (empty) + ' ' +
+    'Comments': Revit prints 'Stirrups per Schedule' at the label origin, ours had a leading space, 2.8 pt right); RVT_TAG_SKIPEMPTY=0: kept (old)"""
+    if empt and os.environ.get('RVT_TAG_SKIPEMPTY', '1') == '1' and any(empt) and not all(empt):
+        keep = [k for k in range(len(parts)) if not empt[k]]
+        parts = [parts[k] for k in keep]; seps = [seps[k] for k in keep]
+    return ''.join((seps[k] if k else '') + p for k, p in enumerate(parts))
 
 class Annotations:
     def __init__(self, drawer):
@@ -471,7 +506,7 @@ class Annotations:
         if not dl.get('m_origin'): return []
         vv_ = self.d.doc['views'].get(getattr(self.d, '_cur_vid', None)) or {}
         rg_ = vv_.get('range') or {}
-        if vv_.get('kind') == 'plan' and rg_.get('bottom') is not None and rg_.get('top') is not None and dl['m_origin'][2] < rg_['bottom'] - 0.5 and os.environ.get('RVT_DIMZ', '1') == '1':
+        if vv_.get('kind') == 'plan' and rg_.get('bottom') is not None and rg_.get('top') is not None and dl['m_origin'][2] < dim_floor_z(rg_) - 0.5 and os.environ.get('RVT_DIMZ', '1') == '1':
             self.d.stats['dim_below_range'] += 1; return []      # a dimension whose plane lies below the plan's view range (Residential first floor dim 382006 at z -8: not in Revit's collector)
         P = lambda p: ((np.asarray(p, float) - O) @ Mv.T)[:2]
         o = P(dl['m_origin']); d = (Mv @ np.asarray(dl['m_dirVec'], float))[:2]
@@ -657,6 +692,14 @@ def tag_of_link_room(f, tagged):
     except Exception: return False
     return bool(r) and r.get('class') == 'RvtLinkInstance'
 
+def _looks_along_z(drawer):
+    """the view looks along model z (plans, ceiling plans): model up is the view direction. In sections / elevations / detail views it lies in
+    the paper plane. Horizontal framing tags run along the beam only in the first (2022 / 2023 rst_basic S001 / S201 detail view tag
+    1457016, orientation 0: Revit prints it horizontal over a 45 deg brace; RVT_TAG_ALONG_PLANONLY)"""
+    up = getattr(drawer, '_up_view', None)
+    return up is None or abs(float(up[2])) > 0.9
+
+
 class Tags:
     """IndependentTag / RoomTag / SpaceTag / AreaTag: tag family symbol (saved graphics + labels) at the head position, paper size x scale,
     labels filled with the tagged element's parameter values (instance, then type)."""
@@ -700,7 +743,7 @@ class Tags:
             out[pid] = v
         return out
 
-    def instance_labels(self, eid, O, Mv, res=None):
+    def instance_labels(self, eid, O, Mv, res=None, legend=False):
         """labels of an annotation family instance (generic annotations, keynote symbols): symbol labels placed with the instance
         transform; values from the instance's m_pInstParams over the symbol's m_pParams (family params, by id) and built-in params"""
         from . import gfx
@@ -747,6 +790,10 @@ class Tags:
                 v = vals.get(prm.get('param'))
                 if v is None: v = ''
                 if isinstance(v, float): v = '%g' % v
+                if legend and v == '' and prm.get('sample') and os.environ.get('RVT_LEGEND_SAMPLE', '1') == '1':
+                    # a legend component (annotation symbol placed in a legend view) prints each label's sample text when the instance has no value:
+                    # 2022 / 2023 rst_advanced S-1.0 'Symbol Legend': view title '1' / 'View Name' / 'View Scale', rebar tag '1i' (Revit PDF); RVT_LEGEND_SAMPLE=0: empty (old)
+                    v = prm['sample']
                 parts.append((prm.get('prefix') or '') + label_str(v) + (prm.get('suffix') or ''))
             txt = ' '.join(parts).strip()
             if not txt: continue
@@ -901,7 +948,7 @@ class Tags:
             # tag orientation: 0 horizontal, 1 vertical, 2 model (rotation angle): Snowdon L2 column tags at 45 deg, beam tags at 90 deg
             if oc.get('m_orientation') == 1: ang = math.pi / 2
             elif oc.get('m_orientation') == 2 and not (r['class'] == 'BeamSystemTag' and os.environ.get('RVT_BST_MODEL', '1') == '1'): ang = float(oc.get('m_rotationAngle') or 0.0)
-            elif r['class'] == 'IndependentTag' and os.environ.get('RVT_TAG_ALONG', '1') == '1' and tagged not in (None, INVALID, -1) and ((self.d.vis.info.info.get(tagged) or {}).get('cat') == -2001320 or (os.environ.get('RVT_TAG_ALONG_PIPE', '1') == '1' and (self.d.vis.info.info.get(tagged) or {}).get('cat') == -2008044)):      # pipes: riser sections P300-P303 print vertical-pipe tags vertical (on: P300 words 260 -> 308, P303 230 -> 260; plans P100 / P101 unchanged)
+            elif r['class'] == 'IndependentTag' and os.environ.get('RVT_TAG_ALONG', '1') == '1' and (os.environ.get('RVT_TAG_ALONG_PLANONLY', '1') != '1' or _looks_along_z(self.d) or ((self.d.vis.info.info.get(tagged) or {}).get('cat') == -2008044 and os.environ.get('RVT_TAG_ALONG_PIPEALL', '1') == '1')) and tagged not in (None, INVALID, -1) and ((self.d.vis.info.info.get(tagged) or {}).get('cat') == -2001320 or (os.environ.get('RVT_TAG_ALONG_PIPE', '1') == '1' and (self.d.vis.info.info.get(tagged) or {}).get('cat') == -2008044)):      # pipes: riser sections P300-P303 print vertical-pipe tags vertical (on: P300 words 260 -> 308, P303 230 -> 260; plans P100 / P101 unchanged)
                 # horizontal-orientation tags of straight structural framing run along the beam, read upright (Snowdon L1 124186 vs Revit's DXF: beams along y 90 deg, along x 0 deg)
                 try:
                     cd_ = ob((self.f.rec(tagged)['fields'].get('m_pCurveDriver') or {})) or {}
@@ -911,6 +958,14 @@ class Tags:
                         while ang > math.pi / 2 + 1e-6: ang -= math.pi
                         while ang <= -math.pi / 2 + 1e-6: ang += math.pi
                         if abs(ang) < 1e-4: ang = 0.0
+                except Exception: pass
+            elif r['class'] == 'SpanDirectionSymbol' and os.environ.get('RVT_SPAN_ALONG', '1') == '1' and tagged not in (None, INVALID, -1):
+                # orientation 0 span direction symbol: Revit turns the whole symbol (arrows and text) to the floor's span direction edge
+                # (floor cell m_directionId -> CurveElem line), read upright (Snowdon Structural 2024 S107 deck 727212: edge along model y,
+                # Revit's text runs bottom to top; S104 decks at 66 deg). RVT_SPAN_ALONG=0: horizontal (old)
+                try:
+                    a_ = span_edge_angle(self.f, tagged, Mv)
+                    if a_ is not None: ang = a_
                 except Exception: pass
             elif r['class'] == 'BeamSystemTag' and os.environ.get('RVT_BST_DIR', '1') == '1':
                 # 'Beam System Tag Direction' (not stored on the tag): Revit runs the note perpendicular to the held beams (Snowdon Parapet 2 beams along x: text vertical 90 deg;
@@ -979,7 +1034,7 @@ class Tags:
             if bb is not None: anchor = ((np.asarray(bb[0], float) + np.asarray(bb[1], float)) / 2).tolist()
         except Exception: anchor = None
         for lab in (sym or {}).get('labels', []):
-            parts = []; seps = []
+            parts = []; seps = []; empt = []
             for prm in lab.get('params') or []:
                 nm = prm.get('name') or ''
                 v = raw.get(prm.get('param')) if isinstance(prm.get('param'), int) and prm.get('param') < 0 else None
@@ -1032,12 +1087,12 @@ class Tags:
                     else: v = '%g' % v
                 if os.environ.get('RVT_DBG_TAG') == 'empty' and v in ('', None): print('DBGEMPTY', repr(nm), prm.get('param'), tr and tr['class'], tsym, tagged, flush=True)
                 if os.environ.get('RVT_DBG_TAG') == str(eid): print('DBGTAG', repr(nm), prm.get('param'), repr(v), 'tagged', tagged, tr and tr['class'], flush=True); print('DBGTAG2 tsym', tsym, {a:b for a,b in vals.items() if 'ark' in str(a) or 'Type' in str(a) or 'Name' in str(a)}, {a:b for a,b in raw.items() if isinstance(b,str)}, {a:b for a,b in self.symbol_params(tsym).items() if isinstance(b,str)} if tsym not in (None,INVALID) else None, flush=True)
-                parts.append((prm.get('prefix') or '') + label_str(v) + (prm.get('suffix') or ''))
+                parts.append((prm.get('prefix') or '') + label_str(v) + (prm.get('suffix') or '')); empt.append(label_str(v) == '')
                 seps.append('\n' if prm.get('linebreak') else ' ' * int(prm.get('spaces') if prm.get('spaces') is not None else 1))
             tt = self.doc['text_types'].get(lab['type']) or {}
             font = self.doc['fonts'].get(tt.get('font')) or {}
             org = gfx.transform_pts([lab['origin']], R, o)[0]
-            txt_ = ''.join((seps[k_] if k_ else '') + pt_ for k_, pt_ in enumerate(parts))      # separators between label parameters: line break or the stored number of spaces (Snowdon CW12\")
+            txt_ = join_label(parts, seps, empt)      # separators between label parameters: line break or the stored number of spaces (Snowdon CW12\")
             if lab.get('width') and not lab.get('nowrap') and txt_:           # label width (paper): Revit wraps the label text at it (rst basic beam tags: '... CHS-Circular / Hollow / Sections ...')
                 from .viewdraw import wrap_text
                 txt_ = wrap_text(txt_, lab['width'] * scale, (font.get('size') or 0.0078) * scale / 0.72, font.get('name') or 'Arial', bool(tt.get('bold')), break_words=True)

@@ -27,7 +27,7 @@ def _par(a, b, tol=1e-3):
     return abs(abs(float(np.dot(a, b))) - 1.0) < tol
 
 
-def annotation_frame(R, view_dir):
+def annotation_frame(R, view_dir, nomirror=True):
     """frame of a nested annotation in a plan: Revit keeps it flat in the view plane (maintain annotation orientation). A face hosted fixture on
     a wall (family z horizontal, Snowdon E010 devices) puts the symbol's x along the family x and its y along the face normal, both projected
     into the view plane; a family already facing the view keeps its own frame."""
@@ -43,8 +43,19 @@ def annotation_frame(R, view_dir):
     # E201 / E301 'OS' switch labels: the projected family x gave a mirrored frame, text drawn 180 deg off, dx +-9; RVT_PRETAG_NOMIRROR)
     # (the view frame's Z = X x Y points at the viewer in plans; a reflected ceiling plan flips Z to -z with X, Y unchanged)
     t_ = -d if d[2] < -0.5 else d
-    if os.environ.get('RVT_PRETAG_NOMIRROR', '1') == '1' and float(np.cross(x, y) @ t_) < 0: x = -x
+    if nomirror and os.environ.get('RVT_PRETAG_NOMIRROR', '1') == '1' and float(np.cross(x, y) @ t_) < 0: x = -x
     return np.column_stack([x, y, np.cross(x, y)])
+
+
+def readable_text(p, view_dir):
+    """a text prim whose frame reads mirrored in the view (x cross y away from the viewer): x reversed about its box centre, so it reads
+    left to right with the same up and the same box"""
+    x = np.asarray(p.get('x') or [0, 0, 0], float); y = np.asarray(p.get('y') or [0, 0, 0], float); d = np.asarray(view_dir, float)
+    t_ = -d if d[2] < -0.5 else d
+    if p.get('origin') is None or not p.get('box') or float(np.cross(x, y) @ t_) >= 0: return p
+    w, h = p['box']; o = np.asarray(p['origin'], float)
+    q = dict(p); q['origin'] = (o + x * w).tolist(); q['x'] = (-x).tolist(); q['y'] = y.tolist()
+    return q
 
 
 class Walker:
@@ -347,7 +358,15 @@ class Walker:
         old_col, old_2d = self._col, self.is_2d
         self._col = col; self.is_2d = lambda e: True
         tmp = {'curves': [], 'solids': [], 'texts': [], 'fills': [], 'instances': []}
-        Ra = annotation_frame(R, self.ctx.dir) if os.environ.get('RVT_PRETAG_FLAT', '1') == '1' else np.asarray(R, float)
+        # Revit 2023+ keeps the mirrored frame of a face hosted symbol and turns its texts readable about their box centre; Revit 2022 un-mirrors
+        # the frame (2023 rme_basic E201 / E301: all 28 'OS' centres at the mirrored position, 9.03 pt from the 2022 ones = twice the box centre
+        # offset 4.51 pt; same stored data in both files). RVT_PRETAG_MIRROR_YEAR (default 2023, 0 off)
+        my = int(os.environ.get('RVT_PRETAG_MIRROR_YEAR', '2023'))
+        if my and not hasattr(self, '_file_year_'):
+            from .gcsched import file_year
+            self._file_year_ = file_year(getattr(self.f, 'fn', None) or '')
+        keep = bool(my) and (getattr(self, '_file_year_', None) or 0) >= my
+        Ra = annotation_frame(R, self.ctx.dir, nomirror=not keep) if os.environ.get('RVT_PRETAG_FLAT', '1') == '1' else np.asarray(R, float)
         try:
             for n in nodes: self.node(n, Ra * float(self.ctx.scale), o, 1, tmp, None, eid)
         finally: self._col, self.is_2d = old_col, old_2d
@@ -358,6 +377,7 @@ class Walker:
             for p in tmp['texts']:
                 if os.environ.get('RVT_PRETAG_DBG'): print('PRETAGTEXT', eid, repr(p.get('text')), p.get('flags'), p.get('tag'), flush=True)
                 if (p.get('text') or '').strip() in ('', '?'): continue
+                if keep: p = readable_text(p, self.ctx.dir)
                 p['pretag'] = True; out['texts'].append(p)
 
     def _colstack_restore(self, eid):

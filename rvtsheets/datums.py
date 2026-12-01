@@ -181,6 +181,8 @@ class Datums:
                 t_f = e.get('m_freeEnd') or e.get('m_freeEnd3d') or 0.0
                 if e.get('m_bubbleEnd') and e.get('m_freeEnd') and e.get('m_bubbleEnd3d') and e.get('m_freeEnd3d') and e['m_bubbleEnd'] < e['m_freeEnd'] and e['m_bubbleEnd3d'] > e['m_freeEnd3d']:
                     t_b, t_f = e['m_bubbleEnd3d'], e['m_freeEnd3d']           # 2D ends stored with the head on the left while the 3D ends put it on the right (Snowdon Facades 'Block 37 - Parapet': Revit's head is on the right)
+                # which ends are the view's own 2D ends (set per view) and which come from the 3D extents
+                b2d_ = bool(e.get('m_bubbleEnd')) and t_b == e.get('m_bubbleEnd'); f2d_ = bool(e.get('m_freeEnd')) and t_f == e.get('m_freeEnd')
                 if t_b or t_f:
                     Xr = Mv[0]
                     lvl_ext = (((o + Xr * t_b - O) @ Mv.T)[:2], ((o + Xr * t_f - O) @ Mv.T)[:2])
@@ -205,6 +207,13 @@ class Datums:
                         if not (min(uv_b[0], uv_f[0]) < ac3[0] and max(uv_b[0], uv_f[0]) > ac3[2]): ac3 = None
                     if ac3 is not None:
                         lo3, hi3 = max(min(uv_b[0], uv_f[0]), ac3[0]), min(max(uv_b[0], uv_f[0]), ac3[2])
+                        if os.environ.get('RVT_LEVEL_KEEP2D', '1') == '1':
+                            # an end stored as the view's own 2D end stays where it is; only ends taken from the 3D extents are clipped (2022 / 2023
+                            # rst_basic S206 West elevation: 'Top of Parapet' / 'Roof Level' / 'Level Lower' bubble ends 2D at u 84.19, free ends 3D:
+                            # Revit's line runs from the annotation crop edge -32.95 to 84.19, heads level with the other levels' heads)
+                            k_hi = b2d_ if right else f2d_; k_lo = f2d_ if right else b2d_
+                            if k_hi: hi3 = max(uv_b[0], uv_f[0])
+                            if k_lo: lo3 = min(uv_b[0], uv_f[0])
                         if hi3 > lo3:
                             yy = uv_b[1]; ends = (np.array([hi3, yy]), np.array([lo3, yy]))
                             uv_b, uv_f = (ends if right else ends[::-1])

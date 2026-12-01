@@ -30,13 +30,22 @@ def place(a, off, Mv, ang, dirx, scale, neg_enabled=True):
     # along the reversed text direction too, so the y term flips (our error -7.5 pt per ft of offset in y, constant -6.2 / +0.55 pt)
     fskew = (not rot) and 0.2 < abs(sa) < 0.9 and os.environ.get('RVT_SPOT_SKEW', '1') == '1'
     my = -1.0 if fskew else 1.0
-    b = np.asarray(a, dtype=float) + (
-        Mv @ np.array([
-            -(mx * ca * o0 - sa * off[1]),
-            my * sa * o0 + ca * off[1],
-            off[2],
-        ])
-    )[:2]
+    trot = os.environ.get('RVT_SPOT_TROT', '1')
+    # nearly horizontal text (not rot, not end-aligned, |sin| < 0.2): Revit's offset is the horizontal-case offset (-o0, off1) turned by the text
+    # angle; the mirrored form put 2024 Snowdon Structural S105 spot 873526 (3.7 deg) at (2 sa off1, 2 sa o0) = (-0.9, -2.5) pt predicted, (-1.0, -3.2)
+    # measured. RVT_SPOT_TROT=0: mirrored form (old); 2: also for the skewed range (tried: no word change on S104-S107)
+    tr_ = (not rot) and not endh and ((trot == '1' and abs(sa) < 0.2) or trot == '2')
+    if tr_:
+        fskew = False
+        b = np.asarray(a, dtype=float) + (Mv @ np.array([-ca * o0 - sa * off[1], -sa * o0 + ca * off[1], off[2]]))[:2]
+    else:
+        b = np.asarray(a, dtype=float) + (
+            Mv @ np.array([
+                -(mx * ca * o0 - sa * off[1]),
+                my * sa * o0 + ca * off[1],
+                off[2],
+            ])
+        )[:2]
     if neg:
         b += np.array([1, 0]) * (0.0115 * sc) + np.array([ca, sa]) * (-0.0034 * sc)
         if skew: b += np.array([-0.65, 1.8]) / 72 / 12 * sc        # page pt (x right, y down) -> view feet (y up)
@@ -46,10 +55,20 @@ def place(a, off, Mv, ang, dirx, scale, neg_enabled=True):
             b += np.array([ca, sa]) * (2.0 * off[0] - 34.1 / 864.0 * sc) + np.array([-sa, ca]) * (-22.0 / 864.0 * sc)
     elif rot:
         b += np.array([-0.003, -0.0085]) * sc
+        if os.environ.get('RVT_SPOT_ROTPOS_PDF', '1') == '1':
+            # rotated text with a positive offset y (not the neg branch): 2024/25/26 Snowdon Structural S102, 26 vertical spots (offset y +1.92 ft,
+            # along-text 1.62 .. 2.96 ft): Revit PDF prints the text 2.9 pt left of its reading direction's right side and 2.0 pt back along it,
+            # the same for every along-text offset (a constant, not offset-proportional); pdf_shift's perpendicular was fitted on the neg branch (S105)
+            b += np.array([ca, sa]) * (-2.0 / 864.0 * sc) + np.array([sa, -ca]) * (-2.9 / 864.0 * sc)
     elif endh and os.environ.get('RVT_SPOT_ENDH_PDF', '1') == '1':
         # end-aligned text on a beam running along -x: Revit 2024 PDF of Snowdon S107 (3 spots, offsets 0.35 / 0.94 / 2.48 ft) puts the text's
         # right end at anchor + offset - 0.0034 x scale, i.e. the along-text offset NOT mirrored; the constant absorbs pdf_shift (2.26 mm back)
-        b += (Mv @ np.array([2.0 * ca * o0, 0.0, 0.0]))[:2]          # x term -(ca o0) becomes +(ca o0)
+        if trot != '0' and os.environ.get('RVT_SPOT_TROT_ENDH', '1') == '1' and abs(sa) > 1e-6:
+            # rotated end-aligned text: the horizontal end-aligned offset (o0, off1) turned by the text angle (2024 Snowdon Structural S104
+            # spots 871751 / 871753 at 24.5 deg: the mirrored / skew-flipped form was off by (2 sa off1, -2 sa o0) = (0.69, 0.91) ft measured)
+            b = np.asarray(a, dtype=float) + (Mv @ np.array([ca * o0 - sa * off[1], sa * o0 + ca * off[1], off[2]]))[:2]
+        else:
+            b += (Mv @ np.array([2.0 * ca * o0, 0.0, 0.0]))[:2]          # x term -(ca o0) becomes +(ca o0)
         b += np.array([ca, sa]) * ((-0.0034 - 2.26 / 304.8) * sc)
     elif endh:
         b += np.array([ca, sa]) * (0.0197 * sc)
