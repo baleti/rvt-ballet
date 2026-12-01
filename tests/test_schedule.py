@@ -476,3 +476,15 @@ def test_two_line_grand_total_title_sits_midway(layout, modules, monkeypatch):
     off = y()
     pitch = (.01 / .72) * 1.15
     assert on - off == pytest.approx(pitch / 2)
+
+
+def test_gridless_heading_row_follows_heading_text(layout, monkeypatch):
+    # 2022 / 2023 rst_advanced S-3.0 title block revision schedule: gridless, 3/16in headings over 1/8in rows; Revit's heading row is
+    # 1.917 x the heading size (baseline 20.0 pt under the top), not the body row height (RVT_SCHED_GLHDR)
+    s, d, rows = layout
+    d.update(grid_lines=0, show_headers=True, show_title=False, body_h=.001)
+    d['fonts']['m_headerTextTypeId'] = (.015625, 'Arial', 0); d['fonts']['m_bodyTextTypeId'] = (.0104167, 'Arial', 0)
+    monkeypatch.delenv('RVT_SCHED_GLHDR', raising=False)
+    assert texts(s.prims(1, (0, 0)))[0]['origin'][1] == pytest.approx(-.015625 * 1.917 / 2)
+    monkeypatch.setenv('RVT_SCHED_GLHDR', '0')
+    assert texts(s.prims(1, (0, 0)))[0]['origin'][1] == pytest.approx(-.0104167 * 1.917 / 2)
