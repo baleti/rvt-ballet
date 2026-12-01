@@ -47,10 +47,14 @@ def _fit(txt, width_ft, size_pt, font, bold):
         if F is None: return txt
         k = size_pt * SIZE_K / 200.0            # _font is a 200 px face; width in points at the printed size
         wpt = lambda t: F.getlength(t) * k
-        avail = width_ft * 72 * 12 - 2 * 1.8
+        edge = os.environ.get('RVT_PANEL_FITEDGE', '1') == '1'
+        # Revit keeps only the left pad: the cut text may end at the cell's right line, and a space before the '...' is dropped (Revit 2024 PDF
+        # Snowdon E302 / E304, 205.2 pt cells: 'Lighting - Dwelling Unit Two Story Studio Unit-...' ends 0.2 pt inside the line, 'Live/Work Loft
+        # Unit-1...'; ours cut to 'Unit...' / 'Unit-1 ...'). RVT_PANEL_FITEDGE=0: 1.8 pt pad on both sides, space kept (old)
+        avail = width_ft * 72 * 12 - (2.2 if edge else 2 * 1.8)
         if wpt(txt) <= avail: return txt
         while txt and wpt(txt + '...') > avail: txt = txt[:-1]
-        return txt + '...'
+        return (txt.rstrip() if edge else txt) + '...'
     except Exception: return txt
 
 

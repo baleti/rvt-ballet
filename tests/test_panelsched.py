@@ -179,3 +179,13 @@ def test_load_class_pair_is_demand_connected(monkeypatch):
     monkeypatch.setenv('RVT_PANEL_LCSWAP', '0')
     (n, con, dem), = panelsched.load_classes(f, 1)
     assert round(con / VA) == 46850
+
+
+def test_fit_cuts_at_the_cell_edge_without_space(monkeypatch):
+    # Revit 2024 PDF Snowdon E302 / E304, 205.2 pt cells, text size 9 (printed 9.5 pt Arial)
+    W = 205.2 / 864.0
+    monkeypatch.delenv('RVT_PANEL_FITEDGE', raising=False)
+    assert panelsched._fit('Lighting - Dwelling Unit Two Story Studio Unit-1 406-1', W, 9.0, "Arial", False) == 'Lighting - Dwelling Unit Two Story Studio Unit-...'
+    assert panelsched._fit('Lighting - Dwelling Unit Live/Work Loft Unit-1 405-1', W, 9.0, "Arial", False) == 'Lighting - Dwelling Unit Live/Work Loft Unit-1...'
+    monkeypatch.setenv('RVT_PANEL_FITEDGE', '0')
+    assert panelsched._fit('Lighting - Dwelling Unit Live/Work Loft Unit-1 405-1', W, 9.0, "Arial", False) == 'Lighting - Dwelling Unit Live/Work Loft Unit-1 ...'
