@@ -642,6 +642,12 @@ class Schedules:
         if d.get('grid_lines') == 0: hb = max(hb, d['fonts']['m_bodyTextTypeId'][0] * (1.917 if os.environ.get('RVT_SCHED_GL', '1') == '1' else 1.2 * 0.72 * 1.8))   # gridless lists: rows follow the larger text
         elif os.environ.get('RVT_SCHED_FIT', '1') == '1': hb = max(hb, d['fonts']['m_bodyTextTypeId'][0] * (row_pitch(d['fonts']['m_bodyTextTypeId'][1]) if (self.old_em(d) or os.environ.get('RVT_SCHED_P', 'new') == 'new') else 1.597 * self.em_k(d)))      # Door Schedule PDF: body pitch 4.565 mm = 1.917 x 3/32in, header rows 6.09 mm = 1.917 x 1/8in, Sheet List 12.17 mm = 1.917 x 1/4in   # Revit's rows follow the text (2020 Window Schedule export: pitch 0.0199 ft vs stored 0.0139)
         hh = hb
+        if d.get('grid_lines') == 0 and d['show_headers'] and os.environ.get('RVT_SCHED_GLHDR', '1') == '1':
+            # a gridless heading row follows its own (larger) text like gridless rows follow theirs: 2022 / 2023 rst_advanced S-3.0 title block
+            # revision schedule, headings 3/16in over 1/8in rows: Revit PDF baseline 20.0 pt under the schedule top (row 1.917 x 13.5 pt), the body
+            # row height put it at 16.0. RVT_SCHED_GLHDR=0: heading row = body row (old)
+            hs_ = d['fonts']['m_headerTextTypeId'][0] or 0.0
+            hh = max(hb, hs_ * (1.917 if os.environ.get('RVT_SCHED_GL', '1') == '1' else 1.2 * 0.72 * 1.8))
         if d.get('grid_lines') != 0 and os.environ.get('RVT_SCHED_FIT', '1') == '1' and os.environ.get('RVT_SCHED_HDR', '1') == '1':
             bs_, hs_ = d['fonts']['m_bodyTextTypeId'][0], d['fonts']['m_headerTextTypeId'][0]
             if bs_ and hs_ and hs_ > bs_: hh = hb * hs_ / bs_      # heading rows follow the (larger) heading text like the body rows follow theirs (Commercial Door Schedule PDF: 2 x 6.09 mm heading rows vs 4.57 mm body rows)
