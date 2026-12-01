@@ -13,6 +13,8 @@ sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 @pytest.mark.parametrize('src,eid', CASES)
 def test_link_instance_move_offline(src, eid):
     src = os.path.expanduser(src)
+    if not os.path.exists(src):
+        src = src.replace(os.path.expanduser('~/'), '/srv/tank/archives/remote-host-scratch-2026-11-25/')   # remote-host archive
     if not os.path.exists(src): pytest.skip('sample absent')
     d = tempfile.mkdtemp()
     try:
