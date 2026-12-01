@@ -13,10 +13,12 @@ async def run(orig):
     T = aiohttp.ClientTimeout(total=None); res = {}
     async with TestClient(TestServer(server.make_app(models))) as c:
         await c.get('/api/m/m/saveinfo', timeout=T)
-        e = await c.post('/api/m/m/edit', json={'op': 'move', 'eid': int(sys.argv[2]), 'dx': float(sys.argv[3]), 'dy': float(sys.argv[4]), 'dz': float(sys.argv[5])}, timeout=T); res['edit'] = e.status
+        e = await c.post('/api/m/m/edit', json=({'op': 'rotate', 'eid': int(sys.argv[2]), 'deg': float(os.environ['ROT_DEG'])} if os.environ.get('ROT_DEG') else {'op': 'move', 'eid': int(sys.argv[2]), 'dx': float(sys.argv[3]), 'dy': float(sys.argv[4]), 'dz': float(sys.argv[5])}), timeout=T); res['edit'] = e.status
         r = await c.post('/api/m/m/save', json={}, timeout=T); res['save'] = r.status; res['body'] = (await r.text())[:300]
         res['identical'] = sha(src) == h0
         kd = os.environ.get('KEEP')
         if kd: os.makedirs(kd, exist_ok=True); shutil.copy(src, kd + '/moved.rvt'); shutil.copy(orig, kd + '/orig.rvt'); json.dump(json.loads(await r.text()) if r.status == 200 else {}, open(kd + '/save.json', 'w'))
+        if os.environ.get('RESTORE') and r.status == 200:
+            rr = await c.post('/api/m/m/restore', json={'n': 0, 'confirm': True}, timeout=T); res['restore_status'] = rr.status; res['restored_identical'] = sha(src) == h0
     print(res, 'MOVED-FILE-DIFFERS' if not res['identical'] else 'UNCHANGED')
 asyncio.run(run(sys.argv[1]))
