@@ -839,7 +839,24 @@ def _pending(ss, mid, d, new_bytes, manifest, light=False):
         if rc is None or rc:
             raise LayoutChanged('Revit %s: this edit makes a record grow past the partition member size limit, so the writer would re-cut %s; Revit %s acceptance of re-cut members is not proven yet (Revit VM), the file was not touched and nothing was written. Use a shorter value.'
                                 % (d.version, ('%d member boundaries in %s' % (len(rc[0][1]), rc[0][0])) if rc else 'members (the layout check could not run)', d.version))
+    elif str(getattr(d, 'version', '')) in ('2024', '2025', '2026') and os.environ.get('RVTBALLET_PRE2024_RECUT') != '1':
+        # c4x-rvtwrite2 item 145: a long value on 2025 Facades re-cut a partition (member count 116 -> 117) and only the gate's raw 'verify_failed' text refused it; say it plainly, before the gate
+        rc = member_recuts(d.buf, r[0])
+        cnt = [x for x in (rc or []) if x[1] and x[1][0] >= 0 and _member_count_changed(d.buf, r[0], x[0])]
+        if cnt:
+            raise LayoutChanged('Revit %s: this edit makes a record grow past the partition member size limit, so the writer would add a member to %s; adding members is not proven safe in Revit %s yet, the file was not touched and nothing was written. Use a shorter value.' % (d.version, cnt[0][0], d.version))
     return r
+
+
+def _member_count_changed(src_bytes, out_bytes, stream):
+    try:
+        from .edit import WL
+        if WL not in sys.path: sys.path.insert(0, WL)
+        import cfb, rvtw, wlpart
+        a = cfb.CFB(src_bytes).streams()[stream].data; b = cfb.CFB(out_bytes).streams()[stream].data
+        return len(wlpart.Partition(rvtw.Stream(a)).mem) != len(wlpart.Partition(rvtw.Stream(b)).mem)
+    except Exception:
+        return False
 
 
 # Revit years whose member RE-CUTS are allowed by default (c4x-opusyears 2026-11-23). EMPTY until a year has >= 3 Autodesk files VM-green with re-cut
