@@ -29,6 +29,11 @@ def row_partitions(path):
                     if eid in trip: where.setdefault(eid,pn)
                     break
     return trip,where
+def inplace_guard(pt,p):
+    """in-place insertion must not land in a member that is a piece of a record Revit cut mid-record (frame code 5/6/7): its hs/record walk are meaningless and cascade() would refuse late (Facades 2024 member 19)"""
+    k,_=pt.locate(p); f=pt.mem[k].get('f1',4)
+    if f in (5,6,7): raise AssertionError('in-place insert refused: joined offset %d lies in member %d, a piece of a record cut mid-record (frame code %d); nothing written'%(p,k,f))
+
 class Gen:
     def __init__(self, seed, part=None):
         self.e=wledit.Editor(seed); e=self.e; self.W=e.m.IDW; W=self.W
@@ -181,13 +186,16 @@ class Gen:
     def commit(self, dst, templ_row=None):
         e=self.e; pt=self.pt; W=self.W; bj=self.bj; hs=self.hs
         n=len(self.new)
+        if n and not int(os.environ.get('HDR_SKIP') or 0) and not os.environ.get('RVT_FRONT_NEW_OK'):      # c4x-rvtdiff 387: see frontnew.py (VM 374/384: skip 0 on a base with its own front elements mispairs bounding boxes silently)
+            import frontnew; _fn=frontnew.front_new_count(bj,W)
+            if _fn: raise ValueError('REFUSED: the base already has %d new element(s) at the front of its header chain (Revit-made edits or an earlier writer add); a front insert would be paired with the wrong records by Revit (bounding boxes mispaired in the VM); nothing written. Lab override RVT_FRONT_NEW_OK=1' % _fn)
         if n==0:
             for off,fn in sorted(list(getattr(self,'edits',[])),key=lambda x:-x[0]): fn()
             if getattr(self,'deleted',None): self._finish_delete()
             e.save(dst); return
-        _EMPTY=(b'\xff'*8+b'\0'*8)+(b'\xff'*8+b'\x01\0\0\0'+b'\0'*8)*2
-        if bytes(bj)==_EMPTY and W==8:      # c3x-opusdiag 2026-11-23 experiment: EMPTY partition stub (Revit 2025 Electrical /34 = header-chain,
-            q_rec=12; q_item=32             # record-chain and item-zone terminators only): records go before the record terminator, items before the item terminator
+        _EMPTY=(b'\xff'*W+b'\0'*8)+(b'\xff'*W+b'\x01\0\0\0'+b'\0'*8)*2      # W=4 (2020-2023): 44 B, Revit 2023 empty /57 of rst_basic (c3x-opusdiag 2026-11-30)
+        if bytes(bj)==_EMPTY:               # c3x-opusdiag 2026-11-23 experiment: EMPTY partition stub (Revit 2025 Electrical /34 = header-chain,
+            q_rec=W+4; q_item=2*W+16        # record-chain and item-zone terminators only): records go before the record terminator, items before the item terminator
         else:
             p=-4
             while True:
@@ -197,7 +205,7 @@ class Gen:
             q_rec=p          # A of the first element record: the ElementHeader chain ends here
         _o=pt.offs()
         for _k,_m in enumerate(pt.mem): _m['hs']=self.hsh if _o[_k+1]<=q_rec+4 else self.hs
-        if bytes(bj)!=_EMPTY or W!=8:
+        if bytes(bj)!=_EMPTY:
             _pat=bytes.fromhex('02000000')+struct.pack('<H',e.m.sch.by['SerializedDummy']+12); _ids=set(e.m.ids); _j=-1; sit0=None
             while True:      # first serialized dummy item (same rule as a full scan, via bytes.find)
                 _j=bj.find(_pat,_j+1)

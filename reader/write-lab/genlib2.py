@@ -111,7 +111,7 @@ def _snap(v):
 def _fitval(ft,fn,co,W,D):
     """c1x-rvtadd item 245 (opt-in RVT_FLOOR_PORTRAIT=1, hypothesis from ONE Revit portrait floor 5x20, not VM-judged on a second rect): in a portrait floor (W<D) Revit sizes the span arrow
     from the SHORTER side s=min(W,D) where the landscape fit (made on W>=D floors) has D. 'D' with |coef|~1 is the true boundary and stays; coef~0.5+-0.02 is half extent plus a small s term; other 'D' coefs and 'xsd' use s."""
-    if os.environ.get('RVT_FLOOR_PORTRAIT',('1' if YEAR==2024 else '0'))!='1' or W>=D: return sum(c*ft[f] for f,c in zip(fn,co))
+    if os.environ.get('RVT_FLOOR_PORTRAIT',('1' if YEAR in (2024,2025) else '0'))!='1' or W>=D: return sum(c*ft[f] for f,c in zip(fn,co))
     s=min(W,D); v=0.0
     for f,c in zip(fn,co):
         if f=='D':

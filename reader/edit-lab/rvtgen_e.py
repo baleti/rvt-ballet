@@ -3,6 +3,9 @@ Seed = a Revit-saved file that already contains ONE element of the wanted kind (
 import sys,struct,os,zlib; sys.path.insert(0,os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'write-lab'))
 os.environ.setdefault('RVT_GEOM','1')
 import wledit,wlrec,rvtw,cfb,wlpart
+def inplace_guard(pt,p):      # c4x-rvtdiff 370 (copy of write-lab rvtgen.inplace_guard)
+    k,_=pt.locate(p); f=pt.mem[k].get('f1',4)
+    if f in (5,6,7): raise AssertionError('in-place insert refused: joined offset %d lies in member %d, a piece of a record cut mid-record (frame code %d); nothing written'%(p,k,f))
 
 _tr0=wledit.Editor.trace
 def _trace_part(self,eid,which=0):
@@ -171,6 +174,9 @@ class Gen:
     def commit(self, dst, templ_row=None):
         e=self.e; pt=self.pt; W=self.W; bj=self.bj; hs=self.hs
         n=len(self.new)
+        if n and not int(os.environ.get('HDR_SKIP') or 0) and not os.environ.get('RVT_FRONT_NEW_OK'):      # c4x-rvtdiff 387: see frontnew.py (VM 374/384: skip 0 on a base with its own front elements mispairs bounding boxes silently)
+            import frontnew; _fn=frontnew.front_new_count(bj,W)
+            if _fn: raise ValueError('REFUSED: the base already has %d new element(s) at the front of its header chain (Revit-made edits or an earlier writer add); a front insert would be paired with the wrong records by Revit (bounding boxes mispaired in the VM); nothing written. Lab override RVT_FRONT_NEW_OK=1' % _fn)
         if n==0:
             for off,fn in sorted(list(getattr(self,'edits',[])),key=lambda x:-x[0]): fn()
             if getattr(self,'deleted',None): self._finish_delete()
@@ -230,7 +236,7 @@ class Gen:
                 if _j<0: break
                 if int.from_bytes(bj[_j-(W+4):_j-4],'little') in _rest: raise ValueError('REFUSED: an item of a skipped element lies after the insert point; nothing written')
             q_item=p-4
-        _ins=(lambda p,d: pt.replace(p,0,d)) if os.environ.get('RVTGEN_INPLACE') else pt.insert_at      # c4x-rvtdiff EXPERIMENT: insert into the existing member, cascade() carries overflow (Revit layout); default unchanged
+        _ins=(lambda p,d: (inplace_guard(pt,p),pt.replace(p,0,d))[1]) if os.environ.get('RVTGEN_INPLACE') else pt.insert_at      # c4x-rvtdiff 370: refuse early when the target member is a piece of a record cut mid-record      # c4x-rvtdiff EXPERIMENT: insert into the existing member, cascade() carries overflow (Revit layout); default unchanged
         ops=[(q_item+4,lambda: _ins(q_item+4,items)),(ins,lambda: _ins(ins,recs)),(hpos,lambda: _ins(hpos,hdrs))]+list(getattr(self,'edits',[]))
         for off,fn in sorted(ops,key=lambda x:-x[0]): fn()
         pt.hdr_dn=n-len(getattr(self,'deleted',[]) or [])

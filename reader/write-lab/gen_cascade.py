@@ -154,7 +154,7 @@ def family_members(seed,gv,fam,pn,skip):
     """ids in partition pn whose Element.m_famId == fam (candidates: records containing the 8-byte id, then the decoded field); refuses
     when a record OUTSIDE pn and the newest element partition carries fam as m_famId (layout not seen in a Revit twin)"""
     import vcheck, gen_fill_rules as R
-    P=vcheck._parts(seed); pb=struct.pack('<q',fam); out=[]
+    P=vcheck._parts(seed); pb=fam.to_bytes(getattr(gv,'W',8),'little',signed=True); out=[]   # c3x-opusdiag 11-30: W=4 ids in 2020-2023
     newest=R.newest_element_partition(seed)
     for q,d in P.items():
         for i,b in d['rec'].items():

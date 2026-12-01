@@ -569,10 +569,21 @@ class Edit:
         _io=[struct.unpack_from('<3d',T['rec'],o) for n,o,e,v in T['log'] if n=='FamilyInstance.m_instOrigin' and e-o==24]; _tr=[struct.unpack_from('<3d',T['rec'],o) for n,o,e,v in T['log'] if n=='Trf.m_or' and e-o==24]
         _hw=self._wall_host_dir(T)      # c4x-rvtdiff 2026-11-15: Revit-made door move (house3 301609) leaves FamilyInstance.m_instOrigin at 18.0 while Trf.m_or goes 18.0 -> 18.5; the two were EQUAL before (host wall starts at the origin) so the 'differs' test below misses it: any instance hosted on a straight wall keeps m_instOrigin
         _hosted=bool(_io and _tr and max(abs(a-b) for a,b in zip(_io[0],_tr[0]))>1e-6) and os.environ.get('RVTEDIT_MOVE_INSTORIGIN')!='1' or (_hw is not None and os.environ.get('RVTEDIT_MOVE_INSTORIGIN')!='1')      # c4x-rvtdiff 2026-11-15: hosted instances (windows/doors) store m_instOrigin=(0,0,0) (host-relative) while Trf.m_or is the world position; adding the world delta to m_instOrigin made the two fields disagree. Move Trf.m_or only
+        _hv=[v for n,o,e,v in T['log'] if n=='InsertableInst.m_hostId']; _hm0=__import__('re').search(r'(\d+)',str(_hv[0])) if _hv else None      # c5x-rvtmatrix 2026-11-21: ESCAPE guard
+        if _hosted and (_hm0 is None or _noid(int(_hm0.group(1)))) and _hw is None and os.environ.get('RVTEDIT_MOVE_UNHOSTED_SPLIT')!='1':      # unhosted (m_hostId -1): m_instOrigin differs from Trf.m_or only by a level offset; move BOTH fields so they stay consistent (old-writer HRU oracle, both moved, opened clean in Revit; moving only Trf.m_or was accepted by the gate and left them disagreeing)
+            _hosted=False
         for n,o,e,v in T['log']:
             if n in ('FamilyInstance.m_instOrigin','Trf.m_or') and e-o==24:
                 if _hosted and n=='FamilyInstance.m_instOrigin': continue
+                if n=='FamilyInstance.m_instOrigin' and any(_n2=='GLine.m_origin' and _e2-_o2==24 for _n2,_o2,_e2,_v2 in T['log']) and struct.unpack_from('<3d',T['rec'],o)==(0.0,0.0,0.0) and os.environ.get('RVTEDIT_MOVE_GLINE')!='0':      # c4x-rvtdiff 2026-11-22: Revit-made move of line-based Facades 976108 leaves the zero m_instOrigin at (0,0,0) (only Trf.m_or and GLine.m_origin move); plain instances with a zero m_instOrigin (Electrical 1391399, Plumbing 1523674/1706267) DO get it shifted
+                    continue
                 x,y,z=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x+dx,y+dy,z+dz); nr+=1
+        if T['cls']=='FamilyInstance' and any(n=='PointOnFaceDriver.m_xyz' for n,o,e,v in T['log']) and os.environ.get('RVTEDIT_MOVE_FACEHOSTED')!='1':      # c4x-rvtdiff 2026-11-22: Revit-made +1 ft x move of face-hosted Electrical 2024 1462403 also FLIPS FamilyInstance.m_zAxis (0,0,1)->(0,0,-1) besides Trf.m_or and PointOnFaceDriver.m_xyz; the writer would not flip it and no Revit verdict covers face-hosted moves, so refuse
+            raise NotImplementedError('move of face-hosted instance refused: Revit also rewrites FamilyInstance.m_zAxis (flip seen on Electrical 2024 1462403) which the writer does not reproduce (RVTEDIT_MOVE_FACEHOSTED=1 to force)')
+        if T['cls']=='FamilyInstance' and os.environ.get('RVTEDIT_MOVE_GLINE')!='0':      # c4x-rvtdiff 2026-11-22: Revit-made move of line-based Facades 2024 instance 976108 also shifts its own GLine.m_origin by the delta (q312 BASE->AFTER); the writer moved only Trf.m_or and left the location line stale
+            for n,o,e,v in T['log']:
+                if n=='GLine.m_origin' and e-o==24:
+                    x,y,z=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x+dx,y+dy,z+dz); nr+=1
         _hp=[(o,e) for n,o,e,v in T['log'] if n=='InsertableInst.m_hostParam' and e-o==8]; _hid=[v for n,o,e,v in T['log'] if n=='InsertableInst.m_hostId']
         import re as _re; _hm=_re.search(r'(\d+)',str(_hid[0])) if _hid else None; _h0=int(_hm.group(1)) if _hm else None
         _hostmoved=_h0 is not None and _h0 in self.__dict__.get('_moved_eids',set())      # c1x-rvtmove 2026-11-16: Revit-made move of host wall 593220 keeps the hosted window's m_hostParam unchanged (distance along the host from its start; both moved); skip the shift when the host was moved earlier in the same session (give the wall op first)
@@ -661,6 +672,42 @@ class Edit:
         pt=g.pt; old=T['item']
         g.edits=getattr(g,'edits',[])+[(start,lambda: rvtgen_e._spans(pt,start,old,item))]
         return dict(hdr=cnt[0],rec=cnt[1],item=cnt[2])
+    def resize_wall_end(self,eid,dlen):
+        """c1x-rvtmove 2026-11-30: extend the end of an ISOLATED straight wall running along +x by dlen ft (witnessed 2025 only; rule in rvtballet.wallresize)."""
+        import struct,genlib,sys
+        sys.path.insert(0,os.path.expanduser('~/src/rvt-viewer')); from rvtballet.wallresize import resize_wall_end as _rw
+        self._chk(eid); g=self.g
+        if eid in self.__dict__.setdefault('_moved_eids',set()): raise RuntimeError('element %d already edited in this session'%eid)
+        T=g.template(eid)
+        if T['cls']!='SWall': raise NotImplementedError('resize: not a wall')
+        z=g.locate(eid)['zone']; assert len(z)==1; T['item']=bytes(g.bj[z[0][0]+4:z[0][0]+z[0][1]])
+        Lr={n:(o,e) for n,o,e,_ in T['log']}; hl={n:(o,e) for n,o,e,_ in T['hlog']}
+        ep=struct.unpack_from('<2d',T['rec'],Lr['GCurve.m_endParams'][0]); org=struct.unpack_from('<3d',T['rec'],Lr['GLine.m_origin'][0]); dv=struct.unpack_from('<3d',T['rec'],Lr['GLine.m_dirVec'][0])
+        if abs(dv[0]-1)<1e-12 and dv[1]==0 and dv[2]==0 and ep[0]==0: ax=0      # +x (witnessed 2025 x2)
+        elif abs(dv[1]-1)<1e-12 and dv[0]==0 and dv[2]==0 and ep[0]==0: ax=1      # +y (witnessed 2025, c1xwy)
+        else: raise NotImplementedError('resize refused: only walls along +x or +y starting at param 0 are witnessed')
+        bb=struct.unpack_from('<6d',T['hdr'],hl['Outline.m_minmax'][0]); L=ep[1]; endx=org[ax]+L; h=bb[5]-bb[2]
+        if abs(bb[3+ax]-endx)>1e-9: raise NotImplementedError('resize refused: outline max is not the wall end')
+        if any(c in ('FamilyInstance','LinearDimString') for c in (g.e.trace(i)[2]['class'] for i in self.dependents(eid))): raise NotImplementedError('resize refused: dependents')
+        if self.joined_walls(eid): raise NotImplementedError('resize refused: wall is joined')
+        rec,item=_rw(bytes(T['rec']),bytes(T['item']),L,endx,dlen,h)
+        pairs=[(endx,endx+dlen)]; hdr=bytes(T['hdr']); o=struct.pack('<d',endx)
+        if hdr.count(o)<1: raise NotImplementedError('resize refused: header outline end not found')
+        hdr=hdr.replace(o,struct.pack('<d',endx+dlen)); W=self.g.W if hasattr(self.g,'W') else 4
+        item=genlib.restamp(bytes(genlib.rekey_item(bytearray(item),T,hdr)),W)
+        self.__dict__['_moved_eids'].add(eid)
+        i0=g.e.trace(eid)[1]; ed=[]; a,b=T['rec'],rec; k=0
+        while k<len(a):
+            if a[k]!=b[k]:
+                j=k
+                while j<len(a) and (a[j]!=b[j] or (j+1<len(a) and a[j+1]!=b[j+1])): j+=1
+                ed.append((i0+k,j-k,bytes(b[k:j]))); k=j
+            else: k+=1
+        self._rec_edit(eid,ed); g.replace_existing(eid,hdr=hdr)
+        start=g.bj.find(T['item']); assert start>=0
+        import rvtgen_e; pt=g.pt; old=T['item']
+        g.edits=getattr(g,'edits',[])+[(start,lambda: rvtgen_e._spans(pt,start,old,item))]
+        return dict(rec=len(ed),item=sum(1 for x,y in zip(old,item) if x!=y))
     def _rotated(self,T,deg,cx=None,cy=None):
         """(hdr,rec,item) of template T rotated by deg about the vertical axis through (cx,cy) (default: its instance origin). Points (triples inside the cached
         outline) rotate about the axis, unit-vector triples (normals/directions) rotate about the origin, RefDir and Trf.m_3x3 rotate, the outline is
@@ -752,6 +799,8 @@ class Edit:
             _oc,_own=self._generated_owner(T,eid); _mv.discard(eid); raise NotImplementedError('rotate of %d refused: generated by %s %d (balusters/posts follow their railing; RVTEDIT_MOVE_GENERATED=1 to force)'%(eid,_oc,_own))
         elif os.environ.get('RVTEDIT_ROTATE_CURVEDRIVEN')!='1' and any(l[1]=='FamInstCurveDriver.m_setbacks' for l in g.e.trace(eid)[3]):      # c4x-rvtdiff 2026-11-15: the writer rotated only Trf/RefDir of a beam, leaving its location curve and derived symbol stale (same reason as the move guard)
             _mv.discard(eid); raise NotImplementedError('rotate of curve-driven family instance %d (beam/brace) refused: writer would rotate only the transform and leave the location curve stale (RVTEDIT_ROTATE_CURVEDRIVEN=1 to force)'%eid)
+        elif T['cls']=='FamilyInstance' and os.environ.get('RVTEDIT_ROTATE_LINEBASED')!='1' and any(l[1]=='GLine.m_origin' for l in g.e.trace(eid)[3]):      # c4x-rvtdiff 2026-11-22: a line-based instance (Facades 2024 976108) carries its own GLine location line, which Revit moves with it (q312); no Revit-made rotate of one exists and the writer would rotate only the transform and leave the line stale
+            _mv.discard(eid); raise NotImplementedError('rotate of line-based family instance %d refused: its GLine location line would stay stale (no Revit-made rotate witness; RVTEDIT_ROTATE_LINEBASED=1 to force)'%eid)
         else: hdr,rec,item=self._rotated(T,deg)
         if len(rec)==len(T['rec']):      # same length: merge into the record editor like move (a whole-record replace here raced the other edits of the record, e.g. a parameter insertion, at the same key and truncated it)
             i0=g.e.trace(eid)[1]; ed=[]; a,b=T['rec'],rec; k=0
@@ -1039,9 +1088,9 @@ class Edit:
             for _o in range(len(hd)-3):
                 if struct.unpack_from('<I',hd,_o)[0]==_te: struct.pack_into('<I',hd,_o,_ne); _n+=1
             hd=bytes(hd); assert _n==11, 'header episode stamps found: %d'%_n
-        if year==2026 and not os.environ.get('NOHDRPAR'):      # ElementParents lists carried the template project's ids (level 355 does not exist here). Revit-made 2026 wall: deletion [0, type, cover, level, self]; regenOnly [1, GStyle 30]; appearance [30, type, level]
+        if (year==2026 or (year==2024 and (os.environ.get('RVT_HDRPAR_2024') or os.environ.get('RVTGEN_INPLACE')))) and not os.environ.get('NOHDRPAR'):      # c4x-rvtdiff 360/361: 2024 in-place layout derives header parents (VM PASS Structural + Electrical Revit-saved bases); non-in-place 2024 path unchanged      # ElementParents lists carried the template project's ids (level 355 does not exist here). Revit-made 2026 wall: deletion [0, type, cover, level, self]; regenOnly [1, GStyle 30]; appearance [30, type, level]
             _hl={n:(o,z) for n,o,z,_ in tw['hlog']}; hd=bytearray(hd); _q=lambda *v: struct.pack('<I',len(v))+b''.join(struct.pack('<Q',x) for x in v)
-            _c=_cov if False else self._cover_type_id()
+            _c=None if year==2024 else self._cover_type_id()
             # c3x-opusjudge 2026-11-23: DERIVE the parent lists for THIS project (the hard-coded 0 / GStyle 30 came from the rosetta
             # project: on Site 2026 the deletion parent 0 does not exist and Revit 2026 silently dropped the wall; 30 is the Level there).
             # Revit's own Site 2026 wall: deletion = sorted{level, created phase, type, cover type} + self; regenOnly = [wall GStyle];
@@ -1054,7 +1103,7 @@ class Edit:
                 _ap=[(o,z,v) for n,o,z,v in _lw['hlog'] if n=='ElementParents.m_appearanceParents']
                 _gs=set(self._idl(_lw['hdr'],*_ap[0]) if _ap else [])-set(_e(_lwr.get('Element.m_assocLevelId','')))-set(_e(_lwr.get('VWall.m_WallAttributesId','')))
                 if len(_gs)!=1: raise RuntimeError('add_wall: cannot derive the wall GStyle from like-wall %d appearance parents (%r); refused'%(like_wall,sorted(_gs)))
-                _gs=_gs.pop(); _dl=sorted({level_id,phase_id,type_id,_c})
+                _gs=_gs.pop(); _dl=sorted({level_id,phase_id,type_id} if year==2024 else {level_id,phase_id,type_id,_c})      # 2024 template header holds 3 parents + self (36 B): same length, cover type not in it
                 _miss=[x for x in _dl+[_gs] if x not in _ids]
                 if _miss: raise RuntimeError('add_wall: header parent id(s) %r are not elements of this file (Revit deletes a child with a missing deletion parent); refused'%_miss)
                 _par=(('ElementParents.m_deletion',_q(*(_dl+[nid]))),('ElementParents.m_regenOnly',_q(_gs)),('ElementParents.m_appearanceParents',_q(*sorted({level_id,_gs,type_id}))))
