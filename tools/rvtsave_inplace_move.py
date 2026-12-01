@@ -13,7 +13,7 @@ async def run(orig):
     T = aiohttp.ClientTimeout(total=None); res = {}
     async with TestClient(TestServer(server.make_app(models))) as c:
         await c.get('/api/m/m/saveinfo', timeout=T)
-        e = await c.post('/api/m/m/edit', json=({'op': 'rotate', 'eid': int(sys.argv[2]), 'deg': float(os.environ['ROT_DEG'])} if os.environ.get('ROT_DEG') else {'op': 'move', 'eid': int(sys.argv[2]), 'dx': float(sys.argv[3]), 'dy': float(sys.argv[4]), 'dz': float(sys.argv[5])}), timeout=T); res['edit'] = e.status
+        e = await c.post('/api/m/m/edit', json=({'op': 'rotate', 'eid': int(sys.argv[2]), 'deg': float(os.environ['ROT_DEG'])} if os.environ.get('ROT_DEG') else {'op': 'move', 'eid': int(sys.argv[2]), 'dx': float(sys.argv[3]), 'dy': float(sys.argv[4]), 'dz': float(sys.argv[5])}), timeout=T); res['edit'] = e.status; res['edit_body'] = (await e.text())[:300] if e.status != 200 else ''
         r = await c.post('/api/m/m/save', json={}, timeout=T); res['save'] = r.status; res['body'] = (await r.text())[:300]
         res['identical'] = sha(src) == h0
         kd = os.environ.get('KEEP')
