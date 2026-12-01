@@ -192,6 +192,12 @@ def group_rows(out, d, nf):
     line) and the grand total row (m_showGrandTotal / Title / Count: 'Grand total: 37'). out: [(eid, sort keys, cells)] sorted."""
     if os.environ.get('RVT_SCHED_GROUPS', '1') != '1': return [r[2] for r in out]
     gf = (d.get('gflags') or [0])[0] if d.get('gflags') else 0
+    # the grouped field need not be the first sort field (2024 Snowdon Site G100 'Sheet Index': sort Sheet Sort, Sheet Group (flags 2),
+    # Sheet Number; Revit prints 'General' / 'Architectural' headers): group on the first flagged field, a new group whenever it or an outer
+    # sort key changes (RVT_SCHED_GROUPANY=0: first field only)
+    gi = 0
+    if not gf and os.environ.get('RVT_SCHED_GROUPANY', '1') == '1':
+        gi = next((i for i, g in enumerate(d.get('gflags') or []) if g), 0); gf = (d.get('gflags') or [0])[gi] if d.get('gflags') else 0
     rows = []
     # fields with 'Calculate totals' (m_displayType 1) print their group's sum in the footer row under their own column, with the column's
     # unit and decimals (Revit 2024 PDF Snowdon HVAC M002 Space Schedule 'Parking: 6 .. 0 SF', Electrical E010 'Commercial Tenant: 8 .. 332664 VA')
@@ -213,10 +219,11 @@ def group_rows(out, d, nf):
         if gf & 32: b = Row([''] * nf); b.kind = 'blank'; rows.append(b)
     cur = None; n = 0; title = ''
     for eid, sk, cells in out:
-        key = sk[0][0] if sk else None
-        if gf and cur is not None and key != cur: footer(title, n); n = 0; grp.clear()
-        if gf and (cur is None or key != cur):
-            cur = key
+        key = sk[gi][0] if len(sk) > gi else None
+        brk = tuple(k[0] for k in sk[:gi + 1])
+        if gf and cur is not None and brk != cur: footer(title, n); n = 0; grp.clear()
+        if gf and (cur is None or brk != cur):
+            cur = brk
             # blank values group under an empty title (Revit 2024 PDF Snowdon E010: ': 3', not '0: 3'); numbers print as numbers
             if key and key[2]: title = str(key[2])
             elif key and (key[0] == 0 or os.environ.get('RVT_SCHED_BLANKTITLE', '1') != '1'): title = '%g' % key[1]
@@ -388,7 +395,24 @@ class Schedules:
                     v = ((r or {'fields': {}})['fields'].get(SHEET_FIELDS[fd['param']]))
                     if v not in (None, ''): return str(v)
                 return str((sh.get('params') or {}).get(n, ''))
-            return [[cell(sh, fd) for fd in d['fields']] for sh in sheets]
+            if not d.get('sort') or os.environ.get('RVT_SCHED_SHEETSORT', '1') != '1':
+                return [[cell(sh, fd) for fd in d['fields']] for sh in sheets]
+            # the schedule's own sort / group fields, the sheet number order underneath (2024 Snowdon Site G100 'Sheet Index' sorted by the
+            # shared 'Sheet Sort' then grouped by 'Sheet Group': 'General' G001 G100, 'Architectural' A101; was flat number order A101 G001 G100)
+            af = d.get('all_fields') or []; fi = d.get('field_ids') or []; out = []
+            for sh in sheets:
+                sid = sh.get('id'); p = (self.params().get(sid) or {}).get('params') or {}; sk = []
+                for fid, order in d['sort']:
+                    if fid in fi: fid = fi.index(fid)
+                    fd = af[fid] if isinstance(fid, int) and 0 <= fid < len(af) else None
+                    n = fd and (fd.get('pname') or fd.get('heading'))
+                    v = cell(sh, fd) if n in ('Sheet Number', 'Number', 'Sheet Name', 'Name') else (self.value(sid, fd, p) if fd else None)
+                    k = (0, float(v), '') if isinstance(v, (int, float)) and not isinstance(v, bool) else (1, 0.0, str(v or ''))
+                    sk.append((k, order))
+                out.append((sid, sk, [cell(sh, fd) for fd in d['fields']]))
+            for i in reversed(range(len(d['sort']))):
+                out.sort(key=lambda r: r[1][i][0], reverse=bool(out and out[0][1][i][1]))
+            return group_rows(out, d, len(d['fields']))
         for eid, e in self.sc_vis_info().items():
             if e['cat'] != cat or (e['owner'] not in (INVALID,) and cat != ANNOTATION_SYMBOLS): continue      # generic annotations (help icons) are view-owned but still listed
             if bool(e['type']) == bool(d['instance']): continue
