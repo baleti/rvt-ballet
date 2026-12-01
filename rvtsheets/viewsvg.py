@@ -210,7 +210,7 @@ def text_svg(p, tx, scale):
     from .decode import FT_MM
     x, y = tx(*p['origin'][:2])
     from .svg import EM, LINE_PITCH, line_pitch, revit_pt, first_baseline, rtf_first, box_slack
-    size_mm = revit_pt((p.get('size') or 0.01) * FT_MM / scale * EM, p.get('font'))
+    size_mm = revit_pt((p.get('size') or 0.01) * FT_MM / scale * EM, p.get('font'), p.get('pt_exact'))
     ang = -math.degrees(math.atan2(p['x'][1], p['x'][0])) if p.get('x') else 0.0
     if 85 < abs(ang) < 95 or ang < -95 or ang > 95:
         pass
