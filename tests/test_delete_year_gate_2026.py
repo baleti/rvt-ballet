@@ -11,7 +11,7 @@ if not os.path.exists(SRC) or not save.SaveSessions().available: print('skip'); 
 try:
     src = os.path.join(_T, 's.rvt'); shutil.copy(SRC, src); d = save.SaveSessions().doc('m', src); pr = rvt_params.params(src)
     pick = lambda c: [e for e, v in pr.items() if isinstance(v, dict) and v.get('class') == c][:1]
-    for c, must_year_refuse in (('TextNote', True), ('FamilyInstance', False)):
+    for c, must_year_refuse in (('TextNote', True), ('FamilyInstance', False), ('RoomTag', False)):
         ids = pick(c)
         if not ids: print('no', c); continue
         try: edit.apply_full(d.buf, [edit.validate_op({'op': 'delete', 'eid': ids[0]})]); msg = ''
