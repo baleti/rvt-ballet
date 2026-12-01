@@ -28,6 +28,13 @@ new = [i for i in new if i not in _warn]; _gone -= _warn
 if _gone: raise AssertionError('BASE is not the template project: %d base ids missing from template (e.g. %s)' % (len(_gone), sorted(_gone)[:3]))
 if len(new) != 8: raise AssertionError('template has %d extra elements, expected 8%s' % (len(new), ' (TEMPLATE must be a Revit-saved copy of BASE with exactly one floor added; a chained add, or BASE passed as TEMPLATE, is not supported)' if not new else ''))
 FT = genlib2.FloorTpl(G2, new)
+# c1x-rvtadd item 251: orientation guard. The Floor item layout (1 byte shift landscape, 2/4 bytes portrait) and the span-arrow size (shorter side) depend on whether W<D, and the fit is anchored
+# to ONE template. A requested rect of the other orientation than the template floor (landscape template + portrait rect, or the reverse) was built and would read a wrong floor in Revit
+# (the Area 0 class of item 224): refuse it, nothing written.
+_thl = {x[0]: x for x in FT.T['fl']['hlog']}
+_tmm = struct.unpack_from('<6d', FT.T['fl']['hdr'], _thl['Outline.m_minmax'][1])
+if ((_tmm[3] - _tmm[0]) < (_tmm[4] - _tmm[1])) != (W < D):
+    raise SystemExit('REFUSED: the template floor is %s but the requested floor is %s; the floor layout and span arrow depend on the orientation, so use a Revit-made template of the same orientation (W>=D landscape, W<D portrait); nothing written' % ('portrait' if (_tmm[3] - _tmm[0]) < (_tmm[4] - _tmm[1]) else 'landscape', 'portrait' if W < D else 'landscape'))
 if _y != '2024':      # fitted offsets are only valid on blobs of the length they were fitted on
     _fit = genlib2._floorfit()
     _bad = [(r + '.' + k, len(FT.T[r][k]), _fit[r + '.' + k].get('len')) for r in genlib2.FLOOR_ROLES for k in ('hdr', 'rec', 'item') if _fit.get(r + '.' + k, {}).get('len') not in (None, len(FT.T[r][k]))]
