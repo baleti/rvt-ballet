@@ -317,10 +317,12 @@ def draft_surfpat_skip_3d(pat, view_kind, year=None):
     return pat.get('target', 0) == 0 and view_kind == '3d'
 
 
-def coarse_no_surfpat(v, ov):
-    """RVT_SURFPAT_COARSE (default on): a section shown at COARSE detail prints no material surface patterns
-    (2022 rst_basic S202: same wall patterned in a fine section, blank in a coarse one; ab21 S202 P .908 -> .920, 0 sheets down)."""
+def coarse_no_surfpat(v, ov, viewer_cls=None):
+    """RVT_SURFPAT_COARSE (default on): a SECTION shown at COARSE detail prints no material surface patterns
+    (2022 rst_basic S202: same wall patterned in a fine section, blank in a coarse one; ab21 S202 P .908 -> .920, 0 sheets down).
+    Elevations (viewer = InteriorElevArrow) keep them: 2020 Residential A-4 coarse elevations print the brick pattern (R .953 with, .663 without)."""
     if os.environ.get('RVT_SURFPAT_COARSE', '1') != '1': return False
+    if viewer_cls == 'InteriorElevArrow' and os.environ.get('RVT_SURFPAT_COARSE_ELEV', '0') != '1': return False
     return v.get('kind') == 'section' and (ov.get('detail_level') or v.get('detail_level') or 2) == 1
 
 
@@ -567,6 +569,17 @@ def usage_gs(gs, detail, doc):
 
 
 class ViewDrawer:
+    def _viewer_cls(self, v):
+        """class of the view's viewer element (Section / InteriorElevArrow / ...), None when unknown"""
+        vid_ = v.get('viewer')
+        if vid_ is None: return None
+        try:
+            c = (self.vis.info.info.get(vid_) or {}).get('cls')
+            if c: return c
+            r = self.f.rec(vid_)
+            return (r or {}).get('cls') or (r or {}).get('class')
+        except Exception: return None
+
     def _file_year(self):
         if not hasattr(self, '_fyear'):
             try:
@@ -1669,11 +1682,12 @@ class ViewDrawer:
             try:
                 # MEP-discipline shaded plans / sections: architectural / structural surface patterns skipped (mep_no_surfpat)
                 cats_ = self.doc['categories']
+                vcls_ = self._viewer_cls(v)
                 for eid, cid, T2, uvw, fid, gs, ov in clipped:
                     if mep_no_surfpat(v, cid, cats_): self.stats['mep_nosurfpat'] += 1; continue
                     # RVT_SURFPAT_COARSE=1: a section at COARSE detail prints no material surface patterns (2022 rst_basic S202: wall 1141833
                     # 'Sand - Dense' printed in Wall section 1199134 (fine), blank in Wall2 1373835 (coarse); dropping it there P .902 -> .914, R =)
-                    if coarse_no_surfpat(v, ov):
+                    if coarse_no_surfpat(v, ov, vcls_):
                         self.stats['coarse_nosurfpat'] += 1; continue
                     self._view_kind = v['kind']
                     if ov.get('_frs') is not None: self.surface_hatch(eid, cid, uvw, ov['_frs'], db, eps, scale, prims, ov)

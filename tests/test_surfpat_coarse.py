@@ -33,3 +33,11 @@ def test_draft_surfpat_3d(monkeypatch):
     assert not draft_surfpat_skip_3d({'target': 0}, '3d', 2022)
     monkeypatch.setenv('RVT_SURFPAT_3D_DRAFT', '0')
     assert draft_surfpat_skip_3d({'target': 0}, '3d', 2020)
+
+
+def test_coarse_elevation_keeps_pattern(monkeypatch):
+    monkeypatch.delenv('RVT_SURFPAT_COARSE', raising=False); monkeypatch.delenv('RVT_SURFPAT_COARSE_ELEV', raising=False)
+    v = {'kind': 'section', 'detail_level': 1}
+    assert not coarse_no_surfpat(v, {}, 'InteriorElevArrow')       # 2020 Residential A-4: coarse elevations print the brick
+    assert coarse_no_surfpat(v, {}, 'Section')
+    assert coarse_no_surfpat(v, {}, None)
