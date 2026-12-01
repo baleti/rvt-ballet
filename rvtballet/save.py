@@ -766,7 +766,7 @@ def error_status(exc):
     if n == 'Bad' and 'no layout fits' in str(exc): return (409, 'source_damaged')      # writer could not lay out a damaged source
     return {'Conflict': (409, 'conflict'), 'GateClosed': (409, 'gate_closed'), 'OverwriteDisabled': (409, 'overwrite_disabled'),
             'Exists': (409, 'exists'), 'SaveError': (409, 'refused'), 'Locked': (423, 'locked'), 'VerifyFailed': (422, 'verify_failed'),
-            'EditError': (400, 'edit_error'), 'LightVerifyFailed': (422, 'verify_failed'), 'LayoutChanged': (409, 'layout_changed'), 'TooBig': (507, 'too_big'), 'OutputUnreadable': (422, 'output_unreadable'), 'BadDest': (400, 'bad_dest'), 'StaleEdits': (409, 'stale_edits'), 'Workshared': (409, 'workshared'), 'ReadOnlyTarget': (409, 'read_only'), 'GroupOrOption': (409, 'group_or_option'), 'SourceDamaged': (409, 'source_damaged'), 'CloudPlaceholder': (409, 'cloud_placeholder'), 'NetworkFS': (409, 'network_fs'), 'UnsupportedVersion': (415, 'unsupported_version'), 'DiskError': (507, 'disk_error')}.get(n, (500, 'error'))
+            'EditError': (400, 'edit_error'), 'LightVerifyFailed': (422, 'verify_failed'), 'LayoutChanged': (409, 'layout_changed'), 'TooBig': (507, 'too_big'), 'OutputUnreadable': (422, 'output_unreadable'), 'BadDest': (400, 'bad_dest'), 'StaleEdits': (409, 'stale_edits'), 'Workshared': (409, 'workshared'), 'ReadOnlyTarget': (409, 'read_only'), 'GroupOrOption': (409, 'group_or_option'), 'SourceDamaged': (409, 'source_damaged'), 'CloudPlaceholder': (409, 'cloud_placeholder'), 'NetworkFS': (409, 'network_fs'), 'HardLinked': (409, 'hard_linked'), 'UnsupportedVersion': (415, 'unsupported_version'), 'DiskError': (507, 'disk_error')}.get(n, (500, 'error'))
 
 
 _UNTOUCHED = ("untouched", "not touched", "unchanged", "nothing was written", "nothing written", "not changed", "nothing was replaced", "not written")
@@ -1944,6 +1944,8 @@ def save_overwrite(ss, mid, src, force=False, new_bytes=None, manifest=None):
         raise LayoutChanged('overwrite refused: the page layout of %s would change (%s -> %s, %+d bytes) and this is not confirmed to open in Revit. Use SAVE AS and check the copy (override: RVTBALLET_ALLOW_LAYOUT_CHANGE=1).' % (lc[0][0], lc[0][1], lc[0][2], lc[0][3]))
     try: nlink = os.stat(d.path).st_nlink
     except OSError: nlink = 1
+    if nlink > 1 and os.environ.get('RVTBALLET_ALLOW_HARDLINKS') != '1':
+        raise HardLinked('overwrite refused: the file has %d hard links; the save would replace this name only and leave the other name(s) with the OLD content. The file was not touched. Use SAVE AS, or set RVTBALLET_ALLOW_HARDLINKS=1 if you accept the divergence' % nlink)
     exp = expectations(ops, [int(k[3:]) for k in manifest.get('deleted', ())]) if ops else []
     r = result_json(_guard(_import().save, d, new_bytes, manifest, force=force))
     if exp: r['expectations'] = exp      # same as SAVE AS: replayable by tools/rvt_expect_check.py / rvt_judge1 (c4x-rvtmatrix item 261: the in-place response used to carry none)
@@ -2108,6 +2110,10 @@ def check_dest(dest, src):
     except OSError: pass
     if same: raise BadDest('destination is the source file (use SAVE to overwrite)')
     return dest
+
+
+class HardLinked(Exception):
+    """SAVE! source has more than one hard link: an atomic replace would split the names"""
 
 
 class NetworkFS(Exception):

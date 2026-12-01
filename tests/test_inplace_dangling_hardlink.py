@@ -15,7 +15,7 @@ try:
     assert r.returncode != 0 and not os.path.exists(T + "/nowhere.rte"), "dangling symlink: target created or accepted"
     A = T + "/a.rte"; B = T + "/b.rte"; shutil.copy(S, A); os.link(A, B); h0 = sha(A)
     r = run(A); print("hardlink rc", r.returncode, (r.stdout + r.stderr)[-120:].replace("\n", " "))
-    if r.returncode == 0: assert sha(A) == sha(B) or "hard link" in (r.stdout + r.stderr), "hard-link names diverged without a warning"
-    else: assert sha(A) == h0 and sha(B) == h0
+    assert r.returncode != 0 and sha(A) == h0 and sha(B) == h0, "hardlinked source must be refused with both names untouched"
+    r2 = subprocess.run([BIN, "edit", A, "--in-place", "--set-string", "24", "Comments", "xs"], capture_output=True, text=True, env=dict(env, RVTBALLET_ALLOW_HARDLINKS="1"), timeout=1500); print("override rc", r2.returncode, (r2.stdout + r2.stderr)[-100:].replace("\n", " "))
     print("ok", "accepted" if r.returncode == 0 else "refused", "same inode" if os.stat(A).st_ino == os.stat(B).st_ino else "split inode")
 finally: shutil.rmtree(T, ignore_errors=True)
