@@ -1214,12 +1214,26 @@ class Markers:
         if dn:
             p0 = c[:2] + d * 1.4 * rad + np.array([0.0, 0.33 / 48 * scale])
             out.append({'t': 'text', 'text': str(dn), 'origin': p0.tolist(), 'x': [1.0, 0.0], 'size': size, 'font': name, 'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
+        vn_ = view_name_label(af, c, d, rad, (self.doc['views'].get(vid) or {}).get('name'))
+        if vn_: out.append({'t': 'text', 'text': vn_[0], 'origin': vn_[1], 'x': vn_[2], 'size': size, 'font': name, 'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
         if sn and sym not in (None, INVALID):
             for lab in (self.d.dec.titleblock_symbol(sym) or {}).get('labels', []):
                 if any(prm.get('name') == 'Sheet Number' for prm in lab.get('params') or []):
                     org = np.asarray(lab['origin'], float)[:2] * scale + c[:2]
                     out.append({'t': 'text', 'text': str(sn), 'origin': org.tolist(), 'x': [1.0, 0.0], 'size': size, 'font': name, 'halign': 1, 'valign': 1, 'anchor': True, 'elem': eid, 'layer': 'text'})
         return out
+
+
+def view_name_label(af, c, d, rad, vname):
+    """(text, origin, x dir) of the view name an elevation tag type prints beyond the arrow's detail number (m_showViewName 1, m_viewNamePos 1),
+    or None. 2022 / 2023 rst_advanced S-1.0 (Revit PDF, 9.5 pt): 'South' / 'East' / 'West' centred 42.3 pt = 2.49 body radii from the marker
+    centre along the arrow (detail number 21.8, name 20.5 pt further), perpendicular to it and upright (vertical names read upward); the tag
+    type with m_showViewName 0 prints none. RVT_ELEV_VIEWNAME=0: never (old)"""
+    if os.environ.get('RVT_ELEV_VIEWNAME', '1') != '1' or not vname or not af.get('m_showViewName') or af.get('m_viewNamePos') != 1: return None
+    t = np.array([-d[1], d[0]], float)
+    if t[0] < -1e-9 or (abs(t[0]) <= 1e-9 and t[1] < 0): t = -t
+    o = np.asarray(c, float)[:2] + np.asarray(d, float) * 2.49 * rad
+    return str(vname), o.tolist(), [float(t[0]), float(t[1])]
 
 
 def bst_angle(beam_dir, oc):
