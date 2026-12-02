@@ -52,6 +52,10 @@ def main(a):
         if str(yr) not in YEARS: raise SE.Refused('Revit year %r: the blend layout was measured on Revit %s files only' % (yr, '/'.join(sorted(YEARS))))
         s = SE.Session(src); T = s.template(eid); W = s.ctx.W
         if T['cls'] != 'BlendElem': raise SE.Refused('element %d is %s, not BlendElem' % (eid, T['cls']))
+        # c6x-opusfams 2026-12-02 (item 57): Revit 2024 fixture ba_a (BTop drives the blend top) was refused only by the header-size layout guard. Refuse
+        # parameter-associated blends explicitly: Revit re-derives driven offsets on regeneration (as rfa_set_extrusion_end / _start).
+        _i, _r, _log, _q = s.trace(eid)
+        if any(l[1].startswith('ParamIdPair.') for l in _log): raise SE.Refused('the blend has parameters associated with family parameters (ParamIdPair): Revit re-derives driven values on regeneration')
         if W not in LAYOUTS: raise SE.Refused('id width %d: no measured layout' % W)
         Lz = LAYOUTS[W]
         zk = T['_zk']; L = struct.unpack('<I', s.J.get(zk + W + 4, 4))[0]; body = s.J.get(zk + W + 8, L)

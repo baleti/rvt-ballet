@@ -23,6 +23,10 @@ def main(a):
         if zlib.adler32(body) & 0xffffffff != struct.unpack('<I', s.J.get(zk + W, 4))[0]: raise SE.Refused('Z stamp does not match its body')
         if len(body) != 3060: raise SE.Refused('Z item is %d bytes: measured on 3060 only' % len(body))
         i, r, log, q = s.trace(eid)
+        # c6x-opusfams 2026-12-02 (item 57): Revit 2024 fixture s_a (ExtS drives Extrusion Start): the tool refused only because the parameter's own copy of the
+        # start value collided in the Family record; a copy 1 ulp off would have been accepted and Revit would re-derive the start. Refuse associated extrusions
+        # explicitly, as rfa_set_extrusion_end does (driving parameters belong to rfa_set_driving_param).
+        if any(l[1].startswith('ParamIdPair.') for l in log): raise SE.Refused('the extrusion has parameters associated with family parameters (ParamIdPair): Revit re-derives driven values on regeneration')
         dbl = [l for l in log if l[1] == 'ParamValueDouble.m_value' and l[3] - l[2] == 8]
         if len(dbl) != 2: raise SE.Refused('R record does not hold exactly an (end, start) ParamValueDouble pair')
         e0 = struct.unpack('<d', s.J.get(dbl[0][2], 8))[0]; st = struct.unpack('<d', s.J.get(dbl[1][2], 8))[0]

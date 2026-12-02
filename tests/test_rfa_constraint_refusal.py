@@ -22,6 +22,18 @@ with tempfile.TemporaryDirectory() as td:
         for nm, fn in (('end', lambda o: T.main([f, o, '2916', '3.0'])), ('driving param', lambda o: D.main([f, o, '2916', '3.0']))):
             out = os.path.join(td, 'ld.rfa'); rc = fn(out)
             check(rc == 2 and not os.path.exists(out) and open(f, 'rb').read() == before, 'label-driven extrusion refused by %s tool' % nm)
+    f = os.path.expanduser('~/scratch-c6xof/is/s_a.rfa')      # item 57: ExtS drives Extrusion Start; the start tool must refuse for the association, not by a value collision
+    if os.path.exists(f):
+        import io, contextlib, rfa_set_extrusion_start as ST
+        before = open(f, 'rb').read(); out = os.path.join(td, 's.rfa'); buf = io.StringIO()
+        with contextlib.redirect_stdout(buf): rc = ST.main([f, out, '2916', '0.9'])
+        check(rc == 2 and 'ParamIdPair' in buf.getvalue() and not os.path.exists(out) and open(f, 'rb').read() == before, 'start-associated extrusion refused by the start tool (association guard)')
+    f = os.path.expanduser('~/scratch-c6xof/ba/ba_a.rfa')      # item 57: BTop drives the blend top (Revit 2024); refused for the association, not by the header-size guard
+    if os.path.exists(f):
+        import io, contextlib, rfa_move_blend_z as BZ
+        before = open(f, 'rb').read(); out = os.path.join(td, 'b.rfa'); buf = io.StringIO()
+        with contextlib.redirect_stdout(buf): rc = BZ.main([f, out, '2917', '1.0', '2.3'])
+        check(rc == 2 and 'ParamIdPair' in buf.getvalue() and not os.path.exists(out) and open(f, 'rb').read() == before, 'parameter-driven blend refused by the blend tool (association guard)')
     f = os.path.expanduser('~/scratch-c6xof/fx/fq2022_z0_a.rfa')
     if os.path.exists(f):
         rc_ = T.referrer_classes(SE.Session(f), 2815)
