@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from rvtballet import save
 src = os.path.join(_T, 'src.rvt'); shutil.copy(sys.argv[1], src); b = open(src, 'rb').read(); n = len(b); ss = save.SaveSessions(); bad = 0
 cases = [('cut-1', b[:-1]), ('cut-512', b[:-512]), ('cut-4096', b[:-4096]), ('cut50%', b[:n // 2]), ('cut-header', b[:512]), ('empty', b'')]
+cases += [('append1', b + b'\0'), ('append512', b + bytes(512)), ('append4k', b + bytes(4096)), ('append-dup-tail4k', b + b[-4096:]), ('append-garbage', b + b'\xde\xad\xbe\xef' * 128)]      # c6x-rvtwrite 213
 cases += [('zero4k@%d%%' % p, b[:int(n * p / 100) // 512 * 512] + bytes(4096) + b[int(n * p / 100) // 512 * 512 + 4096:]) for p in (5, 30, 60, 95)]
 def swap(i, j, k=512):
     a, c = bytearray(b), 0
