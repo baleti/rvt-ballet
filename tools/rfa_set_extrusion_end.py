@@ -66,6 +66,15 @@ def on_measured_segment(fixed_start, v_old, v_new, what):
     return any(abs(fixed_start - k) < 1e-9 and lo - 1e-9 <= min(v_old, v_new) and max(v_old, v_new) <= hi + 1e-9 for k, lo, hi in segs)
 
 
+def zstate_offset(body, W):
+    """Offset of the Z state byte, or None. c6x-opusfams 2026-12-02: real-file scan (300 local .rfa, 2701 extrusions, 14+ Z item sizes): the byte sits right
+    before the constant 04 c0 08 00 at a FIXED offset, 159 for 8-byte ids (ff ff ff ff at 152) and 139 for 4-byte ids (anchor at 144); found in 2700/2701,
+    model == stored byte in 2505/2505 where defined, every undefined case stores 0x01 (level-up)."""
+    if W == 8 and len(body) > 164 and body[152:156] == b'\xff\xff\xff\xff' and body[160:164] == b'\x04\xc0\x08\x00': return 159
+    if W == 4 and len(body) > 148 and body[144:148] == b'\x04\xc0\x08\x00': return 139
+    return None
+
+
 def zstate_model(s, e, margin=1e-6):
     """Z state byte Revit stores for an extrusion spanning [s, e] (base level only), or None outside the measured model / within margin of a cell edge.
     Revit 2021/2023/2024 sweeps, 119 points, pre-registered falsification (c6x-opusfams 2026-12-02, item 38f): c = (s+e)/2, cell k = ceil((c-2)/4) holds c in
@@ -137,7 +146,7 @@ def main(a):
         if new <= bb[2] + 1e-9: raise SE.Refused('new end offset %r is not above the start %r' % (new, bb[2]))
         zs0, zs1 = zstate_model(bb[2], e0), zstate_model(bb[2], new)
         if zs0 is None or zs1 is None: raise SE.Refused('start %r, end %r -> %r: outside the measured Z state model (level-up, unmeasured cell, or within 1e-6 of a cell edge)' % (bb[2], e0, new))
-        fo = 159 if (len(body) == 3060 and W == 8 and body[152:156] == b'\xff\xff\xff\xff') else (139 if (len(body) == 2924 and W == 4 and body[144:148] == b'\x04\xc0\x08\x00' and body[136:139] in (b'\x00\x10\x00', b'\x00\x00\x00')) else None)
+        fo = zstate_offset(body, W)
         if fo is None and zs1 != zs0: raise SE.Refused('Z state byte would change (0x%02x -> 0x%02x) but its offset is not measured for this %d-byte layout' % (zs0, zs1, len(body)))
         if fo is not None:
             if body[fo] != zs0: raise SE.Refused('Z state byte 0x%02x does not match the model 0x%02x for the source' % (body[fo], zs0))
