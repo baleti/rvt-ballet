@@ -123,3 +123,12 @@ def long_paths(out, files, limit=259):
     """absolute paths of written .rfa longer than the Windows MAX_PATH budget (a long --out root defeats rfa_target's shortening)"""
     root = os.path.abspath(out)
     return sorted(f for f in files if f and len(os.path.join(root, f)) > limit)
+
+
+def regex_probe_ok(pattern, seconds=3):
+    """False if re.search(pattern, ...) does not finish on short adversarial strings within `seconds` (run in a child: the C regex loop cannot be interrupted in-process)"""
+    import subprocess, sys
+    code = "import re,sys; p=re.compile(sys.argv[1], re.I)\nfor t in ('a'*30+'!', 'ab'*16+'!', ' '*30+'!', 'A_b '*8+'!'): p.search(t)"
+    try: subprocess.run([sys.executable, '-I', '-c', code, pattern], timeout=seconds, capture_output=True)
+    except subprocess.TimeoutExpired: return False
+    return True

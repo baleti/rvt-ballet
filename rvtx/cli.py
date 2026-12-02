@@ -290,6 +290,7 @@ def _main(argv=None):
     if a.match:
         try: re.compile(a.match)
         except re.error as ex: print('ERROR: --match is not a valid regular expression (%s); nothing written' % ex, file=sys.stderr); return 2
+        if not safepath.regex_probe_ok(a.match): print('ERROR: --match %r takes too long on short test strings (catastrophic backtracking); use a simpler pattern; nothing written' % a.match, file=sys.stderr); return 2
     if a.list_kinds:
         for k in KINDS: print('%-20s %s' % (k, HELP.get(k, '')))
         return 0
