@@ -34,6 +34,12 @@ with tempfile.TemporaryDirectory() as td:
         out = os.path.join(td, 'mt.rfa'); rc = D.main([MT + 'mt_a.rfa', out, '2916', '3.0'])
         ok = rc == 0 and parts(out) == parts(MT + 'mt_b.rfa')
         print('PASS' if ok else 'FAIL', 'multi-type family: current type + type table entry byte-equal to Revit, equal-valued other type untouched'); fails += not ok
+    if os.path.exists(MT + 'mt_a.rfa') and os.path.exists(MT + 'mt_c.rfa'):      # non-current type T2 2.0 -> 2.5: Revit changes only T2's slot (+ stamp)
+        out = os.path.join(td, 'mtc.rfa'); rc = D.main([MT + 'mt_a.rfa', out, '2916', '2.5', 'T2'])
+        ok = rc == 0 and parts(out) == parts(MT + 'mt_c.rfa')
+        print('PASS' if ok else 'FAIL', 'non-current type value: Family record byte-equal to Revit, extrusion untouched'); fails += not ok
+        ok = D.main([MT + 'mt_a.rfa', os.path.join(td, 'mtx.rfa'), '2916', '2.5', 'NoSuchType']) == 2
+        print('PASS' if ok else 'FAIL', 'unknown type name refused'); fails += not ok
     f = FX + 'fe2024_small_a.rfa'
     if os.path.exists(f):
         out = os.path.join(td, 'n.rfa'); ok = D.main([f, out, '2916', '2.5']) == 2 and not os.path.exists(out)

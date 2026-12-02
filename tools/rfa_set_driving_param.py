@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rfa_set_driving_param.py IN.rfa OUT.rfa EXTRUSION_EID NEW_VALUE   (LAB TOOL, not wired into any product path)
+"""rfa_set_driving_param.py IN.rfa OUT.rfa EXTRUSION_EID NEW_VALUE [TYPE_NAME]   (LAB TOOL, not wired into any product path)
 
 Changes the family parameter that DRIVES an extrusion's end offset (the extrusion's R record holds one ParamIdPair), the way Revit does when the
 parameter value is set through FamilyManager (Revit 2024 twins pd_0..2, c6x-opusfams 2026-12-02 item 44): only 5 records change, none added or removed:
@@ -20,7 +20,7 @@ import rfa_set_extrusion_end as EXT
 END_PROP = {8: bytes.fromhex('b7b6f0ffffffffff'), 4: bytes.fromhex('b7b6f0ff')}      # ParamIdPair.m_elemPropId of Extrusion End (Revit 2024 fixture; 4-byte form assumed for W4, unmeasured)
 
 
-def type_value_slots(s, fid, pid_bytes):
+def type_value_slots(s, fid, pid_bytes, names=None):
     """record-relative offsets of the 8-byte NamedParam.m_value of parameter pid in (current FamilyParams, FamilyTypeTable.m_pairs[m_idx]) of Family fid,
     or None when the record holds no type table for pid. Raises SE.Refused on any structure outside the measured one (formula, string value, ambiguity)."""
     i, r, log, q = s.trace(fid); f = lambda l: s.J.get(l[2], l[3] - l[2])
@@ -41,6 +41,14 @@ def type_value_slots(s, fid, pid_bytes):
             raise SE.Refused('Family %d: unmeasured NamedParam layout for the parameter' % fid)
         if f(prev[0]) != b'\0' * 4 or f(prev[1]) != b'\0' * 4: raise SE.Refused('Family %d: the parameter has a formula or string value in a type (not measured)' % fid)
         return prev[2][2] - i
+    if names is not None:      # (current slot, {type name: slot}, current type name); names decoded from FamilyTypePair.name (u32 length + UTF-16LE)
+        nm = {}
+        for pl in pairs:
+            nl = [l for l in log if l[1] == 'FamilyTypePair.name' and l[3] <= pl[2]][-1]; raw = s.J.get(nl[2], 4 + 2 * 256); n = struct.unpack_from('<I', raw)[0]
+            t = raw[4:4 + 2 * n].decode('utf-16-le')
+            if t in nm: raise SE.Refused('Family %d: duplicate type name %r' % (fid, t))
+            nm[t] = slot(pl)
+        return slot(cur[0]), nm, list(nm)[cur_t]
     return slot(cur[0]), slot(pairs[cur_t])
 
 
@@ -51,7 +59,7 @@ def family_ids(path):
 
 
 def main(a):
-    try: src, dst, eid, new = a[0], a[1], int(a[2]), float(a[3])
+    try: src, dst, eid, new = a[0], a[1], int(a[2]), float(a[3]); tname = a[4] if len(a) > 4 else None
     except (ValueError, IndexError) as e: print('refused: bad arguments (%s)' % e); return 2
     try:
         if str(SE.file_version(src)) != '2024': raise SE.Refused('Revit year %s: driving-parameter edits measured on Revit 2024 only' % SE.file_version(src))
@@ -86,6 +94,16 @@ def main(a):
     if os.path.exists(dst): print('refused: output exists'); return 2
     try:
         s = SE.Session(src); olds = []
+        if tname is not None:      # Revit 2024 twin mt_c: setting a NON-current type changes only that type's m_pairs slot (+ stamp); geometry keeps the current type
+            cand = [(f, type_value_slots(s, f, pid_bytes, names=True)) for f in fams]; cand = [c for c in cand if c[1] is not None]
+            if len(cand) != 1: raise SE.Refused('%d Family records hold a type table for parameter %d (expected exactly 1)' % (len(cand), pid))
+            fid, (cs, nm, curname) = cand[0]
+            if tname not in nm: raise SE.Refused('no type named %r (types: %s)' % (tname, sorted(nm)))
+            if tname != curname:
+                fi, fr, flog, fq = s.trace(fid); k = nm[tname]
+                if abs(struct.unpack('<d', s.J.get(fi + k, 8))[0] - new) < 1e-12: raise SE.Refused('type %r already holds %r' % (tname, new))
+                s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new))], 'type table value'); s.write(dst, mode='fit')
+                print('ok: parameter %d of non-current type %r -> %r (geometry unchanged, current type %r) -> %s' % (pid, tname, new, curname, dst)); return 0
         for u in users: olds.append(EXT.patch_end(s, u, new, yr, _allow_assoc=True)[0])
         if max(olds) - min(olds) > 1e-12: raise SE.Refused('the driven extrusions hold different end offsets %s (expected the parameter value in each)' % olds)
         old = olds[0]; cand = []
@@ -101,4 +119,4 @@ def main(a):
     except Exception as e: print('refused: %s: %s' % (type(e).__name__, str(e)[:100])); return 2
     print('ok: parameter %d -> %r, %d extrusion(s) %s + Family record %d -> %s' % (pid, new, len(users), users, fid, dst)); return 0
 
-if __name__ == '__main__': sys.exit(main(sys.argv[1:]) if len(sys.argv) == 5 else print(__doc__) or 2)
+if __name__ == '__main__': sys.exit(main(sys.argv[1:]) if len(sys.argv) in (5, 6) else print(__doc__) or 2)
