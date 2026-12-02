@@ -15,6 +15,13 @@ with tempfile.TemporaryDirectory() as td:
     if os.path.exists(f):
         before = open(f, 'rb').read(); out = os.path.join(td, 'l.rfa'); rc = T.main([f, out, '2916', '2.5'])
         check(rc == 2 and not os.path.exists(out) and open(f, 'rb').read() == before, 'locked-alignment extrusion refused by rfa_set_extrusion_end')
+    f = os.path.expanduser('~/scratch-c6xof/ld/ld_a.rfa')      # label-driven: dimension labelled H drives plane 'Top', extrusion top locked to it (Revit's edit ld_b changes 9 records)
+    if os.path.exists(f):
+        import rfa_set_driving_param as D
+        before = open(f, 'rb').read()
+        for nm, fn in (('end', lambda o: T.main([f, o, '2916', '3.0'])), ('driving param', lambda o: D.main([f, o, '2916', '3.0']))):
+            out = os.path.join(td, 'ld.rfa'); rc = fn(out)
+            check(rc == 2 and not os.path.exists(out) and open(f, 'rb').read() == before, 'label-driven extrusion refused by %s tool' % nm)
     f = os.path.expanduser('~/scratch-c6xof/fx/fq2022_z0_a.rfa')
     if os.path.exists(f):
         rc_ = T.referrer_classes(SE.Session(f), 2815)
