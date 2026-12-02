@@ -30,7 +30,7 @@ def lowmem_reduce(r):
     c = r['class']; f = r['fields']
     if c == 'FamilySymbol':
         si = f.get('m_symbolInfo'); o = si.get('obj') if isinstance(si, dict) else None
-        r = dict(r); r['fields'] = {'m_familyId': f.get('m_familyId'), 'm_symbolInfo': {'obj': {'m_name': o.get('m_name')}} if isinstance(o, dict) else si, 'm_id': f.get('m_id')}
+        r = dict(r); r['fields'] = {'m_familyId': f.get('m_familyId'), 'm_symbolInfo': {'obj': {'m_name': o.get('m_name')}} if isinstance(o, dict) else si, 'm_id': f.get('m_id'), 'm_pParams': f.get('m_pParams')}   # m_pParams: rfa.symbol_types builds the type list from it (without it the low-memory lift silently kept the load-time types, 2026-12-02)
     elif c == 'ImageHolder':
         r = dict(r); r['fields'] = {k: f[k] for k in ('m_id', 'm_idImageSymbol') if k in f}
     return r
