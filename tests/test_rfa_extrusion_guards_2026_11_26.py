@@ -42,6 +42,12 @@ with tempfile.TemporaryDirectory() as td:
         out = os.path.join(td, 'ma.rfa'); rc = T.main([MA + 'ma_a.rfa', out, '2916', '1.8'])
         ok = rc == 0 and recs(out) == recs(MA + 'ma_b.rfa')
         print('PASS' if ok else 'FAIL', 'material-associated extrusion: end edit equals Revit twin for every record'); fails += not ok
+        for y, e in (('2020', 7432), ('2021', 7497), ('2022', 7562), ('2023', 7651), ('2025', 7672), ('2026', 7681)):
+            a_, b_ = MA + 'my%s_a.rfa' % y, MA + 'my%s_b.rfa' % y
+            if not (os.path.exists(a_) and os.path.exists(b_)): continue
+            out = os.path.join(td, 'my%s.rfa' % y); rc = T.main([a_, out, str(e), '1.8'])
+            ok = rc == 0 and recs(out) == recs(b_)
+            print('PASS' if ok else 'FAIL', '%s material-associated extrusion: end edit equals Revit twin' % y); fails += not ok
     a, bb = os.path.join(FX, 'fe2024_lshape_a.rfa'), os.path.join(FX, 'fe2024_lshape_b.rfa')
     if os.path.exists(a) and os.path.exists(bb):
         out = os.path.join(td, 'l.rfa'); rc = T.main([a, out, '2916', '3.3'])

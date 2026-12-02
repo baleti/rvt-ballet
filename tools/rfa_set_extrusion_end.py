@@ -139,7 +139,7 @@ def zstate_model(s, e, margin=1e-6):
 # (BuiltInParameter -1002107); the item-35 real cases where Revit kept the old end were explained by locked alignments (referrer guard, item 45). Revit 2024 twin
 # ma_a -> ma_b (Material associated to family parameter Mat, EndOffset 1.7 -> 1.8): our output equals Revit's for every record. Admitted per year with a twin.
 ASSOC_OK_PROPS = {-1002107}
-ASSOC_OK_YEARS = {'2024'}
+ASSOC_OK_YEARS = {'2020', '2021', '2022', '2023', '2024', '2025', '2026'}      # Revit twins ma_b (2024) + my<year>_b (stripped Autodesk sample bases), record-equal
 
 
 def check_assoc(s, log, yr):
