@@ -5,7 +5,7 @@ Twin proof helper (c6x-opusfams 2026-12-02 item 76): compares every known elemen
 element header (incl. ElementParents lists, bounding Outline), zone item, and record (without its 4-byte previous-record-size prefix, which
 Revit re-orders in neighbours). A record-only compare missed Revit's first label edit adding regen parents to an extrusion header.
 Exit 0 when every pair is equal, 1 otherwise."""
-import sys, os
+import sys, os, struct
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from rvtballet import segedit as SE
 
@@ -27,6 +27,44 @@ def compare(ours, revit):
         if a == b: continue
         if a is None or b is None: d.append((e, ['missing in ' + ('ours' if a is None else 'revit')])); continue
         d.append((e, [n for n, x, y in zip(('hdr', 'item', 'rec'), a, b) if x != y] or ['?']))
+    return d
+
+
+def _ulps(x, y):
+    a, b = struct.unpack('<q', x)[0], struct.unpack('<q', y)[0]
+    return abs(a - b) if (a < 0) == (b < 0) else 1 << 62
+
+
+def _residue(x, y, maxulp, stamp):
+    """byte positions of x != y not explained by a double within maxulp ulp or by the 4-byte content stamp at offset `stamp` (record/item)"""
+    if len(x) != len(y): return ['len %d/%d' % (len(x), len(y))]
+    diff = [k for k in range(len(x)) if x[k] != y[k]]; dset = set(diff); left = []
+    for p in diff:
+        if stamp is not None and stamp <= p < stamp + 4: continue
+        if not any(_ulps(x[k:k + 8], y[k:k + 8]) <= maxulp for k in range(max(0, p - 7), min(p, len(x) - 8) + 1)): left.append(p)
+    return left
+
+
+def compare_ulp(ours, revit, maxulp=4, perm_hdr_ok=('AutoJoinTracker',)):
+    """c6x-opusfams 2026-12-02 (item 83): twin compare for edits whose values Revit derives with its constraint SOLVER (offset-base label edits: the new
+    plane height is 1-3 ulp off every closed form). Allowed: doubles within maxulp ulp, the 4-byte content stamp (offset 8 of record and zone item, which
+    follows the content), and a header of a perm_hdr_ok class whose bytes are a permutation (Revit re-orders AutoJoinTracker regen wildcards per session).
+    Everything else must be byte-equal. Returns [(eid, part, residue)]."""
+    sa = SE.Session(revit); A, B = parts(ours), parts(revit); d = []
+    for e in sorted(set(A) | set(B)):
+        a, b = A.get(e), B.get(e)
+        if a == b: continue
+        if a is None or b is None: d.append((e, 'missing', None)); continue
+        for n, x, y in zip(('hdr', 'item', 'rec'), a, b):
+            if x == y or x is None or y is None: 
+                if x != y: d.append((e, n, 'none'))
+                continue
+            if n == 'hdr' and sorted(x) == sorted(y) and len(x) == len(y):
+                try: c = sa.template(e)['cls']
+                except Exception: c = '?'
+                if c in perm_hdr_ok: continue
+            r = _residue(x, y, maxulp, None if n == 'hdr' else 8)
+            if r: d.append((e, n, r[:8]))
     return d
 
 

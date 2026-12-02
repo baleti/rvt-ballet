@@ -30,6 +30,23 @@ with tempfile.TemporaryDirectory() as td:
             if not (os.path.exists(src) and os.path.exists(tw)): continue
             ran += 1; out = os.path.join(td, 'y%s%s.rfa' % (y, b)); rc = LP.main([src, out, str(DIMS[y]), repr(v)])
             ok = rc == 0 and recs(out) == recs(tw); print('PASS' if ok else 'FAIL', y, '%s -> %s: equal to Revit twin' % (a, b)); fails += not ok
+    # item 83: OFFSET BASE (Revit 2024 twins ~/scratch-c6xof/lo: base plane at 0.5, extrusion 0.5..2.2, lu = start unlocked, lo = start locked to the base by a
+    # second Alignment). Revit's new plane height comes from its constraint solver (1-3 ulp off every closed form), so these are compared ulp-bounded
+    # (rfa_twin_compare.compare_ulp: doubles <= 4 ulp, content stamps, per-session AutoJoinTracker order); everything else, incl. headers, must be equal.
+    # lo checks the extra regen parent (base plane) Revit adds when the bottom is locked. e/f/cg/g twins were made in a new Revit session.
+    import rfa_twin_compare as TC
+    LO = os.path.expanduser('~/scratch-c6xof/lo/')
+    for n, dim in (('lu', '2924'), ('lo', '2925')):
+        for a, b, v in (('a', 'c', 2.2), ('a', 'e', 1.2), ('a', 'f', 2.6), ('c', 'cg', 1.0), ('a', 'g', 0.9)):
+            src, tw = LO + '%s_%s.rfa' % (n, a), LO + '%s_%s.rfa' % (n, b)
+            if not (os.path.exists(src) and os.path.exists(tw)): continue
+            ran += 1; before = open(src, 'rb').read(); out = os.path.join(td, 'o%s%s.rfa' % (n, b)); rc = LP.main([src, out, dim, repr(v)])
+            ok = rc == 0 and open(src, 'rb').read() == before and TC.compare_ulp(out, tw) == []
+            print('PASS' if ok else 'FAIL', 'offset base %s %s -> %s (H %r): equal to Revit twin up to solver ulps' % (n, a, b, v)); fails += not ok
+        src = LO + '%s_a.rfa' % n
+        if os.path.exists(src):      # H 3.0 -> end 3.5 sits on a Z state cell edge: refused, nothing written
+            ran += 1; out = os.path.join(td, 'r%s.rfa' % n); ok = LP.main([src, out, dim, '3.0']) == 2 and not os.path.exists(out)
+            print('PASS' if ok else 'FAIL', 'offset base %s end on a Z cell edge refused' % n); fails += not ok
     if os.path.exists(LD + 'ld_a.rfa'):
         ran += 1; out = os.path.join(td, 'u.rfa'); ok = LP.main([LD + 'ld_a.rfa', out, '665', '2.2']) == 2 and not os.path.exists(out)
         print('PASS' if ok else 'FAIL', 'unlabelled dimension refused'); fails += not ok
