@@ -66,7 +66,7 @@ def on_measured_segment(fixed_start, v_old, v_new, what):
     return any(abs(fixed_start - k) < 1e-9 and lo - 1e-9 <= min(v_old, v_new) and max(v_old, v_new) <= hi + 1e-9 for k, lo, hi in segs)
 
 
-ZSTATE_WRITE_YEARS = {'2021', '2022', '2023', '2024', '2025', '2026'}      # Revit sweeps + twins (2021-2026; 2022/2025/2026: 24 sweep files, 52/52 cross-edits equal) + VM judge1 (2026-12-02); other years: only byte-unchanged edits until their sweep
+ZSTATE_WRITE_YEARS = {'2020', '2021', '2022', '2023', '2024', '2025', '2026'}      # Revit sweeps + twins (2020-2026; 2020: fixture sweep 8/8, 11/11 cross-edits equal; 2022/2025/2026: 24 sweep files, 52/52 cross-edits equal) + VM judge1 (2026-12-02); other years: only byte-unchanged edits until their sweep
 
 def zstate_offset(body, W):
     """Offset of the Z state byte, or None. c6x-opusfams 2026-12-02: real-file scan (300 local .rfa, 2701 extrusions, 14+ Z item sizes): the byte sits right

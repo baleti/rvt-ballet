@@ -42,12 +42,8 @@ with tempfile.TemporaryDirectory() as td:
         if not os.path.exists(src): continue
         out = os.path.join(td, 'r.rfa'); rc = T.main([src, out, str(EID), repr(new)])
         check(rc == 2 and not os.path.exists(out), '%s -> end %r (level-up) refused' % (os.path.basename(src), new))
-    f20 = FX + 'fx2020_solid_a.rfa'      # Revit 2020: byte-changing edit (0x00 -> 0x08) not yet proven by a 2020 sweep: refused (ZSTATE_WRITE_YEARS)
-    if os.path.exists(f20):
-        out = os.path.join(td, 'y20.rfa'); rc = T.main([f20, out, '7428', '4.0'])
-        check(rc == 2 and not os.path.exists(out), '2020 byte-changing edit refused until the year is measured')
-    for y, eid in ((2022, 2814), (2025, 2927), (2026, 2938)):      # Revit sweep twins of those years: edit e0 (end 1.4) -> e4 (end 4.0, byte 0x08)
-        a, b = SW + 'sy%d_p0_e1.rfa' % y, SW + 'sy%d_p0_e4.rfa' % y
+    for y, eid in ((2020, 7428), (2022, 2814), (2025, 2927), (2026, 2938)):      # Revit sweep twins of those years: edit e1 (end 3.3) -> e4 (end 4.0, byte 0x08)
+        a, b = (SW + 'sz2020_e1.rfa', SW + 'sz2020_e4.rfa') if y == 2020 else (SW + 'sy%d_p0_e1.rfa' % y, SW + 'sy%d_p0_e4.rfa' % y)
         if not (os.path.exists(a) and os.path.exists(b)): continue
         EID0 = EID; globals()['EID'] = eid; out = os.path.join(td, 'y%d.rfa' % y); rc = T.main([a, out, str(eid), '4.0'])
         check(rc == 0 and ulpeq(zb(out), zb(b)), '%d byte-changing edit equals Revit sweep twin' % y); globals()['EID'] = EID0
