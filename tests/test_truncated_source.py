@@ -13,6 +13,12 @@ class Truncated(unittest.TestCase):
             r = subprocess.run([sys.executable, os.path.join(ROOT, 'bin', 'rvt-extract'), '--out', out, src], capture_output=True, text=True, timeout=300)
             self.assertEqual(r.returncode, 2, r.stderr[-300:]); self.assertNotIn('Traceback', r.stderr)
             self.assertEqual([f for _, _, fs in os.walk(out) for f in fs if f.endswith('.rfa')], [])
+        for cut in (4096, 100000):      # a cut into stream data near the end must be refused too (a cut into the zero padding of the last sector is tolerated, 2026-12-03)
+            src = os.path.join(d, 'c.rvt'); open(src, 'wb').write(data[:len(data) - cut])
+            out = os.path.join(d, 'c%d' % cut)
+            r = subprocess.run([sys.executable, os.path.join(ROOT, 'bin', 'rvt-extract'), '--out', out, src], capture_output=True, text=True, timeout=300)
+            self.assertEqual(r.returncode, 2, 'tail cut %d: %s' % (cut, r.stderr[-300:])); self.assertNotIn('Traceback', r.stderr)
+            self.assertEqual([f for _, _, fs in os.walk(out) for f in fs if f.endswith('.rfa')], [])
         shutil.rmtree(d)
 
 
