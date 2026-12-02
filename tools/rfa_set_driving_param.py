@@ -17,7 +17,7 @@ from rvtballet import segedit as SE
 import rfa_set_extrusion_end as EXT
 
 
-BLANK_MIRROR_YEARS = {'2024'}      # years where Revit twins prove the blank-named type entry mirrors every type edit (dq<year>_b/mb/mc)
+BLANK_MIRROR_YEARS = {'2021', '2022', '2023', '2024', '2025', '2026'}      # years where Revit twins prove the blank-named type entry mirrors every type edit (dq<year>_b/mb/mc)
 DP_YEARS = {'2021', '2022', '2023', '2024', '2025', '2026'}      # Revit FamilyManager.Set twins equal + VM judge1 (2024 item 44-50; others item 51, 12/12). 2020: Revit also rewrites other sketches + Family fields on the Autodesk-sample base (twin differs): refused
 
 

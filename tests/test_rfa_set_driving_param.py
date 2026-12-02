@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory() as td:
         before = open(IS + 's_a.rfa', 'rb').read(); out = os.path.join(td, 'sa.rfa'); rc = D.main([IS + 's_a.rfa', out, '2916', '3.0'])
         ok = rc == 2 and not os.path.exists(out) and open(IS + 's_a.rfa', 'rb').read() == before
         print('PASS' if ok else 'FAIL', 'extrusion with start + end associations refused'); fails += not ok
-    for y, e in (('2024', 7662),):      # items 59/61: stripped Autodesk sample (blank-named type ' ' + 3 named + T2/T3): Revit mirrors every type edit into ' '
+    for y, e in (('2021', 7497), ('2022', 7562), ('2023', 7651), ('2024', 7662), ('2025', 7672), ('2026', 7681)):      # items 59/61: stripped Autodesk sample (blank-named type ' ' + 3 named + T2/T3): Revit mirrors every type edit into ' '
         for sr, tw, args in (('a', 'b', ['3.0']), ('m', 'mb', ['3.0']), ('m', 'mc', ['2.5', 'T2'])):
             a_, b_ = DY + 'dq%s_%s.rfa' % (y, sr), DY + 'dq%s_%s.rfa' % (y, tw)
             if not (os.path.exists(a_) and os.path.exists(b_)): continue
