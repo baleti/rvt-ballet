@@ -31,13 +31,13 @@ def main(a):
         ez = struct.unpack_from('<d', body, 72)[0]
         if abs(ez - e0) > 1e-12: raise SE.Refused('Z end slot %r disagrees with the R record end %r' % (ez, e0))
         d0 = ez - st
-        import rfa_set_extrusion_end as EN0      # measured clear segments (2026-12-02 bisection: the word depends on start and end jointly)
-        # c6x-opusfams 2026-12-02: the Z state word (bytes 156..159) changes with the start + end sign (0x04) and with the depth (0x08 from 3.6, 0x01 from 7.6;
-        # rfa_set_extrusion_end b3c8412). This tool does not write it: refuse a sign flip of start + end, a depth over 2.9 ft before or after, a source with those bits.
-        if (st + ez < 0) != (new + ez < 0) or abs(new + ez) < 1e-9: raise SE.Refused('the edit moves start + end across 0 (%r -> %r): Revit rewrites the Z state word there (0x04 bit), this tool does not' % (st + ez, new + ez))
-        if not EN0.on_measured_segment(ez, st, new, 'start'): raise SE.Refused('end %r, start %r -> %r is not on a Revit-measured segment where the Z state word stays unchanged; this tool does not write that word' % (ez, st, new))
-        if max(d0, ez - new) > 2.9 + 1e-9: raise SE.Refused('depth %r -> %r: deeper than 2.9 ft, outside the measured envelope where Revit keeps the Z state word' % (d0, ez - new))
-        if body[152:156] != b'\xff\xff\xff\xff' or body[159] & 0x0d: raise SE.Refused('Z state word is not in the measured clear state (top byte 0x%02x)' % body[159])
+        import rfa_set_extrusion_end as EN0
+        # c6x-opusfams 2026-12-02 (item 38g): the Z state byte (159) follows rfa_set_extrusion_end.zstate_model of [start, end]. Only one Revit-made start pair exists,
+        # so admit only start edits where the model is defined for source and result, reproduces the source byte, and predicts NO change (nothing to write).
+        zs0, zs1 = EN0.zstate_model(st, ez), EN0.zstate_model(new, ez)
+        if zs0 is None or zs1 is None: raise SE.Refused('end %r, start %r -> %r: outside the measured Z state model (level-up, unmeasured cell, or near a cell edge)' % (ez, st, new))
+        if body[152:156] != b'\xff\xff\xff\xff' or body[159] != zs0: raise SE.Refused('Z state byte 0x%02x does not match the model 0x%02x for the source' % (body[159], zs0))
+        if zs1 != zs0: raise SE.Refused('the Z state byte would change (0x%02x -> 0x%02x): start edits that move the extrusion to another cell / sign have no Revit-made twin yet' % (zs0, zs1))
         for v in (st, d0, new, ez - new):
             if abs(v) < 1e-9 or abs(abs(v) - 1.0) < 1e-9: raise SE.Refused('value %r is 0 or +-1: would collide with unit constants' % v)
         import rfa_set_extrusion_end as EN
