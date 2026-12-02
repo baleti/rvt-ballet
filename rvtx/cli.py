@@ -107,7 +107,7 @@ def _fingerprint(path, limit=4 << 30):
 
 
 def exit_status(changed, src_damaged, families):
-    """(code, [stderr lines]); 0 ok, 3 damaged source (family list may be incomplete), 4 source changed while read, 5 an rfa could not be written; when several apply the code is 4, then 5, then 3 and every message is still printed"""
+    """(code, [stderr lines]); 0 ok, 3 damaged source (family list may be incomplete), 4 source changed while read, 5 an rfa could not be written, 7 every family with an embedded document failed; when several apply the code is 4, then 5, then 3, then 7 and every message is still printed"""
     msgs = []; code = 0
     bad = [e for e in families if (e.get('rfa') or {}).get('status') == 'error']
     io_bad = [e for e in families if str((e.get('rfa') or {}).get('error', '')).startswith(('OSError', 'FileNotFoundError', 'PermissionError', 'IsADirectoryError'))]
@@ -115,6 +115,8 @@ def exit_status(changed, src_damaged, families):
     emb_bad = [e for e in emb if (e.get('rfa') or {}).get('status') == 'error']
     if emb and len(emb_bad) * 10 > len(emb):      # exit code stays 0 (per-family errors are manifest rows) but a mass failure must not pass quietly
         msgs.append('WARNING: %d of %d families with an embedded document could not be written (rfa.status error); this looks like a failed run (memory cap? damaged source?), do not trust the output' % (len(emb_bad), len(emb)))
+    if emb and len(emb_bad) == len(emb):      # every family that has a document failed: nothing usable was written, the run must not report success (2026-12-03: a flipped size byte in a 2024 partition made the reader miss the KeynoteTable, 87 of 87 failed, rc 0, no damage reported)
+        msgs.append('ERROR: all %d families with an embedded document failed (rfa.status error), no usable output; exit code 7 (the source may be damaged in a place the damage check cannot see)' % len(emb)); code = 7
     if src_damaged and set(src_damaged) == {'(damage check failed)'}:
         msgs.append('ERROR: the damage check could not run, so the source is unverified (not known to be damaged); output not trusted, exit code 3 (use a matching RVT_RESEARCH)'); code = 3
     elif src_damaged:

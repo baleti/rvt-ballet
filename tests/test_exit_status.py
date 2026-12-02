@@ -32,6 +32,16 @@ class MassFailure(unittest.TestCase):
         self.assertEqual(exit_status(False, {}, [{'embedded_doc': False, 'rfa': {'status': 'no_embedded_doc'}}] * 9), (0, []))
 
 
+class TotalFailure(unittest.TestCase):
+    def test_all_embedded_failed_is_code_7(self):
+        def emb(status, error=None): return {'embedded_doc': True, 'rfa': {'status': status, **({'error': error} if error else {})}}
+        code, msgs = exit_status(False, {}, [emb('error', 'RuntimeError: x')] * 87 + [{'embedded_doc': False, 'rfa': {'status': 'no_embedded_doc'}}] * 7)
+        self.assertEqual(code, 7); self.assertTrue(any('exit code 7' in m for m in msgs))
+        self.assertEqual(exit_status(False, {}, [emb('written')] * 3 + [emb('error')])[0], 0)      # partial failure keeps rc 0 (warning only above 10 percent)
+        self.assertEqual(exit_status(False, {'Partitions/1': 1}, [emb('error', 'RuntimeError: x')])[0], 3)      # damaged source reports 3
+        self.assertEqual(exit_status(False, {}, [{'embedded_doc': False, 'rfa': {'status': 'no_embedded_doc'}}])[0], 0)      # no embedded documents at all: not a failure
+
+
 class RiskNote(unittest.TestCase):
     def test_risk_note_is_not_known_bad(self):
         from rvtx.cli import known_bad_files
