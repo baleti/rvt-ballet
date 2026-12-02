@@ -1,8 +1,6 @@
-HANDOFF orchestrator (2026-11-14)
-Done: tripwire (test_refusals_leave_source_identical + test_delete_chain + test_aw_chained) at HEAD 3356e4b (3 passed 968 s) and 2fcff8e (3 passed 1236 s); offline only, no VM claim.
-Open:
-- Item 57: VM open of ~/c5x-link/y2526/h26_seed.rvt (Revit 2026) submitted, queued on the lane lock (timeout 7200 s, log ~/rb-tmp/h26_seed_vm.log, empty at stop). If it died, resubmit: python3 -I -u tools/rvt_vm_open.py 2026 ~/c5x-link/y2526/h26_seed.rvt ; verdict row lands in ~/c3x-rvtmatrix-work/vm_rows.tsv.
-- Items 37/44: re-run test_add_gate_declared after tag-ADD owner fix.
-- Item 47: /tmp at 89% and rising; alert at 95% (ALERTS.txt).
-- Rerun the tripwire (TMPDIR on disk) whenever rvtballet/ changes after 2fcff8e.
-Not mine, left uncommitted: tools/rvt_import_bbox_readback.*, tools/_dup26_exp.py, rvt_add_link_all.py, rvt_multi_inplace_slow.py, rvtdel_ehloss.py, HANDOFF-c3/c7-viewer-lastscreen.txt.
+HANDOFF orchestrator (2026-12-02, stopped at account cap)
+Done today (all offline, no new VM verdict except item 93): item 93 judge1 PASS (len55 template Comments edit); tripwires at 1cce85c/65730fa (refusals, delete_chain, delete_dangling_gate, backup/restore, no-edit identity, saveas existing/readonly, hard links) all pass; DWG save-path set at dwg-viewer 7d8f9803 all pass; flip sweeps 60 flips each on real 2024 Structural, 2025 HVAC, 2026 HVAC: 0 escapes; dwg gate_out_flip 300 flips R2000+R2018: 0 escapes; rvt_output_bitflip 2025 HVAC 6/6 refused.
+Committed (local, not pushed; this checkout has no remote): 65730fa (3 stale tests fixed), 00ccb72 (tests/test_restore_year_real.py), dwg-viewer 7d8f9803 (backup-locations-unusable test).
+Open (queue ~/demo-state/c3x-orchestrator-queue.md): 169 tripwire when rvtballet/ changes after 65730fa (unchanged so far); 183 poll vm_rows; 184 rvt_output_bitflip on 2026 HVAC (a 580 s attempt was killed by the timeout, no verdict) and 2024 Structural; 185 rvt_source_bitflip on 2025 HVAC.
+Caveats for owners: tests/conftest.py sets RVTBALLET_MOVE_ROOMBOUNDING=1 by default (move tests run with that gate OFF unless they pop it); tests/test_gate_negative_link_add.py needs untracked tools/rvt_add_link_all.py; tests/test_inplace_hostile_filenames.py (passes) is still untracked; tests/test_rfa_extrusion_start_state_word.py failed mid-edit by the rfa owner (recheck at HEAD).
+No background processes of mine left running.
