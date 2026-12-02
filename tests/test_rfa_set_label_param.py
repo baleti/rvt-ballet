@@ -29,8 +29,6 @@ with tempfile.TemporaryDirectory() as td:
             src, tw = LD + 'ld%s_%s.rfa' % (y, a), LD + 'ld%s_%s.rfa' % (y, b)
             if not (os.path.exists(src) and os.path.exists(tw)): continue
             ran += 1; out = os.path.join(td, 'y%s%s.rfa' % (y, b)); rc = LP.main([src, out, str(DIMS[y]), repr(v)])
-            if b == 'bc' and y in ('2022', '2023'):      # 4-byte-id Z item: end 3.0 = profile width, value matching ambiguous -> must refuse, nothing written
-                ok = rc == 2 and not os.path.exists(out); print('PASS' if ok else 'FAIL', y, 'b -> bc refused (value collision in a value-matched Z item)'); fails += not ok; continue
             ok = rc == 0 and recs(out) == recs(tw); print('PASS' if ok else 'FAIL', y, '%s -> %s: equal to Revit twin' % (a, b)); fails += not ok
     if os.path.exists(LD + 'ld_a.rfa'):
         ran += 1; out = os.path.join(td, 'u.rfa'); ok = LP.main([LD + 'ld_a.rfa', out, '665', '2.2']) == 2 and not os.path.exists(out)

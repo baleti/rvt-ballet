@@ -11,6 +11,21 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from rvtballet import segedit as SE
 SLOTS = (72, 120, 837, 869, 1063, 1095, 1160, 1176, 1402, 1434, 1499, 1515, 1741, 1773, 1838, 1854, 1983, 1999, 2134, 2416, 2449, 2482, 2590, 2623, 2656, 2764, 2797, 2830, 2938, 2971, 3004)      # identical in both Revit-made pairs (2x2 and 3x5 profile)
 NSLOTS = len(SLOTS)
+# c6x-opusfams 2026-12-02 (item 81): the 2924-byte Z item of 4-byte-id files (Revit 2022/2023 rectangle solid): 7 end + 24 depth slots at fixed offsets,
+# identical in the 2022 and 2023 Revit twins (label fixture first and second edit, Material twin start 0.4 separating end from depth)
+POS_SLOTS = {(2924, 4): ((68, 116, 2018, 2358, 2528, 2698, 2868),
+                         (765, 797, 983, 1015, 1076, 1092, 1310, 1342, 1403, 1419, 1637, 1669, 1730, 1746, 1871, 1887, 2292, 2325, 2462, 2495, 2632, 2665, 2802, 2835))}
+
+
+def patch_body_pos(body, W, g_new, d_new):
+    """positional end/depth slots: every end slot must hold the same end value and every depth slot the same depth (bit-exact), else Refused"""
+    ends, deps = POS_SLOTS[(len(body), W)]
+    ev = {body[o:o + 8] for o in ends}; dv = {body[o:o + 8] for o in deps}
+    if len(ev) != 1 or len(dv) != 1: raise SE.Refused('positional slots disagree (%d end values, %d depth values)' % (len(ev), len(dv)))
+    nb = bytearray(body)
+    for o in ends: struct.pack_into('<d', nb, o, g_new)
+    for o in deps: struct.pack_into('<d', nb, o, d_new)
+    return bytes(nb), len(ends) + len(deps)
 MEASURED_Z = {8: {3060, 2463, 4234, 4254}, 4: {2924}}      # Z item sizes with Revit-made a/b pairs: rectangle solid/void, triangle, 2-arc circle, hexagon (2024+); rectangle 2020-2023
 
 
@@ -184,7 +199,12 @@ def patch_end(s, eid, new, yr, _allow_assoc=False, _allow_classes=None, _hdr_by_
     elif gs_ == 0.0:
         d_new = None; g_new = new      # start 0, no start parameter: geometry = parameter value exactly
     else: raise SE.Refused('start parameter not found and geometry start %r is not 0: the geometry arithmetic cannot be reproduced' % gs_)
-    if len(body) == 3060 and W == 8:
+    if (len(body), W) in POS_SLOTS:
+        e_slot = struct.unpack_from('<d', body, POS_SLOTS[(len(body), W)][0][0])[0]; d_slot = struct.unpack_from('<d', body, POS_SLOTS[(len(body), W)][1][0])[0]
+        if e_slot == e0 and abs(d_slot - (e0 - gs_)) < 1e-9:
+            try: nb, n = patch_body_pos(body, W, g_new, d_new if d_new is not None else g_new - gs_)
+            except SE.Refused: nb = None      # fall back to guarded value matching
+    if nb is None and len(body) == 3060 and W == 8:
         try: nb, n = patch_body(body, g_new, d_new)
         except SE.Refused: nb = None      # e.g. a void extrusion (8 slots 32 B later): fall back to guarded value matching with the same slot count
     if nb is None:
