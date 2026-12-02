@@ -31,6 +31,17 @@ with tempfile.TemporaryDirectory() as td:
         ok = rc == 2 and not os.path.exists(out) and open(f, 'rb').read() == before
         print('PASS' if ok else 'FAIL', 'associated extrusion refused'); fails += not ok
     else: print('skip associated extrusion (fixture absent)')
+    MA = os.path.expanduser('~/scratch-c6xof/ma/')      # item 64: Material associated to family parameter Mat (non-geometric): Revit's end edit ma_b
+    if os.path.exists(MA + 'ma_a.rfa') and os.path.exists(MA + 'ma_b.rfa'):
+        def recs(p):
+            s_ = SE.Session(p); o_ = {}
+            for e_ in sorted(s_.known_ids()):
+                try: i_, r_, l_, q_ = s_.trace(e_); o_[e_] = s_.J.get(i_ + 4, q_ - i_ - 4)
+                except Exception: o_[e_] = None
+            return o_
+        out = os.path.join(td, 'ma.rfa'); rc = T.main([MA + 'ma_a.rfa', out, '2916', '1.8'])
+        ok = rc == 0 and recs(out) == recs(MA + 'ma_b.rfa')
+        print('PASS' if ok else 'FAIL', 'material-associated extrusion: end edit equals Revit twin for every record'); fails += not ok
     a, bb = os.path.join(FX, 'fe2024_lshape_a.rfa'), os.path.join(FX, 'fe2024_lshape_b.rfa')
     if os.path.exists(a) and os.path.exists(bb):
         out = os.path.join(td, 'l.rfa'); rc = T.main([a, out, '2916', '3.3'])

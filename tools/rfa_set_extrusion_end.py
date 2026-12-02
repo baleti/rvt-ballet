@@ -135,6 +135,21 @@ def zstate_model(s, e, margin=1e-6):
     if s < 4 * k - 4 or e > 4 * k + 4: return None
     return (abs(k) << 3) | (0x04 if s + e < 0 else 0)
 
+# c6x-opusfams 2026-12-02 (item 64): associations that do not drive geometry. 590/701 real 2024+ parameter-associated extrusions are MATERIAL-associated
+# (BuiltInParameter -1002107); the item-35 real cases where Revit kept the old end were explained by locked alignments (referrer guard, item 45). Revit 2024 twin
+# ma_a -> ma_b (Material associated to family parameter Mat, EndOffset 1.7 -> 1.8): our output equals Revit's for every record. Admitted per year with a twin.
+ASSOC_OK_PROPS = {-1002107}
+ASSOC_OK_YEARS = {'2024'}
+
+
+def check_assoc(s, log, yr):
+    pairs = [l for l in log if l[1].startswith('ParamIdPair.')]
+    if not pairs: return
+    props = [int.from_bytes(s.J.get(l[2], l[3] - l[2]), 'little', signed=True) for l in pairs if l[1] == 'ParamIdPair.m_elemPropId']
+    if str(yr) not in ASSOC_OK_YEARS or not props or set(props) - ASSOC_OK_PROPS:
+        raise SE.Refused('the extrusion has parameters associated with family parameters (ParamIdPair, element properties %s): only %s (non-geometric) is proven by Revit twins, in %s' % (sorted(set(props)), sorted(ASSOC_OK_PROPS), '/'.join(sorted(ASSOC_OK_YEARS))))
+
+
 def patch_end(s, eid, new, yr, _allow_assoc=False):
     """apply the end-offset edit of extrusion eid to session s (no write); returns (old end offset, patched Z slot count). Raises SE.Refused."""
     T = s.template(eid); W = s.ctx.W
@@ -147,7 +162,7 @@ def patch_end(s, eid, new, yr, _allow_assoc=False):
     # c6x-opusfams 2026-11-26 (item 35, severity 1 for this lab tool): an element parameter ASSOCIATED with a family parameter (ParamIdPair m_famParamId/m_elemPropId in the
     # R record) is driven by that family parameter: Revit-made twins on real 2024 families kept the old end in 5/5 such cases (Revit re-derives it), while this tool
     # stored the new value and judge1 passed it (open does not regenerate). The 3 real edits without any ParamIdPair matched Revit's own result. Refuse associated extrusions.
-    if not _allow_assoc and any(l[1].startswith('ParamIdPair.') for l in log): raise SE.Refused('the extrusion has parameters associated with family parameters (ParamIdPair): its end is driven by the family parameter, Revit would re-derive it')
+    if not _allow_assoc: check_assoc(s, log, yr)
     rc_ = referrer_classes(s, eid)
     if set(rc_) - REFERRER_OK: raise SE.Refused('the extrusion is referenced by %s (constraints such as locked alignments): Revit re-applies them on regeneration, this tool cannot' % dict(rc_))
     if abs(new - e0) < 1e-12: raise SE.Refused('new end offset %r equals the current one: nothing to change (a no-op edit would still re-store the end slots 1 ulp away from the source)' % new)
