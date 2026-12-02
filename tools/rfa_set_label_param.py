@@ -18,24 +18,38 @@ import rfa_set_extrusion_end as EXT, rfa_set_driving_param as DP
 
 YEARS = {'2024'}
 TOL = 1e-9
-ALIGN_FIELDS = {'Dimension.m_refPnts', 'Dimension.m_ArrSegInfo', 'Dimension.m_oldOrigin', 'DimWithSegRefs.m_witnessRefs', 'GLine.m_origin'}
-DIM_FIELDS = {'Dimension.m_refPnts', 'Dimension.m_ArrSegInfo', 'DimWithSegRefs.m_witnessRefs'}
-COUNTS = {'plane': 2, 'align': 9, 'dim': 5, 'dim_mid': 1}      # Revit 2024 twin ld_a -> ld_b
+# (innermost field, byte offset inside it) of every height copy Revit 2024 rewrites (twins ld_a -> ld_b and ld_b -> ld_bc): only z components of points
+# and the dimension's own value; x/y components and reference lengths that happen to equal the height are left alone by Revit (ld_b: width 3.0 = height 3.0)
+PLANE_Z = {('Plane.m_origin', 16): 2}
+ALIGN_Z = {('Dimension.m_refPnts', 20): 1, ('Dimension.m_refPnts', 44): 1, ('DimSegInfo.m_origin', 16): 1, ('Dimension.m_oldOrigin', 16): 1,
+           ('WitnessRefInfo.m_oldRefSegEnds', 16): 2, ('WitnessRefInfo.m_oldRefSegEnds', 40): 2, ('GLine.m_origin', 16): 1}
+DIM_Z = {('Dimension.m_refPnts', 44): 1, ('DimSegInfo.m_lockedValue', 0): 1, ('DimSegValue.m_value', 0): 1,
+         ('WitnessRefInfo.m_oldRefSegEnds', 16): 1, ('WitnessRefInfo.m_oldRefSegEnds', 40): 1}
+DIM_MID = {('DimSegInfo.m_origin', 16): 1}
+# collisions Revit leaves unchanged (measured): x component of a point, reference length
+SAME_OK = {('Dimension.m_oldOrigin', 0), ('WitnessRefInfo.m_oldRefSegEnds', 0), ('WitnessRefInfo.m_oldRefSegEnds', 24), ('WitnessRefInfo.m_refLength', 0), ('GLine.m_origin', 0),
+           ('Dimension.m_refPnts', 4), ('Dimension.m_refPnts', 28), ('DimSegInfo.m_origin', 0), ('Plane.m_origin', 0)}
 
 
-def dbl_slots(s, i, log, fields, value):
-    """record-relative offsets of 8-byte doubles equal to value inside the innermost parsed spans of the given field names"""
-    rec_hits = set()
-    for l in log:
-        if l[1] not in fields: continue
-        a, b = l[2], l[3]
-        for o in range(a, b - 7):
-            if abs(struct.unpack('<d', s.J.get(o, 8))[0] - value) < TOL: rec_hits.add(o - i)
-    return sorted(rec_hits)
+def inner(i, log, k):
+    """innermost parsed field holding record offset k: (name, offset inside it)"""
+    f = sorted((l[3] - l[2], l[1], l[2] - i) for l in log if l[2] - i <= k < l[3] - i)
+    return (f[0][1], k - f[0][2]) if f else ('?', 0)
 
 
-def all_dbl(s, i, q, value):
-    rec = s.J.get(i, q - i); return [k for k in range(len(rec) - 7) if abs(struct.unpack_from('<d', rec, k)[0] - value) < TOL]
+def slots(s, i, q, log, value, want, name):
+    """record offsets of the doubles equal to value at the wanted (field, offset) positions, exact count per position; any other copy must be in SAME_OK"""
+    rec = s.J.get(i, q - i); hit = {}; other = []
+    for k in range(len(rec) - 7):
+        if not abs(struct.unpack_from('<d', rec, k)[0] - value) < TOL: continue      # NaN-safe
+        fo = inner(i, log, k)
+        if fo in want: hit.setdefault(fo, []).append(k)
+        else: other.append((k, fo))
+    got = {fo: len(v) for fo, v in hit.items()}
+    if got != want: raise SE.Refused('%s: value %r at %s, measured layout %s' % (name, value, got, want))
+    bad = [x for x in other if x[1] not in SAME_OK]
+    if bad: raise SE.Refused('%s holds %r outside the measured fields: %s' % (name, value, bad[:4]))
+    return sorted(k for v in hit.values() for k in v)
 
 
 def owners(s, eid):
@@ -92,6 +106,32 @@ def sketch_edits(s, fid):
     return out
 
 
+def regen_parents_edit(s, X, P):
+    """Revit 2024 twins ld_a -> ld_b/ld_c: the first label edit adds the extrusion's sketch plane and the driven ref plane to the extrusion header's
+    ElementParents.m_regenOnly (ascending ids); a file that already lists them (ld_b -> ld_bc) is unchanged. Returns header edits [(abs off, old len, bytes)]."""
+    T = s.template(X); W = s.ctx.W; hk = T['_hk']; hdr = T['hdr']
+    ro = [l for l in T['hlog'] if l[0] == 'ElementParents.m_regenOnly']
+    ap = [l for l in T['hlog'] if l[0] == 'ElementParents.m_appearanceParents']
+    if len(ro) != 1 or len(ap) != 1: raise SE.Refused('extrusion %d header: %d regen-only / %d appearance parent lists' % (X, len(ro), len(ap)))
+    a, b = ro[0][1], ro[0][2]; n = struct.unpack_from('<I', hdr, a)[0]
+    if b - a != 4 + n * W: raise SE.Refused('extrusion %d: regen-only list layout (%d bytes for %d ids)' % (X, b - a, n))
+    ids = [int.from_bytes(hdr[a + 4 + W * k:a + 4 + W * (k + 1)], 'little', signed=True) for k in range(n)]
+    if ids != sorted(ids): raise SE.Refused('extrusion %d: regen-only parents %s not ascending' % (X, ids))
+    a2 = ap[0][1]; m = struct.unpack_from('<I', hdr, a2)[0]
+    apids = [int.from_bytes(hdr[a2 + 4 + W * k:a2 + 4 + W * (k + 1)], 'little', signed=True) for k in range(m)]
+    sks = [e for e in apids if cls(s, e) == 'VarSketch']
+    if len(sks) != 1: raise SE.Refused('extrusion %d: %d sketches among its appearance parents %s' % (X, len(sks), apids))
+    _i, _r, slog, _q = s.trace(sks[0]); sp = field_ids(s, slog, 'Sketch.m_sketchPlaneId')
+    if len(sp) != 1 or cls(s, sp[0]) != 'SketchPlane': raise SE.Refused('sketch %d: sketch plane %s' % (sks[0], sp))
+    want = sorted(set(ids) | {sp[0], P})
+    if want == ids: return []
+    if set(ids) & {sp[0], P}: raise SE.Refused('extrusion %d: regen-only parents %s hold only part of {sketch plane %d, ref plane %d} (not measured)' % (X, ids, sp[0], P))
+    body = struct.pack('<I', len(want)) + b''.join(struct.pack(s.ctx.IDF, e) for e in want); grow = len(body) - (b - a)
+    Lh = struct.unpack_from('<I', hdr, W)[0]; hlen = len(hdr)
+    if Lh != hlen - W - 4 or s.J.get(hk + hlen, 4) != struct.pack('<I', Lh): raise SE.Refused('extrusion %d header length / next-record prefix not as measured' % X)
+    return [(hk + W, 4, struct.pack('<I', Lh + grow)), (hk + a, b - a, body), (hk + hlen, 4, struct.pack('<I', Lh + grow))]
+
+
 def main(a):
     try: src, dst, did, new = a[0], a[1], int(a[2]), float(a[3])
     except (ValueError, IndexError) as e: print('refused: bad arguments (%s)' % e); return 2
@@ -139,20 +179,17 @@ def main(a):
         fid, (hits, mirror) = cand[0]; fi, fr, flog, fq = s.trace(fid); frec = s.J.get(fi, fq - fi)
         if any(abs(struct.unpack_from('<d', frec, k)[0] - old) > 1e-12 for k in hits): raise SE.Refused('label value %s differs from the extrusion end %r' % ([struct.unpack_from('<d', frec, k)[0] for k in hits], old))
         # plane, alignment, dimension slots by field and value; the base reference must sit at 0 so the dimension midpoint is old/2
-        ps = dbl_slots(s, pi, plog, {'Plane.m_origin'}, old); as_ = dbl_slots(s, ai, alog, ALIGN_FIELDS, old)
-        ds = dbl_slots(s, di, dlog, DIM_FIELDS, old); dm = dbl_slots(s, di, dlog, {'Dimension.m_ArrSegInfo'}, old / 2)
-        got = {'plane': len(ps), 'align': len(as_), 'dim': len(ds), 'dim_mid': len(dm)}
-        if got != COUNTS: raise SE.Refused('value slots %s differ from the measured layout %s' % (got, COUNTS))
-        for nm, (i_, q_, sl) in {'plane': (pi, pq, ps), 'align': (ai, aq, as_), 'dim': (di, dq, ds)}.items():
-            if set(all_dbl(s, i_, q_, old)) - set(sl): raise SE.Refused('%s record holds the old value outside the measured fields' % nm)
-        sk = sketch_edits(s, fid)
+        ps = slots(s, pi, pq, plog, old, PLANE_Z, 'plane'); as_ = slots(s, ai, aq, alog, old, ALIGN_Z, 'alignment')
+        ds = slots(s, di, dq, dlog, old, DIM_Z, 'dimension'); dm = slots(s, di, dq, dlog, old / 2, DIM_MID, 'dimension midpoint')
+        sk = sketch_edits(s, fid); rp = regen_parents_edit(s, X, P)
         # apply: extrusion (all its own guards; the one Alignment referrer is part of this edit), then records
-        EXT.patch_end(s, X, new, yr, _allow_assoc=True, _allow_classes={'Alignment': 1})
+        EXT.patch_end(s, X, new, yr, _allow_assoc=True, _allow_classes={'Alignment': 1}, _hdr_by_field=True)
         s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new)) for k in sorted({*hits, *mirror})], 'label parameter value')
         s._modify(pi, pq, pr, [(pi + k, 8, struct.pack('<d', new)) for k in ps], 'plane height')
         s._modify(ai, aq, ar, [(ai + k, 8, struct.pack('<d', new)) for k in as_], 'alignment')
         s._modify(di, dq, dr, [(di + k, 8, struct.pack('<d', new)) for k in ds] + [(di + k, 8, struct.pack('<d', new / 2)) for k in dm], 'dimension')
         for e, i_, q_, r_, ed in sk: s._modify(i_, q_, r_, ed, 'solver guess cache')
+        for off, ol, nb in rp: s._replace(off, ol, nb, 'extrusion regen parents')
         s.write(dst, mode='fit')
     except SE.Refused as e: print('refused:', e); return 2
     except Exception as e: print('refused: %s: %s' % (type(e).__name__, str(e)[:120])); return 2

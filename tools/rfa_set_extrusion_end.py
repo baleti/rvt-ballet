@@ -150,7 +150,7 @@ def check_assoc(s, log, yr):
         raise SE.Refused('the extrusion has parameters associated with family parameters (ParamIdPair, element properties %s): only %s (non-geometric) is proven by Revit twins, in %s' % (sorted(set(props)), sorted(ASSOC_OK_PROPS), '/'.join(sorted(ASSOC_OK_YEARS))))
 
 
-def patch_end(s, eid, new, yr, _allow_assoc=False, _allow_classes=None):
+def patch_end(s, eid, new, yr, _allow_assoc=False, _allow_classes=None, _hdr_by_field=False):
     """apply the end-offset edit of extrusion eid to session s (no write); returns (old end offset, patched Z slot count). Raises SE.Refused."""
     T = s.template(eid); W = s.ctx.W
     if T['cls'] != 'ExtrusionElem': raise SE.Refused('element %d is %s, not ExtrusionElem' % (eid, T['cls']))
@@ -216,6 +216,9 @@ def patch_end(s, eid, new, yr, _allow_assoc=False, _allow_classes=None):
         nb = bytearray(nb); nb[fo] = zs1; nb = bytes(nb)
     # (2) element header: exactly one unaligned double equal to the old end offset, no stamp in the header
     hdr = T['hdr']; hh = [o for o in range(len(hdr) - 7) if abs(struct.unpack_from('<d', hdr, o)[0] - e0) < 1e-12 and struct.unpack_from('<d', hdr, o)[0] != 0.0]
+    if len(hh) > 1 and _hdr_by_field:      # rfa_set_label_param (Revit 2024 twin ld_b -> ld_bc): the slot is the z max of ElementHeader Outline.m_minmax; a box x/y max equal to the end stays
+        ol = [l for l in T['hlog'] if l[0] == 'Outline.m_minmax' and l[2] - l[1] == 48]
+        if len(ol) == 1 and ol[0][1] + 40 in hh and all(o in (ol[0][1] + 24, ol[0][1] + 32, ol[0][1] + 40) for o in hh): hh = [ol[0][1] + 40]
     if len(hh) != 1: raise SE.Refused('element header holds %d slots equal to the old end offset %r (expected exactly 1)' % (len(hh), e0))
     # (3) R record: exactly one ParamValueDouble.m_value equal to the old end offset (what the Revit API reads back)
     pv = [l for l in log if l[1] == 'ParamValueDouble.m_value' and l[3] - l[2] == 8 and abs(struct.unpack('<d', s.J.get(l[2], 8))[0] - e0) < 1e-12]
