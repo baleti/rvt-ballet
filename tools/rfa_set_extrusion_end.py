@@ -17,7 +17,7 @@ MEASURED_Z = {8: {3060, 2463, 4234, 4254}, 4: {2924}}      # Z item sizes with R
 YEARS = {'2020', '2021', '2022', '2023', '2024', '2025', '2026'}      # c6x-opusfams 2026-11-22: Z item byte-equal to a Revit-made a/b pair (solid + void) for 2021/2022/2023/2025 and 2026 solid; 2020 added 2026-11-25 (Revit 2020 pair made from the Autodesk 2020 sample family: same 31 slots as 2021, solid and void)
 
 
-def patch_body(body, new):
+def patch_body(body, new, depth=None):
     """-> (new body, slot count); raises SE.Refused when the measured layout does not hold"""
     if len(body) != 3060: raise SE.Refused('Z item is %d bytes: the slot layout was measured only on the 3060-byte Z item of a 4-sided rectangle profile (Autodesk sample families have 6912..9650-byte ones)' % len(body))
     e0, e1 = struct.unpack_from('<d', body, 72)[0], struct.unpack_from('<d', body, 120)[0]
@@ -27,13 +27,13 @@ def patch_body(body, new):
     for st in SLOTS:
         if st + 8 > len(nb): raise SE.Refused('slot %d outside the Z item' % st)
         v = struct.unpack_from('<d', nb, st)[0]
-        for old, nw in ((e0, new), (e0 - start, new - start)):
+        for old, nw in ((e0, new), (e0 - start, new - start if depth is None else depth)):
             if abs(v - old) < 1e-12: struct.pack_into('<d', nb, st, nw); n += 1; break
         else: raise SE.Refused('slot %d holds %r, expected %r or %r' % (st, v, e0, e0 - start))
     return bytes(nb), n
 
 
-def patch_body_generic(body, new, start, W=8):
+def patch_body_generic(body, new, start, W=8, depth=None):
     """other profiles (hexagon 4254 B, 2-arc circle 4234 B, triangle 2463 B measured, 3 Revit-made pairs): the changed slots are exactly the unaligned doubles equal to E (end) or E-start.
     START comes from the R record. Value matching is only safe when those values cannot collide with profile coordinates: refuses when E or E-start is 0 or +-1, when slots 72/120 disagree, or when fewer than 8 slots match."""
     # c6x-opusfams 2026-11-26 (item 35): value matching is only trusted on Z item sizes with a Revit-made pair. A real 2022 family (3852-byte Z item) held one more double equal
@@ -49,7 +49,7 @@ def patch_body_generic(body, new, start, W=8):
     for i in range(len(body) - 7):
         v = struct.unpack_from('<d', body, i)[0]
         if abs(v - e0) < 1e-12: struct.pack_into('<d', nb, i, new); n += 1
-        elif abs(v - d0) < 1e-12: struct.pack_into('<d', nb, i, new - start); n += 1
+        elif abs(v - d0) < 1e-12: struct.pack_into('<d', nb, i, new - start if depth is None else depth); n += 1
     if n < 8: raise SE.Refused('only %d slots matched' % n)
     return bytes(nb), n
 
@@ -173,13 +173,24 @@ def patch_end(s, eid, new, yr, _allow_assoc=False, _allow_classes=None, _hdr_by_
     if len(dbl) == 2 and abs(struct.unpack('<d', s.J.get(dbl[0][2], 8))[0] - e0) < 1e-12:
         st_ = struct.unpack('<d', s.J.get(dbl[1][2], 8))[0]
         if new <= st_ + 1e-9: raise SE.Refused('new end offset %r is not above the start offset %r (zero or negative depth)' % (new, st_))
+    # c6x-opusfams 2026-12-02 (item 75): Revit stores the GEOMETRY (Z item end slots, header Outline z max) as geometry start + depth, depth = parameter end -
+    # parameter start, in doubles; the R record keeps the parameter value. Material twins (start 0.4: 1.7 -> 1.8) store 1.7999999999999998 and depth 1.4;
+    # writing 1.8 / 1.8-0.3999999999999999 left 1-ulp differences that a record-only compare missed. The source must reproduce under the same arithmetic.
+    eo_ = 72 if W == 8 else 68; gs_ = struct.unpack_from('<d', body, eo_ - 24)[0]
+    if len(dbl) == 2 and abs(struct.unpack('<d', s.J.get(dbl[0][2], 8))[0] - e0) < 1e-12:
+        pe0_ = struct.unpack('<d', s.J.get(dbl[0][2], 8))[0]; ps_ = struct.unpack('<d', s.J.get(dbl[1][2], 8))[0]
+        if gs_ + (pe0_ - ps_) != e0: raise SE.Refused('stored end geometry %r is not geometry start %r + (end %r - start %r): unmeasured arithmetic' % (e0, gs_, pe0_, ps_))
+        d_new = new - ps_; g_new = gs_ + d_new
+    elif gs_ == 0.0:
+        d_new = None; g_new = new      # start 0, no start parameter: geometry = parameter value exactly
+    else: raise SE.Refused('start parameter not found and geometry start %r is not 0: the geometry arithmetic cannot be reproduced' % gs_)
     if len(body) == 3060 and W == 8:
-        try: nb, n = patch_body(body, new)
+        try: nb, n = patch_body(body, g_new, d_new)
         except SE.Refused: nb = None      # e.g. a void extrusion (8 slots 32 B later): fall back to guarded value matching with the same slot count
     if nb is None:
         ends = [k for k, l in enumerate(dbl) if abs(struct.unpack('<d', s.J.get(l[2], 8))[0] - e0) < 1e-12]
         if len(ends) != 1 or ends[0] + 1 >= len(dbl) or len(dbl) != 2: raise SE.Refused('R record does not hold exactly (end, start) ParamValueDouble pair')
-        nb, n = patch_body_generic(body, new, struct.unpack('<d', s.J.get(dbl[ends[0] + 1][2], 8))[0], W)
+        nb, n = patch_body_generic(body, g_new, struct.unpack('<d', s.J.get(dbl[ends[0] + 1][2], 8))[0], W, d_new)
         if len(body) == 3060 and n != 31: raise SE.Refused('3060-byte Z item with %d matching slots (measured 31)' % n)
         # collision guard: E or E-start anywhere in the partition OUTSIDE this element's Z item / header / R record (e.g. sketch curve coordinates) means value matching cannot be trusted
         st0 = struct.unpack('<d', s.J.get(dbl[ends[0] + 1][2], 8))[0]; pats = [struct.pack('<d', e0), struct.pack('<d', e0 - st0)]
@@ -225,7 +236,7 @@ def patch_end(s, eid, new, yr, _allow_assoc=False, _allow_classes=None, _hdr_by_
     if len(pv) != 1 or pv[0][3] - pv[0][2] != 8: raise SE.Refused('R record holds %d ParamValueDouble slots equal to the old end offset (expected exactly 1)' % len(pv))
     s._spans(zk + W + 8, body, nb, 'extrusion end')
     s._replace(zk + W, 4, struct.pack('<I', zlib.adler32(nb) & 0xffffffff), 'z stamp')
-    s._replace(T['_hk'] + hh[0], 8, struct.pack('<d', new), 'header end offset')
+    s._replace(T['_hk'] + hh[0], 8, struct.pack('<d', g_new), 'header end offset (geometry)')
     s._modify(i, q, r, [(pv[0][2], 8, struct.pack('<d', new))], 'R end offset')
     return e0, n
 
