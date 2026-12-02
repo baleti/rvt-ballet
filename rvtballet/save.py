@@ -590,6 +590,8 @@ def _cfb_structure_bad(buf, ssz, nsec, nfat, dstart, ndif):
             if sec >= nsec: return out
             fat.extend(struct.unpack_from('<%dI' % per, buf, (sec + 1) * ssz))
         if sum(1 for e in fat if e == 0xFFFFFFFD) != nfat: out.append(('CFB header (FAT sector count)', 0))
+        nds = (len(buf) - ssz + ssz - 1) // ssz      # c6x-rvtwrite 210: FAT entries of sectors BEYOND the end of the file must stay free (0xFFFFFFFF); a flipped one (free -> end-of-chain) was ACCEPTED on 2024 (second FAT sector, entries 267..)
+        if any(e != 0xFFFFFFFF for e in fat[nds:]): out.append(('CFB FAT (an entry for a sector beyond the end of the file is not free)', 0))
         def chain(st):
             c, seen = [], set()
             while st < 0xFFFFFFFA:
