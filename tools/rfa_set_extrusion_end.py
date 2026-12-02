@@ -113,6 +113,7 @@ def main(a):
         if min(bb[2], e0, new) < -2.0 - 1e-9 or max(bb[2], e0, new) > 3.5 + 1e-9: raise SE.Refused('start/end Z outside [-2.0, 3.5] ft, the measured range where Revit keeps the Z state word; this tool does not write it')
         if max(d0, d1) > 2.9 + 1e-9: raise SE.Refused('depth %r -> %r: deeper than 2.9 ft, outside the measured envelope where Revit keeps the Z state word (0x08/0x01 bits seen from depth 3.6); this tool does not write it' % (d0, d1))
         if len(body) == 3060 and W == 8 and (body[152:156] != b'\xff\xff\xff\xff' or body[159] & 0x09): raise SE.Refused('Z state word is not in the measured clear state (top byte 0x%02x)' % body[159])
+        if len(body) == 2924 and W == 4 and (body[140:144] != b'\x84\x00\x00\x00' or body[139] & 0x09): raise SE.Refused('Z state word (2020-2023 layout, byte 139) is not in the measured clear state (0x%02x)' % body[139])      # Revit 2021/2023 sweep: same rule at byte 139
         # (2) element header: exactly one unaligned double equal to the old end offset, no stamp in the header
         hdr = T['hdr']; hh = [o for o in range(len(hdr) - 7) if abs(struct.unpack_from('<d', hdr, o)[0] - e0) < 1e-12 and struct.unpack_from('<d', hdr, o)[0] != 0.0]
         if len(hh) != 1: raise SE.Refused('element header holds %d slots equal to the old end offset %r (expected exactly 1)' % (len(hh), e0))
