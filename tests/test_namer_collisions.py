@@ -16,5 +16,10 @@ class NamerCollisions(unittest.TestCase):
             self.assertLessEqual(len(o.encode()), 255)
             self.assertNotIn(o.split('.')[0].upper(), ('CON', 'NUL', 'COM1', 'LPT9', 'AUX', '..', ''))
 
+    def test_generated_suffix_never_collides_with_real_name(self):
+        n = Namer()
+        out = [n.take('c', x, '.rfa') for x in ['Fam', 'Fam', 'Fam (2)', 'fam (2)', 'Fam', '\u00df', 'SS', '\u03c2', '\u03a3']]
+        self.assertEqual(len({o.casefold().upper().lower() for o in out}), len(out))
+
 if __name__ == '__main__':
     unittest.main()
