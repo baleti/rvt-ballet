@@ -4,8 +4,6 @@ Volatile streams (BasicFileInfo, Global/History, PartAtom, Global/DocumentIncrem
 Why: out/all/2025 once held 39 Rebar Shape rfa written before a fix that Revit 2026 rejected while the manifest said validated."""
 import glob, hashlib, os, subprocess, sys, tempfile, pytest
 olefile = pytest.importorskip('olefile')
-SRC = os.path.expanduser('~/rvtfix/corpus/2023/36_rst_basic_sample_project.rvt')
-OUT = 'out/all/2023'
 VOL = ('BasicFileInfo', 'Global/History', 'PartAtom', 'Global/DocumentIncrementTable')
 def sh(f):
     o = olefile.OleFileIO(f); h = hashlib.sha256()
@@ -13,12 +11,18 @@ def sh(f):
         n = '/'.join(st)
         if n not in VOL: h.update(n.encode()); h.update(o.openstream(n).read())
     return h.hexdigest()
-@pytest.mark.skipif(os.environ.get('RVTX_FRESH') != '1' or not os.path.exists(SRC) or not os.path.isdir(OUT), reason='opt-in; needs local corpus and out/all/2023')
-def test_out_all_2023_fresh():
+CASES = [('2023', '36_rst_basic_sample_project.rvt'), ('2022', '30_rst_basic_sample_project.rvt'), ('2019', '12_rst_basic_sample_project.rvt')]
+@pytest.mark.parametrize('year,name', CASES)
+def test_out_all_fresh(year, name):
+    SRC = os.path.expanduser('~/rvtfix/corpus/%s/%s' % (year, name)); OUT = 'out/all/' + year
+    if os.environ.get('RVTX_FRESH') != '1' or not os.path.exists(SRC) or not os.path.isdir(OUT):
+        pytest.skip('opt-in; needs local corpus and out/all/' + year)
     with tempfile.TemporaryDirectory() as t:
         subprocess.run([sys.executable, 'bin/rvt-extract', '--only', 'families', '--out', t, SRC], capture_output=True, check=False)
+        fs = glob.glob(t + '/families/**/*.rfa', recursive=True)
+        assert fs, 'lift wrote no rfa (vacuous pass refused)'
         stale = []
-        for f in glob.glob(t + '/families/**/*.rfa', recursive=True):
+        for f in fs:
             g = os.path.join(OUT, os.path.relpath(f, t))
             if not os.path.exists(g) or sh(f) != sh(g): stale.append(os.path.relpath(f, t))
-        assert not stale, 'out/all/2023 is stale vs HEAD: %d files e.g. %s' % (len(stale), stale[:3])
+        assert not stale, 'out/all/%s is stale vs HEAD: %d files e.g. %s' % (year, len(stale), stale[:3])
