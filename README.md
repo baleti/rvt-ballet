@@ -51,6 +51,23 @@ A stderr warning appears when available memory is under about 80 times the sourc
 - 2025: 57 of 57 sampled families of two office projects (ofc-006, ofc-007; including every nested-family .rfa, 0 of 20 before) open in Revit 2026 (upgrade open, 2026-10-24).
 Shared-parameter closure (needed by Rebar Shape families) is on by default; RVTX_PEE=0 disables it. The manifest field `rfa.validation` states the status per file.
 
+## Hostile-input coverage (2026-12-03, local Autodesk samples; every row: nothing wrong was written)
+Single run per case, output compared with a clean lift of the same file in all content streams (volatile streams ignored). `refused` = rc 2 or 3 and no rfa; `equal` = accepted and every rfa equal to the clean lift; `failed rc 7` = every family failed, no rfa, rc 7.
+| damage | sample | cases | refused | equal | wrong output |
+|---|---|---|---|---|---|
+| one bit flipped in CFB header / FAT / directory bytes | 2017 rst_basic | 24 | 14 | 10 | 0 |
+| same | 2024 HVAC | 12 | 6 | 6 | 0 |
+| zeroed or swapped whole directory entries, swapped FAT entries | 2017 | 12 | 8 | 4 | 0 |
+| one byte flipped inside Global/ContentDocuments, Latest, ElemTable, Formats/Latest | 2017 | 4 | 4 | 0 | 0 |
+| zero 64 bytes, swap sectors, invert bytes in the big partition | 2017 | 5 | 5 (rc 3, flagged) | 0 | 0 |
+| same in the two small (mini stream) partitions | 2017 | 8 | 4 (rc 3, all rows flagged) | 4 (damage not detected, no effect) | 0 |
+| size field (4 bytes before the gzip magic) of a member, not the first | 2017 / 2024 | 6 / 3 | 0 | 9 (damage not detected, no effect) | 0 |
+| size field of the first member of the big partition | 2024 | 1 | 1 (all 87 families failed, rc 7 since 2026-12-03; was rc 0) | 0 | 0 |
+| file cut off: prefixes, tail cuts into data | 2017 / 2024 | 11 / 3 | 14 | 0 | 0 |
+| file cut by 1, 511 or 512 bytes (zero padding only) | 2017 | 3 | 0 | 3 | 0 |
+| FIFO, symlink loop, /dev/zero, 20 GB sparse file | n/a | 4 | 4 | 0 | 0 |
+Limits: bit flips in the compressed family data itself are only covered by the older sweeps (items 28 to 41), the damage checker (rvt2text.damaged_members in the research tree) does not see the member size field, and nothing here covers real client projects.
+
 ## Years x class (lifted / opens in Revit; Autodesk sample projects only, 2026-10-30, tools/yeartable.py)
 Projects: 2017-2023 = rst_basic_sample_project of that year (opened in Revit 2024, upgrade open); 2024, 2025, 2026 = Snowdon Towers Structural of that year (2024 checked in Revit 2024, 2025 and 2026 in Revit 2026). Classes: flat = no nested family; parent = family that contains nested families; depth2 = nested depth >= 2; standalone = copy of a family that exists only nested inside another.
 
