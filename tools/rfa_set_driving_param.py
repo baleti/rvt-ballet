@@ -14,6 +14,9 @@ from rvtballet import segedit as SE
 import rfa_set_extrusion_end as EXT
 
 
+END_PROP = {8: bytes.fromhex('b7b6f0ffffffffff'), 4: bytes.fromhex('b7b6f0ff')}      # ParamIdPair.m_elemPropId of Extrusion End (Revit 2024 fixture; 4-byte form assumed for W4, unmeasured)
+
+
 def family_ids(path):
     r = subprocess.run([sys.executable, '-m', 'rvtballet.cli', 'query', 'collect', path, '--class', 'Family', '--json'], capture_output=True, text=True, timeout=600,
                        cwd=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'), env=dict(os.environ, RVT_CORE_NOCACHE='1'))
@@ -24,11 +27,24 @@ def main(a):
     try: src, dst, eid, new = a[0], a[1], int(a[2]), float(a[3])
     except (ValueError, IndexError) as e: print('refused: bad arguments (%s)' % e); return 2
     try:
+        if str(SE.file_version(src)) != '2024': raise SE.Refused('Revit year %s: driving-parameter edits measured on Revit 2024 only' % SE.file_version(src))
         s0 = SE.Session(src); i, r, log, q = s0.trace(eid)
         pairs = [l for l in log if l[1].startswith('ParamIdPair.')]
         if len([l for l in pairs if l[1].endswith('m_famParamId')]) != 1: raise SE.Refused('extrusion %d holds %d ParamIdPair associations (need exactly one, driving the end offset)' % (eid, len(pairs)))
         fams = family_ids(src)
         if not fams: raise SE.Refused('no Family record found')
+        fp = [l for l in pairs if l[1].endswith('m_famParamId')][0]; ep = [l for l in pairs if l[1].endswith('m_elemPropId')]
+        if not ep or s0.J.get(ep[0][2], ep[0][3] - ep[0][2]) != END_PROP[s0.ctx.W]: raise SE.Refused('the association does not drive the Extrusion End property (measured elemPropId %s)' % END_PROP[s0.ctx.W].hex())
+        pid_bytes = s0.J.get(fp[2], fp[3] - fp[2]); pid = int.from_bytes(pid_bytes, 'little')
+        # the parameter must drive ONLY this extrusion: the records containing its id must be exactly {a Family record, this extrusion, the parameter element}
+        # (Revit 2024 twin fixture: [17, 2916, 2921]); any other user (another extrusion, a dimension label, a formula) would keep stale geometry/values
+        occ = SE.occurrences(s0.sp, [pid_bytes])[pid_bytes]; owners = set()
+        for e in sorted(s0.known_ids()):
+            try: a0, _r, _l, b0 = s0.trace(e)
+            except Exception: continue
+            if any(a0 <= o < b0 for o in occ): owners.add(e)
+        if not (eid in owners and pid in owners and len(owners - {eid, pid}) == 1 and (owners - {eid, pid}) <= set(fams)):
+            raise SE.Refused('family parameter %d is referenced by records %s: it must drive only this extrusion (measured: Family record + extrusion + parameter element)' % (pid, sorted(owners)[:8]))
     except SE.Refused as e: print('refused:', e); return 2
     except Exception as e: print('refused: input could not be read (%s: %s)' % (type(e).__name__, str(e)[:80])); return 2
 
