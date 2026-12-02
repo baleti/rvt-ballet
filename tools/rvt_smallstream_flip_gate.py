@@ -17,7 +17,7 @@ ss = save.SaveSessions(); c0, s0 = streams(ba); acc = []; n = 0
 for name in (os.environ.get('SMALL_STREAMS') or '/BasicFileInfo,/ProjectInformation').split(','):
     if name not in s0: print('missing', name); continue
     d = c0._read(s0[name]); print(name, len(d), 'bytes', flush=True)
-    for o in range(0, min(len(d), mx), stride):
+    for o in range(int(os.environ.get('SMALL_OFFSET', 0)), min(len(d), mx), stride):
         y = bytearray(d); y[o] ^= 1; n += 1
         try: save.save_as(ss, 'm', src, os.path.join(_T, 'o.rvt'), new_bytes=rebuild(name, bytes(y)), manifest={'modified': []}); acc.append('%s+%d' % (name, o)); os.remove(os.path.join(_T, 'o.rvt'))
         except Exception: pass
