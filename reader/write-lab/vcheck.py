@@ -441,7 +441,7 @@ def extrusion_zstate(path):
         try:
             t = ss.template(eid); zk = t['_zk']; L = struct.unpack('<I', ss.J.get(zk + Wd + 4, 4))[0]; b = ss.J.get(zk + Wd + 8, L)
         except Exception: continue
-        fo = 159 if (Wd == 8 and L == 3060 and b[152:156] == b'\xff' * 4) else (139 if (Wd == 4 and L == 2924 and b[144:148] == b'\x04\xc0\x08\x00') else None)
+        fo = XT.zstate_offset(b, Wd)      # fixed 159 (W8) / 139 (W4) in every Z item size (2700/2701 real extrusions)
         if fo is None: continue
         e = 72 if Wd == 8 else 68; z0, z1 = struct.unpack_from('<d', b, e - 24)[0], struct.unpack_from('<d', b, e)[0]; m = XT.zstate_model(z0, z1)
         if m is not None: out[eid] = (b[fo], m)
