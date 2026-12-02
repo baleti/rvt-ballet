@@ -16,7 +16,7 @@ async def run():
     md = tempfile.mkdtemp(dir=_T); models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}
     async with TestClient(TestServer(server.make_app(models))) as c:
         await c.get('/api/m/m/saveinfo', timeout=TO)
-        r = await c.post('/api/m/m/edit', json={'op': 'move', 'eid': EID, 'dx': 1.0, 'dy': 0.0, 'dz': 0.0}, timeout=TO); print('EDIT', r.status, (await r.text())[:160])
+        r = await c.post('/api/m/m/edit', json=json.loads(os.environ.get('PROBE_OP') or json.dumps({'op': 'move', 'eid': EID, 'dx': 1.0, 'dy': 0.0, 'dz': 0.0})), timeout=TO); print('EDIT', r.status, (await r.text())[:160])
         out = os.path.expanduser('~/c6x-pout/m295/' + os.environ.get('PROBE_OUT', 'p416.rvt')); r = await c.post('/api/m/m/saveas', json={'dest': out}, timeout=TO); print('SAVEAS', r.status, (await r.text())[:700].replace('\n', ' '), 'out_exists', os.path.exists(out))
     assert sha(src) == h0, 'original changed'
     print('probe done, original untouched')

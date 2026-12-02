@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from rvtballet import save
 src = os.path.join(_T, 'src.rvt'); shutil.copy(sys.argv[1], src); b = open(src, 'rb').read(); x = int(sys.argv[2], 0) if len(sys.argv) > 2 else 1
 ssz = 1 << struct.unpack_from('<H', b, 30)[0]; d0 = (struct.unpack_from('<I', b, 48)[0] + 1) * ssz
-offs = [('hdr', o) for o in range(512)] + [('dir', d0 + o) for o in range(int(os.environ.get('HDR_DIRSPAN', 512)))]
+offs = [('hdr', o) for o in range(512 if not os.environ.get('HDR_DIRSTART') else 0)] + [('dir', d0 + o) for o in range(int(os.environ.get('HDR_DIRSTART', 0)), int(os.environ.get('HDR_DIRSPAN', 512)))]
 ss = save.SaveSessions(); acc = []
 def _t(*a): raise TimeoutError
 signal.signal(signal.SIGALRM, _t)

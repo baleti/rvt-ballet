@@ -17,6 +17,12 @@ from rvtballet import segedit as SE
 import rfa_set_extrusion_end as EXT
 
 
+DP_YEARS = {'2024'}      # years with Revit FamilyManager.Set twins byte-equal + VM judge1
+
+
+def wmode(yr): return 'fit' if int(yr) >= 2024 else 'auto'      # as rfa_set_extrusion_end: pre-2024 segedit allows only the shift layout
+
+
 END_PROP = {8: bytes.fromhex('b7b6f0ffffffffff'), 4: bytes.fromhex('b7b6f0ff')}      # ParamIdPair.m_elemPropId of Extrusion End (Revit 2024 fixture; 4-byte form assumed for W4, unmeasured)
 
 
@@ -62,7 +68,7 @@ def main(a):
     try: src, dst, eid, new = a[0], a[1], int(a[2]), float(a[3]); tname = a[4] if len(a) > 4 else None
     except (ValueError, IndexError) as e: print('refused: bad arguments (%s)' % e); return 2
     try:
-        if str(SE.file_version(src)) != '2024': raise SE.Refused('Revit year %s: driving-parameter edits measured on Revit 2024 only' % SE.file_version(src))
+        if str(SE.file_version(src)) not in DP_YEARS: raise SE.Refused('Revit year %s: driving-parameter edits measured (Revit twins + VM judge) on Revit %s only' % (SE.file_version(src), '/'.join(sorted(DP_YEARS))))
         s0 = SE.Session(src); i, r, log, q = s0.trace(eid)
         pairs = [l for l in log if l[1].startswith('ParamIdPair.')]
         if len([l for l in pairs if l[1].endswith('m_famParamId')]) != 1: raise SE.Refused('extrusion %d holds %d ParamIdPair associations (need exactly one, driving the end offset)' % (eid, len(pairs)))
@@ -102,7 +108,7 @@ def main(a):
             if tname != curname:
                 fi, fr, flog, fq = s.trace(fid); k = nm[tname]
                 if abs(struct.unpack('<d', s.J.get(fi + k, 8))[0] - new) < 1e-12: raise SE.Refused('type %r already holds %r' % (tname, new))
-                s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new))], 'type table value'); s.write(dst, mode='fit')
+                s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new))], 'type table value'); s.write(dst, mode=wmode(yr))
                 print('ok: parameter %d of non-current type %r -> %r (geometry unchanged, current type %r) -> %s' % (pid, tname, new, curname, dst)); return 0
         for u in users: olds.append(EXT.patch_end(s, u, new, yr, _allow_assoc=True)[0])
         if max(olds) - min(olds) > 1e-12: raise SE.Refused('the driven extrusions hold different end offsets %s (expected the parameter value in each)' % olds)
@@ -114,7 +120,7 @@ def main(a):
         fid, hits = cand[0]; fi, fr, flog, fq = s.trace(fid); rec = s.J.get(fi, fq - fi)
         if any(abs(struct.unpack_from('<d', rec, k)[0] - old) > 1e-12 for k in hits): raise SE.Refused('current type value %s differs from the driven end offset %r' % ([struct.unpack_from('<d', rec, k)[0] for k in hits], old))
         s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new)) for k in hits], 'driving family parameter value')
-        s.write(dst, mode='fit')
+        s.write(dst, mode=wmode(yr))
     except SE.Refused as e: print('refused:', e); return 2
     except Exception as e: print('refused: %s: %s' % (type(e).__name__, str(e)[:100])); return 2
     print('ok: parameter %d -> %r, %d extrusion(s) %s + Family record %d -> %s' % (pid, new, len(users), users, fid, dst)); return 0

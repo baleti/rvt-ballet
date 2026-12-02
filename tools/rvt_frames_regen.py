@@ -19,11 +19,17 @@ def id_width(S):
     et = zlib.decompressobj(-15).decompress(P[i + 10:]); n = struct.unpack_from('<I', et, 2)[0]
     return rvtw.elemtable_id_width(et)      # 2024+ families carry a 600-byte ElemTable trailer (c3x-opusjudge 262)
 
-def regen(pt, W):
-    """expected (code, X1, X2) per gap index k (frame in front of member k+1) for every 32-byte gap, from payload only (core in write-lab/framegen.py, shared with the writer)"""
+def regen4(pt, W):
+    """expected (code, X1, X2, f6) per gap index k (frame in front of member k+1), from payload only (core in write-lab/framegen.py, shared with the writer).
+    f6 = 101 + chain terminators before the member (c9x-codexfeed 2026-11-27: Revit 2024 VM rejects a wrong f6 on a code-4 frame, CorruptModelException 2/2;
+    0 model mismatches on 40 Autodesk originals 2020-2026 and on 627 VM-PASS outputs)"""
     import framegen
     exp = framegen.derive([m['raw'] for m in pt.mem], [len(g) for g in pt.gaps], W)
-    return {k: v[:3] for k, v in exp.items() if k >= 0}
+    return {k: tuple(v[:4]) for k, v in exp.items() if k >= 0}
+
+def regen(pt, W):
+    """expected (code, X1, X2) per gap index k (frame in front of member k+1) for every 32-byte gap, from payload only (core in write-lab/framegen.py, shared with the writer)"""
+    return {k: v[:3] for k, v in regen4(pt, W).items()}
 
 def check(f, verbose=True):
     c = cfb.CFB(open(f, 'rb').read()); S = c.streams(); W = id_width(S); tot = collections.Counter()
@@ -55,9 +61,10 @@ def stream_mismatches(n, data, W):
     """mismatches of ONE Partitions stream (name n, raw stream bytes, id width W); [] for tiny non-record partitions"""
     pt = wlpart.Partition(rvtw.Stream(data), 12 + W); out = []
     if pt.n <= 3: return out
-    for k, m in regen(pt, W).items():
-        u = struct.unpack('<8I', bytes(pt.gaps[k])); got = (u[2], u[3], u[5])
+    for k, m4 in regen4(pt, W).items():
+        u = struct.unpack('<8I', bytes(pt.gaps[k])); got = (u[2], u[3], u[5]); m = m4[:3]
         if got != m and not (m[0] == 5 and got[0] == 5 and got[2] == m[2]): out.append((n, k, got, m))
+        elif u[6] != m4[3]: out.append((n, k, ('f6', u[6]), ('f6', m4[3])))      # stale frame stamp (see regen4)
     return out
 
 def mismatches(f):
@@ -67,9 +74,10 @@ def mismatches(f):
         if not n.startswith('Partitions/'): continue
         pt = wlpart.Partition(rvtw.Stream(e.data), 12 + W)
         if pt.n <= 3: continue
-        for k, m in regen(pt, W).items():
-            u = struct.unpack('<8I', bytes(pt.gaps[k])); got = (u[2], u[3], u[5])
+        for k, m4 in regen4(pt, W).items():
+            u = struct.unpack('<8I', bytes(pt.gaps[k])); got = (u[2], u[3], u[5]); m = m4[:3]
             if got != m and not (m[0] == 5 and got[0] == 5 and got[2] == m[2]): out.append((n, k, got, m))
+            elif u[6] != m4[3]: out.append((n, k, ('f6', u[6]), ('f6', m4[3])))      # stale frame stamp (see regen4)
     return out
 
 if __name__ == '__main__':

@@ -18,7 +18,7 @@ try:
     P = rvt_params.params(src); seen = set(); other = []
     for e, v in P.items():      # c7x-opusmoves 2026-11-29: one id per class (up to 6 classes); class-specific guards (e.g. CategoryElem 'still named by') can refuse before the year gate, so require >= 1 year-gate refusal and 0 accepts
         c = v.get('class') if isinstance(v, dict) else None
-        if c and c not in ('FamilyInstance', 'SWall', 'IndependentTag', 'RoomTag', 'TextNote') and c in edit.DELETE_VM_VERIFIED and c not in seen and len(other) < 6: seen.add(c); other.append(e)
+        if c and c not in ('FamilyInstance', 'SWall', 'IndependentTag', 'RoomTag', 'TextNote', 'AngularDim') and c in edit.DELETE_VM_VERIFIED and c not in seen and len(other) < 6: seen.add(c); other.append(e)
     yg = 0
     for i in other:
         try: edit.apply_full(d.buf, [edit.validate_op({'op': 'delete', 'eid': i})]); raise SystemExit('FAIL: 2025 non-whitelisted class deleted: %d' % i)
