@@ -33,11 +33,11 @@ def main(a):
         d0 = ez - st
         import rfa_set_extrusion_end as EN0
         # c6x-opusfams 2026-12-02 (item 38g): the Z state byte (159) follows rfa_set_extrusion_end.zstate_model of [start, end]. Only one Revit-made start pair exists,
-        # so admit only start edits where the model is defined for source and result, reproduces the source byte, and predicts NO change (nothing to write).
+        # admit start edits where the model is defined for source and result and reproduces the source byte; the result byte is written by the model.
         zs0, zs1 = EN0.zstate_model(st, ez), EN0.zstate_model(new, ez)
         if zs0 is None or zs1 is None: raise SE.Refused('end %r, start %r -> %r: outside the measured Z state model (level-up, unmeasured cell, or near a cell edge)' % (ez, st, new))
         if body[152:156] != b'\xff\xff\xff\xff' or body[159] != zs0: raise SE.Refused('Z state byte 0x%02x does not match the model 0x%02x for the source' % (body[159], zs0))
-        if zs1 != zs0: raise SE.Refused('the Z state byte would change (0x%02x -> 0x%02x): start edits that move the extrusion to another cell / sign have no Revit-made twin yet' % (zs0, zs1))
+        if (zs0 ^ zs1) & ~0x04: raise SE.Refused('the edit moves the extrusion to another Z state cell (0x%02x -> 0x%02x): only sign-bit changes have Revit-made start twins' % (zs0, zs1))
         for v in (st, d0, new, ez - new):
             if abs(v) < 1e-9 or abs(abs(v) - 1.0) < 1e-9: raise SE.Refused('value %r is 0 or +-1: would collide with unit constants' % v)
         import rfa_set_extrusion_end as EN
@@ -58,6 +58,7 @@ def main(a):
         for pt, offs in SE.occurrences(s.sp, pats).items():
             out = [o for o in offs if not any(x <= o < y for x, y in spans)]
             if out: raise SE.Refused('the old start / end-start value also occurs %d time(s) outside this extrusion: value matching is ambiguous' % len(out))
+        nb[159] = zs1      # Z state byte by the model (Revit 2024 start twins: 0x00 -> 0x04 twice, 0x00 -> 0x08, 4 byte-unchanged; all byte-equal)
         s._spans(zk + W + 8, body, bytes(nb), 'extrusion start')
         s._replace(zk + W, 4, struct.pack('<I', zlib.adler32(bytes(nb)) & 0xffffffff), 'z stamp')
         s._replace(T['_hk'] + hh[0], 8, struct.pack('<d', new), 'header start')
