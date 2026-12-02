@@ -32,7 +32,7 @@ The source .rvt is only ever read (checked: read-only copy in a read-only direct
 - 3 the source has damaged gzip members (manifest.source_damaged): failed families carry rfa.likely_cause=source_damaged, written ones rfa.from_damaged_source, and the family LIST can be incomplete (2019 sample with one flip: 50 of 61 families listed). A flip inside Global/Latest cannot be detected (no checksum)
 - 4 the source changed (size/mtime) while it was being read: discard the output
 - 5 at least one .rfa could not be written (I/O error such as disk full, quota, or an unwritable --out directory); no partial file or tmp residue is left, the manifest records rfa.status=error
-`--low-memory` needs a research tree whose rvt_entities.extract accepts window/skip_eh/skip_stubs/reduce (RVT_RESEARCH=~/rvt-research-h1 on remote-host).
+`--low-memory` needs a research tree whose rvt_entities.extract accepts window/skip_eh/skip_stubs/reduce (RVT_RESEARCH=~/rvt-research-h1b on remote-host; ~/rvt-research-h1 lacks rvt2text.damaged_members so the run exits 3 with untrusted output).
 A stderr warning appears when available memory is under about 80 times the source size (measured once: a 28 MB project peaked at 1.9 GB); a native allocation failure otherwise aborts with rc 134 and no message.
 
 ## Checking and repairing extracted .rfa (no Revit needed)
