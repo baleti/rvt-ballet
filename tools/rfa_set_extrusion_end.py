@@ -88,7 +88,8 @@ def zstate_model(s, e, margin=1e-6):
     if s < 4 * k - 4 or e > 4 * k + 4: return None
     return (abs(k) << 3) | (0x04 if s + e < 0 else 0)
 
-def main(a):
+def main(a, _allow_assoc=False, _session_hook=None):
+    """_allow_assoc/_session_hook: used by rfa_set_driving_param.py (the driving family parameter is patched in the same session; c6x-opusfams 2026-12-02 item 44)."""
     try: src, dst, eid, new = a[0], a[1], int(a[2]), float(a[3])
     except ValueError as e: print('refused: bad EID / NEW_END argument (%s)' % e); return 2
     if new != 0.0 and abs(new) < 1e-9: print('refused: new end offset %r is a denormal-scale value' % new); return 2
@@ -107,7 +108,7 @@ def main(a):
         # c6x-opusfams 2026-11-26 (item 35, severity 1 for this lab tool): an element parameter ASSOCIATED with a family parameter (ParamIdPair m_famParamId/m_elemPropId in the
         # R record) is driven by that family parameter: Revit-made twins on real 2024 families kept the old end in 5/5 such cases (Revit re-derives it), while this tool
         # stored the new value and judge1 passed it (open does not regenerate). The 3 real edits without any ParamIdPair matched Revit's own result. Refuse associated extrusions.
-        if any(l[1].startswith('ParamIdPair.') for l in log): raise SE.Refused('the extrusion has parameters associated with family parameters (ParamIdPair): its end is driven by the family parameter, Revit would re-derive it')
+        if not _allow_assoc and any(l[1].startswith('ParamIdPair.') for l in log): raise SE.Refused('the extrusion has parameters associated with family parameters (ParamIdPair): its end is driven by the family parameter, Revit would re-derive it')
         if abs(new - e0) < 1e-12: raise SE.Refused('new end offset %r equals the current one: nothing to change (a no-op edit would still re-store the end slots 1 ulp away from the source)' % new)
         nb = None
         if len(dbl) == 2 and abs(struct.unpack('<d', s.J.get(dbl[0][2], 8))[0] - e0) < 1e-12:
@@ -164,6 +165,7 @@ def main(a):
         s._replace(zk + W, 4, struct.pack('<I', zlib.adler32(nb) & 0xffffffff), 'z stamp')
         s._replace(T['_hk'] + hh[0], 8, struct.pack('<d', new), 'header end offset')
         s._modify(i, q, r, [(pv[0][2], 8, struct.pack('<d', new))], 'R end offset')
+        if _session_hook is not None: _session_hook(s, e0, new)
         s.write(dst, mode='fit' if int(yr) >= 2024 else 'auto')      # pre-2024: segedit allows only the shift layout (fit outputs failed to open in Revit 2020)
     except SE.Refused as e:
         print('refused:', e); return 2
