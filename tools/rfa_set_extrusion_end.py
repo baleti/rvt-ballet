@@ -150,7 +150,7 @@ def check_assoc(s, log, yr):
         raise SE.Refused('the extrusion has parameters associated with family parameters (ParamIdPair, element properties %s): only %s (non-geometric) is proven by Revit twins, in %s' % (sorted(set(props)), sorted(ASSOC_OK_PROPS), '/'.join(sorted(ASSOC_OK_YEARS))))
 
 
-def patch_end(s, eid, new, yr, _allow_assoc=False):
+def patch_end(s, eid, new, yr, _allow_assoc=False, _allow_classes=None):
     """apply the end-offset edit of extrusion eid to session s (no write); returns (old end offset, patched Z slot count). Raises SE.Refused."""
     T = s.template(eid); W = s.ctx.W
     if T['cls'] != 'ExtrusionElem': raise SE.Refused('element %d is %s, not ExtrusionElem' % (eid, T['cls']))
@@ -164,6 +164,9 @@ def patch_end(s, eid, new, yr, _allow_assoc=False):
     # stored the new value and judge1 passed it (open does not regenerate). The 3 real edits without any ParamIdPair matched Revit's own result. Refuse associated extrusions.
     if not _allow_assoc: check_assoc(s, log, yr)
     rc_ = referrer_classes(s, eid)
+    for k_, n_ in (_allow_classes or {}).items():      # rfa_set_label_param: the one Alignment it rewrites in the same session (exact count required)
+        if rc_.get(k_) != n_: raise SE.Refused('expected %d %s referrer(s), found %s' % (n_, k_, dict(rc_)))
+        del rc_[k_]
     if set(rc_) - REFERRER_OK: raise SE.Refused('the extrusion is referenced by %s (constraints such as locked alignments): Revit re-applies them on regeneration, this tool cannot' % dict(rc_))
     if abs(new - e0) < 1e-12: raise SE.Refused('new end offset %r equals the current one: nothing to change (a no-op edit would still re-store the end slots 1 ulp away from the source)' % new)
     nb = None

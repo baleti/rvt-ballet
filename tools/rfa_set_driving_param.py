@@ -70,7 +70,7 @@ def type_value_slots(s, fid, pid_bytes, names=None, yr=None):
 
 
 def family_ids(path):
-    r = subprocess.run([sys.executable, '-m', 'rvtballet.cli', 'query', 'collect', path, '--class', 'Family', '--json'], capture_output=True, text=True, timeout=600,
+    r = subprocess.run([sys.executable, '-m', 'rvtballet.cli', 'query', 'collect', os.path.abspath(path), '--class', 'Family', '--json'], capture_output=True, text=True, timeout=600,
                        cwd=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'), env=dict(os.environ, RVT_CORE_NOCACHE='1'))
     return [e['id'] for e in json.loads(r.stdout or '[]')]
 
