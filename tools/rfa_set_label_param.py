@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from rvtballet import segedit as SE
 import rfa_set_extrusion_end as EXT, rfa_set_driving_param as DP
 
-YEARS = {'2022', '2023', '2024', '2025', '2026'}      # Revit twins per year equal at header+item+record (item 72); 2021 fixture pending, 2020 has no template
+YEARS = {'2021', '2022', '2023', '2024', '2025', '2026'}      # Revit twins per year equal at header+item+record (item 72); 2021 twins equal too (item 80); 2020 has no template
 TOL = 1e-9
 # (innermost field, byte offset inside it) of every height copy Revit 2024 rewrites (twins ld_a -> ld_b and ld_b -> ld_bc): only z components of points
 # and the dimension's own value; x/y components and reference lengths that happen to equal the height are left alone by Revit (ld_b: width 3.0 = height 3.0)
