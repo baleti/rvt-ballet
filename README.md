@@ -66,6 +66,7 @@ Single run per case, output compared with a clean lift of the same file in all c
 | file cut off: prefixes, tail cuts into data | 2017 / 2024 | 11 / 3 | 14 | 0 | 0 |
 | file cut by 1, 511 or 512 bytes (zero padding only) | 2017 | 3 | 0 | 3 | 0 |
 | FIFO, symlink loop, /dev/zero, 20 GB sparse file | n/a | 4 | 4 | 0 | 0 |
+| LANG=C / LC_ALL=C (cron, systemd, containers): non-ASCII family and category names | synthetic (tests/test_locale_reexec.py) + 2017 lift | 1 + 1 | n/a | 2 (before the fix, writing any non-ASCII name failed; bin/rvt-extract now restarts itself in UTF-8 mode) | 0 |
 Limits: bit flips in the compressed family data itself are only covered by the older sweeps (items 28 to 41), the damage checker (rvt2text.damaged_members in the research tree) does not see the member size field, and nothing here covers real client projects.
 
 ## Years x class (lifted / opens in Revit; Autodesk sample projects only, 2026-10-30, tools/yeartable.py)
