@@ -132,6 +132,7 @@ def extract(path, extra=(), only_ids=None, want_all=False, slim=None):
         _raw = o.openstream(pn).read(); _nb = T.damaged_members(_raw)
         if _nb: damaged[pn] = _nb
         if _nb and os.environ.get('RVT_STRICT'): raise ValueError('damaged gzip member(s) in %s: %d' % (pn, _nb))
+        _before = set(recs) if os.environ.get('RVT_TAG_PART') else None
         CHUNK = b'\0\0\0\0' + bytes(T.joined(_raw)); CAND = S.header_candidates(CHUNK, idarr, W) if os.environ.get('RVT_OLDCAND') else S.header_candidates_tagged(CHUNK, idarr, W, wanted | {EH})
         if NW > 1 and len(CAND) > 4000:
             step = max(2000, (len(CAND) + NW * 64 - 1) // (NW * 64)); rngs = [(k, min(k + step, len(CAND))) for k in range(0, len(CAND), step)]
@@ -143,6 +144,9 @@ def extract(path, extra=(), only_ids=None, want_all=False, slim=None):
             for lr, le in [work(0, len(CAND))]:
                 for k, r in lr: recs.setdefault(k, r)
                 for k, v in le: eh.setdefault(k, v)
+        if _before is not None:      # RVT_TAG_PART=1: record which Partitions/N stream each record came from (diagnostic only)
+            for k in recs:
+                if k not in _before: recs[k]['part'] = pn
     suspect = sorted(k for k in recs if k[0] == 0)   # element id 0 is never a real element: such records are decoded from false header candidates (garbage/NaN fields); callers must exclude them from comparisons
     return dict(eh=eh, recs=recs, W=W, sch=sch, damaged=damaged, suspect=suspect, ecc_bad=ecc_bad_pages(o))
 
