@@ -168,6 +168,13 @@ def _lock_out(out):
     _LOCKS.append(fh)
 
 
+LOWMEM_NOTE = ('LOW-MEMORY LIFT, NOT VALIDATED: it opens in Revit, but in a 2026-12-02 check on the 2023 rst_basic sample 12 of 19 files held a different family type set than Revit\'s own EditFamily (the normal lift matched Revit); use the normal path for deliverables')
+
+
+def _lowmem_mark(rfa):
+    rfa['lowmem'] = True; rfa['risk_note'] = LOWMEM_NOTE; rfa['validation'] = 'unvalidated (low-memory lift): ' + str(rfa.get('validation', ''))
+
+
 def _digest(fn):
     import hashlib
     h = hashlib.sha256(); n = 0
@@ -350,7 +357,7 @@ def _main(argv=None):
             try:
                 B.build(fr)
                 cat_, stem_ = safepath.rfa_target(a.out, e['category'], e['name']); d = os.path.join(a.out, 'families', cat_); os.makedirs(d, exist_ok=True); fn = os.path.join(d, namer.take(d, stem_, '.rfa'))
-                B.write(fn, e['name'], e['category']); B.last_trees = None; gc.collect(); nd = B.nested_docs(B.k); nest = bool(nd); e['rfa'] = {'nested': nest, 'nested_depth': B.nested_depth(B.k) if nest else 0, 'nested_families': B.nested_names(B.k) if nd else [], 'file': os.path.relpath(fn, a.out), 'status': 'written', 'validation': (VALIDATION.get(str(pd.fmt), (VALIDATION['older'] if int(pd.fmt) < 2017 else VALIDATION['old']) if old_fmt else 'experimental: this Revit format is not validated yet (see RESULTS.md)'))}; knownbad.mark(e['rfa'], pd.fmt, e['category'], e['name'], a.experimental); e['rfa'].update(_digest(fn)); getattr(B, 'risk', None) and e['rfa'].setdefault('risk_note', B.risk)
+                B.write(fn, e['name'], e['category']); B.last_trees = None; gc.collect(); nd = B.nested_docs(B.k); nest = bool(nd); e['rfa'] = {'nested': nest, 'nested_depth': B.nested_depth(B.k) if nest else 0, 'nested_families': B.nested_names(B.k) if nd else [], 'file': os.path.relpath(fn, a.out), 'status': 'written', 'validation': (VALIDATION.get(str(pd.fmt), (VALIDATION['older'] if int(pd.fmt) < 2017 else VALIDATION['old']) if old_fmt else 'experimental: this Revit format is not validated yet (see RESULTS.md)'))}; knownbad.mark(e['rfa'], pd.fmt, e['category'], e['name'], a.experimental); e['rfa'].update(_digest(fn)); prj.lowmem and _lowmem_mark(e['rfa']); getattr(B, 'risk', None) and e['rfa'].setdefault('risk_note', B.risk)
             except Exception as ex:
                 e['rfa'] = {'status': 'error', 'error': '%s: %s' % (type(ex).__name__, ex)}; log.append('%s: rfa failed: %s' % (e['name'], ex))
                 if os.environ.get('RVTX_TB'): import traceback; traceback.print_exc()
@@ -376,7 +383,7 @@ def _main(argv=None):
                         B.build({'id': i, 'fields': t})
                         cat_, stem_ = safepath.rfa_target(a.out, cat, t['m_name']); d = os.path.join(a.out, 'families', cat_); os.makedirs(d, exist_ok=True); fn = os.path.join(d, namer.take(d, stem_, '.rfa'))
                         B.write(fn, t['m_name'], cat); B.last_trees = None; gc.collect(); nd = B.nested_docs(B.k)
-                        ne['rfa'] = {'nested': bool(nd), 'nested_depth': B.nested_depth(B.k) if nd else 0, 'nested_families': B.nested_names(B.k) if nd else [], 'file': os.path.relpath(fn, a.out), 'status': 'written', 'validation': 'standalone copy of a family nested inside "%s"; ' % parent + (VALIDATION.get(str(pd.fmt)) or 'experimental')}; knownbad.mark(ne['rfa'], pd.fmt, cat, t['m_name'], a.experimental); ne['rfa'].update(_digest(fn)); getattr(B, 'risk', None) and ne['rfa'].setdefault('risk_note', B.risk)
+                        ne['rfa'] = {'nested': bool(nd), 'nested_depth': B.nested_depth(B.k) if nd else 0, 'nested_families': B.nested_names(B.k) if nd else [], 'file': os.path.relpath(fn, a.out), 'status': 'written', 'validation': 'standalone copy of a family nested inside "%s"; ' % parent + (VALIDATION.get(str(pd.fmt)) or 'experimental')}; knownbad.mark(ne['rfa'], pd.fmt, cat, t['m_name'], a.experimental); ne['rfa'].update(_digest(fn)); prj.lowmem and _lowmem_mark(ne['rfa']); getattr(B, 'risk', None) and ne['rfa'].setdefault('risk_note', B.risk)
                     except Exception as ex:
                         ne['rfa'] = {'status': 'error', 'error': '%s: %s' % (type(ex).__name__, ex)}; log.append('%s: nested rfa failed: %s' % (t['m_name'], ex))
                     res['families'].append(ne)
