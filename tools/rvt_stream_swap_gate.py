@@ -18,7 +18,7 @@ def judge(label, y):
     global bad
     dest = os.path.join(_T, 'o.rvt')
     try: save.save_as(ss, 'm', src, dest, new_bytes=y, manifest={'modified': []}); print('ACCEPTED', label); os.remove(dest); return True
-    except Exception as e: print('refused', label, type(e).__name__, flush=True); return False
+    except Exception as e: print('refused', label, type(e).__name__, str(e)[:160].replace(chr(10), ' '), flush=True); return False
 print('control identity rebuild:'); judge('identity', rebuild(None, None) if False else rebuild('\0none', b''))
 if sys.argv[2] == sys.argv[1] or os.environ.get('SELF'):      # same-file mode: replace /Partitions/N with /Partitions/M (N != M), same year
     parts = sorted(k for k in sa if k.startswith('/Partitions/')); print('partitions', len(parts))
