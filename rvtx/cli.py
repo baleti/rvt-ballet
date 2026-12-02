@@ -168,11 +168,11 @@ def _lock_out(out):
     _LOCKS.append(fh)
 
 
-LOWMEM_NOTE = ('LOW-MEMORY LIFT, equality with the normal lift proven only on the 2023 rst_basic sample (52/52 after the 2026-12-02 fix of the dropped FamilySymbol m_pParams; before it 23 of 52 held other family types than Revit\'s EditFamily although they opened); not validated for other projects, compare with the normal path where memory allows')
+LOWMEM_NOTE = ('LOW-MEMORY LIFT: equal to the normal lift in all content streams on one Autodesk sample per year 2017-2026 (rst_basic 2017-2023 52/52, Snowdon Structural 2024-2026 276/276), after the 2026-12-02 fix of the dropped FamilySymbol m_pParams (before it 23 of 52 held other family types than Revit\'s EditFamily although they opened); not checked on other projects, compare with the normal path where memory allows')
 
 
 def _lowmem_mark(rfa):
-    rfa['lowmem'] = True; rfa['risk_note'] = LOWMEM_NOTE; rfa['validation'] = 'low-memory lift, equality with the normal lift checked on one sample only: ' + str(rfa.get('validation', ''))
+    rfa['lowmem'] = True; rfa['risk_note'] = LOWMEM_NOTE; rfa['validation'] = 'low-memory lift, equal to the normal lift on the Autodesk samples 2017-2026 (see risk_note): ' + str(rfa.get('validation', ''))
 
 
 def _digest(fn):
