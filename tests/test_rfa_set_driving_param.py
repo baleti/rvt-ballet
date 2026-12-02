@@ -56,6 +56,12 @@ with tempfile.TemporaryDirectory() as td:
                 print('PASS %s %s refused cleanly (pre-2024 segment writer cannot fit the grown member)' % (y, tw)); continue
             ok = rc == 0 and open(a_, 'rb').read() == before and recs(out) == recs(b_)
             print('PASS' if ok else 'FAIL', '%s %s: every record equal to Revit twin (ids on)' % (y, tw)); fails += not ok
+    FO = os.path.expanduser('~/scratch-c6xof/fo/')      # item 52: formulas (Revit 2024): g_a Dbl = ExtH * 2 (Revit's g_b moves Dbl too), f_a ExtH = Base + 0.5
+    for nm, why in (('g_a.rfa', 'another parameter is a formula of the driving one'), ('f_a.rfa', 'the driving parameter is a formula')):
+        if os.path.exists(FO + nm):
+            before = open(FO + nm, 'rb').read(); out = os.path.join(td, 'fo' + nm); rc = D.main([FO + nm, out, '2916', '3.0'])
+            ok = rc == 2 and not os.path.exists(out) and open(FO + nm, 'rb').read() == before
+            print('PASS' if ok else 'FAIL', 'refused: %s' % why); fails += not ok
     a_ = DY + 'dp2020_a.rfa'      # 2020: Revit's twin also rewrites other sketches + Family fields (sample base): must stay refused
     if os.path.exists(a_):
         before = open(a_, 'rb').read(); out = os.path.join(td, 'y2020.rfa'); rc = D.main([a_, out, '7428', '3.0'])

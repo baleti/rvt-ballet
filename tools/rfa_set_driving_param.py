@@ -34,6 +34,10 @@ def type_value_slots(s, fid, pid_bytes, names=None):
     if not idx or not any(l[1] == 'NamedParam.m_paramId' and f(l) == pid_bytes for l in log): return None      # no table, or a table without this parameter (other families)
     if len(idx) != 1 or idx[0][3] - idx[0][2] != 4: raise SE.Refused('Family %d: %d FamilyTypeTable.m_idx fields (expected 1)' % (fid, len(idx)))
     cur_t = struct.unpack('<i', f(idx[0]))[0]; ix = idx[0][2]
+    # c6x-opusfams 2026-12-02 (item 52, severity 1 for this lab tool): formulas reference parameters BY NAME, so the id-based owner scan cannot see them.
+    # Revit 2024 twin g_b: Dbl = ExtH * 2 follows ExtH (3.4 -> 6.0); the tool accepted g_a and left Dbl stale. Refuse any family whose parameters hold a formula.
+    fx_ = [l for l in log if l[1] == 'NamedParam.m_oExpression' and f(l) != b'\0' * (l[3] - l[2])]
+    if fx_: raise SE.Refused('Family %d: %d parameter entries hold a formula (formulas reference parameters by name; dependent values are not re-evaluated by this tool)' % (fid, len(fx_)))
     cur = [l for l in log if l[1] == 'FamilyParams.m_params' and l[3] <= ix]      # the current type's params come right before the table
     pairs = [l for l in log if l[1] == 'FamilyTypePair.params' and l[2] > ix]
     if len(cur) != 1: raise SE.Refused('Family %d: %d current FamilyParams before the type table (expected 1)' % (fid, len(cur)))
