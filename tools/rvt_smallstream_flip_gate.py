@@ -14,7 +14,7 @@ def rebuild(name, data):
     for k, e in s.items(): e.data = data if k == name else c._read(e)
     o = os.path.join(_T, 'r.rvt'); cfb.write(c, o); return open(o, 'rb').read()
 ss = save.SaveSessions(); c0, s0 = streams(ba); acc = []; n = 0
-for name in ('/BasicFileInfo', '/ProjectInformation'):
+for name in (os.environ.get('SMALL_STREAMS') or '/BasicFileInfo,/ProjectInformation').split(','):
     if name not in s0: print('missing', name); continue
     d = c0._read(s0[name]); print(name, len(d), 'bytes', flush=True)
     for o in range(0, min(len(d), mx), stride):
