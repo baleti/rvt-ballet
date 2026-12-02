@@ -40,6 +40,27 @@ with tempfile.TemporaryDirectory() as td:
         print('PASS' if ok else 'FAIL', 'non-current type value: Family record byte-equal to Revit, extrusion untouched'); fails += not ok
         ok = D.main([MT + 'mt_a.rfa', os.path.join(td, 'mtx.rfa'), '2916', '2.5', 'NoSuchType']) == 2
         print('PASS' if ok else 'FAIL', 'unknown type name refused'); fails += not ok
+    DY = os.path.expanduser('~/scratch-c6xof/dy/')      # item 51: Revit FamilyManager.Set twins per year (synthetic families made by Revit of that year)
+    def recs(p):
+        s_ = SE.Session(p); o_ = {}
+        for e_ in sorted(s_.known_ids()):
+            try: i_, r_, l_, q_ = s_.trace(e_); o_[e_] = s_.J.get(i_ + 4, q_ - i_ - 4)      # from the id on: Revit's re-ordering rewrites only the 4-byte previous-record-size prefix
+            except Exception: o_[e_] = None
+        return o_
+    for y, e in (('2021', 2749), ('2022', 2814), ('2023', 2905), ('2025', 2927), ('2026', 2938)):
+        for sr, tw, args in (('a', 'b', ['3.0']), ('m', 'mb', ['3.0']), ('m', 'mc', ['2.5', 'T2'])):
+            a_, b_ = DY + 'dp%s_%s.rfa' % (y, sr), DY + 'dp%s_%s.rfa' % (y, tw)
+            if not (os.path.exists(a_) and os.path.exists(b_)): continue
+            out = os.path.join(td, 'y%s%s.rfa' % (y, tw)); before = open(a_, 'rb').read(); rc = D.main([a_, out, str(e)] + args)
+            if rc == 2 and tw == 'mc' and y in ('2021', '2022', '2023') and not os.path.exists(out) and open(a_, 'rb').read() == before:
+                print('PASS %s %s refused cleanly (pre-2024 segment writer cannot fit the grown member)' % (y, tw)); continue
+            ok = rc == 0 and open(a_, 'rb').read() == before and recs(out) == recs(b_)
+            print('PASS' if ok else 'FAIL', '%s %s: every record equal to Revit twin (ids on)' % (y, tw)); fails += not ok
+    a_ = DY + 'dp2020_a.rfa'      # 2020: Revit's twin also rewrites other sketches + Family fields (sample base): must stay refused
+    if os.path.exists(a_):
+        before = open(a_, 'rb').read(); out = os.path.join(td, 'y2020.rfa'); rc = D.main([a_, out, '7428', '3.0'])
+        ok = rc == 2 and not os.path.exists(out) and open(a_, 'rb').read() == before
+        print('PASS' if ok else 'FAIL', '2020 refused (twin differs), source untouched'); fails += not ok
     f = FX + 'fe2024_small_a.rfa'
     if os.path.exists(f):
         out = os.path.join(td, 'n.rfa'); ok = D.main([f, out, '2916', '2.5']) == 2 and not os.path.exists(out)

@@ -17,7 +17,7 @@ from rvtballet import segedit as SE
 import rfa_set_extrusion_end as EXT
 
 
-DP_YEARS = {'2024'}      # years with Revit FamilyManager.Set twins byte-equal + VM judge1
+DP_YEARS = {'2021', '2022', '2023', '2024', '2025', '2026'}      # Revit FamilyManager.Set twins equal + VM judge1 (2024 item 44-50; others item 51, 12/12). 2020: Revit also rewrites other sketches + Family fields on the Autodesk-sample base (twin differs): refused
 
 
 def wmode(yr): return 'fit' if int(yr) >= 2024 else 'auto'      # as rfa_set_extrusion_end: pre-2024 segedit allows only the shift layout
