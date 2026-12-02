@@ -71,6 +71,13 @@ with tempfile.TemporaryDirectory() as td:
         before = open(IS + 's_a.rfa', 'rb').read(); out = os.path.join(td, 'sa.rfa'); rc = D.main([IS + 's_a.rfa', out, '2916', '3.0'])
         ok = rc == 2 and not os.path.exists(out) and open(IS + 's_a.rfa', 'rb').read() == before
         print('PASS' if ok else 'FAIL', 'extrusion with start + end associations refused'); fails += not ok
+    for y, e in (('2024', 7662),):      # items 59/61: stripped Autodesk sample (blank-named type ' ' + 3 named + T2/T3): Revit mirrors every type edit into ' '
+        for sr, tw, args in (('a', 'b', ['3.0']), ('m', 'mb', ['3.0']), ('m', 'mc', ['2.5', 'T2'])):
+            a_, b_ = DY + 'dq%s_%s.rfa' % (y, sr), DY + 'dq%s_%s.rfa' % (y, tw)
+            if not (os.path.exists(a_) and os.path.exists(b_)): continue
+            out = os.path.join(td, 'q%s%s.rfa' % (y, tw)); rc = D.main([a_, out, str(e)] + args)
+            ok = rc == 0 and recs(out) == recs(b_)
+            print('PASS' if ok else 'FAIL', '%s %s blank-type family: every record equal to Revit twin' % (y, tw)); fails += not ok
     a_ = DY + 'dq2020_m.rfa'      # item 59: blank type name ' ' (Autodesk 2020 sample): refused even with the year gate opened
     if os.path.exists(a_):
         keep = D.DP_YEARS; D.DP_YEARS = keep | {'2020'}
@@ -78,7 +85,7 @@ with tempfile.TemporaryDirectory() as td:
             before = open(a_, 'rb').read(); out = os.path.join(td, 'q.rfa'); rc = D.main([a_, out, '7432', '2.5', 'T2'])
             ok = rc == 2 and not os.path.exists(out) and open(a_, 'rb').read() == before
         finally: D.DP_YEARS = keep
-        print('PASS' if ok else 'FAIL', 'type table with a blank type name refused'); fails += not ok
+        print('PASS' if ok else 'FAIL', 'type table with a blank type name refused in 2020 (Revit 2020 writes only the blank entry)'); fails += not ok
     a_ = DY + 'dp2020_a.rfa'      # 2020: Revit's twin also rewrites other sketches + Family fields (sample base): must stay refused
     if os.path.exists(a_):
         before = open(a_, 'rb').read(); out = os.path.join(td, 'y2020.rfa'); rc = D.main([a_, out, '7428', '3.0'])

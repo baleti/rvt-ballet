@@ -17,6 +17,7 @@ from rvtballet import segedit as SE
 import rfa_set_extrusion_end as EXT
 
 
+BLANK_MIRROR_YEARS = {'2024'}      # years where Revit twins prove the blank-named type entry mirrors every type edit (dq<year>_b/mb/mc)
 DP_YEARS = {'2021', '2022', '2023', '2024', '2025', '2026'}      # Revit FamilyManager.Set twins equal + VM judge1 (2024 item 44-50; others item 51, 12/12). 2020: Revit also rewrites other sketches + Family fields on the Autodesk-sample base (twin differs): refused
 
 
@@ -26,7 +27,7 @@ def wmode(yr): return 'fit' if int(yr) >= 2024 else 'auto'      # as rfa_set_ext
 END_PROP = {8: bytes.fromhex('b7b6f0ffffffffff'), 4: bytes.fromhex('b7b6f0ff')}      # ParamIdPair.m_elemPropId of Extrusion End (Revit 2024 fixture; 4-byte form assumed for W4, unmeasured)
 
 
-def type_value_slots(s, fid, pid_bytes, names=None):
+def type_value_slots(s, fid, pid_bytes, names=None, yr=None):
     """record-relative offsets of the 8-byte NamedParam.m_value of parameter pid in (current FamilyParams, FamilyTypeTable.m_pairs[m_idx]) of Family fid,
     or None when the record holds no type table for pid. Raises SE.Refused on any structure outside the measured one (formula, string value, ambiguity)."""
     i, r, log, q = s.trace(fid); f = lambda l: s.J.get(l[2], l[3] - l[2])
@@ -51,17 +52,21 @@ def type_value_slots(s, fid, pid_bytes, names=None):
             raise SE.Refused('Family %d: unmeasured NamedParam layout for the parameter' % fid)
         if f(prev[0]) != b'\0' * 4 or f(prev[1]) != b'\0' * 4: raise SE.Refused('Family %d: the parameter has a formula or string value in a type (not measured)' % fid)
         return prev[2][2] - i
-    nm = {}      # {type name: slot}; names decoded from FamilyTypePair.name (u32 length + UTF-16LE), which precedes its params
+    nm = {}; order = []; mirror = []      # {type name: slot}; names decoded from FamilyTypePair.name (u32 length + UTF-16LE), which precedes its params
     for pl in pairs:
         nl = [l for l in log if l[1] == 'FamilyTypePair.name' and l[3] <= pl[2]][-1]; raw = s.J.get(nl[2], 4 + 2 * 256); n = struct.unpack_from('<I', raw)[0]
-        t = raw[4:4 + 2 * n].decode('utf-16-le')
-        # c6x-opusfams 2026-12-02 (item 59): Revit 2020 twin on the Autodesk sample (a type named ' '): setting T2 made Revit write the ' ' entry, and its own
-        # readback then reports ' ' = T2 = new value (aliasing we do not model). Refuse tables with a blank type name.
-        if not t.strip(): raise SE.Refused('Family %d: type table holds a blank type name (Revit aliases it on edit; not modelled)' % fid)
+        t = raw[4:4 + 2 * n].decode('utf-16-le'); order.append(t)
+        # c6x-opusfams 2026-12-02 (items 59/61): a blank-named entry (' ') is in 64% of real 2021-2026 type tables and in every Autodesk sample family. Revit
+        # writes it with the value of EVERY type edit (2024 twins dq2024_b/mb/mc on the stripped sample: current edit -> current params + current pair + ' ';
+        # T2 edit -> T2 + ' '); Revit 2020 wrote only ' ' and read T2 back as the new value. Mirror it in years proven by twins, refuse elsewhere.
+        if not t.strip():
+            if str(yr) not in BLANK_MIRROR_YEARS: raise SE.Refused('Family %d: type table holds a blank type name; Revit mirrors every type edit into it, proven only in %s' % (fid, '/'.join(sorted(BLANK_MIRROR_YEARS))))
+            mirror.append(slot(pl)); continue
         if t in nm: raise SE.Refused('Family %d: duplicate type name %r' % (fid, t))
         nm[t] = slot(pl)
-    if names is not None: return slot(cur[0]), nm, list(nm)[cur_t]
-    return slot(cur[0]), slot(pairs[cur_t])
+    if len(mirror) > 1: raise SE.Refused('Family %d: %d blank-named type entries (measured: at most 1)' % (fid, len(mirror)))
+    if names is not None: return slot(cur[0]), nm, order[cur_t], mirror
+    return tuple(sorted({slot(cur[0]), slot(pairs[cur_t])})), mirror
 
 
 def family_ids(path):
@@ -107,25 +112,25 @@ def main(a):
     try:
         s = SE.Session(src); olds = []
         if tname is not None:      # Revit 2024 twin mt_c: setting a NON-current type changes only that type's m_pairs slot (+ stamp); geometry keeps the current type
-            cand = [(f, type_value_slots(s, f, pid_bytes, names=True)) for f in fams]; cand = [c for c in cand if c[1] is not None]
+            cand = [(f, type_value_slots(s, f, pid_bytes, names=True, yr=yr)) for f in fams]; cand = [c for c in cand if c[1] is not None]
             if len(cand) != 1: raise SE.Refused('%d Family records hold a type table for parameter %d (expected exactly 1)' % (len(cand), pid))
-            fid, (cs, nm, curname) = cand[0]
+            fid, (cs, nm, curname, mirror) = cand[0]
             if tname not in nm: raise SE.Refused('no type named %r (types: %s)' % (tname, sorted(nm)))
             if tname != curname:
                 fi, fr, flog, fq = s.trace(fid); k = nm[tname]
                 if abs(struct.unpack('<d', s.J.get(fi + k, 8))[0] - new) < 1e-12: raise SE.Refused('type %r already holds %r' % (tname, new))
-                s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new))], 'type table value'); s.write(dst, mode=wmode(yr))
+                s._modify(fi, fq, fr, [(fi + x, 8, struct.pack('<d', new)) for x in sorted({k, *mirror})], 'type table value'); s.write(dst, mode=wmode(yr))
                 print('ok: parameter %d of non-current type %r -> %r (geometry unchanged, current type %r) -> %s' % (pid, tname, new, curname, dst)); return 0
         for u in users: olds.append(EXT.patch_end(s, u, new, yr, _allow_assoc=True)[0])
         if max(olds) - min(olds) > 1e-12: raise SE.Refused('the driven extrusions hold different end offsets %s (expected the parameter value in each)' % olds)
         old = olds[0]; cand = []
         for f in fams:      # the family document's own Family record holds the type table with this parameter; other Family records must not
-            sl = type_value_slots(s, f, pid_bytes)
+            sl = type_value_slots(s, f, pid_bytes, yr=yr)
             if sl is not None: cand.append((f, sl))
         if len(cand) != 1: raise SE.Refused('%d Family records hold a type table for parameter %d (expected exactly 1)' % (len(cand), pid))
-        fid, hits = cand[0]; fi, fr, flog, fq = s.trace(fid); rec = s.J.get(fi, fq - fi)
+        fid, (hits, mirror) = cand[0]; fi, fr, flog, fq = s.trace(fid); rec = s.J.get(fi, fq - fi)
         if any(abs(struct.unpack_from('<d', rec, k)[0] - old) > 1e-12 for k in hits): raise SE.Refused('current type value %s differs from the driven end offset %r' % ([struct.unpack_from('<d', rec, k)[0] for k in hits], old))
-        s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new)) for k in hits], 'driving family parameter value')
+        s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new)) for k in sorted({*hits, *mirror})], 'driving family parameter value')
         s.write(dst, mode=wmode(yr))
     except SE.Refused as e: print('refused:', e); return 2
     except Exception as e: print('refused: %s: %s' % (type(e).__name__, str(e)[:100])); return 2
