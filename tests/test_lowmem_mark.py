@@ -31,4 +31,6 @@ def test_lowmem_equals_normal_2023():
             subprocess.run([sys.executable, 'bin/rvt-extract'] + extra + ['--only', 'families', '--out', os.path.join(t, sub), src], cwd=root, capture_output=True, check=False)
         fl = glob.glob(t + '/l/families/**/*.rfa', recursive=True); assert fl, 'low-memory lift wrote no rfa'
         bad = [f for f in fl if not os.path.exists(f.replace('/l/', '/n/', 1)) or sh(f) != sh(f.replace('/l/', '/n/', 1))]
+        import json
+        assert json.load(open(t + '/l/manifest.json'))['mode']['low_memory'] is True and json.load(open(t + '/n/manifest.json'))['mode']['low_memory'] is False
         assert not bad, '%d of %d low-memory rfa differ from the normal lift, e.g. %s' % (len(bad), len(fl), bad[:2])

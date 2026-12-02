@@ -400,7 +400,7 @@ def _main(argv=None):
     for l in log: print(l, file=sys.stderr)
     if a.list or not a.out: return 0
     _lock_out(a.out); os.makedirs(a.out, exist_ok=True); sweep_orphan_tmp(a.out)
-    man = {'source': os.path.abspath(a.rvt), 'outputs': summary, 'errors': log}
+    man = {'source': os.path.abspath(a.rvt), 'outputs': summary, 'errors': log, 'mode': {'low_memory': bool(getattr(prj, 'lowmem', False)), 'lowmem_fix': 'm_pParams kept (2026-12-02)'}}   # pre-fix low-memory manifests have no 'mode' key
     if src_damaged: man['source_damaged'] = dict(src_damaged)
     if 'families' in res:
         man['families'] = res['families']
