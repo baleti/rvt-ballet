@@ -71,6 +71,8 @@ def main(a):
         # 2020-2024 agree). Replaces the measured-class guard (depth 1.3, new bottom 1.6..2.0): the model must be defined for source and result and reproduce the source byte.
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import rfa_set_extrusion_end as XT
         zs0, zs1 = XT.zstate_model(zb, zt), XT.zstate_model(nb, nt)
+        rc_ = XT.referrer_classes(s, eid)      # 2026-12-02 item 45: constraints (locked Alignment records etc.) are re-applied by Revit on regeneration
+        if set(rc_) - XT.REFERRER_OK: raise SE.Refused('the blend is referenced by %s (constraints such as locked alignments): Revit re-applies them on regeneration, this tool cannot' % dict(rc_))
         if zs0 is None or zs1 is None: raise SE.Refused('bottom/top %r/%r -> %r/%r: outside the measured Z state model (level-up, unmeasured cell, or near a cell edge)' % (zb, zt, nb, nt))
         if body[Lz['flag']] != zs0: raise SE.Refused('Z state byte 0x%02x does not match the model 0x%02x for the source' % (body[Lz['flag']], zs0))
         nbody = patch_body(body, zb, zt, nb, nt, W, zstate=zs1)

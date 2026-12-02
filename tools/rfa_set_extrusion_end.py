@@ -66,6 +66,29 @@ def on_measured_segment(fixed_start, v_old, v_new, what):
     return any(abs(fixed_start - k) < 1e-9 and lo - 1e-9 <= min(v_old, v_new) and max(v_old, v_new) <= hi + 1e-9 for k, lo, hi in segs)
 
 
+REFERRER_OK = {'Family', 'VarSketch'}      # records allowed to reference an edited sketch-based solid (its family + its own sketch)
+
+
+def referrer_classes(s, eid):
+    """Classes of the OTHER records that reference the element id (an id-width parsed field at the occurrence, or an occurrence outside any parsed field). c6x-opusfams 2026-12-02 (item 45): Revit-made twins of real 2024 edits kept the old end
+    where Alignment records (locked alignments) reference the extrusion (tw01/tw02: {Family, VarSketch, Alignment x2}); unconstrained ones are referenced
+    only by {Family, VarSketch}. Any other referrer = a constraint Revit re-applies on regeneration, which open does not run (judge1 cannot see it)."""
+    import collections
+    idb = struct.pack(s.ctx.IDF, eid); occ = SE.occurrences(s.sp, [idb])[idb]; out = collections.Counter()
+    for e in sorted(s.known_ids()):
+        if e == eid: continue
+        try: a0, _r, _l, b0 = s.trace(e)
+        except Exception: continue
+        os_ = [o for o in occ if a0 <= o < b0]
+        if not os_: continue
+        W = s.ctx.W; typed = any(l[2] == o and l[3] - l[2] == W for l in _l for o in os_)
+        unparsed = [o for o in os_ if not any(l[2] <= o < l[3] for l in _l)]      # id bytes outside every parsed field: cannot tell -> treat as a referrer
+        if typed or unparsed:      # untyped hits INSIDE another parsed field are data that happens to equal the id (4-byte ids, e.g. 2022 line patterns)
+            try: out[s.template(e)['cls']] += 1
+            except Exception: out['?'] += 1
+    return out
+
+
 ZSTATE_WRITE_YEARS = {'2020', '2021', '2022', '2023', '2024', '2025', '2026'}      # Revit sweeps + twins (2020-2026; 2020: fixture sweep 8/8, 11/11 cross-edits equal; 2022/2025/2026: 24 sweep files, 52/52 cross-edits equal) + VM judge1 (2026-12-02); other years: only byte-unchanged edits until their sweep
 
 def zstate_offset(body, W):
@@ -109,6 +132,8 @@ def main(a, _allow_assoc=False, _session_hook=None):
         # R record) is driven by that family parameter: Revit-made twins on real 2024 families kept the old end in 5/5 such cases (Revit re-derives it), while this tool
         # stored the new value and judge1 passed it (open does not regenerate). The 3 real edits without any ParamIdPair matched Revit's own result. Refuse associated extrusions.
         if not _allow_assoc and any(l[1].startswith('ParamIdPair.') for l in log): raise SE.Refused('the extrusion has parameters associated with family parameters (ParamIdPair): its end is driven by the family parameter, Revit would re-derive it')
+        rc_ = referrer_classes(s, eid)
+        if set(rc_) - REFERRER_OK: raise SE.Refused('the extrusion is referenced by %s (constraints such as locked alignments): Revit re-applies them on regeneration, this tool cannot' % dict(rc_))
         if abs(new - e0) < 1e-12: raise SE.Refused('new end offset %r equals the current one: nothing to change (a no-op edit would still re-store the end slots 1 ulp away from the source)' % new)
         nb = None
         if len(dbl) == 2 and abs(struct.unpack('<d', s.J.get(dbl[0][2], 8))[0] - e0) < 1e-12:

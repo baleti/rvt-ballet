@@ -32,6 +32,8 @@ def main(a):
         if abs(ez - e0) > 1e-12: raise SE.Refused('Z end slot %r disagrees with the R record end %r' % (ez, e0))
         d0 = ez - st
         import rfa_set_extrusion_end as EN0
+        rc_ = EN0.referrer_classes(s, eid)      # 2026-12-02 item 45: constraints (e.g. locked Alignment records) are re-applied by Revit on regeneration
+        if set(rc_) - EN0.REFERRER_OK: raise SE.Refused('the extrusion is referenced by %s (constraints such as locked alignments): Revit re-applies them on regeneration, this tool cannot' % dict(rc_))
         # c6x-opusfams 2026-12-02 (item 38g): the Z state byte (159) follows rfa_set_extrusion_end.zstate_model of [start, end]. Only one Revit-made start pair exists,
         # admit start edits where the model is defined for source and result and reproduces the source byte; the result byte is written by the model.
         zs0, zs1 = EN0.zstate_model(st, ez), EN0.zstate_model(new, ez)
