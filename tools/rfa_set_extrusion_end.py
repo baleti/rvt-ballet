@@ -150,7 +150,7 @@ def check_assoc(s, log, yr):
         raise SE.Refused('the extrusion has parameters associated with family parameters (ParamIdPair, element properties %s): only %s (non-geometric) is proven by Revit twins, in %s' % (sorted(set(props)), sorted(ASSOC_OK_PROPS), '/'.join(sorted(ASSOC_OK_YEARS))))
 
 
-def patch_end(s, eid, new, yr, _allow_assoc=False, _allow_classes=None, _hdr_by_field=False):
+def patch_end(s, eid, new, yr, _allow_assoc=False, _allow_classes=None, _hdr_by_field=False, _own_spans=()):
     """apply the end-offset edit of extrusion eid to session s (no write); returns (old end offset, patched Z slot count). Raises SE.Refused."""
     T = s.template(eid); W = s.ctx.W
     if T['cls'] != 'ExtrusionElem': raise SE.Refused('element %d is %s, not ExtrusionElem' % (eid, T['cls']))
@@ -194,7 +194,7 @@ def patch_end(s, eid, new, yr, _allow_assoc=False, _allow_classes=None, _hdr_by_
         if len(body) == 3060 and n != 31: raise SE.Refused('3060-byte Z item with %d matching slots (measured 31)' % n)
         # collision guard: E or E-start anywhere in the partition OUTSIDE this element's Z item / header / R record (e.g. sketch curve coordinates) means value matching cannot be trusted
         st0 = struct.unpack('<d', s.J.get(dbl[ends[0] + 1][2], 8))[0]; pats = [struct.pack('<d', e0), struct.pack('<d', e0 - st0)]
-        spans = [(zk, zk + W + 8 + L), (T['_hk'], T['_hk'] + len(T['hdr'])), (i, q)]
+        spans = [(zk, zk + W + 8 + L), (T['_hk'], T['_hk'] + len(T['hdr'])), (i, q)] + list(_own_spans)      # _own_spans: records the caller rewrites by field in the same session (rfa_set_label_param)
         for pt, offs in SE.occurrences(s.sp, pats).items():
             out = [o for o in offs if not any(a <= o < b for a, b in spans)]
             if out: raise SE.Refused('the old end offset / end-start value also occurs %d time(s) outside this extrusion (e.g. profile coordinates): value matching is ambiguous' % len(out))

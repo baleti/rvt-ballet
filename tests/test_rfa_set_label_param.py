@@ -2,7 +2,7 @@
 Revit 2024 twins (local, skipped when absent): ld_a -> ld_b (H 3.0), ld_a -> ld_c (H 2.2): every record equal (Family, plane, alignment, dimension, extrusion,
 4 family sketches incl. 3 inserted solver guess caches, extrusion header regen parents), and ld_b -> ld_bc (H 2.2, second edit: guess use counts +1,
 the end 3.0 collides with the profile width; located by field). Compared at element header + zone item + record level. Unlabelled dimension refused."""
-import os, sys, tempfile
+import os, sys, tempfile, json
 H = os.path.dirname(os.path.abspath(__file__)); R = os.path.join(H, '..'); sys.path.insert(0, R); sys.path.insert(0, os.path.join(R, 'tools'))
 from rvtballet import segedit as SE
 import rfa_set_label_param as LP
@@ -21,6 +21,17 @@ with tempfile.TemporaryDirectory() as td:
         ran += 1; before = open(LD + a + '.rfa', 'rb').read(); out = os.path.join(td, b + '.rfa'); rc = LP.main([LD + a + '.rfa', out, '2923', repr(v)])
         ok = rc == 0 and open(LD + a + '.rfa', 'rb').read() == before and recs(out) == recs(LD + b + '.rfa')
         print('PASS' if ok else 'FAIL', '%s -> H %r: every record equal to Revit twin %s' % (a, v, b)); fails += not ok
+    # item 72: per-year Revit twins ld<YEAR>_{a,b,c,bc} (dimension id per year in dims.json); a year counts only when the tool admits it (LP.YEARS)
+    DJ = LD + 'dims.json'; DIMS = json.load(open(DJ)) if os.path.exists(DJ) else {}
+    for y in sorted(DIMS):
+        if y not in LP.YEARS: continue
+        for a, b, v in (('a', 'b', 3.0), ('a', 'c', 2.2), ('b', 'bc', 2.2)):
+            src, tw = LD + 'ld%s_%s.rfa' % (y, a), LD + 'ld%s_%s.rfa' % (y, b)
+            if not (os.path.exists(src) and os.path.exists(tw)): continue
+            ran += 1; out = os.path.join(td, 'y%s%s.rfa' % (y, b)); rc = LP.main([src, out, str(DIMS[y]), repr(v)])
+            if b == 'bc' and y in ('2022', '2023'):      # 4-byte-id Z item: end 3.0 = profile width, value matching ambiguous -> must refuse, nothing written
+                ok = rc == 2 and not os.path.exists(out); print('PASS' if ok else 'FAIL', y, 'b -> bc refused (value collision in a value-matched Z item)'); fails += not ok; continue
+            ok = rc == 0 and recs(out) == recs(tw); print('PASS' if ok else 'FAIL', y, '%s -> %s: equal to Revit twin' % (a, b)); fails += not ok
     if os.path.exists(LD + 'ld_a.rfa'):
         ran += 1; out = os.path.join(td, 'u.rfa'); ok = LP.main([LD + 'ld_a.rfa', out, '665', '2.2']) == 2 and not os.path.exists(out)
         print('PASS' if ok else 'FAIL', 'unlabelled dimension refused'); fails += not ok

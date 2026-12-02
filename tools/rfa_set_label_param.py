@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from rvtballet import segedit as SE
 import rfa_set_extrusion_end as EXT, rfa_set_driving_param as DP
 
-YEARS = {'2024'}
+YEARS = {'2022', '2023', '2024', '2025', '2026'}      # Revit twins per year equal at header+item+record (item 72); 2021 fixture pending, 2020 has no template
 TOL = 1e-9
 # (innermost field, byte offset inside it) of every height copy Revit 2024 rewrites (twins ld_a -> ld_b and ld_b -> ld_bc): only z components of points
 # and the dimension's own value; x/y components and reference lengths that happen to equal the height are left alone by Revit (ld_b: width 3.0 = height 3.0)
@@ -183,14 +183,14 @@ def main(a):
         ds = slots(s, di, dq, dlog, old, DIM_Z, 'dimension'); dm = slots(s, di, dq, dlog, old / 2, DIM_MID, 'dimension midpoint')
         sk = sketch_edits(s, fid); rp = regen_parents_edit(s, X, P)
         # apply: extrusion (all its own guards; the one Alignment referrer is part of this edit), then records
-        EXT.patch_end(s, X, new, yr, _allow_assoc=True, _allow_classes={'Alignment': 1}, _hdr_by_field=True)
+        EXT.patch_end(s, X, new, yr, _allow_assoc=True, _allow_classes={'Alignment': 1}, _hdr_by_field=True, _own_spans=[(pi, pq), (ai, aq), (di, dq), (fi, fq)])
         s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new)) for k in sorted({*hits, *mirror})], 'label parameter value')
         s._modify(pi, pq, pr, [(pi + k, 8, struct.pack('<d', new)) for k in ps], 'plane height')
         s._modify(ai, aq, ar, [(ai + k, 8, struct.pack('<d', new)) for k in as_], 'alignment')
         s._modify(di, dq, dr, [(di + k, 8, struct.pack('<d', new)) for k in ds] + [(di + k, 8, struct.pack('<d', new / 2)) for k in dm], 'dimension')
         for e, i_, q_, r_, ed in sk: s._modify(i_, q_, r_, ed, 'solver guess cache')
         for off, ol, nb in rp: s._replace(off, ol, nb, 'extrusion regen parents')
-        s.write(dst, mode='fit')
+        s.write(dst, mode=DP.wmode(yr))      # 'auto' (shift) before 2024: Revit 2020-2023 do not open fit outputs
     except SE.Refused as e: print('refused:', e); return 2
     except Exception as e: print('refused: %s: %s' % (type(e).__name__, str(e)[:120])); return 2
     print('ok: label parameter %d -> %r: plane %d, alignment %d, dimension %d, extrusion %d, Family %d, %d sketches -> %s' % (pid, new, P, A, did, X, fid, len(sk), dst)); return 0
