@@ -24,6 +24,10 @@ with tempfile.TemporaryDirectory() as td:
         ok = rc == 2 and not os.path.exists(out)
         if not ok and os.path.exists(tw): print('  output Z equals Revit twin:', zbody(out) == zbody(tw))
         print('PASS' if ok else 'FAIL', 'deep edit to end %s refused' % new); fails += not ok
+    f6 = os.path.expanduser('~/c5x-link/fl/fe6_start_b.rfa')      # Revit-made, z 0.9..1.7: end 3.7 = depth 2.8 (inside the depth envelope) but Z above the measured clear range
+    if os.path.exists(f6):
+        p2 = os.path.join(td, 'hi.rfa'); ok = T.main([f6, p2, str(EID), '3.7']) == 2 and not os.path.exists(p2)
+        print('PASS' if ok else 'FAIL', 'end 3.7 at depth 2.8 (Z above measured range) refused'); fails += not ok
     big = os.path.join(FX, 'fe2024_big_b.rfa')      # source already carries 0x01
     if os.path.exists(big):
         out = os.path.join(td, 'big.rfa'); ok = T.main([big, out, str(EID), '9.0']) == 2 and not os.path.exists(out)

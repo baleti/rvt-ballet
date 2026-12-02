@@ -109,6 +109,8 @@ def main(a):
         bb = [struct.unpack_from('<d', body, o)[0] for o in range(eo - 40, eo + 56, 8)]
         if bb[:6] != bb[6:] or bb[5] != e0: raise SE.Refused('Z item does not open with the measured bounding box (min xyz, max xyz, twice)')
         d0, d1 = e0 - bb[2], new - bb[2]
+        # 2026-12-02 (later): the word may follow absolute Z (end value / spatial bucket) rather than depth: every clear observation had all Z in [-2.0, 3.5]; admit only that box too
+        if min(bb[2], e0, new) < -2.0 - 1e-9 or max(bb[2], e0, new) > 3.5 + 1e-9: raise SE.Refused('start/end Z outside [-2.0, 3.5] ft, the measured range where Revit keeps the Z state word; this tool does not write it')
         if max(d0, d1) > 2.9 + 1e-9: raise SE.Refused('depth %r -> %r: deeper than 2.9 ft, outside the measured envelope where Revit keeps the Z state word (0x08/0x01 bits seen from depth 3.6); this tool does not write it' % (d0, d1))
         if len(body) == 3060 and W == 8 and (body[152:156] != b'\xff\xff\xff\xff' or body[159] & 0x09): raise SE.Refused('Z state word is not in the measured clear state (top byte 0x%02x)' % body[159])
         # (2) element header: exactly one unaligned double equal to the old end offset, no stamp in the header
