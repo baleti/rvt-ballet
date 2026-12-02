@@ -51,14 +51,16 @@ def type_value_slots(s, fid, pid_bytes, names=None):
             raise SE.Refused('Family %d: unmeasured NamedParam layout for the parameter' % fid)
         if f(prev[0]) != b'\0' * 4 or f(prev[1]) != b'\0' * 4: raise SE.Refused('Family %d: the parameter has a formula or string value in a type (not measured)' % fid)
         return prev[2][2] - i
-    if names is not None:      # (current slot, {type name: slot}, current type name); names decoded from FamilyTypePair.name (u32 length + UTF-16LE)
-        nm = {}
-        for pl in pairs:
-            nl = [l for l in log if l[1] == 'FamilyTypePair.name' and l[3] <= pl[2]][-1]; raw = s.J.get(nl[2], 4 + 2 * 256); n = struct.unpack_from('<I', raw)[0]
-            t = raw[4:4 + 2 * n].decode('utf-16-le')
-            if t in nm: raise SE.Refused('Family %d: duplicate type name %r' % (fid, t))
-            nm[t] = slot(pl)
-        return slot(cur[0]), nm, list(nm)[cur_t]
+    nm = {}      # {type name: slot}; names decoded from FamilyTypePair.name (u32 length + UTF-16LE), which precedes its params
+    for pl in pairs:
+        nl = [l for l in log if l[1] == 'FamilyTypePair.name' and l[3] <= pl[2]][-1]; raw = s.J.get(nl[2], 4 + 2 * 256); n = struct.unpack_from('<I', raw)[0]
+        t = raw[4:4 + 2 * n].decode('utf-16-le')
+        # c6x-opusfams 2026-12-02 (item 59): Revit 2020 twin on the Autodesk sample (a type named ' '): setting T2 made Revit write the ' ' entry, and its own
+        # readback then reports ' ' = T2 = new value (aliasing we do not model). Refuse tables with a blank type name.
+        if not t.strip(): raise SE.Refused('Family %d: type table holds a blank type name (Revit aliases it on edit; not modelled)' % fid)
+        if t in nm: raise SE.Refused('Family %d: duplicate type name %r' % (fid, t))
+        nm[t] = slot(pl)
+    if names is not None: return slot(cur[0]), nm, list(nm)[cur_t]
     return slot(cur[0]), slot(pairs[cur_t])
 
 

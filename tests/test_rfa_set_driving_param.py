@@ -71,6 +71,14 @@ with tempfile.TemporaryDirectory() as td:
         before = open(IS + 's_a.rfa', 'rb').read(); out = os.path.join(td, 'sa.rfa'); rc = D.main([IS + 's_a.rfa', out, '2916', '3.0'])
         ok = rc == 2 and not os.path.exists(out) and open(IS + 's_a.rfa', 'rb').read() == before
         print('PASS' if ok else 'FAIL', 'extrusion with start + end associations refused'); fails += not ok
+    a_ = DY + 'dq2020_m.rfa'      # item 59: blank type name ' ' (Autodesk 2020 sample): refused even with the year gate opened
+    if os.path.exists(a_):
+        keep = D.DP_YEARS; D.DP_YEARS = keep | {'2020'}
+        try:
+            before = open(a_, 'rb').read(); out = os.path.join(td, 'q.rfa'); rc = D.main([a_, out, '7432', '2.5', 'T2'])
+            ok = rc == 2 and not os.path.exists(out) and open(a_, 'rb').read() == before
+        finally: D.DP_YEARS = keep
+        print('PASS' if ok else 'FAIL', 'type table with a blank type name refused'); fails += not ok
     a_ = DY + 'dp2020_a.rfa'      # 2020: Revit's twin also rewrites other sketches + Family fields (sample base): must stay refused
     if os.path.exists(a_):
         before = open(a_, 'rb').read(); out = os.path.join(td, 'y2020.rfa'); rc = D.main([a_, out, '7428', '3.0'])
