@@ -10,7 +10,7 @@ offs = [('hdr', o) for o in range(512 if not os.environ.get('HDR_DIRSTART') else
 _tg = os.environ.get('HDR_TARGET')
 if _tg:  # 'fat' = first FAT sector entries (one byte per HDR_STRIDE), 'minifat' = first HDR_SPAN bytes of the mini-FAT start sector
     _st = int(os.environ.get('HDR_STRIDE', 1)); _sp = int(os.environ.get('HDR_SPAN', 512))
-    _sec = struct.unpack_from('<I', b, 76)[0] if _tg == 'fat' else struct.unpack_from('<I', b, 60)[0]
+    _sec = struct.unpack_from('<I', b, 76 + 4 * int(os.environ.get('HDR_FATIDX', 0)))[0] if _tg == 'fat' else struct.unpack_from('<I', b, 60)[0]
     offs = [(_tg, (_sec + 1) * ssz + o) for o in range(0, min(_sp, ssz), _st)]
 ss = save.SaveSessions(); acc = []
 def _t(*a): raise TimeoutError
