@@ -47,6 +47,9 @@ with tempfile.TemporaryDirectory() as td:
         if os.path.exists(src):      # H 3.0 -> end 3.5 sits on a Z state cell edge: refused, nothing written
             ran += 1; out = os.path.join(td, 'r%s.rfa' % n); ok = LP.main([src, out, dim, '3.0']) == 2 and not os.path.exists(out)
             print('PASS' if ok else 'FAIL', 'offset base %s end on a Z cell edge refused' % n); fails += not ok
+            keep = LP.OFFSET_YEARS; LP.OFFSET_YEARS = set(); out = os.path.join(td, 'y%s.rfa' % n)      # year gate: offset base only on proven years
+            ok = LP.main([src, out, dim, '2.2']) == 2 and not os.path.exists(out); LP.OFFSET_YEARS = keep; ran += 1
+            print('PASS' if ok else 'FAIL', 'offset base %s refused outside OFFSET_YEARS' % n); fails += not ok
     if os.path.exists(LD + 'ld_a.rfa'):
         ran += 1; out = os.path.join(td, 'u.rfa'); ok = LP.main([LD + 'ld_a.rfa', out, '665', '2.2']) == 2 and not os.path.exists(out)
         print('PASS' if ok else 'FAIL', 'unlabelled dimension refused'); fails += not ok

@@ -20,6 +20,7 @@ import rfa_set_extrusion_end as EXT, rfa_set_driving_param as DP
 
 YEARS = {'2021', '2022', '2023', '2024', '2025', '2026'}      # Revit twins per year equal at header+item+record (item 72); 2021 twins equal too (item 80); 2020 has no template
 TOL = 1e-9
+OFFSET_YEARS = {'2024'}      # item 83: offset-base edits (base plane not at 0) proven by Revit twins + VM on these years only
 # (innermost field, byte offset inside it) of every height copy Revit 2024 rewrites (twins ld_a -> ld_b and ld_b -> ld_bc): only z components of points
 # and the dimension's own value; x/y components and reference lengths that happen to equal the height are left alone by Revit (ld_b: width 3.0 = height 3.0)
 PLANE_Z = {('Plane.m_origin', 16): 2}
@@ -174,6 +175,7 @@ def main(a):
         lo_ = min(planes, key=lambda e: zs[e][0])
         if not (refs_o[0] == lo_ == min(planes)): raise SE.Refused('base plane ambiguous: first reference %d, older %d, lower %d (measured only when they agree)' % (refs_o[0], min(planes), lo_))
         base = [lo_]; P = max(planes); zb = zs[lo_][0]; zp = zs[P][0]
+        if zb != 0 and yr not in OFFSET_YEARS: raise SE.Refused('offset base plane (z %r) measured on Revit %s only' % (zb, '/'.join(sorted(OFFSET_YEARS))))
         if not zp > zb + TOL: raise SE.Refused('driven plane %d is not above the base plane %d' % (P, lo_))
         pi, pr, plog, pq = s.trace(P)
         # the plane's height = old value; the extrusion end must equal it, and so must the label value
