@@ -100,6 +100,17 @@ def main(a):
         elif len(body) == 3060 and W == 8: st_s = e0 - struct.unpack_from('<d', body, 837)[0]
         else: raise SE.Refused('start offset not found in the R record (needed for the Z flag sign rule)')
         if (e0 + st_s < 0) != (new + st_s < 0) or abs(new + st_s) < 1e-9: raise SE.Refused('the edit moves start + end across 0 (%r -> %r): Revit rewrites the Z flag byte there (0x04 bit), this tool does not' % (e0 + st_s, new + st_s))
+        # c6x-opusfams 2026-12-02: bytes 156..159 of the 3060-byte Z item are a state word Revit rewrites with the depth and this tool does not. Revit-made twins:
+        # 3x5 profile (word 0x00001000), start 0.4: depth 0.6/1.3/2.9 -> top byte 0x00, 3.6/4.6/5.1/5.6 -> 0x08, 7.6/9.6 -> 0x01; 2x2 (depth 2.5) and 1.7x1.3
+        # (depth 2.9) profiles keep word 0 although deeper than their profile; triangle/circle/hexagon pairs up to depth 2.9 byte-equal. No extent ratio fits all
+        # three rectangles, so admit only the measured envelope: old and new depth <= 2.9 ft (largest depth where every Revit-made pair kept the word), and a source
+        # word without the 0x08/0x01 bits. The Z body opens with the bounding box (min xyz, max xyz ending at the end offset, stored twice) in every measured layout.
+        eo = 72 if W == 8 else 68
+        bb = [struct.unpack_from('<d', body, o)[0] for o in range(eo - 40, eo + 56, 8)]
+        if bb[:6] != bb[6:] or bb[5] != e0: raise SE.Refused('Z item does not open with the measured bounding box (min xyz, max xyz, twice)')
+        d0, d1 = e0 - bb[2], new - bb[2]
+        if max(d0, d1) > 2.9 + 1e-9: raise SE.Refused('depth %r -> %r: deeper than 2.9 ft, outside the measured envelope where Revit keeps the Z state word (0x08/0x01 bits seen from depth 3.6); this tool does not write it' % (d0, d1))
+        if len(body) == 3060 and W == 8 and (body[152:156] != b'\xff\xff\xff\xff' or body[159] & 0x09): raise SE.Refused('Z state word is not in the measured clear state (top byte 0x%02x)' % body[159])
         # (2) element header: exactly one unaligned double equal to the old end offset, no stamp in the header
         hdr = T['hdr']; hh = [o for o in range(len(hdr) - 7) if abs(struct.unpack_from('<d', hdr, o)[0] - e0) < 1e-12 and struct.unpack_from('<d', hdr, o)[0] != 0.0]
         if len(hh) != 1: raise SE.Refused('element header holds %d slots equal to the old end offset %r (expected exactly 1)' % (len(hh), e0))
