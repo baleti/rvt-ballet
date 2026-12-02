@@ -16,7 +16,7 @@ try:
         if not fs: continue
         src = T + '/s%s.rte' % y; shutil.copy(fs[0], src); h0 = sha(src); P0 = rvt_params.params(src)
         E = next(e for e, d in P0.items() if g(d).get('Comments') == '')
-        for env, ops, want in (('0', [{'op': 'set_string', 'eid': E, 'param': 'Comments', 'value': 'opus'}], False), ('1', [{'op': 'set_string', 'eid': E, 'param': 'Comments', 'value': 'opus'}], True), ('1', [{'op': 'delete', 'eid': E}], False)):
+        for env, ops, want in (('0', [{'op': 'set_string', 'eid': E, 'param': 'Comments', 'value': 'opus'}], True), ('1', [{'op': 'set_string', 'eid': E, 'param': 'Comments', 'value': 'opus'}], True), ('1', [{'op': 'delete', 'eid': E}], False)):
             os.environ['RVTBALLET_PRE2024_OPS'] = env; ss = save.SaveSessions(); mid = 'm' + y + env + str(want)
             dest = T + '/o%s%s%s.rte' % (y, env, want)
             try:

@@ -15,7 +15,7 @@ except Exception as e: res = type(e).__name__
 print(json.dumps({'tag': tag, 'res': res, 'sha': hashlib.sha256(nb).hexdigest()}))
 '''
 if not os.path.exists(S): print('skip'); sys.exit(0)
-T = tempfile.mkdtemp(dir=os.environ.get('TMPDIR')); env = dict(os.environ, SAVEGATE_JOURNAL=T + '/j', SAVEGATE_CACHE=T + '/c', RVTBALLET_SNAPSHOT_CACHE=T + '/snap', RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ALLOW_OVERWRITE='1', RVTBALLET_ALLOW_LAYOUT_CHANGE='1', SAVEGATE_GATE=T + '/gate.json')
+T = tempfile.mkdtemp(dir=os.environ.get('TMPDIR')); env = dict(os.environ, RVTBALLET_ALLOW_HARDLINKS='1', RVTBALLET_MOVE_ROOMBOUNDING='1', SAVEGATE_JOURNAL=T + '/j', SAVEGATE_CACHE=T + '/c', RVTBALLET_SNAPSHOT_CACHE=T + '/snap', RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ALLOW_OVERWRITE='1', RVTBALLET_ALLOW_LAYOUT_CHANGE='1', SAVEGATE_GATE=T + '/gate.json')
 open(T + '/gate.json', 'w').write('{"rvt": {"2024": "open"}}')
 p = T + '/m.rte'; q = T + '/n.rte'; shutil.copy(S, p); os.link(p, q); h0 = hashlib.sha256(open(p, 'rb').read()).hexdigest(); go = T + '/go'
 procs = [subprocess.Popen([sys.executable, '-c', W, os.path.join(HERE, '..'), f, str(e), go, tag], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for f, e, tag in ((p, 301595, 'a'), (q, 301596, 'b'))]
