@@ -66,6 +66,8 @@ def on_measured_segment(fixed_start, v_old, v_new, what):
     return any(abs(fixed_start - k) < 1e-9 and lo - 1e-9 <= min(v_old, v_new) and max(v_old, v_new) <= hi + 1e-9 for k, lo, hi in segs)
 
 
+ZSTATE_WRITE_YEARS = {'2021', '2023', '2024'}      # Revit sweeps + VM judge1 of byte-changing edits (2026-12-02); other years: only byte-unchanged edits until their sweep
+
 def zstate_offset(body, W):
     """Offset of the Z state byte, or None. c6x-opusfams 2026-12-02: real-file scan (300 local .rfa, 2701 extrusions, 14+ Z item sizes): the byte sits right
     before the constant 04 c0 08 00 at a FIXED offset, 159 for 8-byte ids (ff ff ff ff at 152) and 139 for 4-byte ids (anchor at 144); found in 2700/2701,
@@ -147,6 +149,7 @@ def main(a):
         zs0, zs1 = zstate_model(bb[2], e0), zstate_model(bb[2], new)
         if zs0 is None or zs1 is None: raise SE.Refused('start %r, end %r -> %r: outside the measured Z state model (level-up, unmeasured cell, or within 1e-6 of a cell edge)' % (bb[2], e0, new))
         fo = zstate_offset(body, W)
+        if zs1 != zs0 and str(yr) not in ZSTATE_WRITE_YEARS: raise SE.Refused('Z state byte would change (0x%02x -> 0x%02x): byte-changing edits are proven by Revit sweeps/twins only in %s' % (zs0, zs1, '/'.join(sorted(ZSTATE_WRITE_YEARS))))
         if fo is None and zs1 != zs0: raise SE.Refused('Z state byte would change (0x%02x -> 0x%02x) but its offset is not measured for this %d-byte layout' % (zs0, zs1, len(body)))
         if fo is not None:
             if body[fo] != zs0: raise SE.Refused('Z state byte 0x%02x does not match the model 0x%02x for the source' % (body[fo], zs0))

@@ -42,6 +42,10 @@ with tempfile.TemporaryDirectory() as td:
         if not os.path.exists(src): continue
         out = os.path.join(td, 'r.rfa'); rc = T.main([src, out, str(EID), repr(new)])
         check(rc == 2 and not os.path.exists(out), '%s -> end %r (level-up) refused' % (os.path.basename(src), new))
+    f22 = FX + 'fx2022_solid_a.rfa'      # Revit 2022: byte-changing edit (0x00 -> 0x08) not yet proven by a 2022 sweep: refused (ZSTATE_WRITE_YEARS)
+    if os.path.exists(f22):
+        out = os.path.join(td, 'y22.rfa'); rc = T.main([f22, out, '2814', '4.0'])
+        check(rc == 2 and not os.path.exists(out), '2022 byte-changing edit refused until the year is measured')
     # (4) source byte disagreeing with the model (synthetic: flip the byte in a copy of the Z body check path by editing a Revit file's byte in place is not
     # possible without rewriting CRCs; instead assert the guard text exists)
     check("does not match the model" in open(T.__file__).read(), 'source-byte consistency guard present')
