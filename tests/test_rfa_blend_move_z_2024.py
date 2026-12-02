@@ -52,14 +52,24 @@ try:
             so, zo, ho, ro = parts(out, EIDS[y]); sr, zr, hr, rr = parts(z0b, EIDS[y]); dz = [o for o in range(len(zo)) if zo[o] != zr[o]]
             ok = ho == hr and ro == rr and all(any(struct.unpack_from('<d', zo, d0)[0] != struct.unpack_from('<d', zr, d0)[0] and abs(struct.unpack_from('<d', zo, d0)[0] - struct.unpack_from('<d', zr, d0)[0]) <= 1e-12 * max(1.0, abs(struct.unpack_from('<d', zr, d0)[0])) for d0 in range(max(0, o - 7), min(o, len(zo) - 8) + 1)) for o in dz)
         print('PASS' if ok else 'FAIL', y, 'z0 (bottom 0.0)'); fails += not ok
-    # negative bottom / move smaller than the depth (Revit 2024 pairs fq2024_neg: -0.328084 -> 0.171916, fq2024_neg2: -> -1.0, depth 1.3): Revit writes Z flag 0x00 / 0x04,
-    # not the 0x08 the tool sets: must be refused (accepted before item 31, output flag differed from Revit's)
-    for k, nb, nt in (('neg', '0.171916', '1.471916'), ('neg2', '-1.0', '0.3')):
-        f = os.path.join(FX, 'fq2024_%s_a.rfa' % k)
-        if os.path.exists(f):
-            before = open(f, 'rb').read(); o2 = os.path.join(td, k + '.rfa'); rc = T.main([f, o2, '2917', nb, nt])
-            ok = rc == 2 and not os.path.exists(o2) and open(f, 'rb').read() == before
-            print('PASS' if ok else 'FAIL', '2024', k, 'refused (flag rule unmeasured)'); fails += not ok
+    # 2026-12-02 (OPUS-FAMS 40): the flag byte is the Z state byte (zstate_model). Every Revit 2024 pair fq2024_<k> whose target the model defines is now accepted
+    # and must equal Revit's own file (header, R record and Z item; doubles within 4 ulp), with targets = Revit's R-record values. Before 2026-12-02 neg/neg2/dn/n06/n07/
+    # ups/b12/upeq were refused (tool wrote a constant 0x08); cell-edge targets (b135, b13d2: centre exactly 2.0) stay refused.
+    def ulpeq(x, y):
+        return len(x) == len(y) and all(any(j >= 0 and j + 8 <= len(x) and 0 < abs(struct.unpack_from('<q', x, j)[0] - struct.unpack_from('<q', y, j)[0]) <= 4 for j in range(i - 7, i + 1)) for i in range(len(x)) if x[i] != y[i])
+    for k, accept in (('b12', 1), ('dn', 1), ('n06', 1), ('n07', 1), ('neg', 1), ('neg2', 1), ('ups', 1), ('upeq', 1), ('b135', 0), ('b13d2', 0)):
+        fa, fb = os.path.join(FX, 'fq2024_%s_a.rfa' % k), os.path.join(FX, 'fq2024_%s_b.rfa' % k)
+        if not (os.path.exists(fa) and os.path.exists(fb)): continue
+        sr, zr, hr, rr = parts(fb, 2917); s0 = SE.Session(fb); W0 = s0.ctx.W; i0 = s0.trace(2917)[0]
+        nb, nt = sorted(struct.unpack_from('<d', rr, o)[0] for o in T.LAYOUTS[W0]['rpv'])
+        before = open(fa, 'rb').read(); o2 = os.path.join(td, 'tw' + k + '.rfa'); rc = T.main([fa, o2, '2917', repr(nb), repr(nt)])
+        if accept:
+            ok = rc == 0 and open(fa, 'rb').read() == before
+            if ok: so, zo, ho, ro = parts(o2, 2917); ok = ulpeq(zo, zr) and ulpeq(ho, hr) and ulpeq(ro, rr)
+            print('PASS' if ok else 'FAIL', '2024', k, 'accepted, equals Revit twin'); fails += not ok
+        else:
+            ok = rc == 2 and not os.path.exists(o2) and open(fa, 'rb').read() == before
+            print('PASS' if ok else 'FAIL', '2024', k, 'refused (centre on a cell edge)'); fails += not ok
     # item 32: bottom 0.0 -> 1.35 (depth 1.3) passed the e648b5a guard, but Revit's own state 1.35/2.65 (pair fq2024_b135) has flag 0x00, not the 0x08 the tool writes: refused
     f = os.path.join(FX, 'fq2024_z0_a.rfa'); fb = os.path.join(FX, 'fq2024_b135_b.rfa')
     if os.path.exists(f) and os.path.exists(fb):

@@ -27,7 +27,7 @@ TOL = 1e-9
 def _d(b, o): return struct.unpack_from('<d', b, o)[0]
 
 
-def patch_body(body, zb, zt, nb, nt, W=8):
+def patch_body(body, zb, zt, nb, nt, W=8, zstate=None):
     Lz = LAYOUTS[W]; F = Lz['flag']
     if len(body) != Lz['zlen']: raise SE.Refused('Z item is %d bytes: the slot layout was measured only on the %d-byte Z item of a rectangle-profile blend' % (len(body), Lz['zlen']))
     if body[F - 7:F - 3] != FLAG_CTX: raise SE.Refused('flag context at %d is %s, expected %s' % (F - 7, body[F - 7:F - 3].hex(), FLAG_CTX.hex()))
@@ -36,7 +36,8 @@ def patch_body(body, zb, zt, nb, nt, W=8):
         for o in slots:
             if abs(_d(body, o) - old) > TOL: raise SE.Refused('Z slot %d holds %r, expected %r' % (o, _d(body, o), old))
             struct.pack_into('<d', out, o, new if o == Lz['top'][2] or new is nb else nb + (zt - zb))      # derived top slots = new bottom + old depth in float (z0 pair: 1.6 + 1.3 = 2.9000000000000004, as Revit); the last top slot holds the exact API value
-    out[F] |= FLAG_BIT
+    if zstate is None: raise SE.Refused('no Z state byte given (zstate_model)')
+    out[F] = zstate      # c6x-opusfams 2026-12-02: Z state byte by rfa_set_extrusion_end.zstate_model (48/48 Revit-made blend files; OPUS-FAMS 40)
     return bytes(out)
 
 
@@ -66,9 +67,13 @@ def main(a):
         # item 32 (Revit 2024 boundary pairs): the flag is a function of the final STATE, not of the move: 0x04 iff bottom + top < 0 (n07/n06), but 0x08 is NOT 'bottom >= depth'
         # (1.35/2.65 -> 0x00, 1.6/2.9, 1.7/3.0, 2.0/3.3 -> 0x08, all depth 1.3; rule unknown). The tool always writes 0x08, so only the measured 0x08 region is admitted:
         # source bottom >= 0 with flag clear, depth 1.3, new bottom in [1.6, 2.0] (every VM-proven pair: 0.4 -> 2.0 and 0.0 -> 1.6, 2020-2026)
-        if zb < 0 or body[Lz['flag']] & 0x0C or abs((zt - zb) - 1.3) > 1e-9 or not (1.6 - 1e-9 <= nb <= 2.0 + 1e-9):
-            raise SE.Refused('Z flag byte is only measured for depth 1.3 and a new bottom in [1.6, 2.0] from a clear-flag source with bottom >= 0: bottom %r -> %r, top %r' % (zb, nb, zt))
-        nbody = patch_body(body, zb, zt, nb, nt, W)
+        # 2026-12-02 (OPUS-FAMS 40): the flag byte is the extrusion/blend Z state byte, a loose-grid cell of [bottom, top] (zstate_model; 48/48 Revit-made blend files
+        # 2020-2024 agree). Replaces the measured-class guard (depth 1.3, new bottom 1.6..2.0): the model must be defined for source and result and reproduce the source byte.
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import rfa_set_extrusion_end as XT
+        zs0, zs1 = XT.zstate_model(zb, zt), XT.zstate_model(nb, nt)
+        if zs0 is None or zs1 is None: raise SE.Refused('bottom/top %r/%r -> %r/%r: outside the measured Z state model (level-up, unmeasured cell, or near a cell edge)' % (zb, zt, nb, nt))
+        if body[Lz['flag']] != zs0: raise SE.Refused('Z state byte 0x%02x does not match the model 0x%02x for the source' % (body[Lz['flag']], zs0))
+        nbody = patch_body(body, zb, zt, nb, nt, W, zstate=zs1)
         i, r, log, q = s.trace(eid)
         # c6x-opusfams 2026-11-26 (item 26): header and R slots are found by POSITION (measured on all 14 Revit-made pairs + a bottom-0.0 pair),
         # then verified by value; value search alone cannot locate a 0.0 bottom (the header holds 20-47 zero doubles)
