@@ -11,7 +11,7 @@ def sh(f):
         n = '/'.join(st)
         if n not in VOL: h.update(n.encode()); h.update(o.openstream(n).read())
     return h.hexdigest()
-CASES = [('2023', '36_rst_basic_sample_project.rvt'), ('2022', '30_rst_basic_sample_project.rvt'), ('2019', '12_rst_basic_sample_project.rvt'), ('2024', '43_Snowdon_Towers_Sample_Structural.rvt')]
+CASES = [('2023', '36_rst_basic_sample_project.rvt'), ('2022', '30_rst_basic_sample_project.rvt'), ('2019', '12_rst_basic_sample_project.rvt'), ('2024', '43_Snowdon_Towers_Sample_Structural.rvt'), ('2017', '00_rst_basic_sample_project.rvt'), ('2018', '06_rst_basic_sample_project.rvt'), ('2020', '18_rst_basic_sample_project.rvt'), ('2021', '24_rst_basic_sample_project.rvt')]
 @pytest.mark.parametrize('year,name', CASES)
 def test_out_all_fresh(year, name):
     SRC = os.path.expanduser('~/rvtfix/corpus/%s/%s' % (year, name)); OUT = 'out/all/' + year
