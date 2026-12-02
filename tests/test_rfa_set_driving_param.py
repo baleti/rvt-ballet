@@ -62,6 +62,15 @@ with tempfile.TemporaryDirectory() as td:
             before = open(FO + nm, 'rb').read(); out = os.path.join(td, 'fo' + nm); rc = D.main([FO + nm, out, '2916', '3.0'])
             ok = rc == 2 and not os.path.exists(out) and open(FO + nm, 'rb').read() == before
             print('PASS' if ok else 'FAIL', 'refused: %s' % why); fails += not ok
+    IS = os.path.expanduser('~/scratch-c6xof/is/')      # item 57/58 (Revit 2024): i_a instance parameter IH drives the end (twin i_b); s_a ExtS drives the START too (2 associations)
+    if os.path.exists(IS + 'i_a.rfa') and os.path.exists(IS + 'i_b.rfa'):
+        out = os.path.join(td, 'ia.rfa'); rc = D.main([IS + 'i_a.rfa', out, '2916', '3.0'])
+        ok = rc == 0 and recs(out) == recs(IS + 'i_b.rfa')
+        print('PASS' if ok else 'FAIL', 'instance parameter driving the end: every record equal to Revit twin'); fails += not ok
+    if os.path.exists(IS + 's_a.rfa'):
+        before = open(IS + 's_a.rfa', 'rb').read(); out = os.path.join(td, 'sa.rfa'); rc = D.main([IS + 's_a.rfa', out, '2916', '3.0'])
+        ok = rc == 2 and not os.path.exists(out) and open(IS + 's_a.rfa', 'rb').read() == before
+        print('PASS' if ok else 'FAIL', 'extrusion with start + end associations refused'); fails += not ok
     a_ = DY + 'dp2020_a.rfa'      # 2020: Revit's twin also rewrites other sketches + Family fields (sample base): must stay refused
     if os.path.exists(a_):
         before = open(a_, 'rb').read(); out = os.path.join(td, 'y2020.rfa'); rc = D.main([a_, out, '7428', '3.0'])
