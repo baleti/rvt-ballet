@@ -28,6 +28,10 @@ with tempfile.TemporaryDirectory() as td:
     if os.path.exists(f6):
         p2 = os.path.join(td, 'hi.rfa'); ok = T.main([f6, p2, str(EID), '3.7']) == 2 and not os.path.exists(p2)
         print('PASS' if ok else 'FAIL', 'end 3.7 at depth 2.8 (Z above measured range) refused'); fails += not ok
+    m1 = os.path.expanduser('~/scratch-c6xof/sw/sb_p1_e15.rfa')      # Revit-saved, start -1.0, end -0.5 (byte 0x04): inside the old [-2, 3.5] box and depth guard, on no measured segment
+    if os.path.exists(m1):      # (fail-closed: start -6 already flips bits at end 3.5, start -1 is measured only at ends -0.5 and 3.52..7)
+        p3 = os.path.join(td, 'm1.rfa'); ok = T.main([m1, p3, str(EID), '-0.2']) == 2 and not os.path.exists(p3)
+        print('PASS' if ok else 'FAIL', 'start -1.0 end -0.5 -> -0.2 (unmeasured line) refused'); fails += not ok
     big = os.path.join(FX, 'fe2024_big_b.rfa')      # source already carries 0x01
     if os.path.exists(big):
         out = os.path.join(td, 'big.rfa'); ok = T.main([big, out, str(EID), '9.0']) == 2 and not os.path.exists(out)

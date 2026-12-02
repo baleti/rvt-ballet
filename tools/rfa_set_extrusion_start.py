@@ -31,10 +31,11 @@ def main(a):
         ez = struct.unpack_from('<d', body, 72)[0]
         if abs(ez - e0) > 1e-12: raise SE.Refused('Z end slot %r disagrees with the R record end %r' % (ez, e0))
         d0 = ez - st
+        import rfa_set_extrusion_end as EN0      # measured clear segments (2026-12-02 bisection: the word depends on start and end jointly)
         # c6x-opusfams 2026-12-02: the Z state word (bytes 156..159) changes with the start + end sign (0x04) and with the depth (0x08 from 3.6, 0x01 from 7.6;
         # rfa_set_extrusion_end b3c8412). This tool does not write it: refuse a sign flip of start + end, a depth over 2.9 ft before or after, a source with those bits.
         if (st + ez < 0) != (new + ez < 0) or abs(new + ez) < 1e-9: raise SE.Refused('the edit moves start + end across 0 (%r -> %r): Revit rewrites the Z state word there (0x04 bit), this tool does not' % (st + ez, new + ez))
-        if min(st, new, ez) < -2.0 - 1e-9 or max(st, new, ez) > 3.5 + 1e-9: raise SE.Refused('start/end Z outside [-2.0, 3.5] ft, the measured range where Revit keeps the Z state word; this tool does not write it')
+        if not EN0.on_measured_segment(ez, st, new, 'start'): raise SE.Refused('end %r, start %r -> %r is not on a Revit-measured segment where the Z state word stays unchanged; this tool does not write that word' % (ez, st, new))
         if max(d0, ez - new) > 2.9 + 1e-9: raise SE.Refused('depth %r -> %r: deeper than 2.9 ft, outside the measured envelope where Revit keeps the Z state word' % (d0, ez - new))
         if body[152:156] != b'\xff\xff\xff\xff' or body[159] & 0x0d: raise SE.Refused('Z state word is not in the measured clear state (top byte 0x%02x)' % body[159])
         for v in (st, d0, new, ez - new):

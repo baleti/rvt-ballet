@@ -54,6 +54,18 @@ def patch_body_generic(body, new, start, W=8):
     return bytes(nb), n
 
 
+# (start, lo, hi): Revit-saved files with this start offset and every end in [lo, hi] kept the same Z state byte (sweeps sw/sx/sb/sy, pairs fe*, 2021/2023/2024)
+CLEAR_END_SEGMENTS = ((0.4, 0.7, 3.6), (0.0, 1.0, 2.5), (-2.0, -1.0, -0.3), (-0.5, 0.2, 0.2))
+# (end, lo, hi): same for start edits at a fixed end (pair fe6_start: start 0.4 -> 0.9 at end 1.7)
+CLEAR_START_SEGMENTS = ((1.7, 0.4, 0.9),)
+
+
+def on_measured_segment(fixed_start, v_old, v_new, what):
+    """True when the edited value moves inside one measured clear segment (end edit: start fixed; start edit: end fixed)."""
+    segs = CLEAR_END_SEGMENTS if what == 'end' else CLEAR_START_SEGMENTS
+    return any(abs(fixed_start - k) < 1e-9 and lo - 1e-9 <= min(v_old, v_new) and max(v_old, v_new) <= hi + 1e-9 for k, lo, hi in segs)
+
+
 def main(a):
     try: src, dst, eid, new = a[0], a[1], int(a[2]), float(a[3])
     except ValueError as e: print('refused: bad EID / NEW_END argument (%s)' % e); return 2
@@ -109,9 +121,10 @@ def main(a):
         bb = [struct.unpack_from('<d', body, o)[0] for o in range(eo - 40, eo + 56, 8)]
         if bb[:6] != bb[6:] or bb[5] != e0: raise SE.Refused('Z item does not open with the measured bounding box (min xyz, max xyz, twice)')
         d0, d1 = e0 - bb[2], new - bb[2]
-        # 2026-12-02 (later): the word may follow absolute Z (end value / spatial bucket) rather than depth: every clear observation had all Z in [-2.0, 3.5]; admit only that box too
-        if min(bb[2], e0, new) < -2.0 - 1e-9 or max(bb[2], e0, new) > 3.5 + 1e-9: raise SE.Refused('start/end Z outside [-2.0, 3.5] ft, the measured range where Revit keeps the Z state word; this tool does not write it')
-        if max(d0, d1) > 2.9 + 1e-9: raise SE.Refused('depth %r -> %r: deeper than 2.9 ft, outside the measured envelope where Revit keeps the Z state word (0x08/0x01 bits seen from depth 3.6); this tool does not write it' % (d0, d1))
+        # 2026-12-02 (bisection, 50 Revit 2024 files): the word depends on start AND end jointly (start 0.4: 0x08 from end 3.62, 0x01 from 8.1; start -1: clear to 3.66,
+        # 0x01 at 7.0; start -6: 0x05 at 3.5); no closed rule yet. Admit only edits whose old and new (start, end) lie on one MEASURED clear segment (Revit-saved files
+        # along that line all kept the byte; along every measured line the byte is piecewise constant). Fail-closed: anything else is refused.
+        if not on_measured_segment(bb[2], e0, new, 'end'): raise SE.Refused('start %r, end %r -> %r is not on a Revit-measured segment where the Z state word stays unchanged; this tool does not write that word' % (bb[2], e0, new))
         if len(body) == 3060 and W == 8 and (body[152:156] != b'\xff\xff\xff\xff' or body[159] & 0x09): raise SE.Refused('Z state word is not in the measured clear state (top byte 0x%02x)' % body[159])
         if len(body) == 2924 and W == 4 and (body[144:148] != b'\x04\xc0\x08\x00' or body[136:139] not in (b'\x00\x10\x00', b'\x00\x00\x00') or body[139] & 0x09): raise SE.Refused('Z state word (2020-2023 layout, byte 139) is not in the measured clear state (0x%02x)' % body[139])      # Revit 2021/2023 sweep: same rule at byte 139
         # (2) element header: exactly one unaligned double equal to the old end offset, no stamp in the header
