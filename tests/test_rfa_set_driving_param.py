@@ -20,6 +20,15 @@ with tempfile.TemporaryDirectory() as td:
         out = os.path.join(td, '%d.rfa' % k); before = open(src, 'rb').read(); rc = D.main([src, out, '2916', repr(v)])
         ok = rc == 0 and open(src, 'rb').read() == before and parts(out) == parts(tw)
         print('PASS' if ok else 'FAIL', 'ExtH -> %r byte-equal to Revit (Z, header, R, Family)' % v); fails += not ok
+    two, twob = PD + 'p2_two.rfa', PD + 'p2_two_b.rfa'      # ExtH drives two extrusions (2916, 2924): Revit moves both; ours must equal Revit for both
+    if os.path.exists(two) and os.path.exists(twob):
+        out = os.path.join(td, 'two.rfa'); rc = D.main([two, out, '2916', '3.0'])
+        def parts2(p, e):
+            s = SE.Session(p); W = s.ctx.W; t = s.template(e); zk = t['_zk']; L = struct.unpack('<I', s.J.get(zk + W + 4, 4))[0]
+            i, r, log, q = s.trace(e); fi, fr, fl, fq = s.trace(17)
+            return (s.J.get(zk + W + 8, L), t['hdr'], s.J.get(i, q - i), s.J.get(fi, fq - fi))
+        ok = rc == 0 and all(parts2(out, e) == parts2(twob, e) for e in (2916, 2924))
+        print('PASS' if ok else 'FAIL', 'parameter driving two extrusions: both + Family record byte-equal to Revit'); fails += not ok
     f = FX + 'fe2024_small_a.rfa'
     if os.path.exists(f):
         out = os.path.join(td, 'n.rfa'); ok = D.main([f, out, '2916', '2.5']) == 2 and not os.path.exists(out)

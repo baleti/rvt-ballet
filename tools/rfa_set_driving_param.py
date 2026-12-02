@@ -43,20 +43,34 @@ def main(a):
             try: a0, _r, _l, b0 = s0.trace(e)
             except Exception: continue
             if any(a0 <= o < b0 for o in occ): owners.add(e)
-        if not (eid in owners and pid in owners and len(owners - {eid, pid}) == 1 and (owners - {eid, pid}) <= set(fams)):
-            raise SE.Refused('family parameter %d is referenced by records %s: it must drive only this extrusion (measured: Family record + extrusion + parameter element)' % (pid, sorted(owners)[:8]))
+        famset = owners & set(fams); users = sorted(owners - famset - {pid})
+        if not (eid in users and pid in owners and len(famset) == 1): raise SE.Refused('family parameter %d is referenced by records %s: expected one Family record, the parameter element and the extrusions it drives' % (pid, sorted(owners)[:8]))
+        # every other user must be an extrusion whose only association is this parameter on Extrusion End (Revit twin p2_two_b: all such ends move together)
+        for u in users:
+            if s0.template(u)['cls'] != 'ExtrusionElem': raise SE.Refused('family parameter %d also drives %d (%s), not an extrusion end' % (pid, u, s0.template(u)['cls']))
+            ui, ur, ulog, uq = s0.trace(u); up = [l for l in ulog if l[1].startswith('ParamIdPair.')]
+            uf = [l for l in up if l[1].endswith('m_famParamId')]; ue = [l for l in up if l[1].endswith('m_elemPropId')]
+            if len(uf) != 1 or s0.J.get(uf[0][2], uf[0][3] - uf[0][2]) != pid_bytes or not ue or s0.J.get(ue[0][2], ue[0][3] - ue[0][2]) != END_PROP[s0.ctx.W]:
+                raise SE.Refused('extrusion %d is associated differently (needs exactly this parameter on Extrusion End)' % u)
+        yr = SE.file_version(src)
     except SE.Refused as e: print('refused:', e); return 2
     except Exception as e: print('refused: input could not be read (%s: %s)' % (type(e).__name__, str(e)[:80])); return 2
 
-    def hook(s, old, nv):
-        ob = struct.pack('<d', old); cand = []
-        for f in fams:      # the family document's own Family record holds the parameter value; other Family records (loaded/system families) must not
-            fi, fr, flog, fq = s.trace(f); rec = s.J.get(fi, fq - fi); hits = [k for k in range(len(rec) - 7) if abs(struct.unpack_from('<d', rec, k)[0] - old) <= 1e-12]      # the Z copy of the end may sit 1 ulp off the typed value
+    if os.path.exists(dst): print('refused: output exists'); return 2
+    try:
+        s = SE.Session(src); olds = []
+        for u in users: olds.append(EXT.patch_end(s, u, new, yr, _allow_assoc=True)[0])
+        if max(olds) - min(olds) > 1e-12: raise SE.Refused('the driven extrusions hold different end offsets %s (expected the parameter value in each)' % olds)
+        old = olds[0]; cand = []
+        for f in fams:      # the family document's own Family record holds the parameter value; other Family records must not
+            fi, fr, flog, fq = s.trace(f); rec = s.J.get(fi, fq - fi); hits = [k for k in range(len(rec) - 7) if abs(struct.unpack_from('<d', rec, k)[0] - old) <= 1e-12]
             if hits: cand.append((f, fi, fr, fq, hits))
         if len(cand) != 1 or len(cand[0][4]) != 2: raise SE.Refused('old value %r found in %d Family records with %s copies (measured: exactly one record, 2 copies)' % (old, len(cand), [len(c[4]) for c in cand]))
         fid, fi, fr, fq, hits = cand[0]
-        s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', nv)) for k in hits], 'driving family parameter value')
-    return EXT.main([src, dst, str(eid), repr(new)], _allow_assoc=True, _session_hook=hook)
-
+        s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new)) for k in hits], 'driving family parameter value')
+        s.write(dst, mode='fit')
+    except SE.Refused as e: print('refused:', e); return 2
+    except Exception as e: print('refused: %s: %s' % (type(e).__name__, str(e)[:100])); return 2
+    print('ok: parameter %d -> %r, %d extrusion(s) %s + Family record %d -> %s' % (pid, new, len(users), users, fid, dst)); return 0
 
 if __name__ == '__main__': sys.exit(main(sys.argv[1:]) if len(sys.argv) == 5 else print(__doc__) or 2)

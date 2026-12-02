@@ -111,6 +111,80 @@ def zstate_model(s, e, margin=1e-6):
     if s < 4 * k - 4 or e > 4 * k + 4: return None
     return (abs(k) << 3) | (0x04 if s + e < 0 else 0)
 
+def patch_end(s, eid, new, yr, _allow_assoc=False):
+    """apply the end-offset edit of extrusion eid to session s (no write); returns (old end offset, patched Z slot count). Raises SE.Refused."""
+    T = s.template(eid); W = s.ctx.W
+    if T['cls'] != 'ExtrusionElem': raise SE.Refused('element %d is %s, not ExtrusionElem' % (eid, T['cls']))
+    zk = T['_zk']; L = struct.unpack('<I', s.J.get(zk + W + 4, 4))[0]; body = s.J.get(zk + W + 8, L)
+    if zlib.adler32(body) & 0xffffffff != struct.unpack('<I', s.J.get(zk + W, 4))[0]: raise SE.Refused('Z stamp does not match its body')
+    e0 = struct.unpack_from('<d', body, 72 if W == 8 else 68)[0]
+    i, r, log, q = s.trace(eid)
+    dbl = [l for l in log if l[1] == 'ParamValueDouble.m_value' and l[3] - l[2] == 8]
+    # c6x-opusfams 2026-11-26 (item 35, severity 1 for this lab tool): an element parameter ASSOCIATED with a family parameter (ParamIdPair m_famParamId/m_elemPropId in the
+    # R record) is driven by that family parameter: Revit-made twins on real 2024 families kept the old end in 5/5 such cases (Revit re-derives it), while this tool
+    # stored the new value and judge1 passed it (open does not regenerate). The 3 real edits without any ParamIdPair matched Revit's own result. Refuse associated extrusions.
+    if not _allow_assoc and any(l[1].startswith('ParamIdPair.') for l in log): raise SE.Refused('the extrusion has parameters associated with family parameters (ParamIdPair): its end is driven by the family parameter, Revit would re-derive it')
+    rc_ = referrer_classes(s, eid)
+    if set(rc_) - REFERRER_OK: raise SE.Refused('the extrusion is referenced by %s (constraints such as locked alignments): Revit re-applies them on regeneration, this tool cannot' % dict(rc_))
+    if abs(new - e0) < 1e-12: raise SE.Refused('new end offset %r equals the current one: nothing to change (a no-op edit would still re-store the end slots 1 ulp away from the source)' % new)
+    nb = None
+    if len(dbl) == 2 and abs(struct.unpack('<d', s.J.get(dbl[0][2], 8))[0] - e0) < 1e-12:
+        st_ = struct.unpack('<d', s.J.get(dbl[1][2], 8))[0]
+        if new <= st_ + 1e-9: raise SE.Refused('new end offset %r is not above the start offset %r (zero or negative depth)' % (new, st_))
+    if len(body) == 3060 and W == 8:
+        try: nb, n = patch_body(body, new)
+        except SE.Refused: nb = None      # e.g. a void extrusion (8 slots 32 B later): fall back to guarded value matching with the same slot count
+    if nb is None:
+        ends = [k for k, l in enumerate(dbl) if abs(struct.unpack('<d', s.J.get(l[2], 8))[0] - e0) < 1e-12]
+        if len(ends) != 1 or ends[0] + 1 >= len(dbl) or len(dbl) != 2: raise SE.Refused('R record does not hold exactly (end, start) ParamValueDouble pair')
+        nb, n = patch_body_generic(body, new, struct.unpack('<d', s.J.get(dbl[ends[0] + 1][2], 8))[0], W)
+        if len(body) == 3060 and n != 31: raise SE.Refused('3060-byte Z item with %d matching slots (measured 31)' % n)
+        # collision guard: E or E-start anywhere in the partition OUTSIDE this element's Z item / header / R record (e.g. sketch curve coordinates) means value matching cannot be trusted
+        st0 = struct.unpack('<d', s.J.get(dbl[ends[0] + 1][2], 8))[0]; pats = [struct.pack('<d', e0), struct.pack('<d', e0 - st0)]
+        spans = [(zk, zk + W + 8 + L), (T['_hk'], T['_hk'] + len(T['hdr'])), (i, q)]
+        for pt, offs in SE.occurrences(s.sp, pats).items():
+            out = [o for o in offs if not any(a <= o < b for a, b in spans)]
+            if out: raise SE.Refused('the old end offset / end-start value also occurs %d time(s) outside this extrusion (e.g. profile coordinates): value matching is ambiguous' % len(out))
+    # c6x-opusfams 2026-11-26 (item 34): the Z flag byte (offset 159 in the 3060-byte layout) is extrusion STATE that Revit rewrites and this tool does not:
+    # Revit 2024 pairs: 0x04 iff start + end < 0 (cross -0.5/0.2 -> 1.5: 0x04 -> 0x00; neg -2/-1 -> -0.3 stays 0x04), 0x01 at a large depth (0.4/1.7 -> 10.0: 0x00 -> 0x01, rule unknown).
+    # Refuse an edit that flips the sign of start + end (the tool would keep a stale 0x04 bit); the 0x01 bit is item 35 (Revit-made twins of real edits)
+    if len(dbl) == 2 and abs(struct.unpack('<d', s.J.get(dbl[0][2], 8))[0] - e0) < 1e-12: st_s = struct.unpack('<d', s.J.get(dbl[1][2], 8))[0]
+    elif len(body) == 3060 and W == 8: st_s = e0 - struct.unpack_from('<d', body, 837)[0]
+    else: raise SE.Refused('start offset not found in the R record (needed for the Z flag sign rule)')
+    # c6x-opusfams 2026-12-02: bytes 156..159 of the 3060-byte Z item are a state word Revit rewrites with the depth and this tool does not. Revit-made twins:
+    # 3x5 profile (word 0x00001000), start 0.4: depth 0.6/1.3/2.9 -> top byte 0x00, 3.6/4.6/5.1/5.6 -> 0x08, 7.6/9.6 -> 0x01; 2x2 (depth 2.5) and 1.7x1.3
+    # (depth 2.9) profiles keep word 0 although deeper than their profile; triangle/circle/hexagon pairs up to depth 2.9 byte-equal. No extent ratio fits all
+    # three rectangles, so admit only the measured envelope: old and new depth <= 2.9 ft (largest depth where every Revit-made pair kept the word), and a source
+    # word without the 0x08/0x01 bits. The Z body opens with the bounding box (min xyz, max xyz ending at the end offset, stored twice) in every measured layout.
+    eo = 72 if W == 8 else 68
+    bb = [struct.unpack_from('<d', body, o)[0] for o in range(eo - 40, eo + 56, 8)]
+    if bb[:6] != bb[6:] or bb[5] != e0: raise SE.Refused('Z item does not open with the measured bounding box (min xyz, max xyz, twice)')
+    d0, d1 = e0 - bb[2], new - bb[2]
+    # 2026-12-02 (item 38f): the Z state byte follows a loose-grid model of [start, end] (zstate_model, pre-registered falsification 11/11 + cell-index refinement,
+    # 119 Revit-saved points). Write it when the model is defined for source and result; where the byte offset is measured (3060 W8: 159, 2924 W4: 139) the model
+    # must reproduce the source byte; for other layouts the byte must not change. Replaces the sign-flip, depth, segment and clear-word refusals.
+    if new <= bb[2] + 1e-9: raise SE.Refused('new end offset %r is not above the start %r' % (new, bb[2]))
+    zs0, zs1 = zstate_model(bb[2], e0), zstate_model(bb[2], new)
+    if zs0 is None or zs1 is None: raise SE.Refused('start %r, end %r -> %r: outside the measured Z state model (level-up, unmeasured cell, or within 1e-6 of a cell edge)' % (bb[2], e0, new))
+    fo = zstate_offset(body, W)
+    if zs1 != zs0 and str(yr) not in ZSTATE_WRITE_YEARS: raise SE.Refused('Z state byte would change (0x%02x -> 0x%02x): byte-changing edits are proven by Revit sweeps/twins only in %s' % (zs0, zs1, '/'.join(sorted(ZSTATE_WRITE_YEARS))))
+    if fo is None and zs1 != zs0: raise SE.Refused('Z state byte would change (0x%02x -> 0x%02x) but its offset is not measured for this %d-byte layout' % (zs0, zs1, len(body)))
+    if fo is not None:
+        if body[fo] != zs0: raise SE.Refused('Z state byte 0x%02x does not match the model 0x%02x for the source' % (body[fo], zs0))
+        nb = bytearray(nb); nb[fo] = zs1; nb = bytes(nb)
+    # (2) element header: exactly one unaligned double equal to the old end offset, no stamp in the header
+    hdr = T['hdr']; hh = [o for o in range(len(hdr) - 7) if abs(struct.unpack_from('<d', hdr, o)[0] - e0) < 1e-12 and struct.unpack_from('<d', hdr, o)[0] != 0.0]
+    if len(hh) != 1: raise SE.Refused('element header holds %d slots equal to the old end offset %r (expected exactly 1)' % (len(hh), e0))
+    # (3) R record: exactly one ParamValueDouble.m_value equal to the old end offset (what the Revit API reads back)
+    pv = [l for l in log if l[1] == 'ParamValueDouble.m_value' and l[3] - l[2] == 8 and abs(struct.unpack('<d', s.J.get(l[2], 8))[0] - e0) < 1e-12]
+    if len(pv) != 1 or pv[0][3] - pv[0][2] != 8: raise SE.Refused('R record holds %d ParamValueDouble slots equal to the old end offset (expected exactly 1)' % len(pv))
+    s._spans(zk + W + 8, body, nb, 'extrusion end')
+    s._replace(zk + W, 4, struct.pack('<I', zlib.adler32(nb) & 0xffffffff), 'z stamp')
+    s._replace(T['_hk'] + hh[0], 8, struct.pack('<d', new), 'header end offset')
+    s._modify(i, q, r, [(pv[0][2], 8, struct.pack('<d', new))], 'R end offset')
+    return e0, n
+
+
 def main(a, _allow_assoc=False, _session_hook=None):
     """_allow_assoc/_session_hook: used by rfa_set_driving_param.py (the driving family parameter is patched in the same session; c6x-opusfams 2026-12-02 item 44)."""
     try: src, dst, eid, new = a[0], a[1], int(a[2]), float(a[3])
@@ -121,75 +195,8 @@ def main(a, _allow_assoc=False, _session_hook=None):
     try:
         yr = SE.file_version(src)
         if str(yr) not in YEARS: raise SE.Refused('Revit year %r: the slot layout was measured on Revit %s files only' % (yr, '/'.join(sorted(YEARS))))
-        s = SE.Session(src); T = s.template(eid); W = s.ctx.W
-        if T['cls'] != 'ExtrusionElem': raise SE.Refused('element %d is %s, not ExtrusionElem' % (eid, T['cls']))
-        zk = T['_zk']; L = struct.unpack('<I', s.J.get(zk + W + 4, 4))[0]; body = s.J.get(zk + W + 8, L)
-        if zlib.adler32(body) & 0xffffffff != struct.unpack('<I', s.J.get(zk + W, 4))[0]: raise SE.Refused('Z stamp does not match its body')
-        e0 = struct.unpack_from('<d', body, 72 if W == 8 else 68)[0]
-        i, r, log, q = s.trace(eid)
-        dbl = [l for l in log if l[1] == 'ParamValueDouble.m_value' and l[3] - l[2] == 8]
-        # c6x-opusfams 2026-11-26 (item 35, severity 1 for this lab tool): an element parameter ASSOCIATED with a family parameter (ParamIdPair m_famParamId/m_elemPropId in the
-        # R record) is driven by that family parameter: Revit-made twins on real 2024 families kept the old end in 5/5 such cases (Revit re-derives it), while this tool
-        # stored the new value and judge1 passed it (open does not regenerate). The 3 real edits without any ParamIdPair matched Revit's own result. Refuse associated extrusions.
-        if not _allow_assoc and any(l[1].startswith('ParamIdPair.') for l in log): raise SE.Refused('the extrusion has parameters associated with family parameters (ParamIdPair): its end is driven by the family parameter, Revit would re-derive it')
-        rc_ = referrer_classes(s, eid)
-        if set(rc_) - REFERRER_OK: raise SE.Refused('the extrusion is referenced by %s (constraints such as locked alignments): Revit re-applies them on regeneration, this tool cannot' % dict(rc_))
-        if abs(new - e0) < 1e-12: raise SE.Refused('new end offset %r equals the current one: nothing to change (a no-op edit would still re-store the end slots 1 ulp away from the source)' % new)
-        nb = None
-        if len(dbl) == 2 and abs(struct.unpack('<d', s.J.get(dbl[0][2], 8))[0] - e0) < 1e-12:
-            st_ = struct.unpack('<d', s.J.get(dbl[1][2], 8))[0]
-            if new <= st_ + 1e-9: raise SE.Refused('new end offset %r is not above the start offset %r (zero or negative depth)' % (new, st_))
-        if len(body) == 3060 and W == 8:
-            try: nb, n = patch_body(body, new)
-            except SE.Refused: nb = None      # e.g. a void extrusion (8 slots 32 B later): fall back to guarded value matching with the same slot count
-        if nb is None:
-            ends = [k for k, l in enumerate(dbl) if abs(struct.unpack('<d', s.J.get(l[2], 8))[0] - e0) < 1e-12]
-            if len(ends) != 1 or ends[0] + 1 >= len(dbl) or len(dbl) != 2: raise SE.Refused('R record does not hold exactly (end, start) ParamValueDouble pair')
-            nb, n = patch_body_generic(body, new, struct.unpack('<d', s.J.get(dbl[ends[0] + 1][2], 8))[0], W)
-            if len(body) == 3060 and n != 31: raise SE.Refused('3060-byte Z item with %d matching slots (measured 31)' % n)
-            # collision guard: E or E-start anywhere in the partition OUTSIDE this element's Z item / header / R record (e.g. sketch curve coordinates) means value matching cannot be trusted
-            st0 = struct.unpack('<d', s.J.get(dbl[ends[0] + 1][2], 8))[0]; pats = [struct.pack('<d', e0), struct.pack('<d', e0 - st0)]
-            spans = [(zk, zk + W + 8 + L), (T['_hk'], T['_hk'] + len(T['hdr'])), (i, q)]
-            for pt, offs in SE.occurrences(s.sp, pats).items():
-                out = [o for o in offs if not any(a <= o < b for a, b in spans)]
-                if out: raise SE.Refused('the old end offset / end-start value also occurs %d time(s) outside this extrusion (e.g. profile coordinates): value matching is ambiguous' % len(out))
-        # c6x-opusfams 2026-11-26 (item 34): the Z flag byte (offset 159 in the 3060-byte layout) is extrusion STATE that Revit rewrites and this tool does not:
-        # Revit 2024 pairs: 0x04 iff start + end < 0 (cross -0.5/0.2 -> 1.5: 0x04 -> 0x00; neg -2/-1 -> -0.3 stays 0x04), 0x01 at a large depth (0.4/1.7 -> 10.0: 0x00 -> 0x01, rule unknown).
-        # Refuse an edit that flips the sign of start + end (the tool would keep a stale 0x04 bit); the 0x01 bit is item 35 (Revit-made twins of real edits)
-        if len(dbl) == 2 and abs(struct.unpack('<d', s.J.get(dbl[0][2], 8))[0] - e0) < 1e-12: st_s = struct.unpack('<d', s.J.get(dbl[1][2], 8))[0]
-        elif len(body) == 3060 and W == 8: st_s = e0 - struct.unpack_from('<d', body, 837)[0]
-        else: raise SE.Refused('start offset not found in the R record (needed for the Z flag sign rule)')
-        # c6x-opusfams 2026-12-02: bytes 156..159 of the 3060-byte Z item are a state word Revit rewrites with the depth and this tool does not. Revit-made twins:
-        # 3x5 profile (word 0x00001000), start 0.4: depth 0.6/1.3/2.9 -> top byte 0x00, 3.6/4.6/5.1/5.6 -> 0x08, 7.6/9.6 -> 0x01; 2x2 (depth 2.5) and 1.7x1.3
-        # (depth 2.9) profiles keep word 0 although deeper than their profile; triangle/circle/hexagon pairs up to depth 2.9 byte-equal. No extent ratio fits all
-        # three rectangles, so admit only the measured envelope: old and new depth <= 2.9 ft (largest depth where every Revit-made pair kept the word), and a source
-        # word without the 0x08/0x01 bits. The Z body opens with the bounding box (min xyz, max xyz ending at the end offset, stored twice) in every measured layout.
-        eo = 72 if W == 8 else 68
-        bb = [struct.unpack_from('<d', body, o)[0] for o in range(eo - 40, eo + 56, 8)]
-        if bb[:6] != bb[6:] or bb[5] != e0: raise SE.Refused('Z item does not open with the measured bounding box (min xyz, max xyz, twice)')
-        d0, d1 = e0 - bb[2], new - bb[2]
-        # 2026-12-02 (item 38f): the Z state byte follows a loose-grid model of [start, end] (zstate_model, pre-registered falsification 11/11 + cell-index refinement,
-        # 119 Revit-saved points). Write it when the model is defined for source and result; where the byte offset is measured (3060 W8: 159, 2924 W4: 139) the model
-        # must reproduce the source byte; for other layouts the byte must not change. Replaces the sign-flip, depth, segment and clear-word refusals.
-        if new <= bb[2] + 1e-9: raise SE.Refused('new end offset %r is not above the start %r' % (new, bb[2]))
-        zs0, zs1 = zstate_model(bb[2], e0), zstate_model(bb[2], new)
-        if zs0 is None or zs1 is None: raise SE.Refused('start %r, end %r -> %r: outside the measured Z state model (level-up, unmeasured cell, or within 1e-6 of a cell edge)' % (bb[2], e0, new))
-        fo = zstate_offset(body, W)
-        if zs1 != zs0 and str(yr) not in ZSTATE_WRITE_YEARS: raise SE.Refused('Z state byte would change (0x%02x -> 0x%02x): byte-changing edits are proven by Revit sweeps/twins only in %s' % (zs0, zs1, '/'.join(sorted(ZSTATE_WRITE_YEARS))))
-        if fo is None and zs1 != zs0: raise SE.Refused('Z state byte would change (0x%02x -> 0x%02x) but its offset is not measured for this %d-byte layout' % (zs0, zs1, len(body)))
-        if fo is not None:
-            if body[fo] != zs0: raise SE.Refused('Z state byte 0x%02x does not match the model 0x%02x for the source' % (body[fo], zs0))
-            nb = bytearray(nb); nb[fo] = zs1; nb = bytes(nb)
-        # (2) element header: exactly one unaligned double equal to the old end offset, no stamp in the header
-        hdr = T['hdr']; hh = [o for o in range(len(hdr) - 7) if abs(struct.unpack_from('<d', hdr, o)[0] - e0) < 1e-12 and struct.unpack_from('<d', hdr, o)[0] != 0.0]
-        if len(hh) != 1: raise SE.Refused('element header holds %d slots equal to the old end offset %r (expected exactly 1)' % (len(hh), e0))
-        # (3) R record: exactly one ParamValueDouble.m_value equal to the old end offset (what the Revit API reads back)
-        pv = [l for l in log if l[1] == 'ParamValueDouble.m_value' and l[3] - l[2] == 8 and abs(struct.unpack('<d', s.J.get(l[2], 8))[0] - e0) < 1e-12]
-        if len(pv) != 1 or pv[0][3] - pv[0][2] != 8: raise SE.Refused('R record holds %d ParamValueDouble slots equal to the old end offset (expected exactly 1)' % len(pv))
-        s._spans(zk + W + 8, body, nb, 'extrusion end')
-        s._replace(zk + W, 4, struct.pack('<I', zlib.adler32(nb) & 0xffffffff), 'z stamp')
-        s._replace(T['_hk'] + hh[0], 8, struct.pack('<d', new), 'header end offset')
-        s._modify(i, q, r, [(pv[0][2], 8, struct.pack('<d', new))], 'R end offset')
+        s = SE.Session(src)
+        e0, n = patch_end(s, eid, new, yr, _allow_assoc)
         if _session_hook is not None: _session_hook(s, e0, new)
         s.write(dst, mode='fit' if int(yr) >= 2024 else 'auto')      # pre-2024: segedit allows only the shift layout (fit outputs failed to open in Revit 2020)
     except SE.Refused as e:
