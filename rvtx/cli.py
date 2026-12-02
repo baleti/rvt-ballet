@@ -418,6 +418,10 @@ def _main(argv=None):
         if bad:
             man['known_bad_rfa'] = bad
             msg = 'WARNING: %d written .rfa are on the known-bad list (Revit rejects them): %s; see rfa.known_bad in the manifest' % (len(bad), '; '.join(bad[:5]) + (' ...' if len(bad) > 5 else '')); log.append(msg); print(msg, file=sys.stderr)
+        longp = safepath.long_paths(a.out, [(e.get('rfa') or {}).get('file') for e in res['families'] if (e.get('rfa') or {}).get('status') == 'written'])
+        if longp:
+            man['long_paths'] = {'count': len(longp), 'limit': 259, 'example': longp[0]}
+            msg = 'WARNING: %d written .rfa path(s) in %s exceed 259 characters; Windows tools and Revit may not open them, use a shorter --out' % (len(longp), a.out); log.append(msg); print(msg, file=sys.stderr)
         over = sorted(locals().get('pre_rfa', set()) & {os.path.normpath((e.get('rfa') or {}).get('file', '')) for e in res['families'] if e.get('rfa')})
         if over:
             man['overwritten_rfa'] = over

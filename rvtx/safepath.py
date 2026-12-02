@@ -117,3 +117,9 @@ def mark_incomplete(out):
 def clear_incomplete(out):
     try: os.unlink(os.path.join(out, INCOMPLETE))
     except FileNotFoundError: pass
+
+
+def long_paths(out, files, limit=259):
+    """absolute paths of written .rfa longer than the Windows MAX_PATH budget (a long --out root defeats rfa_target's shortening)"""
+    root = os.path.abspath(out)
+    return sorted(f for f in files if f and len(os.path.join(root, f)) > limit)
