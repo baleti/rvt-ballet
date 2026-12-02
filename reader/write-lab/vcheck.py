@@ -425,6 +425,28 @@ def stale_copy_edits(fpath,spath):
             if pn in po and po[pn]['rec'].get(i) is not None and po[pn]['rec'].get(i)!=ps[pn]['rec'].get(i): out.append((i,pn,cur))
     return out
 _RENAME={}
+def extrusion_zstate(path):
+    """c6x-opusfams 2026-12-02 (OPUS-FAMS 40): {eid: (stored byte, model byte)} for family Extrusions whose Z state byte offset is measured and whose model is defined.
+    A writer that changes extrusion Z geometry must recompute the byte (judge1 cannot see a stale one)."""
+    import subprocess, json as _js
+    sys.path.insert(0, os.path.expanduser('~/src/rvt-ballet')); sys.path.insert(0, os.path.expanduser('~/src/rvt-ballet/tools'))
+    from rvtballet import segedit as SE
+    import rfa_set_extrusion_end as XT
+    r = subprocess.run([sys.executable, '-m', 'rvtballet.cli', 'query', 'collect', path, '--class', 'ExtrusionElem', '--json'], capture_output=True, text=True, timeout=600,
+                       cwd=os.path.expanduser('~/src/rvt-ballet'), env=dict(os.environ, RVT_CORE_NOCACHE='1'))
+    ids = [e['id'] for e in _js.loads(r.stdout or '[]')]; out = {}
+    if not ids: return out
+    ss = SE.Session(path); Wd = ss.ctx.W
+    for eid in ids:
+        try:
+            t = ss.template(eid); zk = t['_zk']; L = struct.unpack('<I', ss.J.get(zk + Wd + 4, 4))[0]; b = ss.J.get(zk + Wd + 8, L)
+        except Exception: continue
+        fo = 159 if (Wd == 8 and L == 3060 and b[152:156] == b'\xff' * 4) else (139 if (Wd == 4 and L == 2924 and b[144:148] == b'\x04\xc0\x08\x00') else None)
+        if fo is None: continue
+        e = 72 if Wd == 8 else 68; z0, z1 = struct.unpack_from('<d', b, e - 24)[0], struct.unpack_from('<d', b, e)[0]; m = XT.zstate_model(z0, z1)
+        if m is not None: out[eid] = (b[fo], m)
+    return out
+
 def _year(f):
     import re
     try: _c,S=load(f); return int(re.search(r'(20[12]\d)',bytes(S['BasicFileInfo'].data).decode('utf-16le','ignore')).group(1))
@@ -588,7 +610,15 @@ def main():
     ap=argparse.ArgumentParser(); ap.add_argument('file'); ap.add_argument('--seed'); ap.add_argument('--manifest'); ap.add_argument('--quiet',action='store_true'); a=ap.parse_args()
     _c,_S0=load(a.file)
     if 'PartAtom' in _S0:      # c5x-opusdiag 2026-11-22: family files have another element layout; an untouched .rfa 'FAILED' here
-        print('UNSUPPORTED family file (PartAtom stream): vcheck covers project files only, no verdict'); print('RESULT UNSUPPORTED'); sys.exit(2)
+        # c6x-opusfams 2026-12-02 (OPUS-FAMS 40): the one family-file rule: extrusion Z state byte vs the Revit grid model (a mismatch the seed does not have = FAIL)
+        try:
+            _zs = extrusion_zstate(a.file); _zss = extrusion_zstate(a.seed) if a.seed else {}
+            _bad = [(k, v) for k, v in _zs.items() if v[0] != v[1] and not (k in _zss and _zss[k][0] != _zss[k][1] and _zss[k][0] == v[0])]      # exempt only a mismatch the seed already had
+        except Exception as _ex: _bad = []; print('WARN extrusion Z state check could not run (%s)' % str(_ex)[:80])
+        if _bad:
+            print('FAIL %d family Extrusion(s) store a Z state byte that differs from the Revit grid model (stale after a Z edit? OPUS-FAMS 40), e.g. id %d stored 0x%02x model 0x%02x' % (len(_bad), _bad[0][0], _bad[0][1][0], _bad[0][1][1]))
+            print('RESULT FAIL 1 errors 0 warnings'); sys.exit(1)
+        print('UNSUPPORTED family file (PartAtom stream): vcheck covers project files only (extrusion Z state rule: %d checked, ok), no verdict' % len(_zs)); print('RESULT UNSUPPORTED'); sys.exit(2)
     info=analyse(a.file,None,_S0); _ACACHE[(a.file,None)]=info; S=info['S']; del _S0
     stream_checks(S)
     try: _cd = content_docs_sorted(a.file)
