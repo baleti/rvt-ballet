@@ -69,12 +69,36 @@ def on_measured_segment(fixed_start, v_old, v_new, what):
 REFERRER_OK = {'Family', 'VarSketch'}      # records allowed to reference an edited sketch-based solid (its family + its own sketch)
 
 
+def prime_id_occurrences(s):
+    """Fill s.occ for every known element id in ONE pass over the partition (c6x-opusfams 2026-12-02, item 49): the per-id scan in Session.ids_occ costs a
+    full decompress + find per id, so referrer_classes (one trace per known id) was O(ids x partition). Same result as occurrences(): every joined offset,
+    any alignment, overlapping, including matches straddling member boundaries (each member is scanned with the next member's first W-1 bytes appended)."""
+    import numpy as np
+    W = s.ctx.W; dt = np.dtype('<u8' if W == 8 else '<u4'); ids = sorted(s.known_ids()); want = np.array(ids, dtype=dt)
+    todo = [e for e in ids if e not in s.occ]
+    if not todo: return
+    sp = s.sp; hits = {e: [] for e in ids}; nxt = None
+    n = len(sp.mem)
+    for k in range(n - 1, -1, -1):      # backwards so the next member's head is at hand
+        r = sp.member_raw(k); buf = r + (nxt or b''); base = sp.offs[k]
+        if k + 1 < n and base + len(r) != sp.offs[k + 1]: buf = r      # not contiguous in joined order: no straddling
+        for a in range(W):
+            m = (len(buf) - a) // W
+            if m <= 0: continue
+            v = np.frombuffer(buf, dtype=dt, count=m, offset=a); idx = np.nonzero(np.isin(v, want))[0]
+            for j in idx.tolist():
+                o = a + j * W
+                if o < len(r): hits[int(v[j])].append(base + o)
+        nxt = r[:W - 1]
+    for e in todo: s.occ[e] = sorted(hits[e])
+
+
 def referrer_classes(s, eid):
     """Classes of the OTHER records that reference the element id (an id-width parsed field at the occurrence, or an occurrence outside any parsed field). c6x-opusfams 2026-12-02 (item 45): Revit-made twins of real 2024 edits kept the old end
     where Alignment records (locked alignments) reference the extrusion (tw01/tw02: {Family, VarSketch, Alignment x2}); unconstrained ones are referenced
     only by {Family, VarSketch}. Any other referrer = a constraint Revit re-applies on regeneration, which open does not run (judge1 cannot see it)."""
     import collections
-    idb = struct.pack(s.ctx.IDF, eid); occ = SE.occurrences(s.sp, [idb])[idb]; out = collections.Counter()
+    prime_id_occurrences(s); occ = s.ids_occ([eid])[eid]; out = collections.Counter()
     for e in sorted(s.known_ids()):
         if e == eid: continue
         try: a0, _r, _l, b0 = s.trace(e)
