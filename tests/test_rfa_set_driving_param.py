@@ -29,6 +29,11 @@ with tempfile.TemporaryDirectory() as td:
             return (s.J.get(zk + W + 8, L), t['hdr'], s.J.get(i, q - i), s.J.get(fi, fq - fi))
         ok = rc == 0 and all(parts2(out, e) == parts2(twob, e) for e in (2916, 2924))
         print('PASS' if ok else 'FAIL', 'parameter driving two extrusions: both + Family record byte-equal to Revit'); fails += not ok
+    MT = os.path.expanduser('~/scratch-c6xof/mt/')      # 3 types T1 (current, 1.7), T2 (2.0), T3 (1.7, equal to the current value): Revit changes T1 + current only
+    if os.path.exists(MT + 'mt_a.rfa') and os.path.exists(MT + 'mt_b.rfa'):
+        out = os.path.join(td, 'mt.rfa'); rc = D.main([MT + 'mt_a.rfa', out, '2916', '3.0'])
+        ok = rc == 0 and parts(out) == parts(MT + 'mt_b.rfa')
+        print('PASS' if ok else 'FAIL', 'multi-type family: current type + type table entry byte-equal to Revit, equal-valued other type untouched'); fails += not ok
     f = FX + 'fe2024_small_a.rfa'
     if os.path.exists(f):
         out = os.path.join(td, 'n.rfa'); ok = D.main([f, out, '2916', '2.5']) == 2 and not os.path.exists(out)

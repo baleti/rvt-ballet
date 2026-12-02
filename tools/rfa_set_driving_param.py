@@ -6,6 +6,9 @@ parameter value is set through FamilyManager (Revit 2024 twins pd_0..2, c6x-opus
   Family record: the parameter value stored twice (two unaligned doubles equal to the old value) + record stamp;
   ExtrusionElem: the same end-offset edit as rfa_set_extrusion_end (Z item, header, R value, Z state byte by zstate_model);
   three neighbour records only get the previous-record-size prefix of Revit's own re-ordering (layout, not content; our in-place write keeps the order).
+Multi-type families (Revit 2024 twins mt_a/mt_b/mt_c, item 47): the Family record holds the CURRENT type's FamilyParams and a FamilyTypeTable
+(m_idx = current type, m_pairs = (name, FamilyParams) per type). Setting the parameter changes the NamedParam.m_value of this parameter id in the current
+FamilyParams and in m_pairs[m_idx] only; other types keep their values even when equal (mt_b). The slots are located by field structure, not by value.
 Refuses unless: exactly one ParamIdPair on the extrusion, exactly two doubles equal to the old value in the Family record and none elsewhere outside
 the extrusion, and every rfa_set_extrusion_end guard passes."""
 import sys, os, struct, json, subprocess
@@ -15,6 +18,30 @@ import rfa_set_extrusion_end as EXT
 
 
 END_PROP = {8: bytes.fromhex('b7b6f0ffffffffff'), 4: bytes.fromhex('b7b6f0ff')}      # ParamIdPair.m_elemPropId of Extrusion End (Revit 2024 fixture; 4-byte form assumed for W4, unmeasured)
+
+
+def type_value_slots(s, fid, pid_bytes):
+    """record-relative offsets of the 8-byte NamedParam.m_value of parameter pid in (current FamilyParams, FamilyTypeTable.m_pairs[m_idx]) of Family fid,
+    or None when the record holds no type table for pid. Raises SE.Refused on any structure outside the measured one (formula, string value, ambiguity)."""
+    i, r, log, q = s.trace(fid); f = lambda l: s.J.get(l[2], l[3] - l[2])
+    idx = [l for l in log if l[1] == 'FamilyTypeTable.m_idx']
+    if not idx or not any(l[1] == 'NamedParam.m_paramId' and f(l) == pid_bytes for l in log): return None      # no table, or a table without this parameter (other families)
+    if len(idx) != 1 or idx[0][3] - idx[0][2] != 4: raise SE.Refused('Family %d: %d FamilyTypeTable.m_idx fields (expected 1)' % (fid, len(idx)))
+    cur_t = struct.unpack('<i', f(idx[0]))[0]; ix = idx[0][2]
+    cur = [l for l in log if l[1] == 'FamilyParams.m_params' and l[3] <= ix]      # the current type's params come right before the table
+    pairs = [l for l in log if l[1] == 'FamilyTypePair.params' and l[2] > ix]
+    if len(cur) != 1: raise SE.Refused('Family %d: %d current FamilyParams before the type table (expected 1)' % (fid, len(cur)))
+    if not 0 <= cur_t < len(pairs): raise SE.Refused('Family %d: current type index %d outside %d type pairs' % (fid, cur_t, len(pairs)))
+    def slot(span):
+        a, b = span[2], span[3]; np_ = [l for l in log if a <= l[2] < b and l[1].startswith('NamedParam.')]
+        hits = [k for k, l in enumerate(np_) if l[1] == 'NamedParam.m_paramId' and f(l) == pid_bytes]
+        if len(hits) != 1: raise SE.Refused('Family %d: parameter appears %d times in one FamilyParams (expected 1)' % (fid, len(hits)))
+        k = hits[0]; prev = [l for l in np_[:k] if l[1] in ('NamedParam.m_str', 'NamedParam.m_oExpression', 'NamedParam.m_value', 'NamedParam.m_elemId')][-4:]
+        if [l[1] for l in prev] != ['NamedParam.m_str', 'NamedParam.m_oExpression', 'NamedParam.m_value', 'NamedParam.m_elemId'] or prev[2][3] - prev[2][2] != 8:
+            raise SE.Refused('Family %d: unmeasured NamedParam layout for the parameter' % fid)
+        if f(prev[0]) != b'\0' * 4 or f(prev[1]) != b'\0' * 4: raise SE.Refused('Family %d: the parameter has a formula or string value in a type (not measured)' % fid)
+        return prev[2][2] - i
+    return slot(cur[0]), slot(pairs[cur_t])
 
 
 def family_ids(path):
@@ -38,7 +65,7 @@ def main(a):
         pid_bytes = s0.J.get(fp[2], fp[3] - fp[2]); pid = int.from_bytes(pid_bytes, 'little')
         # the parameter must drive ONLY this extrusion: the records containing its id must be exactly {a Family record, this extrusion, the parameter element}
         # (Revit 2024 twin fixture: [17, 2916, 2921]); any other user (another extrusion, a dimension label, a formula) would keep stale geometry/values
-        occ = SE.occurrences(s0.sp, [pid_bytes])[pid_bytes]; owners = set()
+        EXT.prime_id_occurrences(s0); occ = SE.occurrences(s0.sp, [pid_bytes])[pid_bytes]; owners = set()
         for e in sorted(s0.known_ids()):
             try: a0, _r, _l, b0 = s0.trace(e)
             except Exception: continue
@@ -62,11 +89,12 @@ def main(a):
         for u in users: olds.append(EXT.patch_end(s, u, new, yr, _allow_assoc=True)[0])
         if max(olds) - min(olds) > 1e-12: raise SE.Refused('the driven extrusions hold different end offsets %s (expected the parameter value in each)' % olds)
         old = olds[0]; cand = []
-        for f in fams:      # the family document's own Family record holds the parameter value; other Family records must not
-            fi, fr, flog, fq = s.trace(f); rec = s.J.get(fi, fq - fi); hits = [k for k in range(len(rec) - 7) if abs(struct.unpack_from('<d', rec, k)[0] - old) <= 1e-12]
-            if hits: cand.append((f, fi, fr, fq, hits))
-        if len(cand) != 1 or len(cand[0][4]) != 2: raise SE.Refused('old value %r found in %d Family records with %s copies (measured: exactly one record, 2 copies)' % (old, len(cand), [len(c[4]) for c in cand]))
-        fid, fi, fr, fq, hits = cand[0]
+        for f in fams:      # the family document's own Family record holds the type table with this parameter; other Family records must not
+            sl = type_value_slots(s, f, pid_bytes)
+            if sl is not None: cand.append((f, sl))
+        if len(cand) != 1: raise SE.Refused('%d Family records hold a type table for parameter %d (expected exactly 1)' % (len(cand), pid))
+        fid, hits = cand[0]; fi, fr, flog, fq = s.trace(fid); rec = s.J.get(fi, fq - fi)
+        if any(abs(struct.unpack_from('<d', rec, k)[0] - old) > 1e-12 for k in hits): raise SE.Refused('current type value %s differs from the driven end offset %r' % ([struct.unpack_from('<d', rec, k)[0] for k in hits], old))
         s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new)) for k in hits], 'driving family parameter value')
         s.write(dst, mode='fit')
     except SE.Refused as e: print('refused:', e); return 2
