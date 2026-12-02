@@ -66,6 +66,17 @@ def on_measured_segment(fixed_start, v_old, v_new, what):
     return any(abs(fixed_start - k) < 1e-9 and lo - 1e-9 <= min(v_old, v_new) and max(v_old, v_new) <= hi + 1e-9 for k, lo, hi in segs)
 
 
+def zstate_model(s, e, margin=1e-6):
+    """Z state byte Revit stores for an extrusion spanning [s, e] (base level only), or None outside the measured model / within margin of a cell edge.
+    Revit 2021/2023/2024 sweeps, 119 points, pre-registered falsification (c6x-opusfams 2026-12-02, item 38f): c = (s+e)/2, cell k = ceil((c-2)/4) holds c in
+    (4k-2, 4k+2]; the interval must fit the expanded cell [4k-4, 4k+4], else Revit moves it a level up (0x01, not modelled). byte = |k| << 3 | 0x04 if s+e < 0. Measured k: -1..4."""
+    import math
+    c = (s + e) / 2.0; k = math.ceil((c - 2.0) / 4.0)
+    if not -1 <= k <= 4: return None
+    if min(abs(c - (4 * k - 2)), abs(c - (4 * k + 2)), abs(s - (4 * k - 4)), abs(e - (4 * k + 4)), abs(s + e)) < margin: return None
+    if s < 4 * k - 4 or e > 4 * k + 4: return None
+    return (abs(k) << 3) | (0x04 if s + e < 0 else 0)
+
 def main(a):
     try: src, dst, eid, new = a[0], a[1], int(a[2]), float(a[3])
     except ValueError as e: print('refused: bad EID / NEW_END argument (%s)' % e); return 2
@@ -111,7 +122,6 @@ def main(a):
         if len(dbl) == 2 and abs(struct.unpack('<d', s.J.get(dbl[0][2], 8))[0] - e0) < 1e-12: st_s = struct.unpack('<d', s.J.get(dbl[1][2], 8))[0]
         elif len(body) == 3060 and W == 8: st_s = e0 - struct.unpack_from('<d', body, 837)[0]
         else: raise SE.Refused('start offset not found in the R record (needed for the Z flag sign rule)')
-        if (e0 + st_s < 0) != (new + st_s < 0) or abs(new + st_s) < 1e-9: raise SE.Refused('the edit moves start + end across 0 (%r -> %r): Revit rewrites the Z flag byte there (0x04 bit), this tool does not' % (e0 + st_s, new + st_s))
         # c6x-opusfams 2026-12-02: bytes 156..159 of the 3060-byte Z item are a state word Revit rewrites with the depth and this tool does not. Revit-made twins:
         # 3x5 profile (word 0x00001000), start 0.4: depth 0.6/1.3/2.9 -> top byte 0x00, 3.6/4.6/5.1/5.6 -> 0x08, 7.6/9.6 -> 0x01; 2x2 (depth 2.5) and 1.7x1.3
         # (depth 2.9) profiles keep word 0 although deeper than their profile; triangle/circle/hexagon pairs up to depth 2.9 byte-equal. No extent ratio fits all
@@ -121,12 +131,17 @@ def main(a):
         bb = [struct.unpack_from('<d', body, o)[0] for o in range(eo - 40, eo + 56, 8)]
         if bb[:6] != bb[6:] or bb[5] != e0: raise SE.Refused('Z item does not open with the measured bounding box (min xyz, max xyz, twice)')
         d0, d1 = e0 - bb[2], new - bb[2]
-        # 2026-12-02 (bisection, 50 Revit 2024 files): the word depends on start AND end jointly (start 0.4: 0x08 from end 3.62, 0x01 from 8.1; start -1: clear to 3.66,
-        # 0x01 at 7.0; start -6: 0x05 at 3.5); no closed rule yet. Admit only edits whose old and new (start, end) lie on one MEASURED clear segment (Revit-saved files
-        # along that line all kept the byte; along every measured line the byte is piecewise constant). Fail-closed: anything else is refused.
-        if not on_measured_segment(bb[2], e0, new, 'end'): raise SE.Refused('start %r, end %r -> %r is not on a Revit-measured segment where the Z state word stays unchanged; this tool does not write that word' % (bb[2], e0, new))
-        if len(body) == 3060 and W == 8 and (body[152:156] != b'\xff\xff\xff\xff' or body[159] & 0x09): raise SE.Refused('Z state word is not in the measured clear state (top byte 0x%02x)' % body[159])
-        if len(body) == 2924 and W == 4 and (body[144:148] != b'\x04\xc0\x08\x00' or body[136:139] not in (b'\x00\x10\x00', b'\x00\x00\x00') or body[139] & 0x09): raise SE.Refused('Z state word (2020-2023 layout, byte 139) is not in the measured clear state (0x%02x)' % body[139])      # Revit 2021/2023 sweep: same rule at byte 139
+        # 2026-12-02 (item 38f): the Z state byte follows a loose-grid model of [start, end] (zstate_model, pre-registered falsification 11/11 + cell-index refinement,
+        # 119 Revit-saved points). Write it when the model is defined for source and result; where the byte offset is measured (3060 W8: 159, 2924 W4: 139) the model
+        # must reproduce the source byte; for other layouts the byte must not change. Replaces the sign-flip, depth, segment and clear-word refusals.
+        if new <= bb[2] + 1e-9: raise SE.Refused('new end offset %r is not above the start %r' % (new, bb[2]))
+        zs0, zs1 = zstate_model(bb[2], e0), zstate_model(bb[2], new)
+        if zs0 is None or zs1 is None: raise SE.Refused('start %r, end %r -> %r: outside the measured Z state model (level-up, unmeasured cell, or within 1e-6 of a cell edge)' % (bb[2], e0, new))
+        fo = 159 if (len(body) == 3060 and W == 8 and body[152:156] == b'\xff\xff\xff\xff') else (139 if (len(body) == 2924 and W == 4 and body[144:148] == b'\x04\xc0\x08\x00' and body[136:139] in (b'\x00\x10\x00', b'\x00\x00\x00')) else None)
+        if fo is None and zs1 != zs0: raise SE.Refused('Z state byte would change (0x%02x -> 0x%02x) but its offset is not measured for this %d-byte layout' % (zs0, zs1, len(body)))
+        if fo is not None:
+            if body[fo] != zs0: raise SE.Refused('Z state byte 0x%02x does not match the model 0x%02x for the source' % (body[fo], zs0))
+            nb = bytearray(nb); nb[fo] = zs1; nb = bytes(nb)
         # (2) element header: exactly one unaligned double equal to the old end offset, no stamp in the header
         hdr = T['hdr']; hh = [o for o in range(len(hdr) - 7) if abs(struct.unpack_from('<d', hdr, o)[0] - e0) < 1e-12 and struct.unpack_from('<d', hdr, o)[0] != 0.0]
         if len(hh) != 1: raise SE.Refused('element header holds %d slots equal to the old end offset %r (expected exactly 1)' % (len(hh), e0))
