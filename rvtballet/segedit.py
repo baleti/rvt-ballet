@@ -587,6 +587,7 @@ class Session:
         if os.path.exists(dest): raise Refused('destination exists')
         if os.path.abspath(dest) == os.path.abspath(src): raise Refused('destination is the source')
         patches, delta, info = self.build(mode)
+        if not patches: raise Refused('nothing to write: the session holds no edit')      # c6x-opusfams item 108: was an IndexError in new_stream_pages
         pages = list(self.new_stream_pages(patches, delta))
         tmp = dest + '.segpart%d' % os.getpid()
         st = os.stat(src)
