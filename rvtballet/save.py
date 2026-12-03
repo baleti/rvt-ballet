@@ -811,6 +811,26 @@ def _drop_reader_caches():
             if isinstance(c, dict): c.clear()
 
 
+def _unused_dir_changed(b, ref):
+    """c6x-rvtwrite 240: an unused (type 0) directory entry is read by nothing; flipping the top byte of its size field (offset 127) was ACCEPTED on 15 of 15 unused entries of a 2024 .rte. Each unused entry must be all zero or equal to the same slot of ref. Returns 'entry N' or ''."""
+    try:
+        from .edit import WL
+        if WL not in sys.path: sys.path.insert(0, WL)
+        import cfb, struct
+        def entries(x):
+            c = cfb.CFB(x); ds = struct.unpack_from('<I', x, 48)[0]; out = []; n = 0
+            while ds < 0xFFFFFFF0 and n <= c.nsectors:
+                base = (ds + 1) * c.ss
+                out += [x[base + 128 * k: base + 128 * k + 128] for k in range(c.ss // 128)]; ds = c.fat[ds]; n += 1
+            return out
+        eb, er = entries(b), entries(ref)
+        for i, e in enumerate(eb):
+            if e[66] == 0 and any(e) and (i >= len(er) or e != er[i]): return 'entry %d' % i
+    except Exception:
+        return ''
+    return ''
+
+
 def _slack_changed(b, ref):
     """first stream path whose last-sector tail (bytes after the stream end) differs from the same stream's tail in ref and is not all zero; '' if none. Regular-sector and mini-stream tails (c6x-rvtwrite 238)."""
     try:
@@ -856,6 +876,8 @@ def _refuse_bad_output(nb, ref=None):
     if ref is not None and os.environ.get('RVTBALLET_SLACK_GATE', '1') == '1':      # c6x-rvtwrite 236: the unused tail of a stream's last sector is read by nothing, so a flip there passed every check (PADDING_ONLY, Precast 2026 span fuzz 235); it must equal the source's tail or be zero
         sl = _slack_changed(b, bytes(ref))
         if sl: raise OutputUnreadable('the edited file has changed unused bytes after the end of stream %s; nothing was written' % sl)
+        ud = _unused_dir_changed(b, bytes(ref))
+        if ud: raise OutputUnreadable('the edited file has changed bytes in an unused directory entry (%s); nothing was written' % ud)
     if os.environ.get('RVTBALLET_OUTPUT_GATE', '1') == '1':      # c6x-rvtread 2026-11-11: the output must also pass the full source gate (page ECC, gzip CRCs, member tiling, header rules): with only the container check a restamped deflate corruption in a member was ACCEPTED by save_as (10 of 12 injected, verify on)
         sg = _import(); from savegate.adapters import RvtAdapter
         try: dm = RvtAdapter().source_damage(b, ref=ref) if os.environ.get('RVTBALLET_OUTPUT_GATE_REF', '0') == '1' else RvtAdapter().source_damage(b)      # ref mode (opt-in) skips streams identical to the gate-clean source; measured: NOT faster (7.6 s vs 5.5 s CPU on a 26 MB Snowdon edit), so the full scan is the default
