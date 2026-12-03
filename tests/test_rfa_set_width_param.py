@@ -16,6 +16,13 @@ print('PASS' if ok else 'FAIL', 'bare plane b -> bc equal to Revit twin', msg.st
 if os.path.exists(D + 'wdy12024_b.rfa'):
     rc, out, msg = run(D + 'wdy12024_b.rfa', '2916', '2.2'); ok = rc == 0 and TC.compare(out, D + 'wdy12024_bc.rfa') == []
     print('PASS' if ok else 'FAIL', 'depth (y-normal) plane b -> bc equal to Revit twin', msg.strip()[-60:]); fails += not ok
+if os.path.exists(D + 'wdo12024_b.rfa'):
+    rc, out, msg = run(D + 'wdo12024_b.rfa', '2917', '2.2'); ok = rc == 2 and 'RFA_WIDTH_OFFSET' in msg and not os.path.exists(out)
+    print('PASS' if ok else 'FAIL', 'offset base refused by default'); fails += not ok
+    os.environ['RFA_WIDTH_OFFSET'] = '1'; rc, out, msg = run(D + 'wdo12024_b.rfa', '2917', '2.2'); del os.environ['RFA_WIDTH_OFFSET']
+    d = TC.compare(out, D + 'wdo12024_bc.rfa') if rc == 0 else None
+    ok = rc == 0 and sorted(e for e, k in d) == [2915, 2917]      # differs from Revit only by its 2-ulp solver noise in the plane/dimension copies (OPUS-FAMS 45)
+    print('PASS' if ok else 'FAIL', 'offset base (opt-in) differs from the Revit twin only in plane 2915 / dimension 2917', d); fails += not ok
 rc, out, msg = run(D + 'wdp12024_a.rfa', '2916', '4.0'); ok = rc == 2 and not os.path.exists(out) and 'guess cache' in msg
 print('PASS' if ok else 'FAIL', 'first edit without a guess cache refused'); fails += not ok
 rc, out, msg = run(D + 'wdp22024_b.rfa', '2916', '2.2'); ok = rc == 2 and not os.path.exists(out) and 'moves dependent planes' in msg

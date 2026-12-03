@@ -58,11 +58,11 @@ def main(a):
         B, P = refs; xb, xp = xs(s, B, a), xs(s, P, a)
         if len(set(xb)) != 1 or len(set(xp)) != 1: raise SE.Refused('plane origin copies disagree: %s %s' % (xb, xp))
         xb, xp = xb[0], xp[0]
-        if xb != 0: raise SE.Refused('base plane %d at %r on its axis: offset base not measured' % (B, xb))
+        if xb != 0 and os.environ.get('RFA_WIDTH_OFFSET') != '1': raise SE.Refused('base plane %d at %r on its axis: offset base not enabled (RFA_WIDTH_OFFSET=1, item 117: exact arithmetic, Revit stores 2-ulp solver noise)' % (B, xb))
         if not xp > LP.TOL: raise SE.Refused('driven plane %d is not on the positive side of the base' % P)
         own = LP.owners(s, P) - {did}
         if {LP.cls(s, e) for e in own} - {'Family'}: raise SE.Refused('driven plane %d is also referenced by %s: Revit moves dependent planes (twin wdp2), not reproduced' % (P, sorted((e, LP.cls(s, e)) for e in own)))
-        old = xp
+        old = xp - xb      # the dimension value; base at 0: the driven plane coordinate itself
         if abs(old - new) < 1e-12: raise SE.Refused('new value equals the current one')
         fams = DP.family_ids(src); cand = []
         for f in fams:
@@ -70,16 +70,17 @@ def main(a):
             if sl is not None: cand.append((f, sl))
         if len(cand) != 1: raise SE.Refused('%d Family records hold a type table for parameter %d' % (len(cand), pid))
         fid, (hits, mirror) = cand[0]; fi, fr, flog, fq = s.trace(fid); frec = s.J.get(fi, fq - fi)
-        if any(abs(struct.unpack_from('<d', frec, k)[0] - old) > 1e-12 for k in hits): raise SE.Refused('label value differs from the plane distance %r' % old)
+        if any(abs(struct.unpack_from('<d', frec, k)[0] - old) > (1e-12 if xb == 0 else LP.TOL) for k in hits): raise SE.Refused('label value differs from the plane distance %r' % old)
         pi, pr, plog, pq = s.trace(P)
-        ps = slots(s, pi, pq, plog, old, PLANE_X, 'plane', a)
+        ps = slots(s, pi, pq, plog, xp, PLANE_X, 'plane', a)
         # the value copies and the point copies hold the same number when the base is at 0: one scan, split by field
-        allk = slots(s, di, dq, dlog, old, {**DIM_X, **DIM_VAL}, 'dimension', a)
-        dm = slots(s, di, dq, dlog, old / 2, DIM_MID, 'dimension midpoint', a)
+        if xb == 0: allk = slots(s, di, dq, dlog, old, {**DIM_X, **DIM_VAL}, 'dimension', a); vk = []
+        else: allk = slots(s, di, dq, dlog, xp, DIM_X, 'dimension points', a); vk = slots(s, di, dq, dlog, old, DIM_VAL, 'dimension value', a)      # offset base (twin wdo1): points hold the plane coordinate, values the distance
+        dm = slots(s, di, dq, dlog, xb + old / 2, DIM_MID, 'dimension midpoint', a)
         sk = LP.sketch_edits(s, fid)
         s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new)) for k in sorted({*hits, *mirror})], 'width parameter value')
-        s._modify(pi, pq, pr, [(pi + k, 8, struct.pack('<d', new)) for k in ps], 'plane x')
-        s._modify(di, dq, dr, [(di + k, 8, struct.pack('<d', new)) for k in allk] + [(di + k, 8, struct.pack('<d', new / 2)) for k in dm], 'dimension')
+        s._modify(pi, pq, pr, [(pi + k, 8, struct.pack('<d', xb + new)) for k in ps], 'plane coordinate')
+        s._modify(di, dq, dr, [(di + k, 8, struct.pack('<d', xb + new)) for k in allk] + [(di + k, 8, struct.pack('<d', new)) for k in vk] + [(di + k, 8, struct.pack('<d', xb + new / 2)) for k in dm], 'dimension')
         for e, i_, q_, r_, ed in sk: s._modify(i_, q_, r_, ed, 'solver guess cache')
         s.write(dst, mode=DP.wmode(yr))
     except SE.Refused as e: print('refused:', e); return 2
