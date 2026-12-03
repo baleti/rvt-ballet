@@ -212,6 +212,8 @@ def make_level(g,TL,nid,name,z,tr):
 def rep_many(buf,mapping,W=8):
     """simultaneous replace of 8-byte LE ids (old->new) so chains like a->b, b->c do not cascade"""
     b=bytes(buf); out=bytearray(b); 
+    for old in mapping:      # c2x-opusadds q91: the invalid-id sentinel (-1: all ones) and 0 are never element ids; replacing them rewrote every -1 slot of a 4-byte tag (Revit 2023 dropped the tag)
+        if old in (0, (1 << 8 * W) - 1) or old < 0: raise ValueError('rep_many: refusing to replace the id sentinel %d (not an element id)' % old)
     for old,new in mapping.items():
         ob=old.to_bytes(W,'little'); k=-1
         while True:
