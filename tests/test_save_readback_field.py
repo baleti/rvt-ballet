@@ -1,6 +1,7 @@
 """save._readback for field (name) edits: element must still be present with unchanged parameters; damaged output refused. Pure unit test (reader stubbed)."""
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+os.environ["RVTBALLET_HEADER_CHECK"] = "0"   # this unit test stubs only the parameter reader; the header check needs real OLE bytes
 from rvtballet import save
 op = [{'op': 'set_string', 'eid': 7, 'field': 'Level.m_name', 'value': 'L2'}]
 tab = {b'src': {7: {'params': {'a': 1, 'b': 'x'}}}, b'ok': {7: {'params': {'a': 1, 'b': 'x'}}}, b'lost': {}, b'chg': {7: {'params': {'a': 1, 'b': 'y'}}}}
