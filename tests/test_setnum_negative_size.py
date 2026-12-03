@@ -17,4 +17,13 @@ def test_negative_size_refused():
         assert not refused({'op': 'set_num', 'eid': 407, 'param': p, 'value': v}), (p, v)
     print('PASS')
 
-if __name__ == '__main__': test_negative_size_refused()
+
+
+def test_negative_pid_only_refused():
+    assert refused({'op': 'set_num', 'eid': 407, 'pid': -1234, 'value': -5.0})
+    assert not refused({'op': 'set_num', 'eid': 407, 'pid': -1234, 'value': 5.0})
+    assert not refused({'op': 'set_num', 'eid': 407, 'pid': -1234, 'param': 'Base Offset', 'value': -5.0})
+    print('PASS pid')
+
+
+if __name__ == "__main__": test_negative_size_refused(); test_negative_pid_only_refused()
