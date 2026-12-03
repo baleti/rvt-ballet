@@ -48,6 +48,8 @@ def resize_wall_end(rec, item, length, end_x, dlen, height):
         raise ResizeRefused('non-finite or non-positive length')
     if dlen == 0:
         raise ResizeRefused('zero change')
+    if dlen < 0 or dlen < 1e-4:
+        raise ResizeRefused('only extension (+d >= 1e-4 ft) is Revit-witnessed; shortening and sub-tolerance changes are refused')
     if height in (length, -length, end_x) or abs(height) == length:
         raise ResizeRefused('wall height equals length/end x: replacement would be ambiguous')
     if length + dlen in (height, end_x + dlen):
