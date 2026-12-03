@@ -74,6 +74,25 @@ with tempfile.TemporaryDirectory() as td:
     if os.path.exists(LD + 'ld_a.rfa'):
         ran += 1; out = os.path.join(td, 'u.rfa'); ok = LP.main([LD + 'ld_a.rfa', out, '665', '2.2']) == 2 and not os.path.exists(out)
         print('PASS' if ok else 'FAIL', 'unlabelled dimension refused'); fails += not ok
+    # items 90/91 (c6x-opusfams 2026-12-03): fixture on the Autodesk sample family (other sketches, an ArcAlignment): Revit twins ls20/ls24.
+    # Rules: only the LAST VarSketchGuess use count + 1; ArcAlignment first segment id + 1. The first label edit makes Revit insert an
+    # (extrusion, End) entry into the Family's m_paramExprs: not reproduced, so a->b must be refused; b->bc must equal Revit byte for byte.
+    # 2020 is outside YEARS: compared with module-level opt-ins only (the product gate stays 2021+).
+    LS = os.path.expanduser('~/scratch-c6xof/ld20/')
+    import rfa_set_driving_param as DP, rfa_twin_compare as TC2
+    for n, dim, y in (('ls24', '7669', None), ('ls20', '7439', '2020')):
+        if not os.path.exists(LS + n + '_bc.rfa'): continue
+        y0, b0 = set(LP.YEARS), set(DP.BLANK_MIRROR_YEARS)
+        if y: LP.YEARS = LP.YEARS | {y}; DP.BLANK_MIRROR_YEARS = DP.BLANK_MIRROR_YEARS | {y}
+        try:
+            ran += 1; out = os.path.join(td, n + 'ab.rfa'); ok = LP.main([LS + n + '_a.rfa', out, dim, '3.0']) == 2 and not os.path.exists(out)
+            print('PASS' if ok else 'FAIL', '%s first label edit refused (Revit inserts a paramExprs entry)' % n); fails += not ok
+            ran += 1; out = os.path.join(td, n + 'bc.rfa'); ok = LP.main([LS + n + '_b.rfa', out, dim, '2.2']) == 0 and TC2.compare(out, LS + n + '_bc.rfa') == []
+            print('PASS' if ok else 'FAIL', '%s b -> bc equal to Revit twin (sketch last guess, arc alignment id)' % n); fails += not ok
+        finally: LP.YEARS = y0; DP.BLANK_MIRROR_YEARS = b0
+    if os.path.exists(LS + 'ls20_b.rfa'):
+        ran += 1; ok = LP.main([LS + 'ls20_b.rfa', os.path.join(td, 'g20.rfa'), '7439', '2.2']) == 2
+        print('PASS' if ok else 'FAIL', '2020 still refused by the product year gate'); fails += not ok
     f = os.path.expanduser('~/scratch-c6xof/fx/fe2024_small_a.rfa')
     if os.path.exists(f):
         ran += 1; ok = LP.main([f, os.path.join(td, 'n.rfa'), '2916', '2.0']) == 2

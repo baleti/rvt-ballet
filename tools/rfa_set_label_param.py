@@ -8,7 +8,9 @@ extrusion face is locked to that plane (c6x-opusfams 2026-12-02 items 56/66-68, 
   Alignment (plane <-> extrusion face): reference points, segment info, old origin, witness refs, line origin;
   LinearDimString: reference points, segment info (incl. the segment midpoint), witness refs;
   ExtrusionElem: the end-offset edit of rfa_set_extrusion_end (Z item, header, R, Z state byte);
-  every VarSketch of this family: solver guess cache inserted (28 bytes, empty) or its use count + 1.
+  every VarSketch of this family: solver guess cache inserted (28 bytes, empty) or the use count of its LAST guess + 1;
+  every ArcAlignment of this family: the first segment's id + 1 (both copies; items 90/91, Autodesk sample family twins 2020 + 2024).
+Refused when the Family's m_paramExprs holds no (extrusion, End) entry yet: Revit inserts one on the first label edit (not reproduced).
 Measured shape only: one label between two HORIZONTAL ref planes, one Alignment to the TOP face of one unassociated extrusion whose end equals the
 driven plane height. Base at height 0: byte-equal to Revit. Offset base (item 83, twins lu/lo: base = first reference = older = lower plane, else
 refused; the extrusion bottom may be locked to the base plane, then Revit also adds the base plane to the regen parents): Revit's new heights come from
@@ -118,8 +120,41 @@ def sketch_edits(s, fid):
             out.append((e, i, q, r, [(gc[2], 4, tmpl[0]), (env[1][2], 0, body), (last[2], 0, child)]))
         else:
             uc = [l for l in log if l[1] == 'VarSketchGuess.m_useCount']
-            if len(uc) != 1 or uc[0][3] - uc[0][2] != 4: raise SE.Refused('VarSketch %d: %d guess use counters (expected 1)' % (e, len(uc)))
-            n = struct.unpack('<I', s.J.get(uc[0][2], 4))[0]; out.append((e, i, q, r, [(uc[0][2], 4, struct.pack('<I', n + 1))]))
+            # item 90/91 (Revit 2020 + 2024 twins on the Autodesk sample family, sketches with 2 and 11 guesses): only the LAST guess's use count + 1
+            if not uc or any(l[3] - l[2] != 4 for l in uc): raise SE.Refused('VarSketch %d: %d guess use counters of unexpected layout' % (e, len(uc)))
+            n = struct.unpack('<I', s.J.get(uc[-1][2], 4))[0]; out.append((e, i, q, r, [(uc[-1][2], 4, struct.pack('<I', n + 1))]))
+    return out
+
+
+def end_expr_present(s, fid, X):
+    """item 90/91 (Revit 2020 + 2024 twins on the Autodesk sample family): the Family's FamDimConstrMgrImpl.m_paramExprs holds one entry per
+    parameter-driven element value: (element, -1/-2, 1.0, built-in parameter, owner, ...). When the extrusion's End (-1001801) has no entry yet,
+    Revit's first label edit INSERTS one (ls20/ls24 a->b: 3 -> 4 entries); that insertion is not reproduced, so the edit is refused then."""
+    i, r, log, q = s.trace(fid)
+    pe = [l for l in log if l[1] == 'FamDimConstrMgrImpl.m_paramExprs']
+    if len(pe) != 1: raise SE.Refused('Family %d: %d parameter expression tables (expected 1)' % (fid, len(pe)))
+    v = [int.from_bytes(s.J.get(m[2], m[3] - m[2]), 'little', signed=True) for m in log if pe[0][2] <= m[2] < pe[0][3] and m[1] == 'ElementId.m_id' and m[3] - m[2] in (4, 8)]
+    return any(v[k] == X and -1001801 in v[k + 1:k + 3] for k in range(len(v)))
+
+
+def arc_alignment_edits(s, fid):
+    """item 90/91 (Revit 2020 + 2024 twins ls20/ls24 on the Autodesk sample family, ArcAlignment 6740): every label edit gives an arc alignment's
+    FIRST dimension segment a new id: DimSegInfoId.m_id1 of the segment with m_equalitySegNumber 0 and the dimension-level copy (after
+    Dimension.m_dimSketchPlaneId), equal before, both + 1; the second segment's id stays; linear Alignments are not touched. Only that layout
+    (two segments + one dimension-level id, 4-byte counters) of this family; anything else refused."""
+    out = []
+    for e in sorted(s.known_ids()):
+        if cls(s, e) != 'ArcAlignment': continue
+        i, r, log, q = s.trace(e)
+        if field_ids(s, log, 'Element.m_famId') != [fid]: continue
+        ids = [(k, l) for k, l in enumerate(log) if l[1] == 'DimSegInfoId.m_id1']
+        if len(ids) != 3 or any(l[3] - l[2] != 4 for k, l in ids): raise SE.Refused('ArcAlignment %d: %d segment ids (measured layout: 3)' % (e, len(ids)))
+        eq = [k2 for k2, l in enumerate(log) if l[1] == 'DimSegInfo.m_equalitySegNumber']
+        if len(eq) != 2 or [struct.unpack('<I', s.J.get(log[k2][2], 4))[0] for k2 in eq] != [0, 1] or not (eq[0] < ids[0][0] < eq[1] < ids[1][0]) or log[ids[2][0] - 1][1] != 'Dimension.m_dimSketchPlaneId':
+            raise SE.Refused('ArcAlignment %d: segment layout differs from the measured one' % e)
+        v0, v2 = (struct.unpack('<I', s.J.get(ids[j][1][2], 4))[0] for j in (0, 2))
+        if v0 != v2: raise SE.Refused('ArcAlignment %d: first segment id %d and dimension-level copy %d differ (not measured)' % (e, v0, v2))
+        out.append((e, i, q, r, [(ids[0][1][2], 4, struct.pack('<I', v0 + 1)), (ids[2][1][2], 4, struct.pack('<I', v0 + 1))]))
     return out
 
 
@@ -214,7 +249,8 @@ def main(a):
         else:      # offset base (twins lu/lo): point z copies hold the plane height, the value copies hold the label value
             ds = slots(s, di, dq, dlog, zp, DIM_PT, 'dimension points'); dsv = slots(s, di, dq, dlog, old, DIM_VAL, 'dimension value')
         dm = slots(s, di, dq, dlog, zb + old / 2, DIM_MID, 'dimension midpoint')
-        sk = sketch_edits(s, fid); rp = regen_parents_edit(s, X, P, base if balx else ())
+        if not end_expr_present(s, fid, X): raise SE.Refused('Family %d: no parameter expression entry for extrusion %d End yet; Revit inserts one on the first label edit (not reproduced)' % (fid, X))
+        sk = sketch_edits(s, fid); arcs = arc_alignment_edits(s, fid); rp = regen_parents_edit(s, X, P, base if balx else ())
         # apply: extrusion (all its own guards; the Alignment referrers are part of this edit or untouched by Revit), then records
         EXT.patch_end(s, X, zp_new, yr, _allow_assoc=True, _allow_classes={'Alignment': 1 + len(balx)}, _hdr_by_field=True, _own_spans=[(pi, pq), (ai, aq), (di, dq), (fi, fq)])
         s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new)) for k in sorted({*hits, *mirror})], 'label parameter value')
@@ -222,6 +258,7 @@ def main(a):
         s._modify(ai, aq, ar, [(ai + k, 8, struct.pack('<d', zp_new)) for k in as_], 'alignment')
         s._modify(di, dq, dr, [(di + k, 8, struct.pack('<d', zp_new)) for k in ds] + [(di + k, 8, struct.pack('<d', new)) for k in dsv] + [(di + k, 8, struct.pack('<d', zb + new / 2)) for k in dm], 'dimension')
         for e, i_, q_, r_, ed in sk: s._modify(i_, q_, r_, ed, 'solver guess cache')
+        for e, i_, q_, r_, ed in arcs: s._modify(i_, q_, r_, ed, 'arc alignment segment id')
         for off, ol, nb in rp: s._replace(off, ol, nb, 'extrusion regen parents')
         s.write(dst, mode=DP.wmode(yr))      # 'auto' (shift) before 2024: Revit 2020-2023 do not open fit outputs
     except SE.Refused as e: print('refused:', e); return 2
