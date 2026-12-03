@@ -2,6 +2,7 @@
 same ops saved one after another (SAVE AS of the previous output as the next source): same converted bounding box, same parameters; verify clean, manifest declares the element once."""
 import atexit, shutil as _sh, tempfile as _tf
 import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: test exercises writer/gate mechanics, not the instance-bbox angle guard
+_o.environ.setdefault('RVTBALLET_MOVE_ROOMBOUNDING', '1'); _o.environ.setdefault('RVTBALLET_MOVE_ROOMMEMBER', '1')      # deliberate room/space refusal (q98): mechanics test
 _made = []
 _mkd0 = _tf.mkdtemp
 def _mkd(*a, **k):
