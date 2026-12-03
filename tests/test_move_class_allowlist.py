@@ -1,6 +1,7 @@
 """a move is only accepted for classes with a Revit-verified implementation (edit.MOVE_VM_VERIFIED); a class outside the list is refused with a clear EditError, the opt-out RVTBALLET_MOVE_ANY=1 restores the old behaviour.
 Autodesk-style synthetic scene cols2 (FamilyInstance 301595); skipped when absent."""
 import os, sys
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: this test guards something other than the room rule; the rule (q91) refuses the cols2 column move at setup otherwise
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
 F = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')

@@ -3,6 +3,7 @@ Revit edits option elements only inside that option's edit mode; before this the
 callers accepted the move. No Autodesk sample holds design options (j108 scan), so the option id is simulated (edit._field64 patched for the target)
 on a move that is otherwise accepted (column 301595 of the synthetic write-lab scene 2024_writer_cols2.rte, built on the Autodesk 2024 template; same base as test_save_crash_move). The unpatched move stays accepted; the source file is untouched."""
 import os, sys, tempfile, shutil, hashlib, glob
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: this test guards something other than the room rule; the rule (q91) refuses the cols2 column move at setup otherwise
 import atexit as _ax, shutil as _sh; _T = tempfile.mkdtemp(); _ax.register(_sh.rmtree, _T, True); os.environ.update(SAVEGATE_JOURNAL=_T + '/j', SAVEGATE_CACHE=_T + '/c', RVTBALLET_SNAPSHOT_CACHE=_T + '/snap', RVTBALLET_EDIT_BACKEND='rvtedit', RVT_CORE_NOCACHE='1')
 os.environ.pop('RVTBALLET_MOVE_ANY', None)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))

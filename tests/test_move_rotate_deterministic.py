@@ -1,5 +1,6 @@
 """c1x-rvtmove item 106: the same move and the same rotate applied twice to the same source (separate processes' worth of state: fresh sessions) give byte-identical output (no timestamps/random in the writer). Offline only, not a VM verdict."""
 import os, sys, hashlib
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: this test guards something other than the room rule; the rule (q91) refuses the cols2 column move at setup otherwise
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
 for p in ('~/rvt-research', '~/rvt-research/write-lab'): sys.path.insert(0, os.path.expanduser(p))
