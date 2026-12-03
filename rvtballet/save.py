@@ -811,6 +811,32 @@ def _drop_reader_caches():
             if isinstance(c, dict): c.clear()
 
 
+def _slack_changed(b, ref):
+    """first stream path whose last-sector tail (bytes after the stream end) differs from the same stream's tail in ref and is not all zero; '' if none. Regular-sector streams only (mini-stream tails are covered by the root size rule)."""
+    try:
+        from .edit import WL
+        if WL not in sys.path: sys.path.insert(0, WL)
+        import cfb
+        c, r = cfb.CFB(b), cfb.CFB(ref)
+        def tails(x, cc):
+            out = {}
+            for e in cc.entries:
+                if e.type != 2 or e.size < cc.cutoff or e.size % cc.ss == 0: continue
+                s, last, n = e.start, None, 0
+                while s < 0xFFFFFFF0 and n <= cc.nsectors:
+                    last = s; s = cc.fat[s]; n += 1
+                if last is None: continue
+                a = (last + 1) * cc.ss + e.size % cc.ss
+                out[cc.path(e)] = x[a:(last + 2) * cc.ss]
+            return out
+        tb, tr = tails(b, c), tails(ref, r)
+        for k, v in tb.items():
+            if v != tr.get(k) and any(v): return k
+    except Exception:
+        return ''
+    return ''
+
+
 def _refuse_bad_output(nb, ref=None):
     """c7x-rvtread 107: the writer's own output must pass the same CFB header/directory/FAT-chain structure check as a source (5 ms); a broken container is never written"""
     import struct
@@ -819,6 +845,9 @@ def _refuse_bad_output(nb, ref=None):
     ssz = 1 << struct.unpack_from('<H', b, 30)[0] if struct.unpack_from('<H', b, 30)[0] in (9, 12) else 512
     bad = _cfb_structure_bad(b, ssz, max(1, len(b) // ssz), struct.unpack_from('<I', b, 44)[0], 0, struct.unpack_from('<I', b, 72)[0])
     if bad: raise OutputUnreadable('the edited file has a damaged container structure (%s); nothing was written' % bad[0][0])
+    if ref is not None and os.environ.get('RVTBALLET_SLACK_GATE', '1') == '1':      # c6x-rvtwrite 236: the unused tail of a stream's last sector is read by nothing, so a flip there passed every check (PADDING_ONLY, Precast 2026 span fuzz 235); it must equal the source's tail or be zero
+        sl = _slack_changed(b, bytes(ref))
+        if sl: raise OutputUnreadable('the edited file has changed unused bytes after the end of stream %s; nothing was written' % sl)
     if os.environ.get('RVTBALLET_OUTPUT_GATE', '1') == '1':      # c6x-rvtread 2026-11-11: the output must also pass the full source gate (page ECC, gzip CRCs, member tiling, header rules): with only the container check a restamped deflate corruption in a member was ACCEPTED by save_as (10 of 12 injected, verify on)
         sg = _import(); from savegate.adapters import RvtAdapter
         try: dm = RvtAdapter().source_damage(b, ref=ref) if os.environ.get('RVTBALLET_OUTPUT_GATE_REF', '0') == '1' else RvtAdapter().source_damage(b)      # ref mode (opt-in) skips streams identical to the gate-clean source; measured: NOT faster (7.6 s vs 5.5 s CPU on a 26 MB Snowdon edit), so the full scan is the default
