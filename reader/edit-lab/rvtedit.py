@@ -944,7 +944,9 @@ class Edit:
         owner=int(re.search(r'EID\((\d+)\)',str({n:v for n,o_,e_,v in T['log']}['Element.m_ownerDBViewId'])).group(1))
         rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),self.g.W)
         r=bytearray(self._newrow(T,nid))
-        g.new.append((bytes(hdr),rec,item,nid)); g.rows.append(bytes(r)); self._register(tid,nid); self._hdr_add(owner,{'ElementParents.m_deletion':[nid]}); return nid
+        g.new.append((bytes(hdr),rec,item,nid)); g.rows.append(bytes(r)); self._register(tid,nid)
+        if os.environ.get('RVTEDIT_TN_VIEW_DELETION')=='1': self._hdr_add(owner,{'ElementParents.m_deletion':[nid]})      # c2x-opusadds q86: off by default. Revit lists NO TextNote in its owner view's m_deletion (rst_basic 2023: 229 of 229 vendor TextNotes occur only in their own records); the entry made a later delete of our note leave a dangling id there (q82)
+        return nid
     def _register(self,like,nid):
         import genlib2
         g=self.g; self.reg=getattr(self,'reg',{}); self.reg.setdefault(like,[]).append(nid); known=set(g.e.m.ids)
