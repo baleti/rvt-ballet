@@ -17,7 +17,7 @@ def maps(a):
             {('DimSegInfo.m_origin', 8 * a): 1})
 def same_ok(fo, a):      # copies of the value Revit leaves alone: off-axis components of 24-byte points and reference lengths
     f, o = fo; return f == 'WitnessRefInfo.m_refLength' or (f in ('Plane.m_origin', 'Plane.m_xVec', 'Dimension.m_refPnts', 'WitnessRefInfo.m_oldRefSegEnds', 'DimSegInfo.m_origin', 'Dimension.m_oldOrigin', 'GLine.m_origin') and (o - (4 if f == 'Dimension.m_refPnts' else 0)) % 24 != 8 * a)
-def slots(s, i, q, log, value, want, name, a):
+def slots(s, i, q, log, value, want, name, a, strict=True):
     rec = s.J.get(i, q - i); hit = {}; other = []
     for k in range(len(rec) - 7):
         if not abs(struct.unpack_from('<d', rec, k)[0] - value) < LP.TOL: continue
@@ -26,7 +26,7 @@ def slots(s, i, q, log, value, want, name, a):
         else: other.append((k, fo))
     got = {fo: len(v) for fo, v in hit.items()}
     if got != want: raise SE.Refused('%s: value %r at %s, measured layout %s' % (name, value, got, want))
-    bad = [x for x in other if not same_ok(x[1], a)]
+    bad = [x for x in other if strict and not same_ok(x[1], a)]
     if bad: raise SE.Refused('%s holds %r outside the measured fields: %s' % (name, value, bad[:4]))
     return sorted(k for v in hit.values() for k in v)
 def xs(s, e, a):
@@ -59,10 +59,12 @@ def main(a):
         if len(set(xb)) != 1 or len(set(xp)) != 1: raise SE.Refused('plane origin copies disagree: %s %s' % (xb, xp))
         xb, xp = xb[0], xp[0]
         if xb != 0 and os.environ.get('RFA_WIDTH_OFFSET') != '1': raise SE.Refused('base plane %d at %r on its axis: offset base not enabled (RFA_WIDTH_OFFSET=1, item 117: exact arithmetic, Revit stores 2-ulp solver noise)' % (B, xb))
-        if not xp > LP.TOL: raise SE.Refused('driven plane %d is not on the positive side of the base' % P)
+        if abs(xp - xb) < LP.TOL: raise SE.Refused('driven plane %d coincides with the base' % P)
+        if abs(xp) < 1e-6: raise SE.Refused('driven plane %d lies at the origin: its coordinate cannot be told apart from zero fields' % P)
+        sg = 1.0 if xp > xb else -1.0      # Revit moves the newer plane on whichever side it lies (twins wdn1: newer plane on the negative side; wdr1: the newer plane is the one the label was drawn from)
         own = LP.owners(s, P) - {did}
         if {LP.cls(s, e) for e in own} - {'Family'}: raise SE.Refused('driven plane %d is also referenced by %s: Revit moves dependent planes (twin wdp2), not reproduced' % (P, sorted((e, LP.cls(s, e)) for e in own)))
-        old = xp - xb      # the dimension value; base at 0: the driven plane coordinate itself
+        old = abs(xp - xb)      # the dimension value; base at 0 on the positive side: the driven plane coordinate itself
         if abs(old - new) < 1e-12: raise SE.Refused('new value equals the current one')
         fams = DP.family_ids(src); cand = []
         for f in fams:
@@ -74,13 +76,18 @@ def main(a):
         pi, pr, plog, pq = s.trace(P)
         ps = slots(s, pi, pq, plog, xp, PLANE_X, 'plane', a)
         # the value copies and the point copies hold the same number when the base is at 0: one scan, split by field
-        if xb == 0: allk = slots(s, di, dq, dlog, old, {**DIM_X, **DIM_VAL}, 'dimension', a); vk = []
+        rp = [l for l in dlog if l[1] == 'Dimension.m_refPnts']
+        if len(rp) != 1: raise SE.Refused('dimension holds %d reference point lists (measured: 1)' % len(rp))
+        hp = [o for o in (4 + 8 * a, 28 + 8 * a) if abs(struct.unpack('<d', s.J.get(rp[0][2] + o, 8))[0] - xp) < LP.TOL]
+        if len(hp) != 1: raise SE.Refused('dimension reference points do not hold the driven plane once (%s)' % hp)
+        DIM_X = {('Dimension.m_refPnts', hp[0]): 1, **{k: v for k, v in DIM_X.items() if k[0] != 'Dimension.m_refPnts'}}      # driven point first (wdn1) or second (wdp1/wdo1)
+        if xb == 0 and sg > 0: allk = slots(s, di, dq, dlog, old, {**DIM_X, **DIM_VAL}, 'dimension', a); vk = []
         else: allk = slots(s, di, dq, dlog, xp, DIM_X, 'dimension points', a); vk = slots(s, di, dq, dlog, old, DIM_VAL, 'dimension value', a)      # offset base (twin wdo1): points hold the plane coordinate, values the distance
-        dm = slots(s, di, dq, dlog, xb + old / 2, DIM_MID, 'dimension midpoint', a)
+        dm = slots(s, di, dq, dlog, xb + sg * old / 2, DIM_MID, 'dimension midpoint', a, strict=False)      # the midpoint may equal unrelated constants (-1.0 sentinels, twin wdn1): only its own slot counts
         sk = LP.sketch_edits(s, fid)
         s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new)) for k in sorted({*hits, *mirror})], 'width parameter value')
-        s._modify(pi, pq, pr, [(pi + k, 8, struct.pack('<d', xb + new)) for k in ps], 'plane coordinate')
-        s._modify(di, dq, dr, [(di + k, 8, struct.pack('<d', xb + new)) for k in allk] + [(di + k, 8, struct.pack('<d', new)) for k in vk] + [(di + k, 8, struct.pack('<d', xb + new / 2)) for k in dm], 'dimension')
+        s._modify(pi, pq, pr, [(pi + k, 8, struct.pack('<d', xb + sg * new)) for k in ps], 'plane coordinate')
+        s._modify(di, dq, dr, [(di + k, 8, struct.pack('<d', (xb + sg * new) if (xb or sg < 0) else new)) for k in allk] + [(di + k, 8, struct.pack('<d', new)) for k in vk] + [(di + k, 8, struct.pack('<d', xb + sg * new / 2)) for k in dm], 'dimension')
         for e, i_, q_, r_, ed in sk: s._modify(i_, q_, r_, ed, 'solver guess cache')
         s.write(dst, mode=DP.wmode(yr))
     except SE.Refused as e: print('refused:', e); return 2
