@@ -17,3 +17,15 @@ def test_bad_layout_refused():
 def test_hostile_delta(v):
     with pytest.raises(ResizeRefused):
         resize_wall_end(rec(), b'', 10., 1010., v, 6.)
+
+
+def test_new_length_equal_old_end_x_refused():
+    """severity-1 hunt 2026-12-03: L=10, end x=30, d=+20 gave [50,50,50,-30,50] (the written 30 was replaced again by the end-x rule)"""
+    import struct
+    import pytest
+    from rvtballet.wallresize import resize_wall_end, ResizeRefused
+    d = lambda *v: b''.join(struct.pack('<d', x) for x in v)
+    with pytest.raises(ResizeRefused):
+        resize_wall_end(d(10, 10, 10, -10, 30), d(10, 30), 10.0, 30.0, 20.0, 6.0)
+    with pytest.raises(ResizeRefused):
+        resize_wall_end(d(10, 10, 10, -10, 30), d(10, 30), 10.0, 30.0, -9.999999999, 6.0)

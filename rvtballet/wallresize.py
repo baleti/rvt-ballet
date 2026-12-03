@@ -52,6 +52,11 @@ def resize_wall_end(rec, item, length, end_x, dlen, height):
         raise ResizeRefused('wall height equals length/end x: replacement would be ambiguous')
     if length + dlen in (height, end_x + dlen):
         raise ResizeRefused('new length collides with another stored value')
+    olds = {length, -length, end_x}
+    news = {length + dlen, -(length + dlen), end_x + dlen}
+    if (olds - {length, -length, end_x}) or (news & olds) or abs(dlen) > 1e4 or length + dlen < 0.01:
+        # sequential replacement would re-replace a freshly written value (e.g. L+d == old end x), or the wall would be shorter than 0.01 ft / the change absurd
+        raise ResizeRefused('new value collides with an old stored value, new length < 0.01 ft or |dlen| > 10000: replacement would be ambiguous')
     if _count(rec, length) + _count(rec, -length) + _count(rec, end_x) != REC_SUBS:
         raise ResizeRefused('record layout not the witnessed one')
     pairs = [(length, length + dlen), (-length, -(length + dlen)), (end_x, end_x + dlen)]
