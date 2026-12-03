@@ -145,6 +145,8 @@ def save_lines(tag, ext):
 def one(year, port, src, tag, ops):
     rem = 'C:/wl/diff_%s_src%s' % (tag, os.path.splitext(src)[1] or '.rvt')
     guest.put(src, rem)
+    try: guest.put(os.path.expanduser('~/rvt-research/runjob.py'), 'C:/wl/runjob.py')      # c2x-opusmoves q128: the image's runjob.py printed job output to a cp1252 console and crashed on non-cp1252 text (Precast CHS addroofbasic lost); host copy reconfigures stdout to utf-8
+    except Exception: pass
     if 'loadfam' in ops: guest.put(os.environ['RVTDIFF_RFA'], 'C:/wl/fam.rfa')
     if 'linkrvt' in ops: guest.put(os.environ['RVTDIFF_RVT'], 'C:/wl/link.rvt')
     if 'linkifc' in ops: guest.put(os.environ['RVTDIFF_IFC'], 'C:/wl/link.ifc')
