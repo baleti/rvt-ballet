@@ -5,7 +5,8 @@ surface at a new position. Revit-made twin pair on the Autodesk 2024 Constructio
   c2colC24 = addcol:5:7;addroof:-20:-20:20:20      (free column 301553 under roof 301556: control, move must stay ACCEPTED)
   c2colD24 = c2colC24 + attachcoltop:last          (column top attached to the roof: move/rotate must be REFUSED)
 Before the fix the edit layer and product membership accepted the move of the attached column (cell origin and extent left stale).
-Fix: edit._col_attach_refuse. Skipped when the twin files are absent (they are built locally from the Autodesk template)."""
+Fix: edit._col_attach_refuse. q75b: deleting the roof (opt-in delete) was accepted on the witness with the column still naming it
+(the roof delete path does not run _dangling_net); fix edit._attach_net (roof delete still accepted on the control). Skipped when the twin files are absent (they are built locally from the Autodesk template)."""
 import os, sys, hashlib
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.environ.update(RVTBALLET_EDIT_BACKEND='rvtedit', RVT_CORE_NOCACHE='1')
@@ -30,4 +31,12 @@ for op in (mv, {'op': 'rotate', 'eid': ELEM, 'deg': 90}):
     r = run(WIT, op)
     assert r and 'ColumnAttachment' in r, 'ESCAPE: %s of roof-attached column %d accepted or refused for another reason: %r' % (op['op'], ELEM, r)
     print('OK %s refused:' % op['op'], r[:150])
+os.environ['RVTBALLET_ENABLE_DELETE'] = '1'
+dl = {'op': 'delete', 'eid': 301556}
+r = run(CTRL, dl)
+assert r is None, 'over-refusal: roof delete refused on the control: %r' % r
+print('OK control roof delete accepted')
+r = run(WIT, dl)
+assert r and 'ColumnAttachment' in r, 'ESCAPE: delete of the roof a column is attached to accepted or refused for another reason: %r' % r
+print('OK roof delete refused:', r[:150])
 print('pass')

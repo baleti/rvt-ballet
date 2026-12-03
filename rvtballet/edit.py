@@ -1557,6 +1557,7 @@ def _rvtedit_pass(a, b, ops):
             if o['op'] == 'delete':
                 if o['eid'] in deleted: continue      # already removed by an earlier delete's cascade: no second removal
                 deleted += [i for i in _delete(ed, o['eid']) if i not in deleted]
+                _attach_net(ed, o['eid'], deleted)      # c2x-opusmoves q75b
             elif o['op'] == 'move':
                 if os.environ.get('RVTBALLET_ENABLE_GROUPMOVE') == '1' and ed.g.e.trace(o['eid'])[2].get('class') == 'ElementGroup': _move_group(ed, o); continue      # c7x-opusmoves: twin c7grpmv24c, opt-in until VM proof
                 _grp_refuse(ed, o)
@@ -2793,6 +2794,17 @@ def _type_previews(ed, ids):
         if t and int(t.group(1)) == i: out.add(pv)
     return out
 
+
+def _attach_net(ed, eid, ids):
+    """c2x-opusmoves q75b (ESCAPE, opt-in delete): a column attachment cell (FamilyInstance m_cellList, m_targetId = roof/floor/beam) names its
+    host; the floor/roof/sheet delete paths do not run _dangling_net (they rewrite survivors themselves), so nothing checked it. Twin
+    c2colD24 (Autodesk 2024 Construction template, column 301553 top attached to roof 301556): deleting the roof was accepted and the column
+    kept naming it. Revit detaches the column (rewrites the cell); the writer cannot, so any delete whose set is named by a survivor's
+    m_targetId is refused."""
+    import re as _re3, rvt_xcache as _xc3
+    gone = set(int(x) for x in ids) | set(getattr(ed, '_deleted_ids', ())); pt = _re3.compile(r"'m_targetId': (?:EID\()?(\d+)")
+    bad = [int(k[0]) for k, r in _xc3.get_x(ed.src)['recs'].items() if int(k[0]) not in gone and gone & set(int(x) for x in pt.findall(str(r.get('fields'))))]
+    if bad: raise EditError('element %d: %d surviving element(s) (%s) are attached to an element of its delete set (ColumnAttachment m_targetId); Revit detaches them and rewrites their attachment cell, this editor does not; nothing was changed' % (eid, len(bad), bad[:6]))
 
 def _dangling_net(ed, eid, ids):
     """c6x-rvtwrite item 170 (ESCAPE): Site 2024 DBViewPlan 32 was accepted as 15 ids while ExtentElem 32241/1241705 and SunAnnotationElem 153047/1241707 still named removed ids (raw-dangling 4, tools/rvt_dangling_raw.py). Generic net for the view and owned_set paths: refuse when a surviving record's fields name any id of the delete set (raised after the in-memory delete; apply_full discards the session on EditError, nothing is written)."""
