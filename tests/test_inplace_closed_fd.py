@@ -11,7 +11,7 @@ try:
     for mode, redir in (('stdout_fd_closed', '>&-'), ('both_fd_closed', '>&- 2>&-')):
         D = os.path.join(T, mode); os.makedirs(D); P = D + '/ip.rte'; shutil.copy(S, P); h0 = sha(P)
         open(D + '/gate.json', 'w').write('{"rvt": {"2024": "open"}}')
-        env = dict(os.environ, SAVEGATE_JOURNAL=D + '/j', SAVEGATE_CACHE=D + '/c', RVTBALLET_ALLOW_OVERWRITE='1', SAVEGATE_GATE=D + '/gate.json')
+        env = dict(os.environ, SAVEGATE_JOURNAL=D + '/j', SAVEGATE_CACHE=D + '/c', RVTBALLET_ALLOW_OVERWRITE='1', RVTBALLET_ROOMBOUND_WITH_ROOMS='1', SAVEGATE_GATE=D + '/gate.json')
         cmd = '"%s" edit "%s" --in-place --move 301592 1 0 0 %s' % (os.path.join(HERE, 'bin', 'rvt-ballet'), P, redir)
         r = subprocess.run(['sh', '-c', cmd], env=env, timeout=900)
         edited = sha(P) != h0

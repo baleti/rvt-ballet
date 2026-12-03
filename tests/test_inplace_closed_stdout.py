@@ -9,7 +9,7 @@ try:
     for mode in ('stdout_closed', 'both_closed', 'devfull'):
         D = os.path.join(T, mode); os.makedirs(D); P = D + '/ip.rte'; shutil.copy(S, P); h0 = sha(P)
         open(D + '/gate.json', 'w').write('{"rvt": {"2024": "open"}}')
-        env = dict(os.environ, SAVEGATE_JOURNAL=D + '/j', SAVEGATE_CACHE=D + '/c', RVTBALLET_ALLOW_OVERWRITE='1', SAVEGATE_GATE=D + '/gate.json')
+        env = dict(os.environ, SAVEGATE_JOURNAL=D + '/j', SAVEGATE_CACHE=D + '/c', RVTBALLET_ALLOW_OVERWRITE='1', RVTBALLET_ROOMBOUND_WITH_ROOMS='1', SAVEGATE_GATE=D + '/gate.json')
         cmd = [os.path.join(HERE, 'bin', 'rvt-ballet'), 'edit', P, '--in-place', '--move', '301592', '1', '0', '0']
         if mode == 'devfull': f = open('/dev/full', 'w'); r = subprocess.run(cmd, stdout=f, stderr=f, env=env, timeout=900)
         else:
