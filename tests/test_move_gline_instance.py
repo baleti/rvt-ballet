@@ -1,6 +1,5 @@
 """Line-based family instance move (Facades 2024 976108): Revit shifts GLine.m_origin together with Trf.m_or (q312 sweep); the writer must too.
-Heavy (52 MB file, minutes); skipped when the sample is absent. Fails with RVTEDIT_MOVE_GLINE=0."""
-Needs about 5 GB RAM (the save gate refuses below RVTPLAT_MEM_GB; with 4.5 GB it was OOM-killed on remote-host 2026-12-03): run it alone on an idle host.
+Heavy (52 MB file, minutes); skipped when the sample is absent. Fails with RVTEDIT_MOVE_GLINE=0. Needs about 5 GB RAM (the save gate refuses below RVTPLAT_MEM_GB; with 4.5 GB it was OOM-killed on remote-host 2026-12-03): run it alone on an idle host."""
 import os, sys, subprocess, tempfile
 S = os.path.expanduser('~/c2x-diff/c4x_sxfac976108/base.rvt')
 if not os.path.exists(S):
