@@ -47,8 +47,8 @@ A stderr warning appears when available memory is under about 80 times the sourc
 
 ## Limits
 .rfa output status by Revit format (details and numbers in RESULTS.md):
-- 2024: validated. 177 of 177 Snowdon families and 100 of 100 families of a real office project open in Revit 2024; oracle facts (category, types, parameters, formulas, element counts) equal Revit's own EditFamily+SaveAs for 170 of 179 compared (residual: extra pattern records).
-- 2026: 177 of 177 Snowdon families open in Revit 2026; facts diff pending.
+- 2024: validated. At HEAD the Snowdon Structural sample lifts 276 rfa (284 families, 8 without an embedded document), all 276 open, LoadFamily (272, four Rebar Couplers refused by Revit itself) and SaveAs-reopen in Revit 2024 (2026-12-03, see the full SaveAs table). Earlier count: 177 of 177 Snowdon families and 100 of 100 families of a real office project open in Revit 2024; oracle facts (category, types, parameters, formulas, element counts) equal Revit's own EditFamily+SaveAs for 170 of 179 compared (residual: extra pattern records).
+- 2025 and 2026: the Snowdon Structural samples lift 276 rfa each at HEAD (284 families), all 276 open, SaveAs-reopen in Revit 2026 with 272 loads (same four couplers) and equal type values (2026-12-03). Earlier count: 177 of 177 Snowdon families open in Revit 2026; the facts diff against Revit's own save is still pending for these years.
 - 2017-2023 (4-byte element ids): flat and nested families are written (Autodesk sample projects 2017, 2018, 2019, 2020, 2021, 2022, 2023: 52 of 52 families each open in Revit 2024, which upgrades them on open; 2026-10-24). 2016: skipped unless `--experimental` (no test project). JSON/manifest extraction works for all.
 - 2025: 57 of 57 sampled families of two office projects (ofc-006, ofc-007; including every nested-family .rfa, 0 of 20 before) open in Revit 2026 (upgrade open, 2026-10-24).
 Shared-parameter closure (needed by Rebar Shape families) is on by default; RVTX_PEE=0 disables it. The manifest field `rfa.validation` states the status per file.
