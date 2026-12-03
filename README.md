@@ -96,11 +96,13 @@ Full SaveAs check, lifted rfa (2026-12-03, Autodesk samples, Revit year in the l
 | 2021 | 52 of 52 | 52 | 52 | 52 | 2024 |
 | 2022 | 52 of 52 | 52 | 52 | 52 | 2024 |
 | 2023 | 52 of 52 | 52 | 52 | 52 | 2024 |
-| 2024 | 92 of 276 | 92 | 92 | 92 | 2024 |
+| 2024 | 276 of 276 | 276 | 272 (4 Rebar Couplers refused by Revit itself) | 276 | 2024 |
 | 2025 | 92 of 276 | 92 | 92 | 92 | 2026 |
 | 2026 | 92 of 276 | 92 | 92 | 92 | 2026 |
 
 All seven 4-byte years 2017-2023 are now fully resaved (364 of 364). This table does not compare type values after resave except where stated; it is a no-failure count, not an identity proof.
+
+2024 full resave, remaining files (2026-12-03, Revit 2024): the other 184 of the 276 lifted 2024 rfa all open and SaveAs-reopen (184/184, 0 failures); LoadFamily into the test project returned false for exactly 4 (the Structural Rebar Couplers: Formsaver, Headed Anchor, Standard, Transition), with no exception and no new family. Revit's own SaveAs copies of the same 4 files fail to load the same way, so this is Revit's behaviour for that category in the empty test project, not a defect of our output.
 
 Who can see a single flipped byte (2026-12-03, one 2024 family, flip at one offset per stream; Revit 2024 open vs tools/rfa_streamaudit.py): Partitions/0 (ECC pages, parse), Global/Latest, Global/ElemTable, Global/PartitionTable, Global/ContentDocuments (gzip) and PartAtom, TransmissionData (XML) are caught by the audit and missed by the Revit open (14 of 14 flips opened); Formats/Latest, BasicFileInfo, Contents, RevitPreview4.0, Global/History and Global/DocumentIncrementTable are seen by neither (no checksum in the audit, not read by Revit on open). For those six, the only protection is comparing them with the source or with the stored manifest sha256 of the whole file; a flip may also land in a byte that carries no meaning.
 
