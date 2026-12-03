@@ -10,7 +10,7 @@ def test_variants():
     env = dict(os.environ, RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_SNAPSHOT_CACHE='0', RVT_CORE_NOCACHE='1')
     for k, b in var.items():
         p = f'{T}/{k}.rte'; o = f'{T}/{k}.out.rte'; open(p, 'wb').write(b); h = hashlib.sha256(b).hexdigest()
-        r = subprocess.run([sys.executable, BIN, 'edit', p, '--move', '302048', '1', '0', '0', '-o', o], capture_output=True, text=True, timeout=600, env=env)
+        r = subprocess.run([BIN, 'edit', p, '--move', '302048', '1', '0', '0', '-o', o], capture_output=True, text=True, timeout=600, env=env)
         assert hashlib.sha256(open(p, 'rb').read()).hexdigest() == h, k + ': input modified'
         res[k] = (r.returncode, os.path.exists(o))
         if r.returncode != 0: assert not os.path.exists(o) or os.path.getsize(o) == 0, k + ': failed run left output'
