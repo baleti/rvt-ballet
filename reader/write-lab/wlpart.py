@@ -195,6 +195,17 @@ class Partition:
         mj=self.mem[j]
         nm=dict(gzhdr=mj['gzhdr'],raw=bytearray(),pos=0,end=0,dirty=True,delta=0,hs=mj['hs'],new=True)
         self.mem.insert(j+1,nm); self.gaps.insert(j+1,bytearray(self.gaps[j])); self.n+=1
+    def drop_member(self,k):
+        """remove member k (inverse of add_member_after; c2x-opusadds q74: a delete that empties a member of its own must drop it, Revit refuses
+        a 0-byte member). One adjacent frame goes with it: the one after it (k < n-1) or, for the last member, the one before it, so the tail
+        (section end data) stays behind the new last member. framegen then derives every size/next/X1/X2/code/f6 field from the remaining
+        members; only S and f7 are carried, and those are uniform. Refused when framegen would not run (legacy layout, few members)."""
+        if self.legacy or self.n<=4 or self.hs not in (16,20): raise ValueError('drop_member: framegen does not cover this partition layout')
+        if os.environ.get('WL_NOFRAME') or os.environ.get('WL_NOFRAMEGEN'): raise ValueError('drop_member needs framegen')
+        if self.mem[k].get('f1') in (5,6,7) or (k+1<self.n and self.mem[k+1].get('f1') in (5,7)): raise ValueError('drop_member: member %d is a piece of a record cut across members'%k)
+        del self.mem[k]
+        del self.gaps[k if k<len(self.gaps) else k-1]
+        self.n=len(self.mem)
     def rebuild(self):
         self.cascade()
         P0=self.st.payload
