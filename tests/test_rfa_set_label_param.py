@@ -50,6 +50,27 @@ with tempfile.TemporaryDirectory() as td:
             keep = LP.OFFSET_YEARS; LP.OFFSET_YEARS = set(); out = os.path.join(td, 'y%s.rfa' % n)      # year gate: offset base only on proven years
             ok = LP.main([src, out, dim, '2.2']) == 2 and not os.path.exists(out); LP.OFFSET_YEARS = keep; ran += 1
             print('PASS' if ok else 'FAIL', 'offset base %s refused outside OFFSET_YEARS' % n); fails += not ok
+    # item 85: per-year offset-base twins (~/scratch-c6xof/loy, ids from loy.log): reopen edit (lo a -> c) and second edit (lu b -> bc) per year
+    LY = os.path.expanduser('~/scratch-c6xof/loy/')
+    if os.path.exists(LY + 'loy.log'):
+        import re
+        for m in re.finditer(r'^(20\d\d) (lu|lo) .*?DIM (\d+)', open(LY + 'loy.log').read(), re.M | re.S):
+            y, n, dim = m.groups(); a, b, v = ('a', 'c', 2.2) if n == 'lo' else ('b', 'bc', 1.0)
+            src, tw = LY + '%s%s_%s.rfa' % (n, y, a), LY + '%s%s_%s.rfa' % (n, y, b)
+            if not (os.path.exists(src) and os.path.exists(tw)): continue
+            ran += 1; out = os.path.join(td, 'y%s%s%s.rfa' % (n, y, b)); ok = LP.main([src, out, dim, repr(v)]) == 0 and TC.compare_ulp(out, tw) == []
+            print('PASS' if ok else 'FAIL', 'offset base %s %s %s -> %s: equal to Revit twin up to solver ulps' % (y, n, a, b)); fails += not ok
+    # item 86: r1 = dimension drawn top -> base (stored base-first; ulp-equal like lu); r2 = base plane NEWER than the top plane: Revit moves the base
+    # (0.5 -> 1.0 for H 1.2), so the tool must refuse (moving the top would be a semantically wrong file)
+    LR = os.path.expanduser('~/scratch-c6xof/lr/')
+    for a, b, v in (('a', 'b', 1.2), ('a', 'c', 2.2), ('b', 'bc', 1.0)):
+        src, tw = LR + 'r1_%s.rfa' % a, LR + 'r1_%s.rfa' % b
+        if not (os.path.exists(src) and os.path.exists(tw)): continue
+        ran += 1; out = os.path.join(td, 'r1%s.rfa' % b); ok = LP.main([src, out, '2924', repr(v)]) == 0 and TC.compare_ulp(out, tw) == []
+        print('PASS' if ok else 'FAIL', 'r1 %s -> %s: equal to Revit twin up to solver ulps' % (a, b)); fails += not ok
+    if os.path.exists(LR + 'r2_a.rfa'):
+        ran += 1; out = os.path.join(td, 'r2.rfa'); ok = LP.main([LR + 'r2_a.rfa', out, '2924', '1.2']) == 2 and not os.path.exists(out)
+        print('PASS' if ok else 'FAIL', 'r2 (base newer: Revit moves the base) refused'); fails += not ok
     if os.path.exists(LD + 'ld_a.rfa'):
         ran += 1; out = os.path.join(td, 'u.rfa'); ok = LP.main([LD + 'ld_a.rfa', out, '665', '2.2']) == 2 and not os.path.exists(out)
         print('PASS' if ok else 'FAIL', 'unlabelled dimension refused'); fails += not ok

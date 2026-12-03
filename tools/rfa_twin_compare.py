@@ -47,8 +47,8 @@ def _residue(x, y, maxulp, stamp):
 
 def compare_ulp(ours, revit, maxulp=4, perm_hdr_ok=('AutoJoinTracker',)):
     """c6x-opusfams 2026-12-02 (item 83): twin compare for edits whose values Revit derives with its constraint SOLVER (offset-base label edits: the new
-    plane height is 1-3 ulp off every closed form). Allowed: doubles within maxulp ulp, the 4-byte content stamp (offset 8 of record and zone item, which
-    follows the content), and a header of a perm_hdr_ok class whose bytes are a permutation (Revit re-orders AutoJoinTracker regen wildcards per session).
+    plane height is 1-3 ulp off every closed form). Allowed: doubles within maxulp ulp, the 4-byte content stamp (right after the element id in record and zone item: offset W;
+    it follows the content), and a header of a perm_hdr_ok class whose bytes are a permutation (Revit re-orders AutoJoinTracker regen wildcards per session).
     Everything else must be byte-equal. Returns [(eid, part, residue)]."""
     sa = SE.Session(revit); A, B = parts(ours), parts(revit); d = []
     for e in sorted(set(A) | set(B)):
@@ -63,7 +63,7 @@ def compare_ulp(ours, revit, maxulp=4, perm_hdr_ok=('AutoJoinTracker',)):
                 try: c = sa.template(e)['cls']
                 except Exception: c = '?'
                 if c in perm_hdr_ok: continue
-            r = _residue(x, y, maxulp, None if n == 'hdr' else 8)
+            r = _residue(x, y, maxulp, None if n == 'hdr' else sa.ctx.W)      # stamp follows the element id: offset 8 (2024+), 4 (4-byte ids, 2020-2023)
             if r: d.append((e, n, r[:8]))
     return d
 

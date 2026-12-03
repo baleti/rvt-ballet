@@ -20,7 +20,7 @@ import rfa_set_extrusion_end as EXT, rfa_set_driving_param as DP
 
 YEARS = {'2021', '2022', '2023', '2024', '2025', '2026'}      # Revit twins per year equal at header+item+record (item 72); 2021 twins equal too (item 80); 2020 has no template
 TOL = 1e-9
-OFFSET_YEARS = {'2024'}      # item 83: offset-base edits (base plane not at 0) proven by Revit twins + VM on these years only
+OFFSET_YEARS = {'2021', '2022', '2023', '2024', '2025', '2026'}      # items 83/85: offset-base edits proven by Revit twins (ulp-equal) + VM per year
 # (innermost field, byte offset inside it) of every height copy Revit 2024 rewrites (twins ld_a -> ld_b and ld_b -> ld_bc): only z components of points
 # and the dimension's own value; x/y components and reference lengths that happen to equal the height are left alone by Revit (ld_b: width 3.0 = height 3.0)
 PLANE_Z = {('Plane.m_origin', 16): 2}
@@ -170,9 +170,11 @@ def main(a):
         if any(abs(abs(n[2]) - 1) > TOL for n, z in zs.values()): raise SE.Refused('dimension between non-horizontal planes (width/depth: a profile edit, not measured)')
         zs = {e: z for e, (n, z) in zs.items()}
         if any(len(set(z)) != 1 for z in zs.values()): raise SE.Refused('plane origin copies disagree: %s' % zs)
-        # c6x-opusfams 2026-12-02 (item 83): the BASE is the plane Revit keeps; measured (twins ld_* base 0, lu/lo base 0.5) only where the base is the
-        # dimension's first reference, the older element AND the lower plane: refuse any file where these disagree (which one Revit keeps is unmeasured)
+        # c6x-opusfams 2026-12-02 (items 83, 86): Revit keeps the OLDER plane and moves the newer one (twins: lu/lo/r1 base older -> top moves; r2 base
+        # created after the top -> Revit moves the BASE plane, even though the extrusion top is locked to the top plane). Moving the base is not supported;
+        # r1 (dimension drawn top -> base) is stored base-first. Admitted only where first stored reference = older = lower plane.
         lo_ = min(planes, key=lambda e: zs[e][0])
+        if min(planes) != lo_: raise SE.Refused('the newer plane %d is the lower one: Revit moves it (twin r2), moving the base plane is not supported' % lo_)
         if not (refs_o[0] == lo_ == min(planes)): raise SE.Refused('base plane ambiguous: first reference %d, older %d, lower %d (measured only when they agree)' % (refs_o[0], min(planes), lo_))
         base = [lo_]; P = max(planes); zb = zs[lo_][0]; zp = zs[P][0]
         if zb != 0 and yr not in OFFSET_YEARS: raise SE.Refused('offset base plane (z %r) measured on Revit %s only' % (zb, '/'.join(sorted(OFFSET_YEARS))))
