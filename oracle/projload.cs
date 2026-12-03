@@ -7,7 +7,7 @@ Func<Document, SortedDictionary<string, int>> cnt = (d) => { var m = new SortedD
 try {
   var d = app.OpenDocumentFile(Path.Combine(dir, "proj.rvt")); var before = cnt(d); sb.AppendLine("OPEN\tclasses=" + before.Count + "\telements=" + before.Where(x => x.Key[0] == 'I').Sum(x => x.Value));
   int ok = 0, tot = 0;
-  foreach (var path in Directory.GetFiles(dir, "*.rfa").OrderBy(x => x)) { tot++; try { Family lf; bool r = false; using (var tx = new Transaction(d, "load")) { tx.Start(); try { r = d.LoadFamily(path, new Opt(), out lf); } catch (Exception e1) { sb.AppendLine("LOADEX\t" + Path.GetFileName(path) + "\t" + e1.Message.Split((char)10)[0]); } tx.Commit(); } if (r) ok++; } catch (Exception e2) { sb.AppendLine("LOADFAIL\t" + Path.GetFileName(path) + "\t" + e2.Message.Split((char)10)[0]); } }
+  foreach (var path in Directory.GetFiles(dir, "*.rfa").OrderBy(x => x)) { tot++; try { Family lf; bool r = false; using (var tx = new Transaction(d, "load")) { tx.Start(); try { r = d.LoadFamily(path, new Opt(), out lf); } catch (Exception e1) { sb.AppendLine("LOADEX\t" + Path.GetFileName(path) + "\t" + e1.Message.Split((char)10)[0]); } tx.Commit(); } if (r) ok++; else sb.AppendLine("LOADFALSE\t" + Path.GetFileName(path)); } catch (Exception e2) { sb.AppendLine("LOADFAIL\t" + Path.GetFileName(path) + "\t" + e2.Message.Split((char)10)[0]); } }
   sb.AppendLine("LOADED\t" + ok + "/" + tot);
   var mid = cnt(d); string pp = Path.Combine(outd, "after.rvt"); d.SaveAs(pp, new SaveAsOptions { OverwriteExistingFile = true }); d.Close(false);
   var d2 = app.OpenDocumentFile(pp); var after = cnt(d2); d2.Close(false);
