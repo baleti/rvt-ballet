@@ -234,12 +234,12 @@ class Gen:
         _hk=int(os.environ.get('HDR_SKIP','0') or 0) if os.environ.get('RVTGEN_HDRSKIP_POS','1')!='0' else 0
         if os.environ.get('REC_SKIP') and int(os.environ['REC_SKIP'])!=_hk and not os.environ.get('RVTGEN_SKIP_MISMATCH_OK'):
             raise ValueError('REFUSED: HDR_SKIP=%d but REC_SKIP=%s: headers and records would be paired out of order (VM 374b/375 silent drop); nothing written'%(_hk,os.environ['REC_SKIP']))
+        hid=[]; _p=0      # c2x-opusadds 2026-12-03 q96: ids of the HDR_SKIP leading headers; computed for both blocks below (was only set without REC_SKIP -> UnboundLocalError on HDR_SKIP+REC_SKIP chained adds)
+        for _ in range(_hk): hid.append(int.from_bytes(bj[_p:_p+W],'little')); _p+=W+4+struct.unpack_from('<I',bj,_p+W)[0]+4
         if _hk and not os.environ.get('REC_SKIP') and os.environ.get('RVTGEN_RECSKIP_FOLLOW','1')!='0':
             # c4x-opusadds 2026-11-30 q129: Revit keeps the record chain in header-chain order (witness ch25f floor.rvt: record offsets rise along
             # the header chain, new block included). HDR_SKIP moved only the headers, so the chained floor got headers [old8,new8] over records
             # [new8,old8] = VM CorruptModel (q53 ch2). Records now skip the same leading elements; refuse if those are not the same ids in order.
-            hid=[]; p=0
-            for _ in range(_hk): hid.append(int.from_bytes(bj[p:p+W],'little')); p+=W+4+struct.unpack_from('<I',bj,p+W)[0]+4
             rid=[]
             for _ in range(_hk): rid.append(int.from_bytes(bj[ins:ins+W],'little')); ins=ins-4+hs+struct.unpack_from('<I',bj,ins-4+4+W+4)[0]+4
             if rid!=hid: raise ValueError('REFUSED: header chain and record chain disagree on the first %d elements (headers %s, records %s); a skip insert would mispair them; nothing written'%(_hk,hid[:4],rid[:4]))
