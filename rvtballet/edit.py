@@ -2740,9 +2740,12 @@ def _orphan_followers(ed, ids):
     gone = {int(i) for i in ids}; out = set(); num = lambda t: {int(x) for x in _re.findall(r'EID\((\d+)\)', t)}
     for k, r in _xc.get_x(ed.src)['recs'].items():
         c = k[1]; i = int(k[0])
-        if i in gone or c not in ('PostedWarningElem', 'RadialDim'): continue
+        if i in gone or c not in ('PostedWarningElem', 'RadialDim', 'CopyWatchProperties'): continue
         s = str(r.get('fields'))
-        if c == 'PostedWarningElem':
+        if c == 'CopyWatchProperties':      # c6x-opusfams 2026-12-03 (item 88): Revit twin of_lkdelI (Snowdon HVAC 2024, Delete(RvtLinkInstance 1525764)) removes
+            # the instance AND its Copy/Monitor record 1525765 (every m_elemId = the instance; it also names the link type and host elements, which stay); 0 survivors change
+            refs = {int(x) for x in _re.findall(r"'m_elemId': EID\((\d+)\)", s)}
+        elif c == 'PostedWarningElem':
             m = _re.search(r"'m_(?:room)?[iI]ds': \[([^\]]*)\]", s); refs = num(m.group(1)) if m else set()
         else: refs = {int(x) for x in _re.findall(r"'m_elemId': EID\((\d+)\)", s)}
         refs = {x for x in refs if not _noid(x)}
