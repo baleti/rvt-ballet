@@ -487,6 +487,10 @@ def judge_batch(cases, wd):
                     tt = guest_run(guest, c['year'], c['orig'], bb_ids(c['exp'], txt), [], 'j1t%s' % osha[:8], wd, tries=2, twin=tw, timeout=420)
                     if twin_usable(tt) and parse(tt)['opened']: pt = parse(tt)['eh']
                     else: lines.append('TWIN: no usable twin (%s)' % ((tt or '')[:150].replace(chr(10), ' ') if tt else 'no output'))
+                if pt is not None:      # c6x-opusfams item 98 (evidence only, verdict unchanged): ALLOWED ids are excluded from every twin check, so the edited element itself
+                    # was never compared with Revit's own edit (a vendor-original link delete kept a stale link-type bbox, item 88). List where our output differs from the twin.
+                    ad = sorted(k for k in c['allowed'] if k in pt and k in po['eh'] and pt[k] != po['eh'][k] and k not in pc['volatile'])
+                    lines.append('TWIN-ALLOWED: %d allowed id(s) differ output vs Revit-made twin: %s' % (len(ad), ad[:10]))
                 if force_twin: lines.append('TWINFORCE: twin %s; ids differing output vs twin (outside allowed, not volatile): %s' % ('usable' if pt is not None else 'NOT usable', sorted(k for k in (pt or {}).keys() & po['eh'].keys() if pt[k] != po['eh'][k] and k not in c['allowed'] and k not in pc['volatile'])[:10] if pt is not None else 'n/a'))
                 vol = pc['volatile']; volcls = {pc['ec'].get(k) for k in vol} - {None}
                 rest = sorted(k for k in pc['eh'].keys() & po['eh'].keys() if pc['eh'][k] != po['eh'][k] and k not in c['allowed'] and k not in vol)
