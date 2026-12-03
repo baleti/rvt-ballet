@@ -946,7 +946,8 @@ def _pending(ss, mid, d, new_bytes, manifest, light=False):
     elif str(getattr(d, 'version', '')) in ('2024', '2025', '2026') and os.environ.get('RVTBALLET_PRE2024_RECUT') != '1':
         # c4x-rvtwrite2 item 145: a long value on 2025 Facades re-cut a partition (member count 116 -> 117) and only the gate's raw 'verify_failed' text refused it; say it plainly, before the gate
         rc = member_recuts(d.buf, r[0])
-        cnt = [x for x in (rc or []) if x[1] and x[1][0] >= 0 and _member_count_changed(d.buf, r[0], x[0])]
+        from . import edit as _ed2
+        cnt = [x for x in (rc or []) if x[1] and x[1][0] >= 0 and x[0] not in _ed2.DROPPED_MEMBERS and _member_count_changed(d.buf, r[0], x[0])]      # c2x-opusadds q78: declared member drops are judged by savegate members_dropped (exact count), not refused here
         if cnt:
             raise LayoutChanged('Revit %s: this edit makes a record grow past the partition member size limit, so the writer would add a member to %s; adding members is not proven safe in Revit %s yet, the file was not touched and nothing was written. Use a shorter value.' % (d.version, cnt[0][0], d.version))
     return r
@@ -1016,6 +1017,7 @@ def _pending_core(ss, mid, d, new_bytes, manifest, light=False):
     from .edit import last_dirty_members, BACKEND
     dm = last_dirty_members() if BACKEND() == 'rvtedit' and os.environ.get('RVTBALLET_DIRTY_MEMBERS', '1') == '1' else None
     _drop_reader_caches()
+    if _ed.DROPPED_MEMBERS: mf['members_dropped'] = {k: list(v) for k, v in _ed.DROPPED_MEMBERS.items()}      # c2x-opusadds q78: lab RVTBALLET_DROP_EMPTY_MEMBERS=1; savegate realigns the source members (dm is already in output indexing)
     if dm: mf['dirty_members'] = dm      # savegate refuses any member outside this set that differs from the source
     if dm and len(cops) == 1 and cops[0].get('op') in ('move', 'rotate', 'set_num') and os.environ.get('RVTBALLET_SPAN_RULE', '1') == '1': mf['member_span_max'] = 2048 if str(getattr(d, 'version', '2024')) in ('2024', '2025', '2026') else 8192
     from .edit import WALLROT      # isolated-wall rotate (Revit witness c1xwiso26): whole record + item rewritten (span 6859 B, ~300 changed bytes in ~110 runs): widened for this op only, the exact-range rule below still applies

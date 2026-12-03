@@ -275,8 +275,14 @@ _DIRTY = __import__('threading').local()      # per thread: {partition stream: s
 
 
 def last_dirty_members():
+    """{stream: [member index]} the writer changed, in OUTPUT indexing: members dropped by _drop_empty_members are removed and later indices shifted"""
     d = getattr(_DIRTY, 'd', None)
-    return None if d is None else {k: sorted(v) for k, v in d.items()}
+    if d is None: return None
+    out = {}
+    for k, v in d.items():
+        dr = DROPPED_MEMBERS.get(k, ())
+        out[k] = sorted(i - sum(1 for x in dr if x < i) for i in v if i not in dr)
+    return out
 
 
 def member_diff_ranges(src, out, dm):
@@ -347,6 +353,9 @@ def _full_decode_on():
     return _D, st
 
 
+DROPPED_MEMBERS = {}      # c2x-opusadds q78: {partition stream: [source member indices]} dropped by _drop_empty_members in the last apply_full
+
+
 def _drop_empty_members(out, d):
     """LAB opt-in (RVTBALLET_DROP_EMPTY_MEMBERS=1, c2x-opusadds q78): a delete whose element filled partition members of its own leaves them
     0 bytes long, which Revit refuses (CorruptModel, VM c2x-q62j) and the save gate refuses (empty-member rule). Drop those members instead
@@ -357,6 +366,7 @@ def _drop_empty_members(out, d):
     try:
         c, done = DM.drop_empty(out)
         if not done: return out
+        for name, em, _n, _hs in done: DROPPED_MEMBERS[name] = sorted(int(i) for i in em)      # source member indices (a delete keeps the member count until this drop); the save path declares them (savegate members_dropped)
         p = os.path.join(d, 'dropped.rvt'); cfb.write(c, p)
         with open(p, 'rb') as f: return f.read()
     except Exception as x:
@@ -367,7 +377,7 @@ def apply_full(buf, ops):
     """replay ops on bytes -> new bytes (the source bytes are never modified). Backend: env RVTBALLET_EDIT_BACKEND = wledit (default) | rvtedit"""
     for o in ops or ():      # c4x-opusyears 226: '_'-keys are internal markers (_surrogate_of, _copair, _copair_split) that skip the rename pair checks; never from a caller
         if isinstance(o, dict) and any(str(k).startswith('_') for k in o): raise EditError('op for element %s carries internal key(s) %s: refused, nothing was changed' % (o.get('eid'), sorted(k for k in o if str(k).startswith('_'))))
-    ops = compose(ops); _DIRTY.d = {}; ASM_MOVED[:] = []; VP_UNPLACED[:] = []; COPAIR_DONE[:] = []; FAMRENAME_DONE[:] = []
+    ops = compose(ops); _DIRTY.d = {}; DROPPED_MEMBERS.clear(); ASM_MOVED[:] = []; VP_UNPLACED[:] = []; COPAIR_DONE[:] = []; FAMRENAME_DONE[:] = []
     if not ops: return buf, []
     _sweep_stale_edit_dirs()
     d = tempfile.mkdtemp(prefix='rvtballet-edit-'); a = os.path.join(d, 'in.rvt'); b = os.path.join(d, 'out.rvt'); _D = _stop0 = None
