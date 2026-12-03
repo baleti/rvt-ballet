@@ -65,7 +65,22 @@ def main(a):
         if abs(xp) < 1e-6: raise SE.Refused('driven plane %d lies at the origin: its coordinate cannot be told apart from zero fields' % P)
         sg = 1.0 if xp > xb else -1.0      # Revit moves the newer plane on whichever side it lies (twins wdn1: newer plane on the negative side; wdr1: the newer plane is the one the label was drawn from)
         own = LP.owners(s, P) - {did}
-        if {LP.cls(s, e) for e in own} - {'Family'}: raise SE.Refused('driven plane %d is also referenced by %s: Revit moves dependent planes (twin wdp2), not reproduced' % (P, sorted((e, LP.cls(s, e)) for e in own)))
+        oth = sorted(e for e in own if LP.cls(s, e) != 'Family'); chain = None
+        if oth:
+            # one-step dimension chain (Revit 2024 twin wdp2): an UNLABELLED dimension D2 from the driven plane to a bare plane Q keeps its length,
+            # so Revit translates Q by the same delta and shifts every axis copy in D2. Anything else: refused.
+            if len(oth) != 1 or LP.cls(s, oth[0]) != 'LinearDimString': raise SE.Refused('driven plane %d is also referenced by %s: only one unlabelled dimension to a bare plane is reproduced (twin wdp2)' % (P, [(e, LP.cls(s, e)) for e in oth][:5]))
+            D2 = oth[0]; d2i, d2r, d2log, d2q = s.trace(D2)
+            if any(x >= 0 for x in LP.field_ids(s, d2log, 'DimSegInfo.m_paramId')): raise SE.Refused('dimension %d on the driven plane is labelled: not reproduced' % D2)
+            r2 = sorted(set(LP.field_ids(s, d2log, 'GeomRef.m_elemId')))
+            if len(r2) != 2 or P not in r2 or B in r2: raise SE.Refused('dimension %d references %s (need the driven plane and one other plane)' % (D2, r2))
+            Q = [e for e in r2 if e != P][0]
+            gq = LP.plane_geo(s, Q) if LP.cls(s, Q) == 'RefPlane' else None
+            if gq is None or abs(abs(gq[0][a]) - 1) > LP.TOL: raise SE.Refused('plane %d at the end of the chain is not a plane parallel to the driven one' % Q)
+            if {LP.cls(s, e) for e in LP.owners(s, Q) - {D2}} - {'Family'}: raise SE.Refused('plane %d at the end of the chain is referenced by more than the chain dimension: not reproduced' % Q)
+            xq = xs(s, Q, a)
+            if len(set(xq)) != 1 or abs(xq[0]) < 1e-6: raise SE.Refused('plane %d coordinate copies disagree or lie at the origin' % Q)
+            chain = (D2, d2i, d2r, d2log, d2q, Q, xq[0])
         old = abs(xp - xb)      # the dimension value; base at 0 on the positive side: the driven plane coordinate itself
         if abs(old - new) < 1e-12: raise SE.Refused('new value equals the current one')
         fams = DP.family_ids(src); cand = []
@@ -86,11 +101,33 @@ def main(a):
         if xb == 0 and sg > 0: allk = slots(s, di, dq, dlog, old, {**DIM_X, **DIM_VAL}, 'dimension', a); vk = []
         else: allk = slots(s, di, dq, dlog, xp, DIM_X, 'dimension points', a); vk = slots(s, di, dq, dlog, old, DIM_VAL, 'dimension value', a)      # offset base (twin wdo1): points hold the plane coordinate, values the distance
         dm = slots(s, di, dq, dlog, xb + sg * old / 2, DIM_MID, 'dimension midpoint', a, strict=False)      # the midpoint may equal unrelated constants (-1.0 sentinels, twin wdn1): only its own slot counts
+        cw = []
+        if chain:
+            D2, d2i, d2r, d2log, d2q, Q, xqv = chain; dl = sg * (new - old)      # translation of the driven plane
+            qi, qr, qlog, qq = s.trace(Q); qs = slots(s, qi, qq, qlog, xqv, PLANE_X, 'chain plane', a)
+            vals = {xp: xp + dl, xqv: xqv + dl, (xp + xqv) / 2: (xp + xqv) / 2 + dl}
+            F2 = ('Dimension.m_refPnts', 'DimSegInfo.m_origin', 'Dimension.m_oldOrigin', 'WitnessRefInfo.m_oldRefSegEnds', 'GLine.m_origin')
+            rec2 = s.J.get(d2i, d2q - d2i); e2 = []
+            for l in d2log:
+                if l[1] not in F2: continue
+                o0 = 4 if l[1] == 'Dimension.m_refPnts' else 0
+                for k in range(l[2] - d2i + o0 + 8 * a, l[3] - d2i - 7, 24):
+                    v = struct.unpack_from('<d', rec2, k)[0]
+                    hit = [t for t in vals if abs(v - t) < LP.TOL]
+                    if not hit: raise SE.Refused('chain dimension %d: %s holds %r on the axis (measured: the two plane coordinates or their midpoint)' % (D2, l[1], v))
+                    e2.append((d2i + k, 8, struct.pack('<d', vals[hit[0]])))
+            want = {'Dimension.m_refPnts': 2, 'DimSegInfo.m_origin': 1, 'Dimension.m_oldOrigin': 1, 'WitnessRefInfo.m_oldRefSegEnds': 4, 'GLine.m_origin': 1}
+            got = {}
+            for l in d2log:
+                if l[1] in want: got[l[1]] = got.get(l[1], 0) + len(range(l[2] - d2i + (4 if l[1] == 'Dimension.m_refPnts' else 0) + 8 * a, l[3] - d2i - 7, 24))
+            if got != want: raise SE.Refused('chain dimension %d layout %s not as measured %s' % (D2, got, want))
+            cw = [(qi, qq, qr, [(qi + k, 8, struct.pack('<d', xqv + dl)) for k in qs], 'chain plane'), (d2i, d2q, d2r, e2, 'chain dimension')]
         sk = LP.sketch_edits(s, fid)
         s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new)) for k in sorted({*hits, *mirror})], 'width parameter value')
         s._modify(pi, pq, pr, [(pi + k, 8, struct.pack('<d', xb + sg * new)) for k in ps], 'plane coordinate')
         s._modify(di, dq, dr, [(di + k, 8, struct.pack('<d', (xb + sg * new) if (xb or sg < 0) else new)) for k in allk] + [(di + k, 8, struct.pack('<d', new)) for k in vk] + [(di + k, 8, struct.pack('<d', xb + sg * new / 2)) for k in dm], 'dimension')
         for e, i_, q_, r_, ed in sk: s._modify(i_, q_, r_, ed, 'solver guess cache')
+        for i_, q_, r_, ed, nm in cw: s._modify(i_, q_, r_, ed, nm)
         s.write(dst, mode=DP.wmode(yr))
     except SE.Refused as e: print('refused:', e); return 2
     except Exception as e: print('refused: %s: %s' % (type(e).__name__, str(e)[:120])); return 2

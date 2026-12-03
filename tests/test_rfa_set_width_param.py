@@ -31,8 +31,8 @@ if os.path.exists(D + 'wdn12024_b.rfa'):
     ok = rc2 == 2 and 'origin' in msg2 and not os.path.exists(out2); print('PASS' if ok else 'FAIL', 'driven plane at the origin refused'); fails += not ok
 rc, out, msg = run(D + 'wdp12024_a.rfa', '2916', '4.0'); ok = rc == 2 and not os.path.exists(out) and 'guess cache' in msg
 print('PASS' if ok else 'FAIL', 'first edit without a guess cache refused'); fails += not ok
-rc, out, msg = run(D + 'wdp22024_b.rfa', '2916', '2.2'); ok = rc == 2 and not os.path.exists(out) and 'moves dependent planes' in msg
-print('PASS' if ok else 'FAIL', 'dimension chain refused'); fails += not ok
+rc, out, msg = run(D + 'wdp22024_b.rfa', '2916', '2.2'); ok = rc == 0 and TC.compare(out, D + 'wdp22024_bc.rfa') == []      # one-step chain: Revit translates the far plane and the unlabelled dimension (twin wdp2)
+print('PASS' if ok else 'FAIL', 'dimension chain (far plane + unlabelled dimension) equal to Revit twin', msg.strip()[-60:]); fails += not ok
 rc, out, msg = run(D + 'wdp12024_b.rfa', '2916', '4.0'); ok = rc == 2 and 'equals the current' in msg
 print('PASS' if ok else 'FAIL', 'same value refused'); fails += not ok
 print('FAILS', fails); sys.exit(1 if fails else 0)
