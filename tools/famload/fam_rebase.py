@@ -86,3 +86,42 @@ for nm in ('Global/Latest', 'Global/ContentDocuments'):
     else: g.e.global_edit(nm, fn)
 g.itag = ga.template(new[0])['item'][W + 8:W + 10]
 g.commit(OUT); print('ok', OUT, 'new ids', new[0] + delta, '..', hi + delta)
+def _carry():
+    # c6x-opusfams 2026-12-03 (OPUS-FAMS 42): a NESTED family load also rewrites the HOST Family (absorbed index, id/index pairs, header). Carry every existing
+    # element whose record or header Revit changed in the witness, only when the target's bytes equal the witness base's. Records go through
+    # tools/rvt_transplant.py (wledit re-splits members), headers through segedit (same length trailer rule). delta must be 0 (raw Revit bytes).
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+    from rvtballet import segedit as SE
+    import rvt_transplant
+    sb, sa, so = SE.Session(WB), SE.Session(WA), SE.Session(OUT)
+    def _rh(s, e): t = s.template(e); return t['rec'], t['hdr']
+    recs, hdrs = [], []
+    for e in sorted(set(gb.e.m.ids) & set(ga.e.m.ids)):
+        try: rb_, hb_ = _rh(sb, e); ra_, ha_ = _rh(sa, e)
+        except SE.Refused: continue
+        if (rb_[4:], hb_) == (ra_[4:], ha_): continue      # bytes 0-3 are the chain link (depends on the previous record's length)
+        rt_, ht_ = _rh(so, e)
+        if (rt_[4:], ht_) != (rb_[4:], hb_): raise SystemExit('REFUSED: changed element %d differs between target and witness base; nothing written' % e)
+        if ra_[4:] != rb_[4:]: recs.append(e)
+        if ha_ != hb_: hdrs.append((e, ha_))
+    if (recs or hdrs) and delta: raise SystemExit('REFUSED: carrying changed elements needs the witness id block unchanged (delta %d); not measured' % delta)
+    if recs:
+        tmp = OUT + '.carry1'
+        if os.path.exists(tmp): os.remove(tmp)
+        rvt_transplant.main(OUT, WA, tmp, recs); os.replace(tmp, OUT)
+    if hdrs:
+        so = SE.Session(OUT); Wd = so.ctx.W
+        for e, ha_ in hdrs:
+            tt = so.template(e); hk = tt['_hk']; Lh = struct.unpack_from('<I', tt['hdr'], Wd)[0]; La = struct.unpack_from('<I', ha_, Wd)[0]
+            if so.J.get(hk + len(tt['hdr']), 4) != struct.pack('<I', Lh) or len(ha_) != Wd + 4 + La: raise SystemExit('REFUSED: header %d layout not as measured' % e)
+            so._replace(hk, len(tt['hdr']) + 4, ha_ + struct.pack('<I', La), 'carried header %d' % e)
+        tmp = OUT + '.carry2'
+        if os.path.exists(tmp): os.remove(tmp)
+        info = so.write(tmp, mode='auto'); os.replace(tmp, OUT); print('header layout', info.get('mode'))
+    print('carried changed elements: records', recs, 'headers', [e for e, _ in hdrs])
+if os.environ.get('FAMREBASE_CARRY_CHANGED') == '1':
+    try: _carry()
+    except BaseException:
+        for _f in (OUT, OUT + '.carry1', OUT + '.carry2'):
+            if os.path.exists(_f): os.remove(_f)
+        raise
