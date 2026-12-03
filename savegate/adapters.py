@@ -1563,6 +1563,11 @@ class RvtAdapter:
             if k not in sa or k not in sb: bad.append(('dirty_members', k + ' present on one side only')); continue
             if sa[k].data == sb[k].data: continue
             A = wlpart.Partition(rvtw.Stream(sa[k].data)); B = wlpart.Partition(rvtw.Stream(sb[k].data))
+            drop = sorted({int(i) for i in ((manifest.get('members_dropped') or {}).get(k) or ())})      # c2x-opusadds q78: a delete that emptied members and dropped them (Revit 2025 VM PASS q74j/q81j; an empty member is CorruptModel)
+            if drop:      # realign the source to the output: the declared source members must be the only ones missing; frames are re-derived (checked by frame_model), so only their raw pairwise compare is skipped
+                if not manifest.get('deleted') or drop[0] < 0 or drop[-1] >= len(A.mem) or len(A.mem) - len(B.mem) != len(drop):
+                    bad.append(('dirty_members', '%s members_dropped %s does not match member count %d -> %d' % (k, drop[:8], len(A.mem), len(B.mem)))); continue
+                A.mem = [m for i, m in enumerate(A.mem) if i not in set(drop)]
             if len(A.mem) != len(B.mem): bad.append(('dirty_members', '%s member count %d -> %d' % (k, len(A.mem), len(B.mem)))); continue
             diff = {i for i, (x, y) in enumerate(zip(A.mem, B.mem)) if x['raw'] != y['raw']}
             want = set(dm.get(k, ()))
@@ -1572,6 +1577,12 @@ class RvtAdapter:
                 if bytes(A.st.payload[x['pos']:x['end']]) != bytes(B.st.payload[y['pos']:y['end']]): bad.append(('dirty_members', '%s undeclared member %d: compressed bytes differ though raw is equal' % (k, i)))
             try: GA, GB = list(A.gaps), list(B.gaps)
             except AttributeError: GA = GB = None
+            if GA is not None and drop:      # dropped members: frame bytes re-derived by the writer (frame_model checks them); keep the universal size rule and the count
+                import struct as _st
+                for j, (g, m) in enumerate(zip(GB, B.mem)):
+                    if len(g) >= 6 and _st.unpack_from('<I', g, 2)[0] != m['end'] - m['pos'] + 8: bad.append(('dirty_members', '%s frame after member %d: size field is not member length + 8' % (k, j)))
+                if len(GA) - len(drop) != len(GB): bad.append(('dirty_members', '%s frame count %d -> %d with %d member(s) dropped' % (k, len(GA), len(GB), len(drop))))
+                GA = None
             if GA is not None:      # framing bytes (headers between members, partition header, tail): not part of any member or element, so nothing else sees a flip there (found by a probe: every flip in them was accepted)
                 MASK = set(range(2, 6)) | set(range(12, 24))        # frame k: own size at +2, 'next' fields at +12/+16/+20 (the writer's rebuild() updates exactly these, for dirty members and their predecessor frame)
                 for j, (u, v) in enumerate(zip(GA, GB)):
