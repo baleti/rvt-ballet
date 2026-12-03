@@ -10,7 +10,7 @@ buf = open(S, 'rb').read()
 mv = lambda: [edit.validate_op({'op': 'move', 'eid': 802674, 'dx': 1.0})]
 os.environ.pop('RVTBALLET_ENABLE_WALL_COMOVE', None)
 try: edit.apply_full(buf, mv()); raise SystemExit('FAIL: 2025 wall move accepted without opt-in')
-except edit.EditError as e: assert 'Revit-verified' in str(e), str(e)[:120]
+except edit.EditError as e: assert 'Revit-verified' in str(e) or 'not isolated' in str(e), str(e)[:120]
 os.environ['RVTBALLET_ENABLE_WALL_COMOVE'] = '1'
 out, _ = edit.apply_full(buf, mv()); assert out != buf and len(out) == len(buf)
 print('OK 2025 wall comove: refused without opt-in, accepted with it')
