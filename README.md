@@ -85,6 +85,19 @@ More on the 2017-format family at the end of its Partitions stream (Revit 2024 o
 
 Privacy of shared manifests: manifest.json keeps the absolute source path by default (nothing in the repo reads it); `--manifest-basename` stores only the file name. extract.log holds no paths (checked on the 2017 output).
 
+Full SaveAs check, lifted rfa (2026-12-03, Autodesk samples, Revit year in the last column; each step counted per file, 0 failures anywhere):
+
+| source year | files | open | LoadFamily | SaveAs + reopen | Revit |
+|---|---|---|---|---|---|
+| 2017 | 52 of 52 | 52 | 52 | 52 | 2024 |
+| 2020 | 52 of 52 | 52 | 52 | 52 | 2024 |
+| 2023 | 52 of 52 | 52 | 52 | 52 | 2024 |
+| 2024 | 92 of 276 | 92 | 92 | 92 | 2024 |
+| 2025 | 92 of 276 | 92 | 92 | 92 | 2026 |
+| 2026 | 92 of 276 | 92 | 92 | 92 | 2026 |
+
+Years 2018, 2019, 2021, 2022 were checked on their changed files only (12 each, type values and counts equal after resave). This table does not compare type values after resave except where stated; it is a no-failure count, not an identity proof.
+
 Who can see a single flipped byte (2026-12-03, one 2024 family, flip at one offset per stream; Revit 2024 open vs tools/rfa_streamaudit.py): Partitions/0 (ECC pages, parse), Global/Latest, Global/ElemTable, Global/PartitionTable, Global/ContentDocuments (gzip) and PartAtom, TransmissionData (XML) are caught by the audit and missed by the Revit open (14 of 14 flips opened); Formats/Latest, BasicFileInfo, Contents, RevitPreview4.0, Global/History and Global/DocumentIncrementTable are seen by neither (no checksum in the audit, not read by Revit on open). For those six, the only protection is comparing them with the source or with the stored manifest sha256 of the whole file; a flip may also land in a byte that carries no meaning.
 
 ## Years x class (lifted / opens in Revit; Autodesk sample projects only, 2026-10-30, tools/yeartable.py)
