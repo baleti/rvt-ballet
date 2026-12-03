@@ -909,7 +909,7 @@ class Edit:
         for m,n in zip(ms,nm): self.add_copy(m,dx,dy,dz,nid=n,extra=mp)
         self.add_copy(gid,dx,dy,dz,nid=ng,extra=mp); return ng,nm
     def add_tag(self,tid,target,dx=0.0,dy=0.0):
-        """new IndependentTag = copy of tag tid retargeted to element target (same view/type), head moved by (dx,dy); the target's header deletion list names the tag"""
+        """new IndependentTag = copy of tag tid retargeted to element target (same view/type), head moved by (dx,dy); the target's header deletion list is NOT changed (as Revit)"""
         import genlib,genlib2,struct
         if target==tid: raise SystemExit('REFUSED: a tag cannot tag itself')
         try: _tr=self._tgen(target).e.trace(target)
@@ -921,7 +921,9 @@ class Edit:
         o=L['TagOrientationCell.m_headLocation'][0]; x,y,z=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x+dx,y+dy,z)
         rec=g.stamp(bytes(rec)); item=genlib.restamp(bytes(item),self.g.W)
         r=bytearray(self._newrow(T,nid))
-        g.new.append((hdr,rec,item,nid)); g.rows.append(bytes(r)); self._register(tid,nid); self._hdr_add(target,{'ElementParents.m_deletion':[nid]}); return nid
+        g.new.append((hdr,rec,item,nid)); g.rows.append(bytes(r)); self._register(tid,nid)
+        if os.environ.get('RVTEDIT_TAG_TARGET_DELETION')=='1': self._hdr_add(target,{'ElementParents.m_deletion':[nid]})      # c2x-opusadds q90: off by default. Revit lists NO IndependentTag in its target's m_deletion (rst_basic 2023: 30 of 30 vendor tags and Revit's own new tag (witness wit2/w2023 tag.rvt) occur 5 times, own records only; ours had 6); a later delete of our tag would leave a dangling id, as q82 did for text
+        return nid
     def add_text(self,tid,x,y,text):
         """new TextNote = copy of single-line text note tid at (x,y) (view coordinates) with new text; widths scaled by the character count, header outline moved; the owner view's deletion list names it"""
         if not text.strip(): raise SystemExit('REFUSED: empty text note (zero-width note; Revit deletes or rejects it)')
