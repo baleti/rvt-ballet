@@ -49,7 +49,7 @@ def _check_text(v):
     if any(ord(ch) > 0xFFFF for ch in v): raise EditError('characters outside the Basic Multilingual Plane (emoji, rare CJK) are not supported in values yet; nothing was changed')
 
 
-_OP_KEYS = {'set_string': {'op', 'eid', 'param', 'value', 'match', 'field', 'pid', 'pids', 'kind', 'expect'}, 'move': {'op', 'eid', 'dx', 'dy', 'dz'}, 'set_num': {'op', 'eid', 'param', 'pid', 'pids', 'value', 'kind'}, 'delete': {'op', 'eid'}, 'rotate': {'op', 'eid', 'deg'}, 'change_type': {'op', 'eid', 'type_eid'}, 'set_type_num': {'op', 'eid', 'param', 'pid', 'value'}, 'set_type_eid': {'op', 'eid', 'pid', 'target'}, 'set_type_yesno': {'op', 'eid', 'pid', 'value'}, 'set_type_material': {'op', 'eid', 'target'}, 'set_link_path': {'op', 'eid', 'value'}, 'set_link_load': {'op', 'eid', 'value'}, 'set_link_override': {'op', 'eid', 'link', 'linked_view'}, 'set_room_bounding': {'op', 'eid', 'value'}}      # strict key sets only for ops whose optional keys are safety guards
+_OP_KEYS = {'set_text': {'op', 'eid', 'value'}, 'set_string': {'op', 'eid', 'param', 'value', 'match', 'field', 'pid', 'pids', 'kind', 'expect'}, 'move': {'op', 'eid', 'dx', 'dy', 'dz'}, 'set_num': {'op', 'eid', 'param', 'pid', 'pids', 'value', 'kind'}, 'delete': {'op', 'eid'}, 'rotate': {'op', 'eid', 'deg'}, 'change_type': {'op', 'eid', 'type_eid'}, 'set_type_num': {'op', 'eid', 'param', 'pid', 'value'}, 'set_type_eid': {'op', 'eid', 'pid', 'target'}, 'set_type_yesno': {'op', 'eid', 'pid', 'value'}, 'set_type_material': {'op', 'eid', 'target'}, 'set_link_path': {'op', 'eid', 'value'}, 'set_link_load': {'op', 'eid', 'value'}, 'set_link_override': {'op', 'eid', 'link', 'linked_view'}, 'set_room_bounding': {'op', 'eid', 'value'}}      # strict key sets only for ops whose optional keys are safety guards
 
 
 # VM-measured (c6x-rvtwrite, 2024 and 2025 Snowdon HVAC): writing the stored ParamValueInt of these does not change what the Revit API reports
@@ -89,7 +89,7 @@ CLASS_UNEXPOSED = {'PropertySetLibrary': None, 'MaterialElem': _MAT_STRUCT_HIDDE
 
 
 def validate_op(op):
-    if not isinstance(op, dict) or op.get('op') not in ('set_string', 'set_num', 'delete', 'move', 'rotate', 'change_type', 'set_link_override', 'set_type_num', 'set_type_eid', 'set_type_yesno', 'set_type_material', 'set_link_path', 'set_link_load', 'set_room_bounding'): raise EditError('unsupported edit op (supported: set_string, set_num, delete, move, rotate)')
+    if not isinstance(op, dict) or op.get('op') not in ('set_text', 'set_string', 'set_num', 'delete', 'move', 'rotate', 'change_type', 'set_link_override', 'set_type_num', 'set_type_eid', 'set_type_yesno', 'set_type_material', 'set_link_path', 'set_link_load', 'set_room_bounding'): raise EditError('unsupported edit op (supported: set_string, set_num, delete, move, rotate)')
     if not isinstance(op.get('eid'), int) or isinstance(op.get('eid'), bool): raise EditError('eid (element id) must be an integer')
     _ok = _OP_KEYS.get(op['op'])
     if _ok is not None and set(op) - _ok: raise EditError('unknown key(s) %s for %s (a misspelt guard such as match would be silently dropped): nothing was changed' % (sorted(set(op) - _ok), op['op']))
@@ -118,6 +118,15 @@ def validate_op(op):
         if pid is not None and (not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0): raise EditError('pid must be a positive integer (family parameter element id)')
         if nm is not None and (not isinstance(nm, str) or not nm): raise EditError('param must be a caption string')
         return {'op': 'set_type_num', 'eid': op['eid'], 'pid': pid, 'param': nm, 'value': float(v)}
+    if op['op'] == 'set_text':
+        if os.environ.get('RVTBALLET_ENABLE_TEXTCONTENT') != '1': raise EditError('set_text is disabled (opt-in: RVTBALLET_ENABLE_TEXTCONTENT=1; the product op has no Revit open verdict yet, only the lab prototype)')
+        if BACKEND() != 'rvtedit': raise EditError('set_text needs the rvtedit backend (RVTBALLET_EDIT_BACKEND=rvtedit)')
+        t = op.get('value')
+        if not isinstance(t, str) or not t.strip(): raise EditError('value must be a non-empty text (an empty text note is deleted or rejected by Revit)')
+        if any(ord(c) < 32 for c in t): raise EditError('control characters/newlines in text note text are not supported (a bare LF is dropped by RTF, silently merging lines)')
+        try: t.encode('cp1252')
+        except UnicodeEncodeError: raise EditError('text has characters outside cp1252: only the ANSI RTF form is verified, nothing was changed')
+        return {'op': 'set_text', 'eid': op['eid'], 'value': t}
     if op['op'] == 'set_room_bounding':
         if os.environ.get('RVTBALLET_ENABLE_ROOMBOUND') != '1': raise EditError('set_room_bounding is disabled (opt-in: RVTBALLET_ENABLE_ROOMBOUND=1; no Revit open verdict yet)')
         if BACKEND() != 'rvtedit': raise EditError('set_room_bounding needs the rvtedit backend (RVTBALLET_EDIT_BACKEND=rvtedit)')
@@ -246,6 +255,7 @@ def compose(ops):
         elif o['op'] == 'set_type_num': k = ('set_type_num', e, o.get('pid'), o.get('param'))
         elif o['op'] == 'set_type_eid': k = ('set_type_eid', e, o.get('pid'))
         elif o['op'] == 'set_type_yesno': k = ('set_type_yesno', e, o.get('pid'))
+        elif o['op'] == 'set_text': k = ('set_text', e)      # the last text wins
         elif o['op'] == 'set_room_bounding': k = ('set_room_bounding', e)      # the last value wins
         elif o['op'] == 'set_type_material': k = ('set_type_material', e)
         elif o['op'] == 'change_type': k = ('change_type', e)      # the last type wins
@@ -1221,6 +1231,24 @@ def _move_roombounding_refuse(ed, o, verb):
         raise EditError(str(e).replace('a bounding element is deleted', 'a bounding element is %s' % ('moved' if verb == 'move' else 'rotated')).replace('delete it in Revit', '%s it in Revit' % verb))
 
 
+def _set_text(ed, o):
+    """TextNote text content: replace the single run of the saved RTF stream (RtfData.m_arrRtfStream, u32 length + bytes) in place, as the VM-verified lab prototype did (2024/2025/2026 HVAC, RTF 230 -> 279 B). Only plain notes (exactly one \\fsN run and one \\par) are accepted; widths and the outline are not touched (Revit re-lays the note out on open)."""
+    import struct, re
+    try: log = ed.g.e.trace(o['eid'])[3]
+    except (IndexError, KeyError): raise EditError('element %d does not exist in this file: set_text refused' % o['eid'])
+    f = [l for l in log if l[1] == 'RtfData.m_arrRtfStream']
+    if len(f) != 1: raise EditError('element %d is not a TextNote with one RTF stream: set_text refused' % o['eid'])
+    a, b = f[0][2], f[0][3]; B = _body(ed, o['eid'])
+    if struct.unpack_from('<I', B, a)[0] != b - a - 4: raise EditError('element %d: RTF stream length prefix does not match its field: set_text refused' % o['eid'])
+    rtf = bytes(B[a + 4:b]); runs = re.findall(rb'\\fs\d+ (.*?)\\par', rtf, re.S)
+    if len(runs) != 1 or rtf.count(b'\\par') != 1: raise EditError('element %d: formatted or multi-run note (%d runs, %d paragraphs): set_text refused, only plain single-run notes are verified' % (o['eid'], len(runs), rtf.count(b'\\par')))
+    mt = re.search(rb'\\fs\d+ (.*?)\\par', rtf, re.S)
+    esc = ''.join('\\' + c if c in '\\{}' else (c if ord(c) < 128 else "\\'%02x" % ord(c.encode('cp1252'))) for c in o['value']).encode('ascii')
+    if esc == mt.group(1): raise EditError('element %d: the text is already that value' % o['eid'])
+    new = rtf[:mt.start(1)] + esc + rtf[mt.end(1):]
+    ed._rec_edit(o['eid'], [(a, b - a, struct.pack('<I', len(new)) + new)])
+
+
 def _set_room_bounding(ed, o):
     """Room Bounding yes/no on a host object (wall/floor/...): one byte HostObj.m_roomBounding (paired Revit experiment, Structural 2024 wall: 01 -> 00, only that byte plus regenerated caches changed). Refused unless the field is exactly 1 byte holding 0 or 1."""
     try: log = ed.g.e.trace(o['eid'])[3]
@@ -1704,6 +1732,7 @@ def _rvtedit_pass(a, b, ops):
             elif o['op'] == 'set_type_eid': _set_type_eid(ed, a, o)
             elif o['op'] == 'set_type_yesno': _set_type_yesno(ed, a, o)
             elif o['op'] == 'set_type_material': _set_type_material(ed, a, o)
+            elif o['op'] == 'set_text': _set_text(ed, o)
             elif o['op'] == 'set_room_bounding': _set_room_bounding(ed, o)
             elif o['op'] == 'set_string' and o.get('_surrogate_of'):      # c4x-opusyears 213: surrogate half of a cross-partition co-rename
                 old_n = [l[4] for l in ed.g.e.trace(o['eid'])[3] if l[1] == 'FamilySurrogateBase.m_name']
