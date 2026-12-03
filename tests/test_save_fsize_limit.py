@@ -20,7 +20,7 @@ async def run():
     models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}
     async with TestClient(TestServer(server.make_app(models))) as c:
         await c.get('/api/m/m/saveinfo')
-        r = await c.post('/api/m/m/edit', json={'op': 'rotate', 'eid': 301595, 'deg': 30.0}); assert r.status == 200, await r.text()
+        r = await c.post('/api/m/m/edit', json={'op': 'rotate', 'eid': 301595, 'deg': 90.0}); assert r.status == 200, await r.text()
         for cap in (lambda n: n - 1, lambda n: n * 9 // 10, lambda n: n // 2, lambda n: 4096):
             soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
             resource.setrlimit(resource.RLIMIT_FSIZE, (cap(os.path.getsize(src)), hard))
