@@ -70,4 +70,11 @@ foreach (var path in Directory.GetFiles(dir, "*.rfa").OrderBy(x => x)) {
     catch (Exception ex) { sb.AppendLine("LOADFAIL\t" + name + "\t" + ex.Message.Split((char)10)[0]); }
   }
 }
+if (proj != null && "__LOAD__" == "1") {
+  try { int nf = new FilteredElementCollector(proj).OfClass(typeof(Family)).Count(); int ns = new FilteredElementCollector(proj).OfClass(typeof(FamilySymbol)).Count();
+    string pp = Path.Combine(outd, "loaded_project.rvt"); proj.SaveAs(pp, new SaveAsOptions { OverwriteExistingFile = true }); proj.Close(false);
+    var p2 = app.OpenDocumentFile(pp); int nf2 = new FilteredElementCollector(p2).OfClass(typeof(Family)).Count(); int ns2 = new FilteredElementCollector(p2).OfClass(typeof(FamilySymbol)).Count(); p2.Close(false);
+    sb.AppendLine("PROJSAVE\tfamilies=" + nf + "->" + nf2 + "\tsymbols=" + ns + "->" + ns2 + "\tequal=" + (nf == nf2 && ns == ns2)); }
+  catch (Exception ex) { sb.AppendLine("PROJSAVEFAIL\t" + ex.GetType().Name + ": " + ex.Message.Split((char)10)[0]); }
+}
 foreach (var dl in dlgs) sb.AppendLine(dl); File.WriteAllText(Path.Combine(outd, "rfacheck.tsv"), sb.ToString(), new UTF8Encoding(false)); Console.WriteLine("DONE");
