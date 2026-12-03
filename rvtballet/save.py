@@ -892,6 +892,8 @@ def _refuse_bad_output(nb, ref=None):
     if ref is not None and os.environ.get('RVTBALLET_SLACK_GATE', '1') == '1':      # c6x-rvtwrite 236: the unused tail of a stream's last sector is read by nothing, so a flip there passed every check (PADDING_ONLY, Precast 2026 span fuzz 235); it must equal the source's tail or be zero
         sl = _slack_changed(b, bytes(ref))
         if sl: raise OutputUnreadable('the edited file has changed unused bytes after the end of stream %s; nothing was written' % sl)
+        if len(b) > 512 and len(ref) > 512 and b[:8] == ref[:8] and struct.unpack_from('<H', b, 30)[0] == 12 and (b[512:4096] != ref[512:4096] and any(b[512:4096])):      # c6x-rvtwrite 248: v4 header sector bytes 512..4095 are padding read by nothing (random flip at 1549 accepted); zero or equal to the source
+            raise OutputUnreadable('the edited file has changed header padding (bytes 512..4095); nothing was written')
         um = _unused_minifat_changed(b, bytes(ref))
         if um: raise OutputUnreadable('the edited file has a changed unused mini FAT entry (%s); nothing was written' % um)
         ud = _unused_dir_changed(b, bytes(ref))
