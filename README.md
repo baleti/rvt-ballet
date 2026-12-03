@@ -71,6 +71,8 @@ Single run per case, output compared with a clean lift of the same file in all c
 | LANG=C / LC_ALL=C (cron, systemd, containers): non-ASCII family and category names | synthetic (tests/test_locale_reexec.py) + 2017 lift | 1 + 1 | n/a | 2 (before the fix, writing any non-ASCII name failed; bin/rvt-extract now restarts itself in UTF-8 mode) | 0 |
 Limits: bit flips in the compressed family data itself are only covered by the older sweeps (items 28 to 41), the damage checker (rvt2text.damaged_members in the research tree) does not see the member size field, and nothing here covers real client projects.
 
+Full re-open of every stored lift (2026-12-03, oracle/rfacheck.py, Revit 2024 for 2017-2024, Revit 2026 for 2025-2026, one lane, open only): 2017-2023 364/364, 2024 276/276, 2025 276/276, 2026 276/276 written .rfa open with no OPENFAIL, run after the stored files were last regenerated (the 2026-10-24 sweeps in out/chk predate that). Autodesk sample projects only; no statement about older Revit versions opening the 4-byte-id lifts, or about client projects.
+
 ## Years x class (lifted / opens in Revit; Autodesk sample projects only, 2026-10-30, tools/yeartable.py)
 Projects: 2017-2023 = rst_basic_sample_project of that year (opened in Revit 2024, upgrade open); 2024, 2025, 2026 = Snowdon Towers Structural of that year (2024 checked in Revit 2024, 2025 and 2026 in Revit 2026). Classes: flat = no nested family; parent = family that contains nested families; depth2 = nested depth >= 2; standalone = copy of a family that exists only nested inside another.
 
