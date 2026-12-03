@@ -16,7 +16,10 @@ def drop_empty(buf):
         p = wlpart.Partition(s, hs=hs[0]); em = [i for i, m in enumerate(p.mem) if len(m['raw']) == 0]
         for i in reversed(em): p.drop_member(i)
         payload = p.rebuild()
-        if any(len(m['raw']) == 0 for m in wlpart.Partition(rvtw.Stream(s.build(payload)), hs=hs[0]).mem): raise ValueError('%s: empty member after drop' % name)
+        chk = wlpart.Partition(rvtw.Stream(s.build(payload)), hs=hs[0])
+        if any(len(m['raw']) == 0 for m in chk.mem): raise ValueError('%s: empty member after drop' % name)
+        if b''.join(bytes(m['raw']) for m in chk.mem) != b''.join(bytes(m['raw']) for m in wlpart.Partition(s, hs=hs[0]).mem): raise ValueError('%s: decoded content changed by the drop' % name)      # c2x-opusadds q93: dropping EMPTY members must not change one decoded byte
+        if chk.rebuild() != chk.st.payload[:len(chk.rebuild())] or len(chk.mem) != p.n: raise ValueError('%s: the output partition does not rebuild byte-exact (frames not self-consistent)' % name)      # same no-op self-check as the input
         payload = wledit._shrinkpad(payload, s, partition=True)      # same page layout rules as the proven writer (wledit.Editor.save)
         if len(payload) > s.full * rvtw.PAGE_PAYLOAD + getattr(s, 'cap_last', 0): payload += b'\0' * ((-len(payload)) % rvtw.PAGE_PAYLOAD)
         e.data = s.build(payload, keep_spare=False); done.append((name, em, p.n, hs[0]))
