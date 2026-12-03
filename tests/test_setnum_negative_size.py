@@ -13,7 +13,7 @@ def refused(o):
 def test_negative_size_refused():
     for p in ('Width on side 2', 'Thickness', 'Length', 'Unconnected Height'):
         assert refused({'op': 'set_num', 'eid': 407, 'param': p, 'value': -5.0}), p
-    for p, v in (('Height Offset From Level', -5.0), ('Base Offset', -1.0), ('Width on side 2', 5.0), ('Width on side 2', 0.0), ('Elevation', -3.0)):
+    for p, v in (('Height Offset From Level', -5.0), ('Base Offset', -1.0), ('Width on side 2', 5.0), ('Elevation', -3.0)):
         assert not refused({'op': 'set_num', 'eid': 407, 'param': p, 'value': v}), (p, v)
     print('PASS')
 
@@ -26,4 +26,12 @@ def test_negative_pid_only_refused():
     print('PASS pid')
 
 
-if __name__ == "__main__": test_negative_size_refused(); test_negative_pid_only_refused()
+
+
+def test_zero_size_refused():
+    assert refused({'op': 'set_num', 'eid': 407, 'param': 'Width on side 2', 'value': 0.0})
+    assert not refused({'op': 'set_num', 'eid': 407, 'param': 'Base Offset', 'value': 0.0})
+    print('PASS zero')
+
+
+if __name__ == "__main__": test_negative_size_refused(); test_negative_pid_only_refused(); test_zero_size_refused()
