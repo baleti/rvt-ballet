@@ -2452,7 +2452,7 @@ def _delete(ed, eid):
             if _sv == eid: raise EditError('viewport %d: its view %d still names it in DBView.m_sheetViewportElemId; deleting only the viewport would leave that reference dangling (not reproduced for a single viewport delete); nothing was changed' % (eid, _v))
             VP_UNPLACED.append(_v)
     if cls.startswith('DBView') and cls != 'DBViewType' and _is_sheet(ed, eid): cls = 'DBDrawing'      # c3x-rvtdel 134: a sheet (named by the Viewport.m_ownerDBViewId of its views) is gated as a sheet, not as the drafting view class it reads as
-    if cls == 'Level' and os.environ.get('RVTBALLET_DELETE_LEVEL_CASCADE') == '1': return _delete_level(ed, eid)      # c1x-opusmoves: Revit twin opm_lvldel26 cascade + survivor rules (opt-in until VM-judged)
+    if cls == 'Level' and os.environ.get('RVTBALLET_DELETE_LEVEL_CASCADE') == '1': _r = _delete_level(ed, eid); _path_net(ed, eid, _r); return _r      # c2x-opusmoves q118 net; c1x-opusmoves: Revit twin opm_lvldel26 cascade + survivor rules (opt-in until VM-judged)
     if cls in BUILTIN_TYPE_CLASSES and 0 < int(eid) < BUILTIN_TYPE_ID_MAX: raise EditError('element %d is a built-in %s (created with the document, id < %d): Revit itself refuses to delete it (Document.Delete: "ElementId cannot be deleted", CompoundCeilingType 567 Generic, j86); not deleted, nothing was changed' % (eid, cls, BUILTIN_TYPE_ID_MAX))
     if cls in REVIT_REFUSES_DELETE: raise EditError('element %d is a %s: Revit itself refuses to delete this element (Document.Delete: "One or more of the elementIds cannot be deleted"); not deleted, nothing was changed' % (eid, cls))
     if os.environ.get('RVTBALLET_DELETE_ANY') != '1' and cls not in DELETE_VM_VERIFIED:
@@ -2464,7 +2464,7 @@ def _delete(ed, eid):
         if fy != 2024 and os.environ.get('RVTBALLET_DELETE_YEAR_ANY') != '1' and not (fy == 2026 and cls in ('SWall', 'FamilyInstance', 'Floor', 'IndependentTag', 'RoomTag', 'TextNote')) and not (fy == 2025 and cls in ('SWall', 'FamilyInstance', 'IndependentTag', 'RoomTag', 'TextNote', 'AngularDim')): raise EditError('delete of a %s is not VM-verified on Revit %d files (verified: 2024; 2025 only SWall/FamilyInstance/IndependentTag/RoomTag/TextNote/AngularDim (HVAC 2025 RoomTag and TextNote, Structural 2025 AngularDim strict judge PASS; 6 column tags, Structural 2025 judge PASS), ledger PASS rows Snowdon Structural column/beam/wall and Facades window, Revit 2025 VM open clean + readback; 2026 only SWall/FamilyInstance/Floor/IndependentTag/RoomTag/TextNote (HVAC 2026 RoomTag and TextNote strict judge PASS)): refused, nothing changed' % (cls, fy))
     _delete_roombounding_refuse(ed, eid, cls)
     if cls not in DELETE_VM_VERIFIED and UNIQUE_CLASS.search(cls): raise EditError('element %d is a %s: a project-wide settings / tracker / table element that Revit expects to exist exactly once (deleting AllProjectRevisions made Revit show "Repair Missing Unique Elements"); not deleted' % (eid, cls))
-    if cls == 'RoomElem' and os.environ.get('RVTBALLET_DELETE_ROOM_CASCADE') == '1': return _delete_room(ed, eid)      # c3x-opusmoves: Revit's witnessed cascade (opt-in until the Revit VM verdict)
+    if cls == 'RoomElem' and os.environ.get('RVTBALLET_DELETE_ROOM_CASCADE') == '1': _r = _delete_room(ed, eid); _path_net(ed, eid, _r); return _r      # c2x-opusmoves q118 net; c3x-opusmoves: Revit's witnessed cascade (opt-in until the Revit VM verdict)
     if cls == 'RoomElem' and os.environ.get('RVTBALLET_DELETE_ROOM_TAGGED') != '1':
         # c1x-rvtdel item 114: after a room delete the room's RoomTag(s) and the LevelRoomPlan still hold its id (dangling, measured Structural 2024 room 583143: RoomTag 583144, LevelRoomPlan 582607); Revit's own cascade for tags is not verified, so tagged rooms are refused
         import rvt_xcache, re as _re
@@ -2519,7 +2519,7 @@ def _delete(ed, eid):
         # c4x-rvtmatrix item 81: a tag points at its host through RoomBoundingItem.m_linkInstOrHostId and is NOT in the host's deletion list, so owned_set/cascade never saw it. 2025 Structural column delete (606331) was accepted (gate 0 diffs) and left Tag 869338 dangling; Revit dropped the tag on open (readback 2 elements gone, not 1). Refuse while a tag still names the element.
         tg = [t for t in tags_hosting(ed, eid) if t not in getattr(ed, '_deleted_ids', ())]      # a tag deleted earlier in the same batch is not dangling
         if tg: raise EditError('element %d is the host of %d tag(s) (%s): deleting it would leave dangling tag references (Revit removes the tags itself on open, so the saved file would differ from what was requested); delete the tags first. Nothing was changed' % (eid, len(tg), ', '.join(map(str, tg[:5]))))
-    if cls == 'DimensionStyle' and ed.g.W == 8: return _delete_dimstyle(ed, eid)      # c7x-opusmoves queue 39: Revit's witnessed cascade (font + 3 categories + their GStyles, Family m_familyIds drop); refuses any other form
+    if cls == 'DimensionStyle' and ed.g.W == 8: _r = _delete_dimstyle(ed, eid); _path_net(ed, eid, _r); return _r      # c2x-opusmoves q118 net      # c7x-opusmoves queue 39: Revit's witnessed cascade (font + 3 categories + their GStyles, Family m_familyIds drop); refuses any other form
     if cls in IN_USE_GUARD_CLASSES:
         # a type/style that other elements still reference: Structural 2024 DimensionStyle 908160 is used by 12 dimensions, the old delete removed only its own record (1 id) and left 12 dangling type refs (escape). Revit refuses or cascades; we refuse.
         import re as _re
@@ -2653,7 +2653,7 @@ def _delete(ed, eid):
         return ids
     if cls == 'FamilyInstance' and os.environ.get('RVTBALLET_DELETE_TRACKED') == '1':
         _t = _delete_tracked_column(ed, eid)
-        if _t is not None: return _t
+        if _t is not None: _path_net(ed, eid, _t); return _t      # c2x-opusmoves q118 net
     ids = ed.owned_set(eid); ids = sorted(set(ids) | _orphan_followers(ed, ids))
     _wsh = _room_survivor_headers(ed, ids, eid) if (cls == 'SWall' and ed.g.W == 8 and os.environ.get('RVTBALLET_WALL_HDR_REWRITE', '1') == '1') else []      # c1x-rvtdel 176: wall 585072 (Structural 2024) VM probe 173: survivors that name the wall in header parent lists stay present when the lists drop the ids (Revit's own delete does the same); the save path declares them (HDR_DROPS)
     ed.delete(*ids)
