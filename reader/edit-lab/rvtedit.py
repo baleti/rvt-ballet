@@ -915,7 +915,7 @@ class Edit:
         try: _tr=self._tgen(target).e.trace(target)
         except Exception: raise SystemExit('REFUSED: no element with id %d to tag'%target)
         if str(_tr[2].get('class')) in ('IndependentTag','TextNote','Viewport') or str(_tr[2].get('class')).startswith('DBView'): raise SystemExit('REFUSED: target %d is an annotation/view, not a taggable model element'%target)
-        g=self.g; T=self._tgen(tid).template(tid); L={n:(o,e,v) for n,o,e,v in T['log']}; old=[int(x) for n,o,e,v in T['log'] if n=='RoomBoundingItem.m_linkInstOrHostId' for x in __import__('re').findall(r'\d+',str(v)) if int(x)<2**40][0]       # first tagged host (2024: TaggedElem.m_taggedId, 2026: ReferenceIdKey)
+        g=self.g; T=self._tgen(tid).template(tid); L={n:(o,e,v) for n,o,e,v in T['log']}; old=[int(x) for n,o,e,v in T['log'] if n=='RoomBoundingItem.m_linkInstOrHostId' for x in __import__('re').findall(r'\d+',str(v)) if int(x)<2**40 and int(x)!=(1<<8*self.g.W)-1][0]      # c2x-opusadds q91: skip the invalid-id sentinel; on 4-byte years -1 is 4294967295 < 2**40, was taken as the old target and EVERY -1 id of the tag (14 on rst_basic 2023) was rewritten to the new target: Revit 2023 silently dropped the tag (VM q90j/q90k)       # first tagged host (2024: TaggedElem.m_taggedId, 2026: ReferenceIdKey)
         nid=g.nextid; g.nextid+=1; m={tid:nid,old:target}
         hdr=bytes(genlib2.rep_many(T['hdr'],m,self.g.W)); rec=bytearray(genlib2.rep_many(T['rec'],m,self.g.W)); item=bytearray(genlib2.rep_many(T['item'],m,self.g.W)); rec[4:4+self.g.W]=nid.to_bytes(self.g.W,'little')
         o=L['TagOrientationCell.m_headLocation'][0]; x,y,z=struct.unpack_from('<3d',rec,o); struct.pack_into('<3d',rec,o,x+dx,y+dy,z)
