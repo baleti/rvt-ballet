@@ -54,15 +54,31 @@ def _geom_one(a):
         return eid, '|ERR ' + type(e).__name__
 
 
-def _cache_path(buf, flags):
+_STAMPS = {}
+
+
+def _code_stamp(reader_dir=None):
+    """changes whenever this module or a top-level reader module (rvt_xcache, rvt_geometry, rvt_params, ...) changes: a snapshot cached by older
+    code must not be compared with one made by newer code (c2x-opusmoves 2026-12-03: after the record_hashes fix the CACHED source snapshot kept
+    the old el:0 hash, so the gate kept refusing until the cache was bypassed; with a tightened check the mismatch could also go the other way)"""
+    reader_dir = reader_dir or os.environ.get('SAVEGATE_RVT_READER') or os.path.expanduser('~/rvt-research')
+    if reader_dir in _STAMPS: return _STAMPS[reader_dir]
+    h = hashlib.sha256()
+    for f in [os.path.abspath(__file__)] + sorted(os.path.join(reader_dir, n) for n in (os.listdir(reader_dir) if os.path.isdir(reader_dir) else []) if n.endswith('.py')):
+        try: h.update(os.path.basename(f).encode() + b':' + hashlib.sha256(open(f, 'rb').read()).digest())
+        except OSError: pass
+    _STAMPS[reader_dir] = h.hexdigest()[:12]; return _STAMPS[reader_dir]
+
+
+def _cache_path(buf, flags, reader_dir=None):
     base = env_dir('SAVEGATE_CACHE') or os.path.join(os.environ.get('XDG_CACHE_HOME', os.path.expanduser('~/.cache')), 'savegate')
-    return os.path.join(base, 'elsnap', hashlib.sha256(buf).hexdigest()[:32] + flags + '.json')
+    return os.path.join(base, 'elsnap', hashlib.sha256(buf).hexdigest()[:32] + flags + '-' + _code_stamp(reader_dir) + '.json')
 
 
 def elements(buf, reader_dir=None, with_geometry=True, with_params=True, with_records=True):
     """Snapshot of every element; results are cached on disk by the SHA-256 of the file (a second Save of the same source, or the
     source of a chain of saves, costs nothing), geometry runs in SAVEGATE_RVT_WORKERS fork workers (default min(4, cpus))."""
-    cp = _cache_path(buf, '%d%d%d' % (with_geometry, with_params, with_records))
+    cp = _cache_path(buf, '%d%d%d' % (with_geometry, with_params, with_records), reader_dir)
     try: return {int(k): v for k, v in json.load(open(cp)).items()}
     except (OSError, ValueError): pass
     out = _elements(buf, reader_dir, with_geometry, with_params, with_records)
@@ -73,6 +89,20 @@ def elements(buf, reader_dir=None, with_geometry=True, with_params=True, with_re
         for f in old[:-8]: os.remove(f)        # keep the 8 newest snapshots
     except OSError: pass
     return out
+
+
+def record_hashes(recs):
+    """per-element hash of every decoded record field, {eid: sha1}. Records keyed to element id 0 whose decode FAILED (complete False with an
+    error) are left out: they are not element records but misparsed fragments the decoder files under id 0 (Autodesk Precast Detailing CHS/CSY
+    templates 2025/2026: (0, 'AnalyticalPanel') 'set count 134218752 ... m_contourLoops', garbage phase/level ids) whose bytes shift when any
+    neighbouring record changes, so every delete there failed verify with ('changed', 'el:0') (c2x-opusmoves 2026-12-03). Measured: 0 failed
+    decodes on real elements (eid > 0) in the Construction 2024-2026, Precast CHS 2025 and Snowdon Structural 2024 samples. Failed decodes on
+    real elements, and complete eid-0 records, still count."""
+    acc = {}
+    for (eid, c), r in recs.items():
+        if eid == 0 and r.get('complete', True) is False and r.get('error'): continue
+        acc.setdefault(eid, []).append((c, hashlib.sha1(repr(r.get('fields')).encode()).hexdigest()))
+    return {eid: hashlib.sha1(repr(sorted(lst)).encode()).hexdigest() for eid, lst in acc.items()}
 
 
 def _geom_workers():
@@ -114,13 +144,11 @@ def _elements(buf, reader_dir=None, with_geometry=True, with_params=True, with_r
             out[eid] = str(cls) + geo.get(eid, '')
         if with_records:    # every decoded record field per element (text notes, tags and other classes without geometry or parameters)
             import rvt_xcache
-            x = rvt_xcache.get_x_ro(p); acc = {}
+            x = rvt_xcache.get_x_ro(p)
             MIRRORS[hashlib.sha256(buf).hexdigest()] = _mirror_from_recs(x['recs'])      # c4x-opusyears 221: same decode, no second pass
             while len(MIRRORS) > 8: MIRRORS.pop(next(iter(MIRRORS)))
-            for (eid, c), r in x['recs'].items():
-                acc.setdefault(eid, []).append((c, hashlib.sha1(repr(r.get('fields')).encode()).hexdigest()))
-            for eid, lst in acc.items():
-                if eid in out: out[eid] += '|R' + hashlib.sha1(repr(sorted(lst)).encode()).hexdigest()
+            for eid, h in record_hashes(x['recs']).items():
+                if eid in out: out[eid] += '|R' + h
         if with_params:     # parameter values (stored + derived) per element: a parameter-only edit must show up too
             import rvt_params
             pr = rvt_params.params(p)
