@@ -255,6 +255,22 @@ def mep_network(seed,path,new_ids,W,edited=()):
     gens.clear()
     if ok: return []
     return ['new %s %d but no existing MEPNetworkDataElem was rewritten (%d existing rows bumped): Revit registers every new duct/pipe in the document MEP network data'%(curves[0][1],curves[0][0],len(bumped))]
+def sentinel_wiped(seed,path,new_ids,W):
+    """c2x-opusadds 2026-12-03 q92 (edit-lab add_tag 2023 bug, rvt-research 2336981): a new record whose -1 id sentinels were all
+    rewritten to a real id is silently dropped by Revit (VM q90 at/at2: tag gone; fixed at3/at4 PASS). Rule from 78 judged cases
+    (q92 sweep incl. Revit witnesses): a new record with ZERO sentinels while every seed record of its class has >= 1 = ERROR.
+    'Fewer than the class minimum' is noise (Revit's own schedule/piping witnesses have fewer). Returns error strings."""
+    import collections, rvt_xcache
+    S='EID(%d)'%((1<<(8*W))-1)
+    R=rvt_xcache.get_x_ro(path)['recs']; base=rvt_xcache.get_x_ro(seed)['recs']
+    mins={}
+    for (e,cl),r in base.items():
+        n=str(r.get('fields')).count(S); mins[cl]=min(n,mins.get(cl,n))
+    out=[]
+    for (e,cl),r in R.items():
+        if int(e) in new_ids and mins.get(cl,0)>=1 and str(r.get('fields')).count(S)==0:
+            out.append('new %s %d has no -1 id sentinel but every seed %s has >= %d: its unset id slots were overwritten (Revit drops such records, VM q90)'%(cl,int(e),cl,mins[cl]))
+    return out
 def family_absorbed(path,new_ids,W):
     """c5x-opusdiag 2026-11-23 (Revit Duplicate twin + VM cases46): a NEW CategoryElem/GStyleElem/FontElem owned by a NEW type must be
     listed in the absorbed (id, index) set (ElementIdIndexPairSet) of that type's Family; Revit 2025 silently dropped a cascade
@@ -840,6 +856,10 @@ def main():
                     _mj=json.load(open(a.manifest)) if a.manifest else {}; _med=set(_mj.get('edited',[])) if isinstance(_mj,dict) else set()
                     for _m in mep_network(a.seed,a.file,set(new),Wd,_med): E(_m)
                 except Exception as _ex: W('MEP network check could not run (%s)'%str(_ex)[:80])
+                if a.seed and not os.environ.get('VCHECK_NO_SENTINEL'):
+                    try:
+                        for _m in sentinel_wiped(a.seed,a.file,set(new),Wd): E(_m)
+                    except Exception as _ex: W('sentinel check could not run (%s)'%str(_ex)[:80])
                 for _m in family_foreign_refs(a.file,sorted(new),set(hid),max(sh),Wd): E(_m)
                 try:
                     for _m in sheet_registry(a.seed,a.file,Wd): E(_m)
