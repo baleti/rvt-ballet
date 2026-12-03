@@ -16,8 +16,8 @@ from rvtballet import save, edit
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 ss = save.SaveSessions()
 p = T + '/m.rte'; shutil.copy(S, p); h0 = sha(p)
-d1 = ss.doc('A', p); n1, _ = edit.apply_full(d1.buf, [edit.validate_op({'op': 'move', 'eid': 301595, 'dx': 1.0})])
-save.save_overwrite(ss, 'A', p, new_bytes=n1, manifest={'modified': ['el:301595']}); h1 = sha(p)
+d1 = ss.doc('A', p); n1, _ = edit.apply_full(d1.buf, [edit.validate_op({'op': 'set_string', 'eid': 24, 'param': 'Comments', 'value': 'restore-damaged'})])
+save.save_overwrite(ss, 'A', p, new_bytes=n1, manifest={'modified': ['el:24']}); h1 = sha(p)
 bk = [b for b in save.backups(p) if sha(b['path']) == h0]; assert bk; bp = bk[0]['path']; good = open(bp, 'rb').read()
 for label, dmg in (('bitflip', lambda b: b[:len(b)//2] + bytes([b[len(b)//2] ^ 0x40]) + b[len(b)//2+1:]), ('truncated', lambda b: b[:len(b)-5000])):
     open(bp, 'wb').write(dmg(good))
