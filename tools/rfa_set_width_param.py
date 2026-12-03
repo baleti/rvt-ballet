@@ -46,6 +46,8 @@ def main(a):
         if pids and all(x < 0 for x in pids): raise SE.Refused('dimension %d is not labelled: nothing to edit' % did)
         if len(pids) != 1 or pids[0] < 0: raise SE.Refused('dimension %d carries %s labels (need exactly one family parameter)' % (did, pids))
         pid = pids[0]; refs = sorted(set(LP.field_ids(s, dlog, 'GeomRef.m_elemId')))
+        od = sorted(e for e in LP.owners(s, pid) - {did} if LP.cls(s, e) == 'LinearDimString')
+        if od: raise SE.Refused('parameter %d also labels dimension(s) %s: Revit drives them all, this edit would move one plane only' % (pid, od[:5]))
         if len(refs) != 2 or any(LP.cls(s, e) != 'RefPlane' for e in refs): raise SE.Refused('dimension references %s: need exactly two RefPlanes' % refs)
         ax = set()
         for e in refs:
