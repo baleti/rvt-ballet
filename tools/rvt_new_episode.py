@@ -54,7 +54,8 @@ def main(before, edited, out):
         raw = bytearray(raw); n = struct.unpack_from('<I', raw, 2)[0]; st['rows'] = n; st['new'] = st['chg'] = 0
         for k in range(n):
             o = 6 + RW * k; i = struct.unpack_from(IDF, raw, o)[0]
-            if i not in old: struct.pack_into('<3I', raw, o + 8, EP, EP, EP); st['new'] += 1
+            if i not in old:      # c2x-opusadds 12-03: keep a 0xffffffff third field (Revit's span-arrow marker; Revit's chained floor witness keeps it on the new row: (1061,1061,ffffffff))
+                c = struct.unpack_from('<I', raw, o + 16)[0]; struct.pack_into('<3I', raw, o + 8, EP, EP, c if c == 0xffffffff else EP); st['new'] += 1
             elif os.environ.get('EP_BUMP_F1_FROM') and struct.unpack_from('<I', raw, o + 12)[0] == int(os.environ['EP_BUMP_F1_FROM']) and bytes(raw[o:o+RW]) == old[i]:      # LAB c3x-opusdiag 11-28: Revit 2026 twin re-points f1 of every element of the renamed newest partition (1260 -> 1261, 2705 rows; f0/f2 kept)
                 struct.pack_into('<I', raw, o + 12, EP); st['chg'] += 1
             elif str(i) in os.environ.get('EP_TOUCH', '').split(','):      # experiment: rows Revit touched without a content diff in OUR edit (B := EP)
