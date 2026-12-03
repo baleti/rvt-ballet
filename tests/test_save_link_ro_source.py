@@ -1,6 +1,7 @@
 """c2x-rvtwrite: in-place SAVE! when the source path is a symlink, has a second hardlink, or is read-only (0444). Invariant: either a clean save (0 unexpected diffs, backup equals original, no .tmp/.part left, every path that names the file is the original or the full new file) or a refusal with every name still byte-identical to the original."""
 import atexit, shutil as _sh, tempfile as _tf
 import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: test exercises writer/gate mechanics, not the instance-bbox angle guard
+_o.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 _made = []
 _mkd0 = _tf.mkdtemp
 def _mkd(*a, **k):

@@ -1,5 +1,6 @@
 """regression: a rotate edit whose output is turned by the wrong angle, or only translated, must be refused by save._readback; the honest rotation passes."""
 import os, sys
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: test exercises writer/gate mechanics, not the instance-bbox angle guard
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
