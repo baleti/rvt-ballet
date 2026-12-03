@@ -937,12 +937,12 @@ def _set_link_load(ed, o):
     if b[ls[0][2]] not in (0, 1): raise EditError('element %d: unexpected load flag value %d: refused' % (o['eid'], b[ls[0][2]]))
     if b[ls[0][2]] == (1 if o['value'] else 0): raise EditError('link type %d is already %s: nothing to change (a no-op edit used to rewrite and re-compress the whole partition; refused, file untouched)' % (o['eid'], 'loaded' if o['value'] else 'unloaded'))
     ed._rec_edit(o['eid'], [(ls[0][2], 1, bytes([1 if o['value'] else 0]))])
-    if not o['value'] and fy == 2024: _stub_link_extents(ed, o['eid'])
+    if not o['value'] and fy in (2024, 2025, 2026): _stub_link_extents(ed, o['eid'])
 
 
 def _stub_link_extents(ed, eid):
-    """Revit 2024 unload (c6x-opusfams item 118, PATTERNS OPUS-FAMS 46): Revit replaces the link type's geometry-cache (zone) record, which holds the
-    link's extents, by a 2-byte stub (body 80 0e, stamp = Adler32 of the body, chain value kept, next record's chain value = 2). Flipping only the load flag
+    """Revit 2024/2025/2026 unload (c6x-opusfams items 118/120, PATTERNS OPUS-FAMS 46): Revit replaces the link type's geometry-cache (zone) record (a GElement
+    holding the link's extents) by a 2-byte SerializedDummy stub (body = its class tag, stamp = Adler32 of the body, chain value kept, next record's chain value = 2). Flipping only the load flag
     left the type reporting the linked model's stale bounding box (VM fresh-session probe); flag + stub: judge1 PASS, bbox null as in Revit's own file.
     The header is left alone (Revit also changes one u16 there; not needed: VM PASS without it). Any other zone shape: refused, nothing changed."""
     import struct as _st, zlib as _zl
@@ -952,9 +952,15 @@ def _stub_link_extents(ed, eid):
     if len(zs) != 1: raise EditError('link type %d has %d geometry cache records (measured: 1): link unload refused' % (eid, len(zs)))
     st, ln = zs[0]; z = bytes(g.bj[st:st + ln])
     if (len(z) != ln or ln < hs + 2 or _st.unpack_from('<I', z, 4 + W + 4)[0] != ln - hs or _st.unpack_from('<I', z, 4 + W)[0] != _zl.adler32(z[4 + W + 8:]) & 0xffffffff
-            or int.from_bytes(z[4:4 + W], 'little') != eid or z[hs:hs + 2] != b'\x3f\x08' or _st.unpack_from('<I', g.bj, st + ln)[0] != ln - hs):
+            or int.from_bytes(z[4:4 + W], 'little') != eid or _st.unpack_from('<I', g.bj, st + ln)[0] != ln - hs):
         raise EditError('link type %d: geometry cache record is not the witnessed layout: link unload refused' % eid)
-    body = b'\x80\x0e'; stub = z[:4 + W] + _st.pack('<II', _zl.adler32(body) & 0xffffffff, len(body)) + body
+    dec = g.e.m.dec; dec.log = []; dec.trace = True
+    try: r, _q = dec.record(g.bj, st, False)
+    except Exception as x: raise EditError('link type %d: geometry cache record does not decode (%s): link unload refused' % (eid, str(x)[:80]))
+    sd = [k for k, c in enumerate(dec.s.c) if c['name'] == 'SerializedDummy']
+    if r.get('class') != 'GElement' or not r.get('complete') or len(sd) != 1: raise EditError('link type %d: geometry cache record is %s (measured: a complete GElement; stub class SerializedDummy %d in the schema): link unload refused' % (eid, r.get('class'), len(sd)))
+    body = _st.pack('<H', sd[0] + 12);      # the stub is a SerializedDummy record (tag = class index + 12): 2024 0x0e80, 2025 0x0edd, 2026 0x0f2c in Revit's own unloads
+    stub = z[:4 + W] + _st.pack('<II', _zl.adler32(body) & 0xffffffff, len(body)) + body
     g.edits = getattr(g, 'edits', []) + [(st + ln + 0.25, lambda st=st, ln=ln, stub=stub: pt.replace(st, ln + 4, stub + _st.pack('<I', len(body))))]
 
 
