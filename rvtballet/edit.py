@@ -37,14 +37,14 @@ def _param_spec(op):
     return pid, None
 
 
-_BAD_CTRL = frozenset(map(chr, list(range(1, 9)) + [11, 12] + list(range(14, 32)) + [0x7f, 0xfffe, 0xffff]))
+_BAD_CTRL = frozenset(map(chr, list(range(1, 9)) + [11, 12] + list(range(14, 32)) + [0x7f, 0x2028, 0x2029, 0xfffe, 0xffff] + list(range(0xfdd0, 0xfdf0))))
 
 
 def _check_text(v):
     """NUL / length, and no characters beyond the BMP: a surrogate pair in a by-name string parameter was written without error and the gate accepted the output, but the element's parameter list then reads back truncated
     (13 of 26 parameters, edited one unreadable; c3x-rvtmatrix 2026-10-30, 2024 Construction template, rvtedit backend). Refused until the writer encoding is proven."""
     if '\0' in v or len(v) > 4096: raise EditError('value must not contain NUL and must be at most 4096 characters')
-    if any(ch in _BAD_CTRL for ch in v): raise EditError('control characters (other than tab, line feed, carriage return) and U+FFFE/U+FFFF are not supported in values: no Revit oracle verdict yet; nothing was changed')
+    if any(ch in _BAD_CTRL for ch in v): raise EditError('control characters (other than tab, line feed, carriage return), U+2028/U+2029 and Unicode noncharacters (U+FDD0..FDEF, U+FFFE/U+FFFF) are not supported in values: no Revit oracle verdict yet; nothing was changed')
     if any(0xD800 <= ord(ch) <= 0xDFFF for ch in v): raise EditError('unpaired surrogate characters cannot be encoded; nothing was changed')
     if any(ord(ch) > 0xFFFF for ch in v): raise EditError('characters outside the Basic Multilingual Plane (emoji, rare CJK) are not supported in values yet; nothing was changed')
 
