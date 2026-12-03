@@ -1231,6 +1231,18 @@ def _move_roombounding_refuse(ed, o, verb):
         raise EditError(str(e).replace('a bounding element is deleted', 'a bounding element is %s' % ('moved' if verb == 'move' else 'rotated')).replace('delete it in Revit', '%s it in Revit' % verb))
 
 
+def _rtf_set_text(rtf, text):
+    """pure: replace the one run of a plain RTF note; ValueError when it is not plain (more than one \\fsN run or paragraph) or the text is unchanged. \\par must not be followed by a letter (\\pard, \\pardirnatural are paragraph-reset words, not paragraph ends)."""
+    import re
+    P = rb'\\par(?![a-zA-Z])'
+    runs = re.findall(rb'\\fs\d+ ', rtf); npar = len(re.findall(P, rtf))
+    if len(runs) != 1 or npar != 1: raise ValueError('formatted or multi-run note (%d runs, %d paragraphs), only plain single-run notes are verified' % (len(runs), npar))
+    mt = re.search(rb'\\fs\d+ (.*?)' + P, rtf, re.S)
+    esc = ''.join('\\' + c if c in '\\{}' else (c if ord(c) < 128 else "\\'%02x" % ord(c.encode('cp1252'))) for c in text).encode('ascii')
+    if esc == mt.group(1): raise ValueError('the text is already that value')
+    return rtf[:mt.start(1)] + esc + rtf[mt.end(1):]
+
+
 def _set_text(ed, o):
     """TextNote text content: replace the single run of the saved RTF stream (RtfData.m_arrRtfStream, u32 length + bytes) in place, as the VM-verified lab prototype did (2024/2025/2026 HVAC, RTF 230 -> 279 B). Only plain notes (exactly one \\fsN run and one \\par) are accepted; widths and the outline are not touched (Revit re-lays the note out on open)."""
     import struct, re
@@ -1240,12 +1252,9 @@ def _set_text(ed, o):
     if len(f) != 1: raise EditError('element %d is not a TextNote with one RTF stream: set_text refused' % o['eid'])
     a, b = f[0][2], f[0][3]; B = _body(ed, o['eid'])
     if struct.unpack_from('<I', B, a)[0] != b - a - 4: raise EditError('element %d: RTF stream length prefix does not match its field: set_text refused' % o['eid'])
-    rtf = bytes(B[a + 4:b]); runs = re.findall(rb'\\fs\d+ (.*?)\\par', rtf, re.S)
-    if len(runs) != 1 or rtf.count(b'\\par') != 1: raise EditError('element %d: formatted or multi-run note (%d runs, %d paragraphs): set_text refused, only plain single-run notes are verified' % (o['eid'], len(runs), rtf.count(b'\\par')))
-    mt = re.search(rb'\\fs\d+ (.*?)\\par', rtf, re.S)
-    esc = ''.join('\\' + c if c in '\\{}' else (c if ord(c) < 128 else "\\'%02x" % ord(c.encode('cp1252'))) for c in o['value']).encode('ascii')
-    if esc == mt.group(1): raise EditError('element %d: the text is already that value' % o['eid'])
-    new = rtf[:mt.start(1)] + esc + rtf[mt.end(1):]
+    rtf = bytes(B[a + 4:b])
+    try: new = _rtf_set_text(rtf, o['value'])
+    except ValueError as x: raise EditError('element %d: %s: set_text refused' % (o['eid'], x))
     ed._rec_edit(o['eid'], [(a, b - a, struct.pack('<I', len(new)) + new)])
 
 
