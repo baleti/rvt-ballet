@@ -1,5 +1,7 @@
 """regression: a MOVE whose output displacement differs from the declared one (right element, parameters untouched, wrong place) must be refused by save._readback; the honest move passes. 2024 cols2 synthetic scene (write-lab); skip when absent."""
 import os, sys
+os.environ.setdefault('RVTBALLET_MOVE_ROOMMEMBER', '1')      # deliberate room/space refusal (q98): these tests exercise writer/readback mechanics on a room member
+os.environ.setdefault('RVTBALLET_MOVE_ROOMBOUNDING', '1')      # deliberate room-bounding refusal (research bypass): mechanics test
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
 F = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')
