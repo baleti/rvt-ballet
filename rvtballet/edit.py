@@ -936,8 +936,20 @@ def _set_link_load(ed, o):
     b = _body(ed, o['eid'])
     if b[ls[0][2]] not in (0, 1): raise EditError('element %d: unexpected load flag value %d: refused' % (o['eid'], b[ls[0][2]]))
     if b[ls[0][2]] == (1 if o['value'] else 0): raise EditError('link type %d is already %s: nothing to change (a no-op edit used to rewrite and re-compress the whole partition; refused, file untouched)' % (o['eid'], 'loaded' if o['value'] else 'unloaded'))
+    if o['value'] and _link_extents_stubbed(ed, o['eid']): raise EditError('link type %d was unloaded by Revit or by this tool (its extents cache is a stub): reloading it here would leave the link without extents (Revit 2025 VM: even Revit\'s Reload does not rebuild them then); reload it in Revit (Manage Links > Reload). Refused, nothing changed' % o['eid'])
     ed._rec_edit(o['eid'], [(ls[0][2], 1, bytes([1 if o['value'] else 0]))])
     if not o['value'] and fy in (2024, 2025, 2026): _stub_link_extents(ed, o['eid'])
+
+
+def _link_extents_stubbed(ed, eid):
+    """True when the link type's only geometry-cache record is the 2-byte SerializedDummy stub an unload leaves (see _stub_link_extents)"""
+    import struct as _st
+    g = ed.g; W = g.W; hs = 12 + W
+    try: zs = g.locate(eid)['zone']
+    except Exception: return False
+    if len(zs) != 1 or zs[0][1] != hs + 2: return False
+    sd = [k for k, c in enumerate(g.e.m.dec.s.c) if c['name'] == 'SerializedDummy']
+    return len(sd) == 1 and bytes(g.bj[zs[0][0] + hs:zs[0][0] + hs + 2]) == _st.pack('<H', sd[0] + 12)
 
 
 def _stub_link_extents(ed, eid):
@@ -949,6 +961,7 @@ def _stub_link_extents(ed, eid):
     g = ed.g; W = g.W; hs = 12 + W; pt = g.pt
     try: zs = g.locate(eid)['zone']
     except Exception as x: raise EditError('link type %d: geometry cache record not located (%s): link unload refused' % (eid, str(x)[:80]))
+    if not zs: return      # no extents cache: nothing stale to clear
     if len(zs) != 1: raise EditError('link type %d has %d geometry cache records (measured: 1): link unload refused' % (eid, len(zs)))
     st, ln = zs[0]; z = bytes(g.bj[st:st + ln])
     if (len(z) != ln or ln < hs + 2 or _st.unpack_from('<I', z, 4 + W + 4)[0] != ln - hs or _st.unpack_from('<I', z, 4 + W)[0] != _zl.adler32(z[4 + W + 8:]) & 0xffffffff
