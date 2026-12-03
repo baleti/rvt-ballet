@@ -1,5 +1,6 @@
 """c1x-rvtmove item 109: in-place move SAVE! when gate.json is corrupt (garbage, truncated, binary, wrong JSON type) or missing: must fail closed: must be refused, source byte-identical, no temp, no backup dir. Offline only, not a VM verdict."""
 import os, sys, tempfile, hashlib, shutil, json
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 T = tempfile.mkdtemp(dir=os.environ.get('TMPDIR'))
 os.environ.update(SAVEGATE_JOURNAL=T + '/j', SAVEGATE_CACHE=T + '/c', RVTBALLET_SNAPSHOT_CACHE=T + '/snap', RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ALLOW_OVERWRITE='1', SAVEGATE_GATE=T + '/gate.json')
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))

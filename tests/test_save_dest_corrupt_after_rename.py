@@ -1,5 +1,6 @@
 """The destination is corrupted between the atomic rename and the gate's final sha check (simulated via the atomic hook: bit flip / truncation after 'after_replace'): the save must raise (never report success), and the gate must restore the original bytes in place (hook fires once, so the restore itself is clean). Skips when the scene is unavailable."""
 import os, sys, tempfile, shutil, hashlib
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, HERE)
 RTE = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')
 if not os.path.exists(RTE): print('skipped (scene missing)'); sys.exit(0)

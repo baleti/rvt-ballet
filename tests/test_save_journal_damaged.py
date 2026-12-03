@@ -1,5 +1,6 @@
 """Journal files damaged (garbage bytes, truncated, binary, huge line, directory in place of the file) before an in-place save: the save either succeeds with a verified file or is refused with the original untouched, never a crash that leaves a temp or damaged file; RESTORE afterwards still returns the original bytes."""
 import os, sys, tempfile, shutil, hashlib, glob
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, HERE)
 RTE = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')
 if not os.path.exists(RTE): print('skipped (scene missing)'); sys.exit(0)

@@ -1,5 +1,6 @@
 """RESTORE killed (SIGKILL / SIGTERM) at several moments: the target is then the saved state or the original, never partial; if the target is still the saved state the ORIGINAL bytes must remain recoverable (target or a backup copy); which backup index holds them after a killed restore is reported, not asserted. Synthetic cols2 .rte; scratch under ~/c3x-tmp-c4x (skips without the sample)."""
 import os, sys, shutil, hashlib, subprocess, signal, time, tempfile
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 RTE = os.path.expanduser(os.environ.get('RESTORE_RTE') or '~/c2x-cols2.rte')      # RESTORE_RTE + RESTORE_OP (json op) run the same kill test on another year's template
 OP = os.environ.get('RESTORE_OP') or "{'op': 'move', 'eid': 301595, 'dx': 1.0}"

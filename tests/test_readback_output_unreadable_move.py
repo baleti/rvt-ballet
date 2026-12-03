@@ -1,6 +1,7 @@
 """fail-closed readback: when the OUTPUT cannot be read for the geometry/origin witness (full disk truncating a temp copy, reader error) a move/rotate must be refused, not silently unchecked
 (before the fix a reader exception on the output made both witnesses None and the check was skipped). Autodesk sample 2024 writer scene; offline."""
 import os, sys
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path[:0] = [os.path.expanduser('~/src/savegate'), HERE]
 from rvtballet import save, edit

@@ -2,6 +2,7 @@
 Invariants: the final file is byte-identical to exactly one of the two verified outputs (never a mix, never the original after a reported success), the loser either reports a refusal
 (conflict) or, if it also succeeded, the file is still one complete verified output; no temp leftovers; the original is recoverable from a backup. Offline only, not a VM verdict."""
 import os, sys, tempfile, hashlib, shutil, subprocess, json, time
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 _T = tempfile.mkdtemp(); HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, HERE)
 SRC = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')
 if not os.path.exists(SRC): print('skip: no scene'); sys.exit(0)

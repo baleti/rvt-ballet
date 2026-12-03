@@ -1,5 +1,6 @@
 """RESTORE when the volume is full (rootless tmpfs): after a successful in-place save the free space is filled, restore_backup must fail with an error or succeed, and the target must be byte-identical to the saved state or the original, never partial; no temp/part files left behind (the .savegate backup dir is by design)."""
 import os, sys, tempfile, shutil, subprocess
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 RTE = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')
 T = tempfile.mkdtemp()

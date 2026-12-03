@@ -1,5 +1,6 @@
 """Fresh load, then another program rewrites the file with the SAME size and the SAME mtime (also: mtime rounded to 2 s like FAT): the FIRST in-place save must refuse (content hash), leave that version untouched and write nothing."""
 import os, sys, tempfile, shutil, hashlib
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, HERE)
 RTE = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')
 if not os.path.exists(RTE): print('skipped (scene missing)'); sys.exit(0)

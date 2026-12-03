@@ -1,6 +1,7 @@
 """Interrupt/OSError injected at every step of an in-place overwrite of a REAL 2024 .rte (RVT adapter, edit applied): afterwards the file is exactly the old or exactly the new bytes
 (new one clean by the gate), no .sgtmp / lock left, and the next save succeeds. Real-file counterpart of savegate tests/test_crash_injection.py."""
 import os, sys, hashlib, shutil, tempfile
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); sys.path.insert(0, os.path.expanduser('~/src/savegate'))
 RTE = os.path.expanduser(os.environ.get('INJ_FILE', '~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')); EID = int(os.environ.get('INJ_EID', '301595')); EXCS = {'KeyboardInterrupt': KeyboardInterrupt, 'MemoryError': MemoryError, 'OSError': OSError}
 if not os.path.exists(RTE): print('skipped (scene missing)'); sys.exit(0)

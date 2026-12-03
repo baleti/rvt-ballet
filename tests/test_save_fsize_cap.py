@@ -1,5 +1,6 @@
 """File-size cap (RLIMIT_FSIZE, stand-in for a full disk) smaller than the output: in-place SAVE! must fail, original byte-identical, no debris; after lifting the cap SAVE! works. Original: In-place SAVE! + restore on odd file names (leading dash, newline, quote, $(), backtick, semicolon, leading dot, trailing space): saved bytes verified, backup restores the original byte-exact, no debris beside the file."""
 import os, sys, shutil, hashlib, tempfile
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 T = tempfile.mkdtemp(dir=os.path.expanduser('~'))
 os.environ['SAVEGATE_JOURNAL'] = T + '/j'; os.environ['SAVEGATE_CACHE'] = T + '/c'; os.environ['SAVEGATE_BACKUPS'] = 'cache'; os.environ['RVTBALLET_SNAPSHOT_CACHE'] = T + '/snap'; os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; os.environ['RVTBALLET_ALLOW_OVERWRITE'] = '1'
 open(T + '/gate.json', 'w').write('{"rvt": {"2024": "open"}}'); os.environ['SAVEGATE_GATE'] = T + '/gate.json'

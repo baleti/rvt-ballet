@@ -1,6 +1,7 @@
 """c1x-rvtmove item 102: two sessions load the SAME original; session A saves a move in place and finishes; session B (stale, loaded before A saved) then tries its own different move in place.
 B must be refused (stale load), the file must stay byte-identical to A's verified output, no temp left. Offline only, not a VM verdict."""
 import os, sys, tempfile, hashlib, shutil, json
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 T = tempfile.mkdtemp(dir=os.environ.get('TMPDIR'))
 os.environ.update(SAVEGATE_JOURNAL=T + '/j', SAVEGATE_CACHE=T + '/c', RVTBALLET_SNAPSHOT_CACHE=T + '/snap', RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ALLOW_OVERWRITE='1', SAVEGATE_GATE=T + '/gate.json')
 json.dump({'rvt': {str(y): 'open' for y in range(2015, 2030)}}, open(T + '/gate.json', 'w'))

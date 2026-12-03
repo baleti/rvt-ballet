@@ -1,5 +1,6 @@
 """Two clients POST /save on the SAME model at the same moment (synthetic 2024 .rte): no 5xx crash, at least one 200, the saved file re-parses, a backup byte-equal to the original exists, no temp left. Skips without the sample."""
 import os, sys, asyncio, tempfile, hashlib, shutil, json
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 os.environ.setdefault('RVTPLAT_MEM_GB', '9')
 _T = tempfile.mkdtemp(); os.environ['SAVEGATE_JOURNAL'] = _T + '/j'; os.environ['SAVEGATE_CACHE'] = _T + '/c'; os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
 os.environ.setdefault('RVTBALLET_EDITSTORE', _T + '/es'); os.environ['RVTBALLET_ALLOW_OVERWRITE'] = '1'; os.environ['RVTBALLET_ALLOW_LAYOUT_CHANGE'] = '1'

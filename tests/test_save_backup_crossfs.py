@@ -1,5 +1,6 @@
 """Backup folder (.savegate symlink) on a different filesystem than the model (model on /dev/shm tmpfs): in-place SAVE! + RESTORE must work and be byte-exact, no temp left on either fs."""
 import os, sys, shutil, hashlib, tempfile
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 T = tempfile.mkdtemp(dir=os.environ.get('TMPDIR'))
 if not os.path.isdir('/dev/shm') or os.stat('/dev/shm').st_dev == os.stat(T).st_dev: print('skip'); sys.exit(0)
 M = tempfile.mkdtemp(dir='/dev/shm')

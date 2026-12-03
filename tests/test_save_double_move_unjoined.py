@@ -1,5 +1,6 @@
 """# RVT_TEST_TIMEOUT=1800 (c5x-fam2020 item 90): +1 then -1 of the SAME unjoined column in one edit session must compose or be refused, never save a wrong value (replaces the joined-column premise of test_save_double_move, now refused by 483b07a). Synthetic scene."""
 import os, sys, asyncio, tempfile, hashlib, shutil, json, sqlite3
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 _T = tempfile.mkdtemp(); os.environ['SAVEGATE_JOURNAL'] = _T + '/j'; os.environ['SAVEGATE_CACHE'] = _T + '/c'; os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
 os.environ['RVTBALLET_ALLOW_OVERWRITE'] = '1'; os.environ['RVTBALLET_ENABLE_DELETE'] = '1'; json.dump({'rvt': {'2024': 'open'}}, open(_T + '/gate.json', 'w')); os.environ['SAVEGATE_GATE'] = _T + '/gate.json'
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, HERE)

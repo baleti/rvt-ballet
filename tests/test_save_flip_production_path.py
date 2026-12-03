@@ -1,5 +1,6 @@
 """Production-path flip probe (RVT, in place): record a real move through save.add_edit, let the writer produce its output, flip ONE byte of that output at N positions (spread over the file), then SAVE!. The production manifest (dirty_members + span rules) must refuse each flip and leave the source byte-identical. A flip that is ACCEPTED is printed as ESCAPE with its position and stream, and the test fails."""
 import os, sys, tempfile, shutil, hashlib, json, io
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 _T = tempfile.mkdtemp(); os.environ['SAVEGATE_JOURNAL'] = _T + '/j'; os.environ['SAVEGATE_CACHE'] = _T + '/c'; os.environ['SAVEGATE_BACKUPS'] = _T + '/bk'; os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'; os.environ['RVTBALLET_ALLOW_OVERWRITE'] = '1'
 json.dump({'rvt': {'2024': 'open'}}, open(_T + '/gate.json', 'w')); os.environ['SAVEGATE_GATE'] = _T + '/gate.json'
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))

@@ -1,5 +1,6 @@
 """c1x-rvtmove item 104: in-place move SAVE! when the source path has spaces, unicode and a very long (200 char) name: saved == verified output or cleanly refused with source intact; no temp left. Offline only, not a VM verdict."""
 import os, sys, tempfile, hashlib, shutil, json, time
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 T = tempfile.mkdtemp(dir=os.environ.get('TMPDIR'))
 os.environ.update(SAVEGATE_JOURNAL=T + '/j', SAVEGATE_CACHE=T + '/c', RVTBALLET_SNAPSHOT_CACHE=T + '/snap', RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ALLOW_OVERWRITE='1', SAVEGATE_GATE=T + '/gate.json')
 json.dump({'rvt': {str(y): 'open' for y in range(2015, 2030)}}, open(T + '/gate.json', 'w'))

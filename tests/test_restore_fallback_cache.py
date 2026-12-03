@@ -1,5 +1,6 @@
 """Backup folder beside the file is read-only (chmod 555 .savegate): the save falls back to the user cache location (SAVEGATE_CACHE) and completes; restore_backup then returns the ORIGINAL bytes from that fallback; nothing but src.rte/.savegate is left in the target dir. Synthetic cols2 .rte (skips without it)."""
 import os, sys, tempfile, shutil, subprocess
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 RTE = os.path.expanduser('~/c2x-cols2.rte')
 if not os.path.exists(RTE): print('skip'); sys.exit(0)
