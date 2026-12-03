@@ -75,6 +75,20 @@ def elements(buf, reader_dir=None, with_geometry=True, with_params=True, with_re
     return out
 
 
+def _geom_workers():
+    """fork workers for the geometry pass: SAVEGATE_RVT_WORKERS, default min(4, cpus). Under a finite RLIMIT_AS (the rvt-ballet verification worker caps
+    itself to the memory still free) the default is 1: every forked worker inherits the SAME cap, so 4 workers could take ~5x the budget computed for one
+    process, and the cgroup OOM killer then kills the saving process (SIGKILL, no clean refusal) instead of the worker failing with MemoryError
+    (c2x-opusadds 2026-12-03: set-string on a 28 MB Revit 2025 file under a 6 GB scope, killed in verify)."""
+    v = os.environ.get('SAVEGATE_RVT_WORKERS')
+    if v: return int(v)
+    try:
+        import resource
+        if resource.getrlimit(resource.RLIMIT_AS)[0] != resource.RLIM_INFINITY: return 1
+    except Exception: pass
+    return min(4, os.cpu_count() or 1)
+
+
 def _elements(buf, reader_dir=None, with_geometry=True, with_params=True, with_records=True):
     reader_dir = reader_dir or os.environ.get('SAVEGATE_RVT_READER') or os.path.expanduser('~/rvt-research')
     if reader_dir not in sys.path: sys.path.insert(0, reader_dir)
@@ -86,7 +100,7 @@ def _elements(buf, reader_dir=None, with_geometry=True, with_params=True, with_r
         out = {}
         geo = {}
         if with_geometry:
-            n = int(os.environ.get('SAVEGATE_RVT_WORKERS', min(4, os.cpu_count() or 1)))
+            n = _geom_workers()
             if n > 1 and len(idx) > 200 and hasattr(os, 'fork'):
                 import multiprocessing as mp
                 from concurrent.futures import ProcessPoolExecutor
