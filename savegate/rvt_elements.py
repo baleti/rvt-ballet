@@ -91,16 +91,19 @@ def elements(buf, reader_dir=None, with_geometry=True, with_params=True, with_re
     return out
 
 
+EID0_CLASS = 'ProjectPhase'
+
+
 def record_hashes(recs):
-    """per-element hash of every decoded record field, {eid: sha1}. Records keyed to element id 0 whose decode FAILED (complete False with an
-    error) are left out: they are not element records but misparsed fragments the decoder files under id 0 (Autodesk Precast Detailing CHS/CSY
-    templates 2025/2026: (0, 'AnalyticalPanel') 'set count 134218752 ... m_contourLoops', garbage phase/level ids) whose bytes shift when any
-    neighbouring record changes, so every delete there failed verify with ('changed', 'el:0') (c2x-opusmoves 2026-12-03). Measured: 0 failed
-    decodes on real elements (eid > 0) in the Construction 2024-2026, Precast CHS 2025 and Snowdon Structural 2024 samples. Failed decodes on
-    real elements, and complete eid-0 records, still count."""
+    """per-element hash of every decoded record field, {eid: sha1}. Element id 0 is Revit's 'New Construction' ProjectPhase (EH 0 = Phase in 64 of
+    64 Revit VM element dumps, every template/year/language); the decoder also files misparsed fragments under id 0 (Autodesk Precast Detailing
+    CHS/CSY 2025/2026: AnalyticalPanel with a failed decode, CurtainElement / AnalyticalModelFamilyInstance decoding 'complete' with garbage
+    level/phase ids) whose bytes shift when a neighbouring record changes, so every delete there failed verify with ('changed', 'el:0')
+    (c2x-opusmoves 2026-12-03). For id 0 only the ProjectPhase record counts. Every record of every other id still counts (measured: 0 failed
+    decodes on real elements in the Construction 2024-2026, Precast CHS 2025 and Snowdon Structural 2024 samples)."""
     acc = {}
     for (eid, c), r in recs.items():
-        if eid == 0 and r.get('complete', True) is False and r.get('error'): continue
+        if eid == 0 and c != EID0_CLASS: continue
         acc.setdefault(eid, []).append((c, hashlib.sha1(repr(r.get('fields')).encode()).hexdigest()))
     return {eid: hashlib.sha1(repr(sorted(lst)).encode()).hexdigest() for eid, lst in acc.items()}
 
@@ -147,13 +150,16 @@ def _elements(buf, reader_dir=None, with_geometry=True, with_params=True, with_r
             x = rvt_xcache.get_x_ro(p)
             MIRRORS[hashlib.sha256(buf).hexdigest()] = _mirror_from_recs(x['recs'])      # c4x-opusyears 221: same decode, no second pass
             while len(MIRRORS) > 8: MIRRORS.pop(next(iter(MIRRORS)))
-            for eid, h in record_hashes(x['recs']).items():
+            rh = record_hashes(x['recs'])
+            for eid, h in rh.items():
                 if eid in out: out[eid] += '|R' + h
         if with_params:     # parameter values (stored + derived) per element: a parameter-only edit must show up too
             import rvt_params
             pr = rvt_params.params(p)
             for eid, d in pr.items():
                 if eid in out: out[eid] += '|P' + hashlib.sha1(json.dumps(d, default=repr, sort_keys=True).encode()).hexdigest()
+        if 0 in out:    # id 0 = the New Construction phase; the index class, geometry and parameters the reader gives id 0 come from fragments (see record_hashes)
+            out[0] = EID0_CLASS + ('|R' + rh[0] if with_records and 0 in rh else '')
         return out
     finally:
         os.remove(p)
