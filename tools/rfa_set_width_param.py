@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """rfa_set_width_param.py IN.rfa OUT.rfa DIMENSION_ID VALUE : LAB/EXPERIMENT (c6x-opusfams 2026-12-03, item 116, PATTERNS OPUS-FAMS 43).
-Set a family length parameter through its WIDTH label: a labelled dimension between two VERTICAL reference planes where the driven (newer) plane
+Set a family length parameter through its WIDTH label: a labelled dimension between two VERTICAL reference planes (x normal: width, y normal: depth) where the driven (newer) plane
 carries no geometry and no other dimension (Revit 2024 twins wdp1 a->b / b->bc / a->c). Revit's patch: Family parameter value, the family's
 VarSketch guess caches (label-tool rule), the driven plane's origin x, and the dimension's point / value / midpoint copies. Refused: any other
 shape (offset base plane, a plane referenced by another dimension or alignment: Revit moves the chain, twin wdp2), other years. Writes OUT only."""
@@ -9,13 +9,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))));
 from rvtballet import segedit as SE
 import rfa_set_label_param as LP, rfa_set_extrusion_end as EXT, rfa_set_driving_param as DP
 YEARS = {'2024'}
-PLANE_X = {('Plane.m_origin', 0): 2}
-DIM_X = {('Dimension.m_refPnts', 28): 1, ('WitnessRefInfo.m_oldRefSegEnds', 0): 1, ('WitnessRefInfo.m_oldRefSegEnds', 24): 1}
-DIM_VAL = {('DimSegInfo.m_lockedValue', 0): 1, ('DimSegValue.m_value', 0): 1}
-DIM_MID = {('DimSegInfo.m_origin', 0): 1}
-def same_ok(fo):      # copies of the value Revit leaves alone: y/z components of 24-byte points (offset % 24 != 0) and reference lengths
-    f, o = fo; return f == 'WitnessRefInfo.m_refLength' or (f in ('Plane.m_origin', 'Dimension.m_refPnts', 'WitnessRefInfo.m_oldRefSegEnds', 'DimSegInfo.m_origin', 'Dimension.m_oldOrigin', 'GLine.m_origin') and (o - (4 if f == 'Dimension.m_refPnts' else 0)) % 24 != 0)
-def slots(s, i, q, log, value, want, name):
+# slot maps per plane normal axis a (0 = x normal: width twins wdp1; 1 = y normal: depth twins wdy1): the axis component sits at +8a in each 24-byte point
+def maps(a):
+    return ({('Plane.m_origin', 8 * a): 2},
+            {('Dimension.m_refPnts', 28 + 8 * a): 1, ('WitnessRefInfo.m_oldRefSegEnds', 8 * a): 1, ('WitnessRefInfo.m_oldRefSegEnds', 24 + 8 * a): 1},
+            {('DimSegInfo.m_lockedValue', 0): 1, ('DimSegValue.m_value', 0): 1},
+            {('DimSegInfo.m_origin', 8 * a): 1})
+def same_ok(fo, a):      # copies of the value Revit leaves alone: off-axis components of 24-byte points and reference lengths
+    f, o = fo; return f == 'WitnessRefInfo.m_refLength' or (f in ('Plane.m_origin', 'Plane.m_xVec', 'Dimension.m_refPnts', 'WitnessRefInfo.m_oldRefSegEnds', 'DimSegInfo.m_origin', 'Dimension.m_oldOrigin', 'GLine.m_origin') and (o - (4 if f == 'Dimension.m_refPnts' else 0)) % 24 != 8 * a)
+def slots(s, i, q, log, value, want, name, a):
     rec = s.J.get(i, q - i); hit = {}; other = []
     for k in range(len(rec) - 7):
         if not abs(struct.unpack_from('<d', rec, k)[0] - value) < LP.TOL: continue
@@ -24,11 +26,11 @@ def slots(s, i, q, log, value, want, name):
         else: other.append((k, fo))
     got = {fo: len(v) for fo, v in hit.items()}
     if got != want: raise SE.Refused('%s: value %r at %s, measured layout %s' % (name, value, got, want))
-    bad = [x for x in other if not same_ok(x[1])]
+    bad = [x for x in other if not same_ok(x[1], a)]
     if bad: raise SE.Refused('%s holds %r outside the measured fields: %s' % (name, value, bad[:4]))
     return sorted(k for v in hit.values() for k in v)
-def xs(s, e):
-    i, r, log, q = s.trace(e); return [struct.unpack('<d', s.J.get(l[2], 8))[0] for l in log if l[1] == 'Plane.m_origin' and l[3] - l[2] == 24]
+def xs(s, e, a):
+    i, r, log, q = s.trace(e); return [struct.unpack('<d', s.J.get(l[2] + 8 * a, 8))[0] for l in log if l[1] == 'Plane.m_origin' and l[3] - l[2] == 24]
 def main(a):
     try: src, dst, did, new = a[0], a[1], int(a[2]), float(a[3])
     except (ValueError, IndexError) as e: print('refused: bad arguments (%s)' % e); return 2
@@ -45,14 +47,19 @@ def main(a):
         if len(pids) != 1 or pids[0] < 0: raise SE.Refused('dimension %d carries %s labels (need exactly one family parameter)' % (did, pids))
         pid = pids[0]; refs = sorted(set(LP.field_ids(s, dlog, 'GeomRef.m_elemId')))
         if len(refs) != 2 or any(LP.cls(s, e) != 'RefPlane' for e in refs): raise SE.Refused('dimension references %s: need exactly two RefPlanes' % refs)
+        ax = set()
         for e in refs:
             g = LP.plane_geo(s, e)
-            if g is None or abs(abs(g[0][0]) - 1) > LP.TOL: raise SE.Refused('plane %d is not vertical with an x normal (measured shape only)' % e)
-        B, P = refs; xb, xp = xs(s, B), xs(s, P)
+            k = [j for j in (0, 1) if g is not None and abs(abs(g[0][j]) - 1) <= LP.TOL]
+            if len(k) != 1: raise SE.Refused('plane %d is not vertical with an x or y normal (measured shapes only)' % e)
+            ax.add(k[0])
+        if len(ax) != 1: raise SE.Refused('the two planes have different normals')
+        a = ax.pop(); PLANE_X, DIM_X, DIM_VAL, DIM_MID = maps(a)
+        B, P = refs; xb, xp = xs(s, B, a), xs(s, P, a)
         if len(set(xb)) != 1 or len(set(xp)) != 1: raise SE.Refused('plane origin copies disagree: %s %s' % (xb, xp))
         xb, xp = xb[0], xp[0]
-        if xb != 0: raise SE.Refused('base plane %d at x=%r: offset base not measured' % (B, xb))
-        if not xp > LP.TOL: raise SE.Refused('driven plane %d is not on the +x side of the base' % P)
+        if xb != 0: raise SE.Refused('base plane %d at %r on its axis: offset base not measured' % (B, xb))
+        if not xp > LP.TOL: raise SE.Refused('driven plane %d is not on the positive side of the base' % P)
         own = LP.owners(s, P) - {did}
         if {LP.cls(s, e) for e in own} - {'Family'}: raise SE.Refused('driven plane %d is also referenced by %s: Revit moves dependent planes (twin wdp2), not reproduced' % (P, sorted((e, LP.cls(s, e)) for e in own)))
         old = xp
@@ -65,10 +72,10 @@ def main(a):
         fid, (hits, mirror) = cand[0]; fi, fr, flog, fq = s.trace(fid); frec = s.J.get(fi, fq - fi)
         if any(abs(struct.unpack_from('<d', frec, k)[0] - old) > 1e-12 for k in hits): raise SE.Refused('label value differs from the plane distance %r' % old)
         pi, pr, plog, pq = s.trace(P)
-        ps = slots(s, pi, pq, plog, old, PLANE_X, 'plane')
+        ps = slots(s, pi, pq, plog, old, PLANE_X, 'plane', a)
         # the value copies and the point copies hold the same number when the base is at 0: one scan, split by field
-        allk = slots(s, di, dq, dlog, old, {**DIM_X, **DIM_VAL}, 'dimension')
-        dm = slots(s, di, dq, dlog, old / 2, DIM_MID, 'dimension midpoint')
+        allk = slots(s, di, dq, dlog, old, {**DIM_X, **DIM_VAL}, 'dimension', a)
+        dm = slots(s, di, dq, dlog, old / 2, DIM_MID, 'dimension midpoint', a)
         sk = LP.sketch_edits(s, fid)
         s._modify(fi, fq, fr, [(fi + k, 8, struct.pack('<d', new)) for k in sorted({*hits, *mirror})], 'width parameter value')
         s._modify(pi, pq, pr, [(pi + k, 8, struct.pack('<d', new)) for k in ps], 'plane x')

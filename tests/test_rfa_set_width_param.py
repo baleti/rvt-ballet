@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """tools/rfa_set_width_param.py (lab, item 116): on Revit 2024 synthetic fixtures (twins made in the offline Revit VM, ~/scratch-c6xof/wd):
-bare driven plane b -> bc is record-equal to Revit's own edit; first edit without a guess cache, and a plane with a second dimension (chain, wdp2), refused."""
+bare driven plane b -> bc (width x-normal, depth y-normal) is record-equal to Revit's own edit; first edit without a guess cache, and a plane with a second dimension (chain, wdp2), refused."""
 import os, sys, io, contextlib, tempfile
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [R, os.path.join(R, 'tools')]
 D = os.path.expanduser('~/scratch-c6xof/wd/')
@@ -13,6 +13,9 @@ def run(src, dim, v):
     return rc, out, buf.getvalue()
 rc, out, msg = run(D + 'wdp12024_b.rfa', '2916', '2.2'); ok = rc == 0 and TC.compare(out, D + 'wdp12024_bc.rfa') == []
 print('PASS' if ok else 'FAIL', 'bare plane b -> bc equal to Revit twin', msg.strip()[-80:]); fails += not ok
+if os.path.exists(D + 'wdy12024_b.rfa'):
+    rc, out, msg = run(D + 'wdy12024_b.rfa', '2916', '2.2'); ok = rc == 0 and TC.compare(out, D + 'wdy12024_bc.rfa') == []
+    print('PASS' if ok else 'FAIL', 'depth (y-normal) plane b -> bc equal to Revit twin', msg.strip()[-60:]); fails += not ok
 rc, out, msg = run(D + 'wdp12024_a.rfa', '2916', '4.0'); ok = rc == 2 and not os.path.exists(out) and 'guess cache' in msg
 print('PASS' if ok else 'FAIL', 'first edit without a guess cache refused'); fails += not ok
 rc, out, msg = run(D + 'wdp22024_b.rfa', '2916', '2.2'); ok = rc == 2 and not os.path.exists(out) and 'moves dependent planes' in msg
