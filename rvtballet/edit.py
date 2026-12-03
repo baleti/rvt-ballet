@@ -1549,7 +1549,10 @@ def _move_group(ed, o):
 
 def _rvtedit_pass(a, b, ops):
     import rvtedit
-    ed = rvtedit.Edit(a); deleted = []; ed._deleted_ids = deleted; ed._batch_ops = list(ops)      # c4x-opusyears 139: guards that must see the whole batch (type users)
+    ed = rvtedit.Edit(a); deleted = []; ed._deleted_ids = deleted; ed._batch_ops = list(ops)
+    ed._rewritten = set(); _rx = ed.g.replace_existing      # c2x-opusmoves q115: remember rewritten survivors for the dangling net (_rewritten)
+    def _rx_rec(tid, *a_, **k_): ed._rewritten.add(int(tid)); return _rx(tid, *a_, **k_)
+    ed.g.replace_existing = _rx_rec      # c4x-opusyears 139: guards that must see the whole batch (type users)
     _check_batch_names(ops)
     _inplace_refuse(ed, ops)
     for o in ops:
@@ -2551,8 +2554,9 @@ def _delete(ed, eid):
             return d0(*(list(ids) + _f))      # no cache once records change
         _extra = []
         ed.g.e.trace = tr; ed.delete = dele
-        try: _r = list(ed.delete_floor(eid)); return sorted(set(_r) | set(_extra))
+        try: _r = list(ed.delete_floor(eid))
         finally: ed.g.e.trace = tr0; ed.delete = d0
+        _r = sorted(set(_r) | set(_extra)); _path_net(ed, eid, _r); return _r      # c2x-opusmoves q115: the floor path skipped the net
     if cls.startswith('DBView') and cls not in ('DBViewType',) and _is_sheet(ed, eid): cls = 'DBDrawing'      # c1x-rvtdel 132: a sheet can read as DBViewDrafting; it is a sheet when some Viewport names it in m_dbDrawingId or m_ownerDBViewId
     if cls.startswith('DBView') and cls not in ('DBViewType',):
         if any(l[1] == 'DBView.m_isTemplate' and str(l[4]).strip() in ('1', 'True') for l in ed.g.e.trace(eid)[3]):      # Structural 2024 template 780021 was deleted (2 ids) while dozens of views carry DBView.m_viewTemplateId = 780021: dangling template refs (escape)
@@ -2562,7 +2566,8 @@ def _delete(ed, eid):
         if _sv is not None and not _noid(_sv):
             raise EditError('element %d is a view placed on a sheet (viewport %d): Revit removes the viewport with it and this editor does not reproduce that; nothing was changed' % (eid, _sv))
         _dv = list(ed.delete_view(eid)); _dangling_net(ed, eid, _dv); return _dv
-    if cls == 'ViewSheet': return list(ed.delete_sheet(eid) or [eid])
+    if cls == 'ViewSheet':
+        _r = list(ed.delete_sheet(eid) or [eid]); _path_net(ed, eid, _r); return _r      # c2x-opusmoves q115
     if cls == 'ProfileRoof':      # c1x-rvtdel item 127: the generic path kept the roof's VarSketch as an orphan; the floor cascade (sketch + curves + plane named in the deletion list) removes it
         import re as _re
         g = ed.g; cl = lambda x: g.e.trace(x)[2]['class']; out = {int(eid)}
@@ -2575,7 +2580,16 @@ def _delete(ed, eid):
             n = todo.pop()
             for y in ed.dependents(n):
                 if y not in out and cl(y) in ('VarSketch', 'CurveElem', 'SketchPlane'): out.add(y); todo.append(y)
-        ids = sorted(out); ed.delete(*ids); return ids
+        if os.environ.get('RVTBALLET_ROOF_DEL_FOLLOWERS', '1') == '1':      # c2x-opusmoves q117: Revit twin c2rfdel24 (Construction 2024 + roof 301556) removed our 7 ids + the 10 sketch
+            import re as _re4, rvt_xcache as _xc4      # LinearDimStrings (m_groupId = the roof's VarSketch) + Curtain Panels FI 301572 (m_hostId = the roof), changed 0 survivors
+            sk = {x for x in out if cl(x) == 'VarSketch'}; _fl = set()
+            for k4, r4 in _xc4.get_x(ed.src)['recs'].items():
+                i4, f4 = int(k4[0]), str(r4.get('fields'))
+                if i4 in out: continue
+                if k4[1] == 'LinearDimString' and {int(x) for x in _re4.findall(r"'m_groupId': EID\((\d+)\)", f4)} & sk: _fl.add(i4)
+                elif k4[1] == 'FamilyInstance' and {int(x) for x in _re4.findall(r"'m_hostId': EID\((\d+)\)", f4)} == {int(eid)}: _fl.add(i4)
+            out |= _fl
+        ids = sorted(out); ed.delete(*ids); _path_net(ed, eid, ids); return ids      # c2x-opusmoves q115
     if cls == 'DBDrawing':      # c1x-rvtdel items 122/130/131: Revit-made Delete of a sheet removes the cascade WITHOUT InitialViewSettings and the sheets tracker, un-places the views of its viewports (DBView.m_sheetViewportElemId -> -1) and nulls InitialViewSettings.m_initialViewId when it named the sheet
         import re as _re, struct as _st
         cl = lambda x: ed.g.e.trace(x)[2]['class']
@@ -2635,6 +2649,7 @@ def _delete(ed, eid):
         VP_UNPLACED.extend(int(v) for v in un if int(v) not in VP_UNPLACED)      # c7x-opusmoves: the save path declares the un-placed views only when their readout change is exactly the sheet readouts going empty (save._sheet_unplace_only), as for a single viewport delete
         for i in ivs: ed.set_field(i, 'InitialViewSettings.m_initialViewId', b'\xff' * 8, '8s')
         ROOM_HOLDERS.extend(int(i) for i in ivs if int(i) not in ROOM_HOLDERS)      # c7x-opusmoves: declared modified (Structural 2024 921485 product save: InitialViewSettings 246117 was an undeclared change; Revit's twin changes it the same way)
+        _path_net(ed, eid, ids)      # c2x-opusmoves q115: the sheet path skipped the net (its own rewritten survivors excluded)
         return ids
     if cls == 'FamilyInstance' and os.environ.get('RVTBALLET_DELETE_TRACKED') == '1':
         _t = _delete_tracked_column(ed, eid)
@@ -2806,11 +2821,25 @@ def _attach_net(ed, eid, ids):
     bad = [int(k[0]) for k, r in _xc3.get_x(ed.src)['recs'].items() if int(k[0]) not in gone and gone & set(int(x) for x in pt.findall(str(r.get('fields'))))]
     if bad: raise EditError('element %d: %d surviving element(s) (%s) are attached to an element of its delete set (ColumnAttachment m_targetId); Revit detaches them and rewrites their attachment cell, this editor does not; nothing was changed' % (eid, len(bad), bad[:6]))
 
-def _dangling_net(ed, eid, ids):
+def _rewritten(ed):
+    """c2x-opusmoves q115: records this apply rewrote (Editor.modify pending + Generator.replace_existing): their SOURCE fields are stale,
+    so the dangling net skips them (the path that rewrote them is responsible for what they now name)."""
+    return set(int(x) for x in getattr(ed, 'pending', {})) | set(getattr(ed, '_rewritten', ()))
+
+
+def _path_net(ed, eid, ids):
+    """c2x-opusmoves q115 (ESCAPE): the floor / footprint-roof / sheet delete paths returned without a dangling net. Autodesk 2024
+    Construction template + Revit-made roof (twin c2colC24): roof 301556 delete was ACCEPTED leaving 30 references in 11 survivors (10 sketch
+    LinearDimStrings naming the VarSketch/curves, a Curtain Panels instance with m_hostId = the roof). Column attachments first (specific
+    message), then the generic net without the survivors this path rewrote itself."""
+    _attach_net(ed, eid, ids); _dangling_net(ed, eid, ids, skip=_rewritten(ed))
+
+
+def _dangling_net(ed, eid, ids, skip=()):
     """c6x-rvtwrite item 170 (ESCAPE): Site 2024 DBViewPlan 32 was accepted as 15 ids while ExtentElem 32241/1241705 and SunAnnotationElem 153047/1241707 still named removed ids (raw-dangling 4, tools/rvt_dangling_raw.py). Generic net for the view and owned_set paths: refuse when a surviving record's fields name any id of the delete set (raised after the in-memory delete; apply_full discards the session on EditError, nothing is written)."""
     import re as _re2, rvt_xcache as _xc2
     gone = set(int(x) for x in ids) | set(getattr(ed, '_deleted_ids', ())); pt = _re2.compile(r'EID\((\d+)\)')
-    bad = [int(k2[0]) for k2, r2 in _xc2.get_x(ed.src)['recs'].items() if int(k2[0]) not in gone and gone & set(int(x) for x in pt.findall(str(r2.get('fields'))))]
+    bad = [int(k2[0]) for k2, r2 in _xc2.get_x(ed.src)['recs'].items() if int(k2[0]) not in gone and int(k2[0]) not in skip and gone & set(int(x) for x in pt.findall(str(r2.get('fields'))))]
     if bad: raise EditError('element %d: %d surviving record(s) (%s) still name elements of its delete set; Revit would cascade or rewrite them and this editor does not reproduce that; nothing was changed' % (eid, len(bad), bad[:5]))
 
 
