@@ -1380,6 +1380,23 @@ class RvtAdapter:
             if A is None: continue
             A, canon_a = A
             try: B = recs(sb[k])
+    def _empty_members(self, bufs):
+        """c2x-opusadds 2026-12-03 q67: a partition member that inflates to 0 bytes is CorruptModel in Revit 2025 (VM c2x-q62j: delete of a
+        writer-added floor emptied its member). 0 empty members in 103493 members of the local corpus (q70). Rule, independent of what the
+        writer declares: a changed partition may not have more empty members than the source has."""
+        try:
+            import cfb, rvtw, wlpart
+            sa, sb = (cfb.CFB(x).streams() for x in bufs); bad = []
+            for k in sb:
+                if not k.startswith('Partitions/') or (k in sa and sa[k].data == sb[k].data): continue
+                try:
+                    eb = [i for i, m in enumerate(wlpart.Partition(rvtw.Stream(sb[k].data)).mem) if not len(m['raw'])]
+                    if not eb: continue
+                    ea = sum(1 for m in wlpart.Partition(rvtw.Stream(sa[k].data)).mem if not len(m['raw'])) if k in sa else 0
+                except Exception: continue      # unparseable partitions are refused by the member/CRC rules
+                if len(eb) > ea: bad.append(('empty_member', '%s member(s) %s inflate to 0 bytes (source has %d empty): Revit refuses such files (VM CorruptModel)' % (k, eb[:6], ea)))
+            return bad
+        except ImportError: return []
             except Exception as ex: B = None; _why = type(ex).__name__
             if B is not None:
                 B, canon_b = B
@@ -1593,6 +1610,7 @@ class RvtAdapter:
                 for j, (g, m) in enumerate(zip(GB, B.mem)):      # universal in the sources probed (403 of 403, 1010 of 1010 frames): the frame after member j holds, at +2, the member's compressed length + 8
                     if len(g) >= 6 and _st.unpack_from('<I', g, 2)[0] != m['end'] - m['pos'] + 8: bad.append(('dirty_members', '%s frame after member %d: size field is not member length + 8' % (k, j)))
                 if len(GA) != len(GB): bad.append(('dirty_members', '%s frame count %d -> %d' % (k, len(GA), len(GB))))
+        if len(bufs) == 2 and os.environ.get('SAVEGATE_RVT_EMPTY_MEMBER', '1') != '0': pre = pre + self._empty_members(bufs)
                 if bytes(A.tail) != bytes(B.tail) and not want: bad.append(('dirty_members', '%s tail differs with no declared member' % k))
                 if bytes(A.hdr) != bytes(B.hdr):
                     HM = set(range(14, 18)) | (set(range(24, 36)) if 0 in want else set())
