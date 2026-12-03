@@ -325,7 +325,7 @@ class Builder:
                     if q is not None and q['class'] in EXTRA and e not in pd.standard and e not in own and (k < len(oR) or q['class'] in IMG): extra.add(e)
         shared = set(pd.standard) | pd.close(deps | extra, TARGET | EXTRA if extra else None)
         if os.environ.get('RVTX_DBG_DEPS'): print('DEPS', len(oR), 'nestrecs', len(nest_recs), 'deps', len(deps), 'shared', len(shared), 'has', {w: (w in deps, w in shared, w in own, w in nest_own) for w in (486487, 77923, 754284, 152314)}, flush=True)
-        nest_ids = [i for kn_, _ in self.nested_docs(kdoc) for i, _b in pd.docs[kn_]['H'] if i != NEG]
+        nest_ids = [i for kn_, _ in self.nested_docs(kdoc) for i, _b in pd.docs[kn_]['H'] if i != NEG and i != (1 << (8 * self.W)) - 1]      # the terminator of a 4-byte-id document is 0xFFFFFFFF, not NEG: it used to leak into the max and put the new AssemblyCodeTable at 2**32, written as id 0
         mx = max([pd.max_id] + nest_ids)      # Revit allocates the new KeynoteTable/AssemblyCodeTable ids above the nested documents' ids too
         kn, ac = mx + 1, mx + 2
         if self.nested_docs(kdoc) and pd.kn_proj is not None and os.environ.get('RVTX_KEEPKN', '1') != '0': kn, ac = pd.kn_proj, mx + 1      # Revit keeps the project's KeynoteTable id when nested families exist (their records reference it), the AssemblyCodeTable is new
