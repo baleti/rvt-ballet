@@ -97,8 +97,8 @@ Full SaveAs check, lifted rfa (2026-12-03, Autodesk samples, Revit year in the l
 | 2022 | 52 of 52 | 52 | 52 | 52 | 2024 |
 | 2023 | 52 of 52 | 52 | 52 | 52 | 2024 |
 | 2024 | 276 of 276 | 276 | 272 (4 Rebar Couplers refused by Revit itself) | 276 | 2024 |
-| 2025 | 92 of 276 | 92 | 92 | 92 | 2026 |
-| 2026 | 92 of 276 | 92 | 92 | 92 | 2026 |
+| 2025 | 276 of 276 | 276 | 272 (same 4 Rebar Couplers) | 276 | 2026 |
+| 2026 | 276 of 276 | 276 | 272 (same 4 Rebar Couplers) | 276 | 2026 |
 
 All seven 4-byte years 2017-2023 are now fully resaved (364 of 364). This table does not compare type values after resave except where stated; it is a no-failure count, not an identity proof.
 
