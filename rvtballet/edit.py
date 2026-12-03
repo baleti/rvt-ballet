@@ -347,6 +347,22 @@ def _full_decode_on():
     return _D, st
 
 
+def _drop_empty_members(out, d):
+    """LAB opt-in (RVTBALLET_DROP_EMPTY_MEMBERS=1, c2x-opusadds q78): a delete whose element filled partition members of its own leaves them
+    0 bytes long, which Revit refuses (CorruptModel, VM c2x-q62j) and the save gate refuses (empty-member rule). Drop those members instead
+    (write-lab drop_empty_members: header size self-checked by a byte-exact no-op rebuild, frames by framegen); Revit 2025 VM PASS on the
+    delete of our own floor ADD (c2x-opusadds-q74j). Any failure here refuses the edit; nothing is written."""
+    if WL not in sys.path: sys.path.insert(0, WL)
+    import cfb, drop_empty_members as DM
+    try:
+        c, done = DM.drop_empty(out)
+        if not done: return out
+        p = os.path.join(d, 'dropped.rvt'); cfb.write(c, p)
+        with open(p, 'rb') as f: return f.read()
+    except Exception as x:
+        raise EditError('delete refused: it empties a compressed member and dropping it failed (%s); nothing was written' % str(x)[:160])
+
+
 def apply_full(buf, ops):
     """replay ops on bytes -> new bytes (the source bytes are never modified). Backend: env RVTBALLET_EDIT_BACKEND = wledit (default) | rvtedit"""
     for o in ops or ():      # c4x-opusyears 226: '_'-keys are internal markers (_surrogate_of, _copair, _copair_split) that skip the rename pair checks; never from a caller
@@ -361,6 +377,7 @@ def apply_full(buf, ops):
         try: deleted = (_apply_rvtedit if BACKEND() == 'rvtedit' else _apply_wledit)(a, b, ops) or []
         except struct.error as e: raise EditError('edit refused: the record layout of this file is not understood by the edit engine (%s; seen on workshared files with a short record); nothing was written' % e)
         with open(b, 'rb') as f: out = f.read()
+        if deleted and os.environ.get('RVTBALLET_DROP_EMPTY_MEMBERS') == '1': out = _drop_empty_members(out, d)
         _check_member_limit(buf, out)
         _check_first_member(buf, out)
         return out, deleted
