@@ -15,7 +15,7 @@ def table(d):
     db = sqlite3.connect(os.path.join(d, 'model.sqlite')); return {(r[0], r[1]): r[2] for r in db.execute("select e.id, p.k, p.v from prm p join el e on e.i=p.i")}, db.execute('select count(*) from el').fetchone()[0]
 def main():
     ss = save.SaveSessions(); ss.doc('m', RTE); save.add_edit(ss, 'm', RTE, {'op': 'set_string', 'eid': 24, 'value': 'Edited by test', 'match': ''})
-    out = os.path.join(_T, 'e.rvt'); save.save_as(ss, 'm', RTE, out)
+    out = os.path.join(_T, 'e.rte'); save.save_as(ss, 'm', RTE, out)
     for name, f in (('src', RTE), ('edited', out)):
         r = subprocess.run([os.path.join(HERE, 'rvt-ballet'), 'convert', f, os.path.join(_T, name)], capture_output=True, text=True, timeout=300); assert r.returncode == 0, r.stderr[-300:]
     (a, na), (b, nb) = table(_T + '/src'), table(_T + '/edited')

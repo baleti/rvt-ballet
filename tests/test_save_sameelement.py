@@ -1,6 +1,7 @@
 """several ops on the SAME element in one save are applied in the recorded order (QUEUE 83): move +2, rotate 30, move -2 (net: rotated in place), set Comments twice (last wins); the result equals the
 same ops saved one after another (SAVE AS of the previous output as the next source): same converted bounding box, same parameters; verify clean, manifest declares the element once."""
 import atexit, shutil as _sh, tempfile as _tf
+import os as _o; _o.environ.setdefault('RVTBALLET_ROTATE_ANY_ANGLE', '1')      # 284a: test exercises writer/gate mechanics, not the instance-bbox angle guard
 _made = []
 _mkd0 = _tf.mkdtemp
 def _mkd(*a, **k):

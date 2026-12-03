@@ -26,6 +26,7 @@ async def run():
         hl = os.path.join(_T, 'hard.rvt'); os.link(src, hl)
         for ow in (False, True):
             r = await c.post('/api/m/m/saveas', json={'dest': hl, 'overwrite': ow, 'confirm': True}); j = await r.json(); assert r.status == 400 and j['code'] == 'bad_dest' and sha(src) == h0, (r.status, j)
+        os.unlink(hl)      # the later overwrite of src must not see a 2nd name (HardLinked refusal is tested above)
         saves.busy.add('m'); r = await c.post('/api/m/m/restore', json={'confirm': True, 'n': 0}); assert r.status == 423; saves.busy.discard('m')
         assert (await c.post('/api/m/m/edit', json=dict(EDIT, eid=24))).status == 200
         # layout check cannot run -> fail closed
