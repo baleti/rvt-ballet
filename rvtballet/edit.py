@@ -2641,7 +2641,7 @@ def _delete(ed, eid):
         import rvt_xcache
         needle = 'EID(%d)' % int(eid); nb = [int(k2[0]) for k2, r2 in rvt_xcache.get_x(ed.src)['recs'].items() if k2[1] == 'SWall' and needle in str(r2.get('fields')) and int(k2[0]) not in getattr(ed, '_deleted_ids', ())]
         if nb: raise EditError('floor %d is still named by wall(s) %s: Revit rewrites such walls when the floor goes and this editor cannot reproduce that; nothing was changed' % (eid, nb[:5]))
-    if cls == 'Floor':
+    if cls == 'Floor' or (cls == 'Ceiling' and os.environ.get('RVTBALLET_DELETE_CEILING') == '1'):      # c2x-opusmoves q137: a Ceiling owns its VarSketch through ExtrusionHelper like a Floor; research opt-in until a Revit twin + VM PASS
         # delete_floor looks up the class of every candidate id with a full record decode (about 60 s each on a big file, the same ids many times: 1590 s of a 1676 s two-delete save, profiled); cache those read-only lookups until the first real deletion
         tr0 = ed.g.e.trace; memo = {}
         def tr(x, *a, **k):
