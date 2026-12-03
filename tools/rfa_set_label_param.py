@@ -196,6 +196,7 @@ def main(a):
         if cls(s, did) != 'LinearDimString': raise SE.Refused('element %d is %s, not a LinearDimString' % (did, cls(s, did)))
         di, dr, dlog, dq = s.trace(did)
         pids = field_ids(s, dlog, 'DimSegInfo.m_paramId')
+        if pids and all(x < 0 for x in pids): raise SE.Refused('dimension %d is not labelled (no family parameter on its %d segment(s)): nothing to edit' % (did, len(pids)))      # item 106: was reported as 'carries [-1] labels'
         if len(pids) != 1 or pids[0] < 0: raise SE.Refused('dimension %d carries %s labels (need exactly one family parameter)' % (did, pids))
         pid = pids[0]; refs_o = list(dict.fromkeys(field_ids(s, dlog, 'GeomRef.m_elemId'))); refs = sorted(refs_o)
         planes = [e for e in refs if cls(s, e) == 'RefPlane']

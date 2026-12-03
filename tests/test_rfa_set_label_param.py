@@ -72,7 +72,9 @@ with tempfile.TemporaryDirectory() as td:
         ran += 1; out = os.path.join(td, 'r2.rfa'); ok = LP.main([LR + 'r2_a.rfa', out, '2924', '1.2']) == 2 and not os.path.exists(out)
         print('PASS' if ok else 'FAIL', 'r2 (base newer: Revit moves the base) refused'); fails += not ok
     if os.path.exists(LD + 'ld_a.rfa'):
-        ran += 1; out = os.path.join(td, 'u.rfa'); ok = LP.main([LD + 'ld_a.rfa', out, '665', '2.2']) == 2 and not os.path.exists(out)
+        import io, contextlib; _b = io.StringIO()
+        with contextlib.redirect_stdout(_b): _rc = LP.main([LD + 'ld_a.rfa', os.path.join(td, 'u.rfa'), '665', '2.2'])
+        ran += 1; ok = _rc == 2 and not os.path.exists(os.path.join(td, 'u.rfa')) and 'not labelled' in _b.getvalue()      # item 106: says so
         print('PASS' if ok else 'FAIL', 'unlabelled dimension refused'); fails += not ok
     # items 90/91 (c6x-opusfams 2026-12-03): fixture on the Autodesk sample family (other sketches, an ArcAlignment): Revit twins ls20/ls24.
     # Rules: only the LAST VarSketchGuess use count + 1; ArcAlignment first segment id + 1. The first label edit makes Revit insert an
