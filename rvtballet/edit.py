@@ -363,33 +363,6 @@ def _drop_empty_members(out, d):
         raise EditError('delete refused: it empties a compressed member and dropping it failed (%s); nothing was written' % str(x)[:160])
 
 
-DANGLING_MIN_ID = 65536      # smaller ids occur thousands of times as plain integers (q84: id 91 has 11575 raw hits), so they cannot be judged by bytes
-
-
-def _check_no_dangling(out, deleted):
-    """c2x-opusadds q85: a deleted element id (>= DANGLING_MIN_ID) whose raw little-endian bytes are still in a decoded partition of the output is a
-    reference the delete engine did not see (found: the owner view's ElementParents.m_deletion list kept our deleted TextNote ADD 1480130, rst_basic
-    2023, q82; invisible to the record-level checks). Measured on the accepted vendor deletes of rst_basic 2023 (q84): 0 leftovers for every id
-    >= 65536. Searched as 4 bytes (prefix of an 8-byte id too).
-    OPT-IN (RVTBALLET_DANGLING_CHECK=1), default off: ids that do NOT exist in the file still occur as raw bytes by coincidence in 2.9% (rst_basic 2023,
-    33 MB decoded) and 13% (Snowdon Structural 2025, 121 MB decoded) of 2000 samples, so on real models it would refuse many sound deletes; and Revit
-    2023 opened the q82 dangling output clean (VM PASS). The cause (add_text m_deletion entry) is fixed at the source (rvt-research 4864912)."""
-    big = [int(g) for g in deleted or () if int(g) >= DANGLING_MIN_ID]
-    if not big or os.environ.get('RVTBALLET_DANGLING_CHECK', '0') != '1': return
-    if WL not in sys.path: sys.path.insert(0, WL)
-    import cfb, rvtw, wlpart
-    try:
-        for n, e in cfb.CFB(out).streams().items():
-            if not n.startswith('Partitions/'): continue
-            raw = b''.join(bytes(m['raw']) for m in wlpart.Partition(rvtw.Stream(e.data)).mem)
-            for g in big:
-                if struct.pack('<I', g) in raw:      # also covers 8-byte ids (little-endian: the low 4 bytes come first)
-                    raise EditError('delete refused: the deleted element %d is still referenced in %s (a list the delete engine does not update); nothing was written' % (g, n))
-    except EditError: raise
-    except Exception as x:
-        raise EditError('delete refused: the dangling-reference check could not read the output (%s); nothing was written' % str(x)[:120])
-
-
 def apply_full(buf, ops):
     """replay ops on bytes -> new bytes (the source bytes are never modified). Backend: env RVTBALLET_EDIT_BACKEND = wledit (default) | rvtedit"""
     for o in ops or ():      # c4x-opusyears 226: '_'-keys are internal markers (_surrogate_of, _copair, _copair_split) that skip the rename pair checks; never from a caller
@@ -405,7 +378,6 @@ def apply_full(buf, ops):
         except struct.error as e: raise EditError('edit refused: the record layout of this file is not understood by the edit engine (%s; seen on workshared files with a short record); nothing was written' % e)
         with open(b, 'rb') as f: out = f.read()
         if deleted and os.environ.get('RVTBALLET_DROP_EMPTY_MEMBERS') == '1': out = _drop_empty_members(out, d)
-        _check_no_dangling(out, deleted)
         _check_member_limit(buf, out)
         _check_first_member(buf, out)
         return out, deleted
