@@ -19,7 +19,7 @@ f = _T + '/w.rte'; shutil.copy(S, f); h0 = sha(f); ss = save.SaveSessions(); d =
 ops = [edit.validate_op({'op': 'move', 'eid': 301595, 'dx': 2.0, 'dy': 0.0, 'dz': 0.0})]
 nb, _ = edit.apply_full(d.buf, ops); h1 = hashlib.sha256(nb).hexdigest()
 dest = _T + '/new_name.rte'
-W = 'import sys,os,hashlib,time\nf=sys.argv[1];seen={};t=time.time()\nopen(sys.argv[2],"w").write("1")\nwhile not os.path.exists(sys.argv[3]):\n    try: b=open(f,"rb").read()\n    except FileNotFoundError: b=b"MISSING"\n    h=hashlib.sha256(b).hexdigest() if b!=b"MISSING" else "MISSING"; seen[h]=seen.get(h,0)+1\nprint(repr(seen))\n'
+W = 'import sys,os,hashlib,time\nf=sys.argv[1];seen={};t=time.time()\nopen(sys.argv[2],"w").write("1")\nwhile not os.path.exists(sys.argv[3]) and time.time()-t<900:\n    try: b=open(f,"rb").read()\n    except FileNotFoundError: b=b"MISSING"\n    h=hashlib.sha256(b).hexdigest() if b!=b"MISSING" else "MISSING"; seen[h]=seen.get(h,0)+1\nprint(repr(seen))\n'
 w = subprocess.Popen([sys.executable, '-c', W, dest, _T + '/ready', _T + '/stop'], stdout=subprocess.PIPE, text=True)
 while not os.path.exists(_T + '/ready'): time.sleep(0.05)
 save.save_as(ss, 'm', f, dest, new_bytes=nb, manifest={'modified': ['el:301595']})
