@@ -81,6 +81,8 @@ Same bisect on a 2017-format (4-byte id) family, Revit 2024 open, one Autodesk f
 
 PartAtom title edit (2017-format Autodesk family, same-length title change inside PartAtom only, Revit 2024 open): opens with identical types and parameters as the control, so Revit does not cross-check PartAtom against the model on open (the audit still flags PartAtom damage, not title semantics).
 
+More on the 2017-format family at the end of its Partitions stream (Revit 2024 open): a zero-filled run of 16 bytes is rejected and so is 32 (an xor run of 16 opened), two xor runs of 16 bytes in two different places are rejected, an xor run of 8 bytes opens. So the tolerated damage there is 8 to 16 bytes of one run, pattern dependent; no repair or warning text appears in rfacheck.tsv for any opened damaged file.
+
 Who can see a single flipped byte (2026-12-03, one 2024 family, flip at one offset per stream; Revit 2024 open vs tools/rfa_streamaudit.py): Partitions/0 (ECC pages, parse), Global/Latest, Global/ElemTable, Global/PartitionTable, Global/ContentDocuments (gzip) and PartAtom, TransmissionData (XML) are caught by the audit and missed by the Revit open (14 of 14 flips opened); Formats/Latest, BasicFileInfo, Contents, RevitPreview4.0, Global/History and Global/DocumentIncrementTable are seen by neither (no checksum in the audit, not read by Revit on open). For those six, the only protection is comparing them with the source or with the stored manifest sha256 of the whole file; a flip may also land in a byte that carries no meaning.
 
 ## Years x class (lifted / opens in Revit; Autodesk sample projects only, 2026-10-30, tools/yeartable.py)
