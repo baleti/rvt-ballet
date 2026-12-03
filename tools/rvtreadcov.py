@@ -316,7 +316,8 @@ if __name__ == '__main__':
     except Exception as x:
         r['open'] = 'error:' + type(x).__name__ + ' ' + str(x)[:60]
     if '--records' in sys.argv and r['open'] == 'ok':
-        q = subprocess.run([sys.executable, RR + '/cov_year.py', p], capture_output=True, text=True, timeout=3600)
+        _env = dict(os.environ); _env.setdefault('RVT_COV_FAST', '1')   # fast decoder: identical cov_year JSON to the slow one on 4 of 4 files compared (2017-2022), 7-14x faster; slow mode timed out at 3600 s on a 2017 28 MB sample. Set RVT_COV_FAST= (empty) to force slow mode.
+        q = subprocess.run([sys.executable, RR + '/cov_year.py', p], capture_output=True, text=True, timeout=7200, env=_env)
         try:
             c = json.loads(q.stdout.strip().splitlines()[-1])
             r['rec'] = {k: c[k] for k in ('elements', 'el_complete', 'el_exact', 'el_found', 'records', 'complete', 'exact_fit', 'worst_classes', 'top_err', 'unresolved')}
