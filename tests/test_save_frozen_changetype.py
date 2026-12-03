@@ -5,6 +5,8 @@ os.environ['RVTBALLET_CHANGETYPE_RESEARCH'] = '1'      # change_type is research
 os.environ['RVTBALLET_TEST_ALLOW_DERIVED_TYPE'] = '1'      # these tests exercise save/readback machinery with derived sibling 1530089; Revit itself rejects that swap (see test_changetype_derived_symbol.py)
 os.environ['RVTBALLET_CHANGETYPE_DERIVED_INST'] = '1'; os.environ['RVTBALLET_CHANGETYPE_JOINED'] = '1'      # same machinery pair (also joined-guard bypass): 1379181 draws from derived 1530089; the derived-instance guard (test_changetype_derived_instance_refused.py) would refuse it
 os.environ.update(RVTBALLET_EDIT_BACKEND='rvtedit', RVTBALLET_ENABLE_CHANGETYPE='1', RVTBALLET_ENABLE_TYPEPARAM='1')
+os.environ['RVTBALLET_TYPEPARAM_DERIVED'] = '1'; os.environ['RVTBALLET_TYPEPARAM_REFS'] = '1'      # same plumbing-only reason: type 1379030 has derived symbol 1530089 and refs
+os.environ['RVTBALLET_TYPENUM_PLACED'] = '1'      # type 1379030 is now used by a placed element; the used-type guard (3b4a79f) is not what this test is about
 os.environ['RVTBALLET_CHANGETYPE_HOSTED'] = '1'      # element 1379181 is hosted; this test is about frozen streams, not the host Volume/Area guard (test_change_type_hosted_refused.py)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path[:0] = [os.path.expanduser(p) for p in ('~/rvt-research', '~/rvt-research/write-lab', '~/src/savegate')]
