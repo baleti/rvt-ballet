@@ -811,6 +811,22 @@ def _drop_reader_caches():
             if isinstance(c, dict): c.clear()
 
 
+def _unused_minifat_changed(b, ref):
+    """c6x-rvtwrite 247: mini FAT entries past the mini stream's last mini sector (root size // 64) are read by nothing; a flip at mini FAT byte 2564 (entry 641 of 1024, 2024 .rte) was ACCEPTED (PADDING_ONLY). Each must be FREESECT (0xFFFFFFFF), zero (what the writer's cfb.write fills in; Revit opened such files, VM) or equal to the same entry of ref. Returns 'entry N' or ''."""
+    try:
+        from .edit import WL
+        if WL not in sys.path: sys.path.insert(0, WL)
+        import cfb
+        c, r = cfb.CFB(b), cfb.CFB(ref)
+        used = c.entries[0].size // c.mss
+        for i in range(used, len(c.minifat)):
+            v = c.minifat[i]
+            if v not in (0xFFFFFFFF, 0) and not (i < len(r.minifat) and v == r.minifat[i] and i >= r.entries[0].size // r.mss): return 'entry %d' % i
+    except Exception:
+        return ''
+    return ''
+
+
 def _unused_dir_changed(b, ref):
     """c6x-rvtwrite 240: an unused (type 0) directory entry is read by nothing; flipping the top byte of its size field (offset 127) was ACCEPTED on 15 of 15 unused entries of a 2024 .rte. Each unused entry must be all zero or equal to the same slot of ref. Returns 'entry N' or ''."""
     try:
@@ -876,6 +892,8 @@ def _refuse_bad_output(nb, ref=None):
     if ref is not None and os.environ.get('RVTBALLET_SLACK_GATE', '1') == '1':      # c6x-rvtwrite 236: the unused tail of a stream's last sector is read by nothing, so a flip there passed every check (PADDING_ONLY, Precast 2026 span fuzz 235); it must equal the source's tail or be zero
         sl = _slack_changed(b, bytes(ref))
         if sl: raise OutputUnreadable('the edited file has changed unused bytes after the end of stream %s; nothing was written' % sl)
+        um = _unused_minifat_changed(b, bytes(ref))
+        if um: raise OutputUnreadable('the edited file has a changed unused mini FAT entry (%s); nothing was written' % um)
         ud = _unused_dir_changed(b, bytes(ref))
         if ud: raise OutputUnreadable('the edited file has changed bytes in an unused directory entry (%s); nothing was written' % ud)
     if os.environ.get('RVTBALLET_OUTPUT_GATE', '1') == '1':      # c6x-rvtread 2026-11-11: the output must also pass the full source gate (page ECC, gzip CRCs, member tiling, header rules): with only the container check a restamped deflate corruption in a member was ACCEPTED by save_as (10 of 12 injected, verify on)
