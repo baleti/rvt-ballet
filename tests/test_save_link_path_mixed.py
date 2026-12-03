@@ -21,13 +21,13 @@ async def run():
     sys.path[:0] = [os.path.expanduser(x) for x in ('~/rvt-research', '~/rvt-research/write-lab', '~/rvt-research/edit-lab')]
     async with TestClient(TestServer(server.make_app(models)), timeout=aiohttp.ClientTimeout(total=None)) as c:
         await c.get('/api/m/m/saveinfo')
-        for op in ({'op': 'set_link_path', 'eid': 1363937, 'value': 'C:/first/a.rvt'}, {'op': 'set_link_path', 'eid': 1363937, 'value': 'C:/second/much_longer_name_b.rvt'}, {'op': 'set_string', 'eid': pi, 'value': 'c3x mixed', 'match': ''}):
+        for op in ({'op': 'set_link_path', 'eid': 1363937, 'value': r'C:\first\a.rvt'}, {'op': 'set_link_path', 'eid': 1363937, 'value': r'C:\second\much_longer_name_b.rvt'}, {'op': 'set_string', 'eid': pi, 'value': 'c3x mixed', 'match': ''}):
             r = await c.post('/api/m/m/edit', json=op); assert r.status == 200, await r.text()
         r = await c.post('/api/m/m/save', json={}); j = await r.json(); assert r.status == 200, j
         print('mixed saved, unexpected diffs', j['verify']['n_unexpected']); assert j['verify']['n_unexpected'] == 0 and j['verify']['objects_src'] == j['verify']['objects_out'], j['verify']
         import rvtedit
         log = rvtedit.Edit(src).g.e.trace(1363937)[3]; ps = [l[4] for l in log if l[1] == 'ModelPath.m_path']
-        assert ps == ['C:/second/much_longer_name_b.rvt'], ps
+        assert ps == [r'C:\second\much_longer_name_b.rvt'], ps
         r = await c.post('/api/m/m/restore', json={'n': 0, 'confirm': True}); assert r.status == 200, await r.text(); assert sha(src) == h0
     assert sha(src) == h0; assert not [f for f in os.listdir(_T) if f.endswith(('.tmp', '.part'))]
     print('OK')
