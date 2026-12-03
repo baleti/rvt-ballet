@@ -37,7 +37,9 @@ def main():
         go = time.time() + 40                                    # both children load first (slow), then release together
         ps = [subprocess.Popen([sys.executable, '-c', CHILD % {'here': HERE}, src, str(dx), str(go)], env=ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for dx in (1.0, 2.0)]
         outs = [p.communicate(timeout=900) for p in ps]; res = [o[0].strip().splitlines()[-1] if o[0].strip() else 'ERR ' + o[1][-200:] for o in outs]
-        h = sha(src); assert h in E.values(), ('round %d: final file is neither verified output (corrupt mix or original)' % rnd, res, h == h0)
+        h = sha(src)
+        if h == h0 and all(r.startswith('REFUSED') for r in res): print('round', rnd, 'all refused (resource limit), original intact:', [r[:40] for r in res]); continue   # c2x-rvtdiff 118: refusal of both is safe, not an escape
+        assert h in E.values(), ('round %d: final file is neither verified output (corrupt mix or original)' % rnd, res, h == h0)
         ok = [r for r in res if r.startswith('SAVED')]; assert ok, ('round %d: nobody reported success but file changed' % rnd, res)
         left = [f for f in os.listdir(d) if 'sgtmp' in f or f.endswith('.part')]; assert not left, ('temp left', left)
         bk = save.backups(src); assert bk and any(sha(b['path']) == h0 for b in bk), ('no backup equal to the original', res)
