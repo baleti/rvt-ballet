@@ -26,5 +26,20 @@ for name, a, z in sl[:4]:
     os.environ['RVTBALLET_SLACK_GATE'] = '1'
     try: save._refuse_bad_output(bytes(b), ref=src); raise SystemExit('slack flip accepted in ' + name)
     except save.OutputUnreadable: pass
+# mini streams: flip the first unused byte after the stream end in its last 64-byte mini sector
+nm = 0
+for e in c.entries:
+    if e.type != 2 or not e.size or e.size >= c.cutoff or e.size % c.mss == 0: continue
+    ms = e.start
+    for _ in range(e.size // c.mss): ms = c.minifat[ms]
+    pos = ms * c.mss + e.size % c.mss; s2 = c.entries[0].start
+    for _ in range(pos // c.ss): s2 = c.fat[s2]
+    o = (s2 + 1) * c.ss + pos % c.ss; b = bytearray(src); b[o] ^= 0x80
+    assert save._slack_changed(bytes(b), src) == c.path(e), 'mini tail flip not detected in ' + c.path(e)
+    os.environ['RVTBALLET_SLACK_GATE'] = '0'; save._refuse_bad_output(bytes(b), ref=src); os.environ['RVTBALLET_SLACK_GATE'] = '1'
+    try: save._refuse_bad_output(bytes(b), ref=src); raise SystemExit('mini tail flip accepted in ' + c.path(e))
+    except save.OutputUnreadable: nm += 1
+assert nm >= 3, 'too few mini streams with a tail: %d' % nm
+print('OK mini-stream tail flips refused on', nm, 'streams')
 print('OK slack flips refused on', min(4, len(sl)), 'streams; control unchanged file passes')
 shutil.rmtree(T, ignore_errors=True)

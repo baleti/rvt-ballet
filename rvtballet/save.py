@@ -812,7 +812,7 @@ def _drop_reader_caches():
 
 
 def _slack_changed(b, ref):
-    """first stream path whose last-sector tail (bytes after the stream end) differs from the same stream's tail in ref and is not all zero; '' if none. Regular-sector streams only (mini-stream tails are covered by the root size rule)."""
+    """first stream path whose last-sector tail (bytes after the stream end) differs from the same stream's tail in ref and is not all zero; '' if none. Regular-sector and mini-stream tails (c6x-rvtwrite 238)."""
     try:
         from .edit import WL
         if WL not in sys.path: sys.path.insert(0, WL)
@@ -821,13 +821,21 @@ def _slack_changed(b, ref):
         def tails(x, cc):
             out = {}
             for e in cc.entries:
-                if e.type != 2 or e.size < cc.cutoff or e.size % cc.ss == 0: continue
-                s, last, n = e.start, None, 0
-                while s < 0xFFFFFFF0 and n <= cc.nsectors:
-                    last = s; s = cc.fat[s]; n += 1
-                if last is None: continue
-                a = (last + 1) * cc.ss + e.size % cc.ss
-                out[cc.path(e)] = x[a:(last + 2) * cc.ss]
+                if e.type != 2: continue
+                if e.size >= cc.cutoff:
+                    if e.size % cc.ss == 0: continue
+                    s, last, n = e.start, None, 0
+                    while s < 0xFFFFFFF0 and n <= cc.nsectors:
+                        last = s; s = cc.fat[s]; n += 1
+                    if last is None: continue
+                    a = (last + 1) * cc.ss + e.size % cc.ss
+                    out[cc.path(e)] = x[a:(last + 2) * cc.ss]
+                elif e.size and e.size % cc.mss and cc.ministream is not None:      # mini stream: the tail of its last 64-byte mini sector (c6x-rvtwrite 238: 14 of 26 tail flips were accepted before)
+                    s, last, n = e.start, None, 0
+                    while s < 0xFFFFFFF0 and n <= len(cc.minifat):
+                        last = s; s = cc.minifat[s]; n += 1
+                    if last is None: continue
+                    out[cc.path(e)] = bytes(cc.ministream[last * cc.mss + e.size % cc.mss:(last + 1) * cc.mss])
             return out
         tb, tr = tails(b, c), tails(ref, r)
         for k, v in tb.items():
