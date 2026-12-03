@@ -281,6 +281,7 @@ def _main(argv=None):
     ap.add_argument('--experimental', action='store_true', help='also write .rfa for Revit 2016 files (not validated)')
     ap.add_argument('--low-memory', action='store_true', help='families only: decode just the classes family lifting needs (100+ MB projects fit in a few GB)')
     ap.add_argument('--match', default=None, help='families: only those whose name or category matches this regular expression (case-insensitive)')
+    ap.add_argument('--manifest-basename', action='store_true', help='store only the file name of the source in manifest.json (for manifests that are shared)')
     ap.add_argument('--list', action='store_true', help='print what the file contains and exit')
     ap.add_argument('--list-kinds', action='store_true', help='print the output types and exit')
     a = ap.parse_args(argv)
@@ -403,7 +404,7 @@ def _main(argv=None):
     for l in log: print(l, file=sys.stderr)
     if a.list or not a.out: return 0
     _lock_out(a.out); os.makedirs(a.out, exist_ok=True); sweep_orphan_tmp(a.out)
-    man = {'source': os.path.abspath(a.rvt), 'outputs': summary, 'errors': log, 'mode': {'low_memory': bool(getattr(prj, 'lowmem', False)), 'lowmem_fix': 'm_pParams kept (2026-12-02)'}}   # pre-fix low-memory manifests have no 'mode' key
+    man = {'source': (os.path.basename(a.rvt) if a.manifest_basename else os.path.abspath(a.rvt)), 'outputs': summary, 'errors': log, 'mode': {'low_memory': bool(getattr(prj, 'lowmem', False)), 'lowmem_fix': 'm_pParams kept (2026-12-02)'}}   # pre-fix low-memory manifests have no 'mode' key
     if src_damaged: man['source_damaged'] = dict(src_damaged)
     if 'families' in res:
         man['families'] = res['families']
