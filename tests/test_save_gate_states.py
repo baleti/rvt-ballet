@@ -1,5 +1,6 @@
 """c1x-rvtsave 227: in-place SAVE! with the savegate file in each bad state (year closed, year missing, empty file, malformed JSON, gate file absent, unknown state string): gated save is refused and the original is byte-identical; with state 'open' it saves. Synthetic 2024 .rte."""
 import os, sys, tempfile, shutil, hashlib, json
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, '..'))
 S = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')
 if not os.path.exists(S): print('skip'); sys.exit(0)

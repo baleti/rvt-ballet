@@ -1,5 +1,6 @@
 """In-place save AND restore with an unusable TMPDIR (nonexistent, read-only dir): the save completes (verified), the restore returns the original bytes exactly, nothing partial is left. Synthetic cols2 .rte (skips without it)."""
 import os, sys, tempfile, shutil, subprocess
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 RTE = os.path.expanduser('~/c2x-cols2.rte')
 if not os.path.exists(RTE): print('skip'); sys.exit(0)
