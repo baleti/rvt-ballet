@@ -881,6 +881,27 @@ def _slack_changed(b, ref):
     return ''
 
 
+def _empty_members_new(b, ref):
+    """c2x-opusadds q62: a partition gzip member that decodes to 0 bytes in the output but not in the source. Escape found: deleting our own floor ADD
+    (its records filled 3 members of their own) emptied those members but kept them; decoded content equalled the vendor file, verify passed, and
+    Revit 2025 refused to open it (CorruptModelException 'needs to be recovered', VM c2x-q62j). Returns 'stream member k' or ''; fails closed ('?')
+    when a changed partition cannot be decoded."""
+    try:
+        from .edit import WL
+        if WL not in sys.path: sys.path.insert(0, WL)
+        import cfb, rvtw, wlpart
+        a = cfb.CFB(ref).streams(); o = cfb.CFB(b).streams()
+        for k in o:
+            if not k.startswith('Partitions/') or (k in a and a[k].data == o[k].data): continue
+            mo = wlpart.Partition(rvtw.Stream(o[k].data)).mem
+            ma = wlpart.Partition(rvtw.Stream(a[k].data)).mem if k in a else []
+            for i, m in enumerate(mo):
+                if len(m['raw']) == 0 and not (i < len(ma) and len(ma[i]['raw']) == 0): return '%s member %d' % (k, i)
+    except Exception as x:
+        return '? (%s)' % str(x)[:60]
+    return ''
+
+
 def _refuse_bad_output(nb, ref=None):
     """c7x-rvtread 107: the writer's own output must pass the same CFB header/directory/FAT-chain structure check as a source (5 ms); a broken container is never written"""
     import struct
@@ -898,6 +919,8 @@ def _refuse_bad_output(nb, ref=None):
         if um: raise OutputUnreadable('the edited file has a changed unused mini FAT entry (%s); nothing was written' % um)
         ud = _unused_dir_changed(b, bytes(ref))
         if ud: raise OutputUnreadable('the edited file has changed bytes in an unused directory entry (%s); nothing was written' % ud)
+        em = _empty_members_new(b, bytes(ref))
+        if em: raise OutputUnreadable('the edited file has an empty compressed member (%s): Revit refuses such files; nothing was written' % em)
     if os.environ.get('RVTBALLET_OUTPUT_GATE', '1') == '1':      # c6x-rvtread 2026-11-11: the output must also pass the full source gate (page ECC, gzip CRCs, member tiling, header rules): with only the container check a restamped deflate corruption in a member was ACCEPTED by save_as (10 of 12 injected, verify on)
         sg = _import(); from savegate.adapters import RvtAdapter
         try: dm = RvtAdapter().source_damage(b, ref=ref) if os.environ.get('RVTBALLET_OUTPUT_GATE_REF', '0') == '1' else RvtAdapter().source_damage(b)      # ref mode (opt-in) skips streams identical to the gate-clean source; measured: NOT faster (7.6 s vs 5.5 s CPU on a 26 MB Snowdon edit), so the full scan is the default
