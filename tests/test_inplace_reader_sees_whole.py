@@ -1,5 +1,6 @@
 """A reader polling the target during an in-place RVT save only ever sees the original bytes or the complete edit (never a partial/truncated file)."""
 import os, sys, shutil, hashlib, subprocess, tempfile, threading
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); RB = os.path.join(HERE, 'bin', 'rvt-ballet')
 S = os.path.expanduser('~/c2x-cols2.rte')
 if not os.path.exists(S): print('skip'); sys.exit(0)

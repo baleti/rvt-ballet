@@ -1,5 +1,6 @@
 """In-place save keeps the file mode (640, 600) and works through a DIRECTORY symlink (real dir edited, link kept, backup in the real dir). Synthetic cols2 .rte (skips without it)."""
 import os, sys, shutil, hashlib, subprocess, tempfile
+os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # c2x-rvtdiff 117: guards something other than the room rule (q91 refused the cols2 column move at setup)
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 S = os.path.expanduser('~/c2x-cols2.rte')
 if not os.path.exists(S): print('skip'); sys.exit(0)
