@@ -48,3 +48,11 @@ def test_other_value_replaces_only_the_run():
 
 def test_leading_space_value_roundtrips():
     assert edit._rtf_set_text(_PLAIN, ' Page 1 ').endswith(rb'\fs24  Page 1 \par}')
+
+
+@pytest.mark.parametrize('order', ['text_first', 'delete_first'])
+def test_set_text_and_delete_same_note_compose_to_delete(monkeypatch, order):
+    # item 88: a text edit and a delete of the same element must never leave a half-applied pair: both orders collapse to the delete alone
+    monkeypatch.setenv('RVTBALLET_ENABLE_TEXTCONTENT', '1'); monkeypatch.setenv('RVTBALLET_ENABLE_DELETE', '1')
+    t = edit.validate_op({'op': 'set_text', 'eid': 5, 'value': 'A'}); d = edit.validate_op({'op': 'delete', 'eid': 5})
+    assert edit.compose([t, d] if order == 'text_first' else [d, t]) == [{'op': 'delete', 'eid': 5}]
