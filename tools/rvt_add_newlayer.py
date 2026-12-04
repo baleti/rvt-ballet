@@ -80,7 +80,8 @@ def main(base, X, stubf, out):
         stub = bytes(ss[sk[0]].data)
     eb, rb, RW, F = rows(base); ex, rx, _, _ = rows(X)
     GA = rvtgen.Gen(base); first = GA.nextid; newids = sorted(i for i in rx if i not in rb)
-    if newids != list(range(first, first + len(newids))): refuse('new ids of X are not the base\'s next ids %d.. (%s)' % (first, newids[:8]))
+    if not newids or newids[0] < first: refuse('new ids of X do not start at or after the base\'s next id %d (%s)' % (first, newids[:8]))
+    if newids != list(range(first, first + len(newids))): print('id gap: Revit allocated and discarded ids inside the add (%d new ids span %d..%d); kept as in X' % (len(newids), newids[0], newids[-1]))
     ids = part_ids(X, newp)
     if not set(newids) <= set(ids): refuse('new ids missing from X\'s new partition: %s' % sorted(set(newids) - set(ids))[:8])
     copies = [i for i in ids if i in rb]
@@ -104,12 +105,13 @@ def main(base, X, stubf, out):
         tmpl = next(e for e in c.entries if e.type == 2 and c.path(e).lstrip('/') == pb[-1])
         cfb.add_stream(c, 'Partitions', newp.split('/')[1], stub, template=tmpl); s0 = os.path.join(tmp, 's0.rvt'); cfb.write(c, s0)
         # 2 records + Latest
-        os.environ['WL_PIECES'] = '1'; os.environ['RVT_ADD_DAMAGE_GATE'] = '0'      # intermediate only: bookkeeping comes in step 4; the final file is gated below
+        os.environ['WL_PIECES'] = '1'; os.environ['WL_GROW_LAST'] = '1'; os.environ['RVT_ADD_DAMAGE_GATE'] = '0'      # intermediate only: bookkeeping comes in step 4; the final file is gated below
         g = rvtgen.Gen(s0, part=newp); W = g.W; GX = rvtgen.Gen(X, part=newp)
         for i in ids:
             T = GX.template(i); g.new.append((bytes(T['hdr']), g.stamp(bytes(T['rec'])), restamp(bytes(T['item']), W), i))
             if i not in rb: g.rows.append(bytes(T['row']))
-        g.nextid = first + len(newids); g.itag = GX.template(newids[0])['item'][W + 8:W + 10]
+        g.nextid = GX.nextid;      # X's ElemTable counter (covers discarded ids); the final ElemTable must equal X's anyway
+        g.itag = GX.template(newids[0])['item'][W + 8:W + 10]
         xa, xx = adiff.graw(base, 'Global/Latest'), adiff.graw(X, 'Global/Latest')
         try:
             anc = R4.anchors(xa, R4.diff_events(xa, xx))
