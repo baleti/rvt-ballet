@@ -161,10 +161,18 @@ def viewport_backref(path,new_ids,W):
     except ImportError: return []
     out=[]; tr,wh=rvtgen.row_partitions(path); gens={}
     def T(i):
+        # c2x-opusadds 2026-12-04 (q119): row_partitions names the FIRST partition holding an id; an incremental save leaves the old copy
+        # there and writes a superseding copy into a newer partition (Revit's own viewport add: view 607489 in P14 and P15). Read the copy
+        # in the highest-numbered partition that holds a record of i (one Gen, switched to that partition).
         p=wh.get(i)
         if not p: return None
-        if p not in gens: gens[p]=rvtgen.Gen(path,part=p)
-        try: return gens[p].template(i)
+        if 'g' not in gens: gens['g']=rvtgen.Gen(path,part=p)
+        g=gens['g']
+        try: ps=sorted({h[0] for h in g.e.m.find(i)},key=lambda k:int(k.split('/')[1]))
+        except Exception: ps=[]
+        q=ps[-1] if ps else p
+        if g.pn!=q: g.pn=q; g.pt=g.e.part(q); g.bj=g.e.m.parts[q]['joined']
+        try: return g.template(i)
         except Exception: return None
     for n in new_ids:
         t=T(n)
