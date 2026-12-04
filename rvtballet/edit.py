@@ -1301,10 +1301,16 @@ def _move_datum(ed, o):
 
 
 def _placed_on_level(ed, lvl):
-    """ids of records that name Level lvl in m_assocLevelId / m_upToLevelId (elements Revit rewrites when the level moves; views, sketch planes and settings use other fields and stay unchanged, twin elvl26)"""
+    """ids of records that name Level lvl in m_assocLevelId / m_upToLevelId (elements Revit rewrites when the level moves; views and settings use other fields and stay unchanged, twin elvl26), plus the records (sketches, curves) that use a SketchPlane whose m_datumPlaneId is the level: Revit twin level_house3_2607 (judge1 2026-12-04) also rewrites the VarSketch/CurveElem of such a plane, which this writer leaves. A SketchPlane that nothing uses (house3 5855, 5877, 5913: judge1 PASS) does not count."""
     import rvt_xcache, re as _re
-    pat = _re.compile(r"'m_(?:assocLevelId|upToLevelId)': EID\(%d\)" % int(lvl))
-    return sorted(int(k[0]) for k, r in rvt_xcache.get_x(ed.src)['recs'].items() if int(k[0]) != int(lvl) and pat.search(str(r.get('fields'))))
+    pat = _re.compile(r"'m_(?:assocLevelId|upToLevelId)': EID\(%d\)" % int(lvl)); dpat = _re.compile(r"'m_datumPlaneId': EID\(%d\)" % int(lvl))
+    recs = rvt_xcache.get_x(ed.src)['recs']
+    out = {int(k[0]) for k, r in recs.items() if int(k[0]) != int(lvl) and pat.search(str(r.get('fields')))}
+    planes = {int(k[0]) for k, r in recs.items() if str(k[1]) == 'SketchPlane' and dpat.search(str(r.get('fields')))}
+    if planes:
+        ppat = _re.compile(r"'m_sketchPlaneId': EID\((%s)\)" % '|'.join(str(i) for i in sorted(planes)))
+        out |= {int(k[0]) for k, r in recs.items() if int(k[0]) not in planes and ppat.search(str(r.get('fields')))}
+    return sorted(out)
 
 
 def _grid_scope_boxes(ed, grid):
