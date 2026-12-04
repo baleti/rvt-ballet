@@ -1292,7 +1292,7 @@ def _move_datum(ed, o):
     if o['cls'] == 'Grid':       # opusmoves 2026-11-22: Revit-made Grid move +1 ft (twin grid_mv, house3 2024, grid 301556) rewrites the 6 columns that name the grid in a constraint m_geomRef (m_instOrigin + Trf +dx); GCSTracker and the dimension keep their bytes. This writer moves the grid planes only, so refuse a grid that other elements reference
         _sb = _grid_scope_boxes(ed, o['eid'])      # c7x-opusmoves queue 72: a grid whose extents follow a scope box (own record names a VolumeOfInterest) is clipped/re-extended by Revit when moved; this writer only shifts the planes, so refuse (no Revit twin of a ref-free scoped grid in the corpus)
         if _sb: raise EditError('grid %d: its extents are controlled by scope box %s (VolumeOfInterest); Revit recomputes a scoped grid when it moves, this writer would not, so the move is refused; nothing changed' % (o['eid'], _sb[0]))
-        dep = _grid_dependents(ed, o['eid'])
+        dep = _grid_dependents(ed, o['eid']) + _grid_attached_instances(ed)      # A68 2026-12-04: the gate refused a perpendicular move of synthetic 2024 writer_grids1 grid 301592 ('differences outside the declared edit', column 301563): the column names no grid by EID, it carries m_attachToGrid [1,1] (position follows the grid intersections), so any attached instance blocks a grid move (conservative; Revit twin grid_mv rewrote such columns)
         if dep: raise EditError('grid %d: %d element(s) reference it (first %s); Revit moves elements constrained to a grid with it, this writer would leave them behind, so the move is refused; nothing changed' % (o['eid'], len(dep), dep[:4]))
     sh = tuple(dn * c for c in n); edits = []
     for l in org:
@@ -1322,6 +1322,17 @@ def _grid_scope_boxes(ed, grid):
     own = [r for k, r in recs.items() if int(k[0]) == int(grid)]
     ids = {int(m) for r in own for m in _re.findall(r"EID\((\d+)\)", str(r.get('fields')))}
     return sorted(i for i in ids if cls.get(i) == 'VolumeOfInterest')
+
+
+def _grid_attached_instances(ed):
+    """(id, class) of FamilyInstance records whose m_attachToGrid holds a nonzero flag (position follows the grid intersections)"""
+    import rvt_xcache, re as _re
+    out = []
+    for k, r in rvt_xcache.get_x(ed.src)['recs'].items():
+        if str(k[1]) != 'FamilyInstance': continue
+        m = _re.search(r"'m_attachToGrid': \[([0-9, ]+)\]", str(r.get('fields')))
+        if m and any(int(x) for x in m.group(1).replace(' ', '').split(',') if x): out.append((int(k[0]), 'FamilyInstance'))
+    return sorted(out)
 
 
 def _grid_dependents(ed, grid):
