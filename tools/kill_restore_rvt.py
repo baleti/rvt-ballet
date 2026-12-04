@@ -13,8 +13,9 @@ if os.environ.get('KR_YEAR'):      # research only: year gate widened in this ch
 from rvtballet import save, edit
 ss = save.SaveSessions(); d = ss.doc('m', p)
 if stop < 0:
-    nb, _ = edit.apply_full(d.buf, [edit.validate_op({'op': 'move', 'eid': int(os.environ.get('KR_EID', 301595)), 'dx': 1.0})])
-    save.save_overwrite(ss, 'm', p, new_bytes=nb, manifest={'modified': ['el:%d' % int(os.environ.get('KR_EID', 301595))]}); print('SAVED'); sys.exit(0)
+    pr = save._read_params(bytes(d.buf)); e, v = [(e, v['params']['Mark']) for e, v in sorted(pr.items()) if e >= 1000 and isinstance(v.get('params', {}).get('Mark'), str)][0]      # Mark edit: a column move is now refused in files with rooms (default scene has one)
+    nb, _ = edit.apply_full(d.buf, [edit.validate_op({'op': 'set_string', 'eid': e, 'param': 'Mark', 'value': 'KR', 'match': v})])
+    save.save_overwrite(ss, 'm', p, new_bytes=nb, manifest={'modified': ['el:%d' % e]}); print('SAVED'); sys.exit(0)
 n = [0]
 def wrap(name):
     f = getattr(os, name)
