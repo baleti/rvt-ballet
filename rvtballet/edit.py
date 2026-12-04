@@ -1306,6 +1306,8 @@ def _placed_on_level(ed, lvl):
     pat = _re.compile(r"'m_(?:assocLevelId|upToLevelId)': EID\(%d\)" % int(lvl)); dpat = _re.compile(r"'m_datumPlaneId': EID\(%d\)" % int(lvl))
     recs = rvt_xcache.get_x(ed.src)['recs']
     out = {int(k[0]) for k, r in recs.items() if int(k[0]) != int(lvl) and pat.search(str(r.get('fields')))}
+    fpat = _re.compile(r"'m_(?:elemId|analyticalTopPlaneId)': EID\(%d\)" % int(lvl))      # FamilyInstance constraint refs found by the save gate on 4 synthetic 2024 scenes (campus3 2607/301597, house2 301604, office6 301606: gate 422 'differences outside the declared edit' = the instance records); judged-PASS levels have none
+    out |= {int(k[0]) for k, r in recs.items() if str(k[1]) == 'FamilyInstance' and fpat.search(str(r.get('fields')))}
     planes = {int(k[0]) for k, r in recs.items() if str(k[1]) == 'SketchPlane' and dpat.search(str(r.get('fields')))}
     if planes:
         ppat = _re.compile(r"'m_sketchPlaneId': EID\((%s)\)" % '|'.join(str(i) for i in sorted(planes)))
