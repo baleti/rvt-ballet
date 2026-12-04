@@ -3,7 +3,7 @@
 X = Revit's in-place Document.Save of BASE after one API add (tools/rvt_diff_vm.py with RVTDIFF_INPLACE=1). Revit leaves every partition
 stream of BASE byte-identical and writes ONE new Partitions/N+1 holding the new records plus superseding copies of the existing elements it
 re-saved (old copies stay where they are); their ElemTable rows move to the new episode. This tool rebuilds that layer with our own writer:
-  1 BASE + an empty partition stub (STUB = a file holding exactly one partition stream < 1 KB, e.g. a Revit-saved empty /N)
+  1 BASE + an empty partition stub (STUB '-' = generated from rules, stub_stream(); or a file holding exactly one partition stream < 1 KB)
   2 every record of X's new partition (ascending id = Revit's order) written into it by rvtgen; records longer than a member are cut the way
     Revit cuts them (write-lab wlpart WL_PIECES=1, 131088/131072.../rest, codes 6/7/5); Global/Latest = X's edits replayed with anchors
   3 the stub's own terminator members folded into the member before them (Revit's layout)
@@ -38,6 +38,22 @@ def rows(path):
     for k in range(n): d.setdefault(struct.unpack_from(F, et, 6 + RW * k)[0], bytes(et[6 + RW * k:6 + RW * k + RW]))
     return et, d, RW, F
 
+def stub_stream(base_part_data, W=8):
+    """empty partition stream in Revit's stub layout (q121: Revit-saved 2025 /34 stub decoded): an ElementHeader-region terminator member
+    (id all ones + 8 zero bytes) and two record-region terminator members (id all ones, 0x01, 11 zero bytes), 32-byte frames with f6 101/102/103,
+    and the section-end tail. The only file-dependent word is the per-year format word at payload[8] (2024 0x37b, 2025 0x391, 2026 0x3a3), taken
+    from BASE's own partition. Equal to the donor stub after inflate (members, frames, tail) except the compressed sizes; every member is re-deflated
+    and every frame re-derived by the build anyway."""
+    import rvtw
+    st = rvtw.Stream(base_part_data); ver = struct.unpack_from('<I', st.payload, 8)[0]; ones = b'\xff' * W
+    mems = [ones + b'\0' * 8, ones + b'\x01' + b'\0' * 11, ones + b'\x01' + b'\0' * 11]
+    gz = b'\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x0b'; comp = [rvtw.gz_member(m, gz, None) for m in mems]
+    def frame(own, x1, nxt, x2, f6, code=4): return struct.pack('<HIHIIIII', 0x0ed2, own, 0x0ed9, code, x1, nxt, x2, f6) + b'\0' * 4
+    hdr = struct.pack('<QI', 9, ver) + b'\0' * 6 + struct.pack('<HIIIIII', 0x0ed9, 4, 1, len(comp[0]) + 8, 0, 0x65, 0)
+    p = hdr + comp[0] + frame(len(comp[0]) + 8, 1, len(comp[1]) + 8, 0, 0x66) + comp[1] + frame(len(comp[1]) + 8, 1, len(comp[2]) + 8, 0, 0x67) + comp[2]
+    p += struct.pack('<HIH', 0x0ed2, len(comp[2]) + 8, 0x0ed9) + b'\0' * 16 + struct.pack('<H', 0x0eee) + b'\0' * 8 + struct.pack('<I', ver) + b'\0' * 2 + b'\xff' * 4 + b'\0' * 5
+    return st.build(p)
+
 def joined(path, pn):
     import cfb, rvtw, wlpart
     p = wlpart.Partition(rvtw.Stream(cfb.CFB(open(path, 'rb').read()).streams()[pn].data), hs=20)
@@ -48,7 +64,7 @@ def main(base, X, stubf, out):
     from genlib2 import restamp
     import rvt_add_replay4 as R4, rvt_layout_guard as LG
     if os.path.exists(out): refuse('output exists')
-    if len({os.path.realpath(p) for p in (base, X, stubf, out)}) < 4: refuse('inputs and output must be four different files')
+    if len({os.path.realpath(p) for p in (base, X, out)} | ({os.path.realpath(stubf)} if stubf != '-' else {'-'})) < 4: refuse('inputs and output must be four different files')
     LG.same_year(base, X)
     SB = cfb.CFB(open(base, 'rb').read()).streams(); SX = cfb.CFB(open(X, 'rb').read()).streams()
     pb = sorted((n for n in SB if n.startswith('Partitions/')), key=lambda n: int(n.split('/')[1]))
@@ -57,9 +73,11 @@ def main(base, X, stubf, out):
     if px != pb + [newp]: refuse('X is not BASE plus one new partition %s (BASE %s, X %s)' % (newp, pb, px))
     for n in pb:
         if bytes(SB[n].data) != bytes(SX[n].data): refuse('X changed the existing partition %s (not Revit\'s incremental layout)' % n)
-    ss = cfb.CFB(open(stubf, 'rb').read()).streams(); sk = [n for n in ss if n.startswith('Partitions/') and len(ss[n].data) < 1024]
-    if len(sk) != 1: refuse('STUB must hold exactly one partition stream under 1 KB (found %s)' % sk)
-    stub = bytes(ss[sk[0]].data)
+    if stubf == '-': stub = stub_stream(bytes(SB[pb[-1]].data))
+    else:
+        ss = cfb.CFB(open(stubf, 'rb').read()).streams(); sk = [n for n in ss if n.startswith('Partitions/') and len(ss[n].data) < 1024]
+        if len(sk) != 1: refuse('STUB must hold exactly one partition stream under 1 KB (found %s)' % sk)
+        stub = bytes(ss[sk[0]].data)
     eb, rb, RW, F = rows(base); ex, rx, _, _ = rows(X)
     GA = rvtgen.Gen(base); first = GA.nextid; newids = sorted(i for i in rx if i not in rb)
     if newids != list(range(first, first + len(newids))): refuse('new ids of X are not the base\'s next ids %d.. (%s)' % (first, newids[:8]))

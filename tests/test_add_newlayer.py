@@ -24,11 +24,22 @@ class T(unittest.TestCase):
     def test_reproduces_vm_pass_build(self):
         sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); import cfb
         with tempfile.TemporaryDirectory(dir=os.path.dirname(Q119)) as d:
-            out = os.path.join(d, 'nl.rvt'); r = run(FA25, X119, STUB, out)
+            out = os.path.join(d, 'nl.rvt'); r = run(FA25, X119, '-', out)      # generated stub (q121): same bytes as the donor-stub build
             self.assertEqual(r.returncode, 0, r.stderr[-500:])
             a = cfb.CFB(open(out, 'rb').read()).streams(); b = cfb.CFB(open(Q119, 'rb').read()).streams()
             self.assertEqual(sorted(a), sorted(b))
             diff = sorted(n for n in a if bytes(a[n].data) != bytes(b[n].data))
             self.assertEqual(diff, ['BasicFileInfo', 'Global/DocumentIncrementTable', 'Global/History'])
+
+    @unittest.skipUnless(os.path.exists(FA25), 'Autodesk Facades 2025 sample not present')
+    def test_stub_stream_layout(self):
+        """generated stub = Revit's empty partition after inflate: 3 terminator members, version word from the base, f6 101/102/103"""
+        sys.path[:0] = [os.path.join(ROOT, 'tools'), os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]
+        import struct, cfb, rvtw, wlpart, rvt_add_newlayer as N
+        S = cfb.CFB(open(FA25, 'rb').read()).streams(); s = N.stub_stream(bytes(S['Partitions/14'].data))
+        p = wlpart.Partition(rvtw.Stream(s), hs=20)
+        self.assertEqual([bytes(m['raw']) for m in p.mem], [b'\xff' * 8 + b'\0' * 8] + [b'\xff' * 8 + b'\x01' + b'\0' * 11] * 2)
+        self.assertEqual(struct.unpack_from('<I', bytes(p.hdr), 8)[0], 0x391)
+        self.assertEqual([struct.unpack_from('<I', g, 24)[0] for g in p.gaps], [0x66, 0x67])
 
 if __name__ == '__main__': unittest.main()
