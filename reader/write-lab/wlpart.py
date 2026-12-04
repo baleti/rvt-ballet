@@ -171,8 +171,16 @@ class Partition:
                 lim_cut=pos[bisect.bisect_right(pos,self.LIMIT-4)-1]+4 if bisect.bisect_right(pos,self.LIMIT-4) else None
                 term_in_carry=any(t>(max(tin) if tin else (lim_cut or 0)) for t in tends)
                 if not (j+1<self.n and len(self.gaps[j])==32 and self.mem[j+1]['hs']==hs and self.mem[j+1].get('f1',4)==4) or term_in_carry:      # c1x-rvtlink 2026-11-22: never push overflow into a member that is a piece (frame code 5/6/7) of a record cut mid-record: give the overflow its own new member
-                    assert len(self.gaps[j])==32,'cannot add a member after a section end (member %d)'%j
-                    self.add_member_after(j)
+                    if j>=len(self.gaps) and os.environ.get('WL_GROW_LAST')=='1' and not self.legacy and self.hs in (16,20):
+                        # LAB c2x-opusadds 2026-12-04 (q123): the LAST member overflows (a new partition built from a stub: all records land in
+                        # its last region). The new member goes after it, before the tail (section-end data stays last); its 32-byte frame is a
+                        # copy of one of this partition's frames, every derived field is recomputed by framegen. Default: refused (IndexError).
+                        fr32=next((g for g in self.gaps if len(g)==32),None)
+                        assert fr32 is not None,'cannot grow the last member: no 32-byte frame to copy'
+                        self.mem.append(dict(gzhdr=m['gzhdr'],raw=bytearray(),pos=0,end=0,dirty=True,delta=0,hs=m['hs'],new=True)); self.gaps.append(bytearray(fr32)); self.n+=1
+                    else:
+                        assert len(self.gaps[j])==32,'cannot add a member after a section end (member %d)'%j
+                        self.add_member_after(j)
                 if bisect.bisect_right(pos,self.LIMIT-4)==0:      # c6x-corruptdiag 2026-11-20: no record boundary at or below LIMIT (one record longer than a member: Revit cuts it mid-record). Index -1 used to pick the LAST boundary, i.e. no cut and an oversize member (add_fp 261029 B, r23c 204953 B = CorruptModelException). Refuse instead.
                     raise AssertionError('cannot re-split member %d safely: no record boundary below the member limit %d (a record longer than a member is cut mid-record by Revit); refused, nothing written'%(j,self.LIMIT))
                 cut=pos[bisect.bisect_right(pos,self.LIMIT-4)-1]+4
