@@ -1,4 +1,4 @@
-"""c2x-rvtquery 2026-12-04: ESCAPE hunt on set_text. Needs a VALID set_text output and its original (public Autodesk sample, local only):
+"""c2x-rvtquery 2026-12-04: ESCAPE hunt on set_text. RVT_TEXT_HEADER=1: only 10 bit flips inside the first 12300 bytes (file header, stream directory: the part a 27.7 MB recompression does not make random flips likely to hit). Needs a VALID set_text output and its original (public Autodesk sample, local only):
 RVT_TEXT_ORIG = the untouched sample, RVT_TEXT_SAVED = the file tools/rvtsave_inplace_settext.py produced from it (set_text on TextNote RVT_TEXT_EID, default 924585). Skipped when absent.
 The valid output must be accepted first (so refusals prove something); then every tampered variant (bit flips, truncate, append, zero block, under-declared or wrong-id manifest) must be refused by save_overwrite with the original byte-identical."""
 import os, sys, shutil, hashlib, random, tempfile
@@ -13,9 +13,10 @@ S = lambda f: hashlib.sha256(open(f, "rb").read()).hexdigest()
 p = _T + "/t.rvt"; shutil.copy(ORIG, p); h0 = S(p); nb = open(SAVED, "rb").read(); n = len(nb); random.seed(90)
 good = {"modified": ["el:%d" % EID]}
 cases = []
-for _ in range(12):
-    o = random.randrange(n); b = bytearray(nb); b[o] ^= 1 << random.randrange(8); cases.append(("flip@%d" % o, bytes(b), good))
-cases += [("truncate", nb[:-100], good), ("append", nb + b"\x00" * 16, good), ("zero4k", nb[:n // 2] + b"\x00" * 4096 + nb[n // 2 + 4096:], good),
+HDR = os.environ.get("RVT_TEXT_HEADER") == "1"
+for _ in range(10 if HDR else 12):
+    o = random.randrange(12300 if HDR else n); b = bytearray(nb); b[o] ^= 1 << random.randrange(8); cases.append(("flip@%d" % o, bytes(b), good))
+if not HDR: cases += [("truncate", nb[:-100], good), ("append", nb + b"\x00" * 16, good), ("zero4k", nb[:n // 2] + b"\x00" * 4096 + nb[n // 2 + 4096:], good),
           ("undeclared", nb, {}), ("wrong-id", nb, {"modified": ["el:%d" % (EID + 1)]})]
 def attempt(data, manifest):
     ss = save.SaveSessions(); ss.doc("m", p)
