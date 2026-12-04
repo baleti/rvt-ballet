@@ -167,6 +167,8 @@ First 13 extracted families per year, LoadFamily with overwrite into a non-empty
 
 Overwriting a family replaces its own elements (new unique ids) and the schedules that use it; walls and other model elements are untouched. Years before 2020 were not checked (no VM).
 
+WARNING (2026-12-04): the loaded rfa carry per-type parameter values only partly (see the per-type values table below). In Snowdon Structural 2024 the overwrite of family 000_BreakLine_Pipe changed a placed Detail Item instance (Area 0.29 -> 0.57 ft2) because most of its per-type double parameters read "no value" in our file while Revit's own EditFamily+SaveAs copy keeps them and leaves the instance unchanged. Extractor rfa are therefore fine to open or to load as NEW families, but not yet safe to replace a family that has placed instances.
+
 ## Semantic check against Revit's own save (Snowdon Structural 2024, 2026-11-04)
 `tools/gtcmp.py INDEX.tsv rfacheck.tsv...` compares what Revit reads in an extracted .rfa (types, parameters, reference planes) with the index of the same family saved by Revit itself (EditFamily + SaveAs). On all 276 families opened in Revit 2024 (276 open as families, 0 open failures), the 177 that have an index row are identical on all three counts, 0 differ; 99 have no index row. Counts only, not values or geometry.
 Note on type counts: manifest `types[]` (and the families.csv `types` column) include the blank-named default type that Revit stores next to real types, so it is one higher than the type list Revit shows when a family has named types (14 Autodesk 2022 families: non-blank names equal Revit's TYPE rows in 13, the 14th has only the blank type). Count names that are not blank when comparing with Revit.
