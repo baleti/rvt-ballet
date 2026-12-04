@@ -1693,7 +1693,7 @@ def _readback(src_buf, nb, ops):
         if any(r.get('op') == 'rotate' and r['eid'] == o['eid'] for r in mv): continue
         try: cl = _bbox_class(src_buf, o['eid'])
         except Exception: cl = ''
-        if cl in ('ProfileRoof', 'Floor', 'Ceiling', 'StairsElement', 'BaseRailing') and os.environ.get({'BaseRailing': 'RVTBALLET_ENABLE_RAILMOVE', 'ProfileRoof': 'RVTBALLET_ENABLE_ROOFMOVE', 'Floor': 'RVTBALLET_ENABLE_FLOORMOVE', 'Ceiling': 'RVTBALLET_ENABLE_CEILINGMOVE', 'StairsElement': 'RVTBALLET_ENABLE_STAIRMOVE'}[cl], '0' if cl in ('Ceiling', 'StairsElement', 'BaseRailing') else '1') == '1':      # c7x-opusmoves: witnessed by the bounding-box shift check above (header outline + zone cache); no box = no witness
+        if cl in ('ProfileRoof', 'Floor', 'Ceiling', 'StairsElement', 'BaseRailing') and os.environ.get({'BaseRailing': 'RVTBALLET_ENABLE_RAILMOVE', 'ProfileRoof': 'RVTBALLET_ENABLE_ROOFMOVE', 'Floor': 'RVTBALLET_ENABLE_FLOORMOVE', 'Ceiling': 'RVTBALLET_ENABLE_CEILINGMOVE', 'StairsElement': 'RVTBALLET_ENABLE_STAIRMOVE'}[cl], '0' if cl in ('StairsElement', 'BaseRailing') else '1') == '1':      # c2x-opusmoves q139: Ceiling witness on by default (the edit layer limits the default to 2024-2026);      # c7x-opusmoves: witnessed by the bounding-box shift check above (header outline + zone cache); no box = no witness
             try: _ow = outline_shift(src_buf, nb, o['eid'])
             except Exception as _x: _ow = None; bad.append('moved element %d: %s outline/zone boxes could not be read (%s), so the move cannot be verified (refused)' % (o['eid'], cl, str(_x)[:100]))
             if _ow is not None:
