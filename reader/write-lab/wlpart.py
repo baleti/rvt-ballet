@@ -136,6 +136,34 @@ class Partition:
             if resize and len(buf)>self.LIMIT and (not pos or pos[-1]<len(buf)*0.9):
                 # c5x-rvttype 2026-11-13: the record-chain walk stops early (members cut mid-record at 131072, or hs mismatch): cutting at the last walked A would push ~all bytes into the next member and give a >131088 member = CorruptModelException in Revit (vendor Structural 2024)
                 raise AssertionError('cannot re-split member %d safely: record walk covers %d of %d bytes (limit %d); refused, nothing written'%(j,pos[-1] if pos else 0,len(buf),self.LIMIT))
+            if (resize and pos and pos[0]+4>self.LIMIT and m.get('f1',4)==4 and os.environ.get('WL_PIECES')=='1' and not self.legacy
+                    and self.hs in (16,20) and not os.environ.get('WL_NOFRAME') and not os.environ.get('WL_NOFRAMEGEN')):
+                # LAB c2x-opusadds 2026-12-04 (q119): a record longer than a member, at the member start, is cut mid-record the way Revit does
+                # (measured on 2025 Snowdon samples + Revit's q119 twin, 424 pieces): first piece 131088 B (code 6, X1 1), middle pieces 131072 B
+                # (code 7), last piece = the rest up to the record's A field (code 5, X1 0); the following record starts a new member.
+                # framegen derives every frame field (code/X1/X2) from the final members. Off by default; UNVERIFIED until a Revit VM open.
+                e0=pos[0]+4; big=buf[:e0]; rest=buf[e0:]
+                ch=[big[:131088]]; q=131088
+                while e0-q>131072: ch.append(big[q:q+131072]); q+=131072
+                ch.append(big[q:])
+                if len(ch)<2 or not ch[-1]: raise AssertionError('piece cut of member %d gives an empty last piece; refused, nothing written'%j)
+                last_gap=self.gaps[j] if j<len(self.gaps) else None
+                fr32=next((g for g in self.gaps if len(g)==32),None)
+                if fr32 is None: raise AssertionError('piece cut needs a 32-byte frame template; refused, nothing written')
+                m['raw']=bytearray(ch[0]); m['dirty']=True; m['f1']=6; m['x1set']=1
+                adds=[(c_,7 if k_<len(ch)-2 else 5) for k_,c_ in enumerate(ch[1:])]+([(rest,4)] if rest else [])
+                for k_,(c_,code) in enumerate(adds):
+                    nm=dict(gzhdr=m['gzhdr'],raw=bytearray(c_),pos=0,end=0,dirty=True,delta=0,hs=hs,new=True,f1=code)
+                    if code!=4: nm['x1set']=0
+                    self.mem.insert(j+1+k_,nm); self.n+=1
+                # frames: member j and every new member but the last get a 32-byte frame; the last one inherits member j's old following gap (section end or tail)
+                if last_gap is not None:
+                    self.gaps[j]=bytearray(fr32)
+                    for k_ in range(len(adds)): self.gaps.insert(j+1+k_,bytearray(fr32) if k_<len(adds)-1 else last_gap)
+                else:
+                    for k_ in range(len(adds)): self.gaps.insert(j+k_,bytearray(fr32))
+                j+=len(ch)      # pieces are final; the rest member (if any) is cut by the normal rule on the next pass
+                continue
             if resize and len(buf)>self.LIMIT and pos:
                 ones=(1<<(8*(self.hs-12)))-1      # c7x-opusyears 2026-11-23: chain terminators (id all ones, empty body) END their member in every Revit-written file (2017-2026 samples); the overflow of a member that ends at one was carried INTO the next section's member = Revit 2021 CorruptModelException (j51 long4000 RAW)
                 tends=[p+hs+4 for p in [-4]+pos if p+4+(self.hs-12)<=len(buf) and p+hs<=len(buf) and int.from_bytes(buf[p+4:p+4+(self.hs-12)],'little')==ones and struct.unpack_from('<I',buf,p+hs-4)[0]==0]
