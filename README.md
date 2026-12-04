@@ -152,6 +152,21 @@ Update 2026-11-12 (types from project symbols): the type list of a lifted family
 Update 2026-11-12 (type-count gap): Revit's EditFamily lists exactly the project-side FamilySymbols. rfa.py now drops Family-record types without a project symbol by default (RVTX_PRUNETYPES=0 disables). Autodesk 2020 rst_basic, the 11 families the change affects, Revit 2024 vs Revit's own EditFamily+SaveAs: types identical 3/11 before, 10/11 after; all 11 open (LoadFamily 10/11, the 1 is a name-already-present case); real 2019 project, 30 of 50 re-checked: open 30/30, load 30/30, 23 identical, 0 differ. Still open: families where Revit lists MORE types than ours (project has symbols the Family record lacks: Rectangular(Timber)-Beam 1 vs 2, a structural column 1 vs 3): needs symbol-side type data to add types, not implemented.
 Added 2026-11-11 (genuine nested sets, Revit 2024 upgrade-open, open facts only, no LoadFamily/geometry): HEAD extraction of the 13 families (12 nested, 1 at depth 2) of each Autodesk rst_basic sample 2017-2023: 13/13 open in every year (2018 needed a second full run: the first run lost its Revit session at one family, which opened fine alone and in the re-run).
 
+## Loading extracted .rfa into an existing project (2026-12-04, oracle/projload.py, Autodesk samples only)
+First 13 extracted families per year, LoadFamily with overwrite into a non-empty sample project in the same Revit year, SaveAs, reopen, per-class counts and (2022, 2024, 2026) a per-element hash against a no-load baseline.
+
+| Year | Project | Loaded | Reopen diffs | Note |
+|---|---|---|---|---|
+| 2020 | rst_basic | 13/13 | 0 | counts only |
+| 2021 | rst_basic | 13/13 | 0 | hash: 108 missing = overwritten families and dependent schedule ids, no baseline |
+| 2022 | rst_basic | 13/13 | 0 | hash: 101 missing, same with Revit-saved copies as control |
+| 2023 | rst_basic | 13/13 | 0 | counts only |
+| 2024 | Snowdon HVAC | 13/13 | 0 | hash: 3 missing, 0 changed beyond the 51 of the no-load baseline |
+| 2025 | Snowdon HVAC | 11/13 | 0 | the 2 refused load alone; false only after a nesting rfa was loaded first |
+| 2026 | Snowdon HVAC | 8/13 | 0 | 4 Rebar Couplers (class Revit also refuses), 1 order dependent; 0 changed |
+
+Overwriting a family replaces its own elements (new unique ids) and the schedules that use it; walls and other model elements are untouched. Years before 2020 were not checked (no VM).
+
 ## Semantic check against Revit's own save (Snowdon Structural 2024, 2026-11-04)
 `tools/gtcmp.py INDEX.tsv rfacheck.tsv...` compares what Revit reads in an extracted .rfa (types, parameters, reference planes) with the index of the same family saved by Revit itself (EditFamily + SaveAs). On all 276 families opened in Revit 2024 (276 open as families, 0 open failures), the 177 that have an index row are identical on all three counts, 0 differ; 99 have no index row. Counts only, not values or geometry.
 Note on type counts: manifest `types[]` (and the families.csv `types` column) include the blank-named default type that Revit stores next to real types, so it is one higher than the type list Revit shows when a family has named types (14 Autodesk 2022 families: non-blank names equal Revit's TYPE rows in 13, the 14th has only the blank type). Count names that are not blank when comparing with Revit.
