@@ -1250,6 +1250,8 @@ def _set_text(ed, o):
     import struct, re
     try: log = ed.g.e.trace(o['eid'])[3]
     except (IndexError, KeyError): raise EditError('element %d does not exist in this file: set_text refused' % o['eid'])
+    try: _grp_refuse(ed, o)      # c2x-rvtquery item 97: a grouped / design-option / array note must not diverge from its other instances (same rule as move; the in-place save refuses it too, this covers Save As and apply_full callers)
+    except EditError as x: raise EditError(str(x).replace('moving or rotating one member alone', 'editing the text of one member alone').replace('moving or rotating a design-option element', 'editing a design-option element').replace('so the move is refused', 'so the edit is refused'))
     f = [l for l in log if l[1] == 'RtfData.m_arrRtfStream']
     if len(f) != 1: raise EditError('element %d is not a TextNote with one RTF stream: set_text refused' % o['eid'])
     a, b = f[0][2], f[0][3]; B = _body(ed, o['eid'])

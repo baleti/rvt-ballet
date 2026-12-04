@@ -63,3 +63,35 @@ def test_length_cap_4096(monkeypatch):
     monkeypatch.setenv('RVTBALLET_ENABLE_TEXTCONTENT', '1')
     assert _ok('a' * 4096)['value'] == 'a' * 4096
     with pytest.raises(edit.EditError, match='4096'): _ok('a' * 4097)
+
+
+class _Tr:
+    def __init__(self, cls='Group'): self.cls = cls
+    def trace(self, eid): return (0, 0, {'class': self.cls}, [])
+class _Ed:
+    def __init__(self, cls='Group'):
+        class G: pass
+        self.g = G(); self.g.e = _Tr(cls); self.src = 'x.rvt'
+
+def _stub_field(values):
+    def f(ed, eid, name):
+        if name not in values: raise KeyError(name)
+        return values[name]
+    return f
+
+def test_group_member_note_refused(monkeypatch):
+    # item 97: a note that is a group member must not be edited alone (the move rule): refused at the edit stage with a text-specific reason
+    monkeypatch.setattr(edit, '_field64', _stub_field({'Element.m_designOptionId': 2 ** 64 - 1, 'GroupMembership.m_groupId': 840774}))
+    monkeypatch.delenv('RVTBALLET_MOVE_ANY', raising=False)
+    with pytest.raises(edit.EditError, match='editing the text of one member alone'): edit._set_text(_Ed(), {'eid': 5, 'value': 'x'})
+
+def test_design_option_note_refused(monkeypatch):
+    monkeypatch.setattr(edit, '_field64', _stub_field({'Element.m_designOptionId': 4242}))
+    monkeypatch.delenv('RVTBALLET_MOVE_ANY', raising=False)
+    with pytest.raises(edit.EditError, match='editing a design-option element'): edit._set_text(_Ed(), {'eid': 5, 'value': 'x'})
+
+def test_ungrouped_note_passes_the_group_guard(monkeypatch):
+    # not in a group: the guard lets it through (the next check, 'one RTF stream', then refuses the empty stub log)
+    monkeypatch.setattr(edit, '_field64', _stub_field({'Element.m_designOptionId': 2 ** 64 - 1, 'GroupMembership.m_groupId': 2 ** 64 - 1}))
+    monkeypatch.delenv('RVTBALLET_MOVE_ANY', raising=False)
+    with pytest.raises(edit.EditError, match='one RTF stream'): edit._set_text(_Ed(), {'eid': 5, 'value': 'x'})
