@@ -14,6 +14,10 @@ async def run(orig):
     async with TestClient(TestServer(server.make_app(models))) as c:
         await c.get('/api/m/m/saveinfo')
         res['saves'] = []
+        if os.environ.get('SETTEXT_MOVE'):      # item 86: also MOVE the first note (dx,dy,dz in feet) in the same save
+            dx, dy, dz = [float(x) for x in os.environ['SETTEXT_MOVE'].split(',')]
+            r = await c.post('/api/m/m/edit', json={'op': 'move', 'eid': int(sys.argv[2]), 'dx': dx, 'dy': dy, 'dz': dz})
+            if r.status != 200: res['err'] = (await r.text())[:300]; print(res); return
         for k in range(2, len(sys.argv) - 1, 2):      # FILE EID TEXT [EID TEXT ...]: several set_text ops in ONE save (c2x-rvtquery item 85)
             r = await c.post('/api/m/m/edit', json={'op': 'set_text', 'eid': int(sys.argv[k]), 'value': sys.argv[k + 1]})
             if r.status != 200: res['err'] = (await r.text())[:300]; print(res); return
