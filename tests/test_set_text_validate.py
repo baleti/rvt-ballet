@@ -34,3 +34,17 @@ def test_two_paragraphs_and_two_runs_refused():
 
 def test_same_text_refused():
     with pytest.raises(ValueError): edit._rtf_set_text(R, 'Hello')
+
+
+_PLAIN = rb'{\rtf1\ansi{\fonttbl{\f0 Arial;}}\fs24 Page 1\par}'
+
+def test_same_value_refused_no_change():
+    # item 89: a no-op set_text (value equal to the current run) is refused cleanly instead of rewriting the stream
+    with pytest.raises(ValueError, match='already'): edit._rtf_set_text(_PLAIN, 'Page 1')
+
+def test_other_value_replaces_only_the_run():
+    out = edit._rtf_set_text(_PLAIN, 'Page 2')
+    assert out == rb'{\rtf1\ansi{\fonttbl{\f0 Arial;}}\fs24 Page 2\par}'
+
+def test_leading_space_value_roundtrips():
+    assert edit._rtf_set_text(_PLAIN, ' Page 1 ').endswith(rb'\fs24  Page 1 \par}')
