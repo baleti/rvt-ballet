@@ -1,6 +1,6 @@
 """2026 add-wall output was refused by Revit 2026 (sev1): the tool must refuse by default and write nothing."""
 import os, subprocess, sys, pytest
-SRC = '~/c2x-tmp/ip25/2026_56_Snowdon_Towers_Sample_Electrical.rvt'  # Autodesk sample
+SRC = '~/rvtfix/corpus/2026/56_Snowdon_Towers_Sample_Electrical.rvt'  # Autodesk sample
 @pytest.mark.skipif(not os.path.exists(SRC), reason='sample not present')
 def test_2026_add_wall_refused(tmp_path):
     out = tmp_path / 'o.rvt'

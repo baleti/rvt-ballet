@@ -5,8 +5,8 @@ import os, subprocess, shutil, tempfile, hashlib, pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLI = os.path.join(HERE, '..', 'bin', 'rvt-ballet')
 CASES = [('~/rvt-research/corpus/2025/49_Snowdon_Towers_Sample_Structural.rvt', 576456),
-         ('~/c2x-tmp/ip25/2026_55_Snowdon_Towers_Sample_Structural.rvt', 576456),
-         ('~/c2x-tmp/ip25/2026_57_Snowdon_Towers_Sample_Plumbing.rvt', 1362429)]
+         ('~/rvtfix/corpus/2026/55_Snowdon_Towers_Sample_Structural.rvt', 576456),
+         ('~/rvtfix/corpus/2026/57_Snowdon_Towers_Sample_Plumbing.rvt', 1362429)]
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 
 @pytest.mark.skipif(os.environ.get('RVT_HEAVY') != '1', reason='heavy: set RVT_HEAVY=1')

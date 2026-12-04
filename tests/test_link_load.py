@@ -2,7 +2,7 @@
 = exactly the bytes of the Revit 2026 VM-verified output (now unl26s with the extents stub, c6x-opusfams 2026-12-03; reload of the stubbed type is refused);
 2020 file, multi-partition link type, non-link element and non-bool value are refused. Needs the local sample files (skips otherwise)."""
 import os, sys, pytest
-A = next((p for p in (os.path.expanduser('~/c2x-tmp/ip25/2026_55_Snowdon_Towers_Sample_Structural.rvt'), '/srv/tank/archives/remote-host-scratch-2026-11-25/c2x-tmp/ip25/2026_55_Snowdon_Towers_Sample_Structural.rvt') if os.path.exists(p)), ''); V = os.path.expanduser('~/c5x-link/w/unl26e_unload.rvt')
+A = next((p for p in (os.path.expanduser('~/rvtfix/corpus/2026/55_Snowdon_Towers_Sample_Structural.rvt'), '/srv/tank/archives/remote-host-scratch-2026-11-25/c2x-tmp/ip25/2026_55_Snowdon_Towers_Sample_Structural.rvt') if os.path.exists(p)), ''); V = os.path.expanduser('~/c5x-link/w/unl26e_unload.rvt')
 B = os.path.expanduser('~/rvt-samples/2020_1_HYPERLOOP_MASTER.rvt')
 pytestmark = pytest.mark.skipif(not all(os.path.exists(x) for x in (A, V, B)), reason='needs local samples')
 

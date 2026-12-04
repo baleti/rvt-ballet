@@ -4,7 +4,7 @@ import os, sys, asyncio, tempfile, hashlib, shutil, json, sqlite3
 _T = tempfile.mkdtemp(); os.environ['SAVEGATE_JOURNAL'] = _T + '/j'; os.environ['SAVEGATE_CACHE'] = _T + '/c'; os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
 os.environ['RVTBALLET_ALLOW_OVERWRITE'] = '1'; os.environ['RVTBALLET_ENABLE_DELETE'] = '1'; json.dump({'rvt': {'2024': 'open', '2026': 'open'}}, open(_T + '/gate.json', 'w')); os.environ['SAVEGATE_GATE'] = _T + '/gate.json'
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); sys.path.insert(0, HERE)
-SRC = os.path.expanduser(os.environ.get('GRID_SRC') or '~/c2x-tmp/ip25/2024_43_Snowdon_Towers_Sample_Structural.rvt'); EID = 0      # CAD_SRC/CAD_EID: a Revit-made 2024 host (tools/rvt_diff_vm.py linkdwg) and its ImportInstance id
+SRC = os.path.expanduser(os.environ.get('GRID_SRC') or '~/rvtfix/corpus/2024/43_Snowdon_Towers_Sample_Structural.rvt'); EID = 0      # CAD_SRC/CAD_EID: a Revit-made 2024 host (tools/rvt_diff_vm.py linkdwg) and its ImportInstance id
 from rvtballet import server, save
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 async def run():
