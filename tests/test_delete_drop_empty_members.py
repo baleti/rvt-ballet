@@ -21,7 +21,9 @@ def test_drop_turns_refused_delete_into_vm_passed_bytes():
     with tempfile.TemporaryDirectory() as d: assert edit._drop_empty_members(src, d) == src      # nothing empty: bytes untouched
 
 
-def test_flag_is_off_by_default():
+def test_flag_default_is_2024_2025_only():
+    """81fd1b8: default ON for Revit 2024 and 2025 files only (VM witnesses); other years keep the refusal; '0' disables, '1' forces."""
     import inspect
     from rvtballet import edit
-    assert "os.environ.get('RVTBALLET_DROP_EMPTY_MEMBERS') == '1'" in inspect.getsource(edit.apply_full)
+    src = inspect.getsource(edit.apply_full)
+    assert "_dm == '1' or (_dm is None and _src_year(a) in (2024, 2025))" in src      # widened to 2024 by c2x-opusmoves q141/q142 (4 VM judge1 strict PASS); 2026 and older years stay refused

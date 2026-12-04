@@ -15,6 +15,6 @@ try:
         ids = [e for e, v in pr.items() if isinstance(v, dict) and v.get('class') == want][:1]
         assert ids, 'no %s in sample' % want
         try: edit.apply_full(d.buf, [edit.validate_op({'op': 'delete', 'eid': ids[0]})]); raise SystemExit('FAIL: %s %s deleted under default gate' % (want, ids[0]))
-        except edit.EditError as e: assert 'only enabled' in str(e), str(e); n += 1
+        except edit.EditError as e: assert 'only enabled' in str(e) or 'is pinned' in str(e), str(e); n += 1      # the pinned-element refusal (Revit UI rule) now fires first on these sample levels/grids; either way the delete is refused under the default gate
     print('OK default gate refused', n)
 finally: shutil.rmtree(_T, ignore_errors=True)
