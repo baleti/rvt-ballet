@@ -123,6 +123,7 @@ def validate_op(op):
         if BACKEND() != 'rvtedit': raise EditError('set_text needs the rvtedit backend (RVTBALLET_EDIT_BACKEND=rvtedit)')
         t = op.get('value')
         if not isinstance(t, str) or not t.strip(): raise EditError('value must be a non-empty text (an empty text note is deleted or rejected by Revit)')
+        if len(t) > 4096: raise EditError('text note text must be at most 4096 characters (the VM-verified range is up to 4004; longer values are not verified, nothing was changed)')
         if any(ord(c) < 32 for c in t): raise EditError('control characters/newlines in text note text are not supported (a bare LF is dropped by RTF, silently merging lines)')
         try: t.encode('cp1252')
         except UnicodeEncodeError: raise EditError('text has characters outside cp1252: only the ANSI RTF form is verified, nothing was changed')
@@ -1704,7 +1705,7 @@ def _rvtedit_pass(a, b, ops):
                     if _cls == 'StairsElement' and os.environ.get('RVTBALLET_ENABLE_STAIRMOVE') == '1': _move_stair(ed, o); continue      # c6x-rvtwrite item 19: opt-in, 2024 plan moves, VM judge1 PASS with strict twin
                     if _cls == 'ProfileRoof' and os.environ.get('RVTBALLET_ENABLE_ROOFMOVE', '1') == '1': _move_roof(ed, o); continue      # default ON 2024-2026 (c7x-opusmoves 2026-11-24: VM PASS 2024/2025/2026, product SAVE AS byte-identical to the VM-PASS file)
                     if _cls == 'Floor' and os.environ.get('RVTBALLET_ENABLE_FLOORMOVE', '1') == '1': _move_roof(ed, o); continue
-                    if _cls == 'Ceiling' and os.environ.get('RVTBALLET_ENABLE_CEILINGMOVE') == '1': _move_roof(ed, o); continue      # c7x-opusmoves: same rule, opt-in until VM proof      # c7x-opusmoves: free-sketch floor by the same rule (twin opm_flmv935200), opt-in until VM proof      # c7x-opusmoves: footprint roof by rule (twin opm_romv1248098), opt-in until VM proof
+                    if _cls == 'Ceiling' and (os.environ.get('RVTBALLET_ENABLE_CEILINGMOVE') == '1' or (os.environ.get('RVTBALLET_ENABLE_CEILINGMOVE') is None and (_src_year(ed.src) or 0) >= 2024)): _move_roof(ed, o); continue      # c7x-opusmoves: same rule; c2x-opusmoves q139: default on 2024-2026 (3 VM judge1 strict PASS files per year: Construction/synthetic + Precast CHS + CSY, Revit-derived dependents == Revit twin); 2020-2023 opt-in; '0' refuses      # c7x-opusmoves: free-sketch floor by the same rule (twin opm_flmv935200), opt-in until VM proof      # c7x-opusmoves: footprint roof by rule (twin opm_romv1248098), opt-in until VM proof
                     if _cls == 'RvtLinkInstance' and os.environ.get('RVTBALLET_MOVE_ANY') != '1':      # Revit VM readback: 2024 HVAC, 2025 Structural and 2026 Structural (origin 1,0,0, other links unchanged); other years not verified
                         import re as _re, cfb as _cfb
                         try: _fy = int(_re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(ed.src, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))

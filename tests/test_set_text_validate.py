@@ -56,3 +56,10 @@ def test_set_text_and_delete_same_note_compose_to_delete(monkeypatch, order):
     monkeypatch.setenv('RVTBALLET_ENABLE_TEXTCONTENT', '1'); monkeypatch.setenv('RVTBALLET_ENABLE_DELETE', '1')
     t = edit.validate_op({'op': 'set_text', 'eid': 5, 'value': 'A'}); d = edit.validate_op({'op': 'delete', 'eid': 5})
     assert edit.compose([t, d] if order == 'text_first' else [d, t]) == [{'op': 'delete', 'eid': 5}]
+
+
+def test_length_cap_4096(monkeypatch):
+    # item 98: no unbounded value; 4096 passes (verified range reaches 4004), 4097 is refused cleanly
+    monkeypatch.setenv('RVTBALLET_ENABLE_TEXTCONTENT', '1')
+    assert _ok('a' * 4096)['value'] == 'a' * 4096
+    with pytest.raises(edit.EditError, match='4096'): _ok('a' * 4097)
