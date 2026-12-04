@@ -256,7 +256,7 @@ Opt-in: `RVTBALLET_ENABLE_TEXTCONTENT=1`. Op `{"op": "set_text", "eid": <TextNot
 
 Scope and refusals (clean `edit_error`, nothing written):
 - Plain notes only: exactly one `\fsN` run and one paragraph in the stored RTF. Formatted or multi-paragraph notes are refused (on the Autodesk 2025 Snowdon Structural sample 17 of 21 notes are accepted, 4 refused as multi-paragraph).
-- Text must be non-empty, free of control characters and encodable in cp1252; `\`, `{` and `}` are escaped; a value equal to the current text is refused.
+- Text must be non-empty, at most 4096 characters (verified up to 4004), free of control characters and encodable in cp1252; `\`, `{` and `}` are escaped; a value equal to the current text is refused.
 - Years: the save is verified for Revit 2024, 2025 and 2026 only. 2020 to 2023 are refused at save with `unsupported_version` (the file is not touched).
 - Workshared files, groups and files changed on disk are refused by the common save guard.
 
