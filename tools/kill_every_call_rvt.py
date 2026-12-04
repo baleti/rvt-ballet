@@ -65,7 +65,9 @@ for k in range(int(os.environ.get('KILL_FROM', '1')), min(total, int(os.environ.
         if st == 'new' and not any(sha(x) == h0 for x in bks): st = 'NEW-WITHOUT-BACKUP'
     ok = st in ('orig', 'new')
     if ok:
-        r = subprocess.run([sys.executable, '-c', CH, HERE, p, '0'], env=dict(env, EVAL='KillEveryCall2'), capture_output=True, text=True, timeout=1800); ok = 'SAVED' in r.stdout or ('REFUSED LayoutChanged' in r.stdout and sha(p) == now)      # a 2nd edit of the same element is refused by design when it would change the page layout; the file must stay as it was
+        renv = dict(env, EVAL='KillEveryCall2')
+        if st == 'new' and os.environ.get('KILL_OP'): renv['KILL_OP'] = json.dumps(dict(json.loads(os.environ['KILL_OP']), match='KillEveryCall'))      # the file already holds the first value: the re-save must name it as the old value (else 'not the expected' EditError)
+        r = subprocess.run([sys.executable, '-c', CH, HERE, p, '0'], env=renv, capture_output=True, text=True, timeout=1800); ok = 'SAVED' in r.stdout or ('REFUSED LayoutChanged' in r.stdout and sha(p) == now)      # a 2nd edit of the same element is refused by design when it would change the page layout; the file must stay as it was
         if not ok: st += ' (clean re-save failed)'; print('RESAVE-OUT', r.stdout[-400:].replace(chr(10), ' | '), 'ERR', r.stderr[-300:].replace(chr(10), ' | '), flush=True)
     res[st] = res.get(st, 0) + 1
     if not ok: bad += 1; print('FAIL kill at call', k, calls[-1] if calls else '?', st)
