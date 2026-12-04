@@ -398,7 +398,7 @@ def apply_full(buf, ops):
         except struct.error as e: raise EditError('edit refused: the record layout of this file is not understood by the edit engine (%s; seen on workshared files with a short record); nothing was written' % e)
         with open(b, 'rb') as f: out = f.read()
         _dm = os.environ.get('RVTBALLET_DROP_EMPTY_MEMBERS')      # c2x-opusmoves q134: default ON for Revit 2025 files only (3 VM judge1 strict PASS: floor ADD delete c2x-opusadds-q74j, Precast CSY + CHS basic roof deletes q131/q134); other years keep the refusal (no VM witness); '0' turns it off
-        if deleted and (_dm == '1' or (_dm is None and _src_year(a) == 2025)): out = _drop_empty_members(out, d)
+        if deleted and (_dm == '1' or (_dm is None and _src_year(a) in (2024, 2025))): out = _drop_empty_members(out, d)      # 2024 (c2x-opusmoves q141/q142): 4 VM judge1 strict PASS, Precast CHS/CSY 2024 ceiling + basic roof deletes, removed sets == Revit's own delete
         _check_member_limit(buf, out)
         _check_first_member(buf, out)
         return out, deleted
