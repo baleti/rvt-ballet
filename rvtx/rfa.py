@@ -427,7 +427,7 @@ class Builder:
                 def _rm(o_):
                     if isinstance(o_, dict):
                         for k_, v_ in list(o_.items()):
-                            if k_ == 'm_paramId' and not isinstance(v_, (dict, list)) and int(v_) in pmap and not ('m_elemId' in o_ and int(o_['m_elemId']) != 0xFFFFFFFF and not (_eid_exp and int(o_['m_elemId']) in _okids)):      # ElementId-valued entries pointing outside the family stay on the project id: a remapped one makes LoadFamily fail ("referenced object is not valid")
+                            if k_ == 'm_paramId' and not isinstance(v_, (dict, list)) and int(v_) in pmap and not ('m_elemId' in o_ and int(o_['m_elemId']) not in (0xFFFFFFFF, 0xFFFFFFFFFFFFFFFF) and not (_eid_exp and int(o_['m_elemId']) in _okids)):      # ElementId-valued entries pointing outside the family stay on the project id: a remapped one makes LoadFamily fail ("referenced object is not valid")
                                 o_[k_] = EID(pmap[int(v_)])
                             else: _rm(v_)
                     elif isinstance(o_, list):
