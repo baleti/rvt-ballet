@@ -3,7 +3,7 @@ Autodesk Snowdon HVAC 2024 sample (local copy); skipped when absent."""
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
-F = os.path.expanduser('~/c3x-rvtmatrix-work/keep/42_Snowdon_Towers_Sample_HVAC_FamilyInstance.rvt'); E = 1422186
+F = os.path.expanduser('~/rvtfix/corpus/2024/42_Snowdon_Towers_Sample_HVAC.rvt'); E = 1422186
 from rvtballet import edit, save
 if not os.path.exists(F) or not save._import(): print('skip'); sys.exit(0)
 sg = save._import(); buf = open(F, 'rb').read()
