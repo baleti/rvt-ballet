@@ -249,3 +249,15 @@ Measured by `tools/edit_coverage.py` on the synthetic 2024 scene `2024_writer_co
 | JoistSystemAttr | 1 | 0 | 0 | 0 | 1 | 0 |
 
 5650 elements, 230 classes, 194 s
+
+## set_text (TextNote content), added 2026-12-04
+
+Opt-in: `RVTBALLET_ENABLE_TEXTCONTENT=1`. Op `{"op": "set_text", "eid": <TextNote id>, "value": "<text>"}`; several set_text ops (and a move of the same note) can share one save, the last value per note wins, and a delete of the same element collapses to the delete.
+
+Scope and refusals (clean `edit_error`, nothing written):
+- Plain notes only: exactly one `\fsN` run and one paragraph in the stored RTF. Formatted or multi-paragraph notes are refused (on the Autodesk 2025 Snowdon Structural sample 17 of 21 notes are accepted, 4 refused as multi-paragraph).
+- Text must be non-empty, free of control characters and encodable in cp1252; `\`, `{` and `}` are escaped; a value equal to the current text is refused.
+- Years: the save is verified for Revit 2024, 2025 and 2026 only. 2020 to 2023 are refused at save with `unsupported_version` (the file is not touched).
+- Workshared files, groups and files changed on disk are refused by the common save guard.
+
+Evidence (Autodesk Snowdon Structural samples, in-place save, restore byte-identical, offline Revit VM judge: opens clean, text readback exactly equals the input, only the edited ids differ): plain text 2024/2025/2026; backslash, braces and cp1252 characters; 4000-character value with leading and trailing spaces; two notes in one save; text plus a +1 ft move of the same note (location equals a Revit-made twin). Gate negative test: a valid output is accepted, then 17 tampered variants (bit flips, truncation, append, zeroed block, undeclared and wrong-id manifests) plus 10 header flips are all refused with the original byte-identical (`tests/test_gate_negative_set_text.py`).
