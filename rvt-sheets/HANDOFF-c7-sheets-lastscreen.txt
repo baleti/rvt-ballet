@@ -1,0 +1,80 @@
+❯ ORCHESTRATOR keepalive (user wants the account limits MAXED OUT): you stopped. Do not reply to me and do not wait for a timer. Take the next concrete item
+  from your PROGRESS/HANDOFF/brief/USER-TASKS list and work on it now; when a remote-host job runs, use the time for code, tests, analysis or the next batch. Make
+  your own long queue: when you finish an item pick the next gap against the user's goals (view-dependent elements correct and controllable, writer and reader
+  coverage, DWG parser/writer/viewer, extraction, review folders), verify it with numbers against Revit/AutoCAD exports, commit tested work. Heavy work only on
+  remote-host via h1run (remote-host is thermally throttled and short on memory).
+● Usage limit reached again · continuing automatically at 1:10am · esc to cancel
+  ⎿  You've hit your session limit · resets 1:10am (Europe/London)
+✻ Cooked for 1s · done 8:52 PM · 2 shells still running
+✻ Cooked for 1s · done 8:52 PM · 2 shells still running
+❯ ORCHESTRATOR keepalive (user wants the account limits MAXED OUT): you stopped. Do not reply to me and do not wait for a timer. Take the next concrete item
+  from your PROGRESS/HANDOFF/brief/USER-TASKS list and work on it now; when a remote-host job runs, use the time for code, tests, analysis or the next batch. Make
+  your own long queue: when you finish an item pick the next gap against the user's goals (view-dependent elements correct and controllable, writer and reader
+  coverage, DWG parser/writer/viewer, extraction, review folders), verify it with numbers against Revit/AutoCAD exports, commit tested work. Heavy work only on
+  remote-host via h1run (remote-host is thermally throttled and short on memory).
+● Usage limit reached again · continuing automatically at 1:10am · esc to cancel
+  ⎿  You've hit your session limit · resets 1:10am (Europe/London)
+✻ Cooked for 1s · done 8:56 PM · 2 shells still running
+✻ Cooked for 1s · done 8:56 PM · 2 shells still running
+❯ ORCHESTRATOR keepalive (user wants the account limits MAXED OUT): you stopped. Do not reply to me and do not wait for a timer. Take the next concrete item
+  from your PROGRESS/HANDOFF/brief/USER-TASKS list and work on it now; when a remote-host job runs, use the time for code, tests, analysis or the next batch. Make
+  your own long queue: when you finish an item pick the next gap against the user's goals (view-dependent elements correct and controllable, writer and reader
+  coverage, DWG parser/writer/viewer, extraction, review folders), verify it with numbers against Revit/AutoCAD exports, commit tested work. Heavy work only on
+  remote-host via h1run (remote-host is thermally throttled and short on memory).
+● Usage limit reached again · continuing automatically at 1:10am · esc to cancel
+  ⎿  You've hit your session limit · resets 1:10am (Europe/London)
+✻ Worked for 1s · done 9:00 PM · 2 shells still running
+✻ Worked for 1s · done 9:00 PM · 2 shells still running
+❯ ORCHESTRATOR keepalive (user wants the account limits MAXED OUT): you stopped. Do not reply to me and do not wait for a timer. Take the next concrete item
+  from your PROGRESS/HANDOFF/brief/USER-TASKS list and work on it now; when a remote-host job runs, use the time for code, tests, analysis or the next batch. Make
+  your own long queue: when you finish an item pick the next gap against the user's goals (view-dependent elements correct and controllable, writer and reader
+  coverage, DWG parser/writer/viewer, extraction, review folders), verify it with numbers against Revit/AutoCAD exports, commit tested work. Heavy work only on
+  remote-host via h1run (remote-host is thermally throttled and short on memory).
+● Usage limit reached again · continuing automatically at 1:10am · esc to cancel
+  ⎿  You've hit your session limit · resets 1:10am (Europe/London)
+✻ Worked for 1s · done 9:04 PM · 2 shells still running
+✻ Worked for 1s · done 9:04 PM · 2 shells still running
+❯ ORCHESTRATOR keepalive (user wants the account limits MAXED OUT): you stopped. Do not reply to me and do not wait for a timer. Take the next concrete item
+  from your PROGRESS/HANDOFF/brief/USER-TASKS list and work on it now; when a remote-host job runs, use the time for code, tests, analysis or the next batch. Make
+  your own long queue: when you finish an item pick the next gap against the user's goals (view-dependent elements correct and controllable, writer and reader
+  coverage, DWG parser/writer/viewer, extraction, review folders), verify it with numbers against Revit/AutoCAD exports, commit tested work. Heavy work only on
+  remote-host via h1run (remote-host is thermally throttled and short on memory).
+● Usage limit reached again · continuing automatically at 1:10am · esc to cancel
+  ⎿  You've hit your session limit · resets 1:10am (Europe/London)
+✻ Cooked for 1s · done 9:08 PM · 2 shells still running
+✻ Cooked for 1s · done 9:08 PM · 2 shells still running
+❯ ORCHESTRATOR keepalive (user wants the account limits MAXED OUT): you stopped. Do not reply to me and do not wait for a timer. Take the next concrete item
+  from your PROGRESS/HANDOFF/brief/USER-TASKS list and work on it now; when a remote-host job runs, use the time for code, tests, analysis or the next batch. Make
+  your own long queue: when you finish an item pick the next gap against the user's goals (view-dependent elements correct and controllable, writer and reader
+  coverage, DWG parser/writer/viewer, extraction, review folders), verify it with numbers against Revit/AutoCAD exports, commit tested work. Heavy work only on
+  remote-host via h1run (remote-host is thermally throttled and short on memory).
+● Usage limit reached again · continuing automatically at 1:10am · esc to cancel
+  ⎿  You've hit your session limit · resets 1:10am (Europe/London)
+✻ Crunched for 1s · done 9:12 PM · 2 shells still running
+❯ ORCHESTRATOR keepalive (user wants the account limits MAXED OUT): you stopped. Do not reply to me and do not wait for a timer. Take the next concrete item
+  from your PROGRESS/HANDOFF/brief/USER-TASKS list and work on it now; when a remote-host job runs, use the time for code, tests, analysis or the next batch. Make
+  your own long queue: when you finish an item pick the next gap against the user's goals (view-dependent elements correct and controllable, writer and reader
+  coverage, DWG parser/writer/viewer, extraction, review folders), verify it with numbers against Revit/AutoCAD exports, commit tested work. Heavy work only on
+  remote-host via h1run (remote-host is thermally throttled and short on memory).
+● Usage limit reached again · continuing automatically at 1:10am · esc to cancel
+  ⎿  You've hit your session limit · resets 1:10am (Europe/London)
+✻ Crunched for 1s · done 9:16 PM · 2 shells still running
+❯ ORCHESTRATOR keepalive (user wants the account limits MAXED OUT): you stopped. Do not reply to me and do not wait for a timer. Take the next concrete item
+  from your PROGRESS/HANDOFF/brief/USER-TASKS list and work on it now; when a remote-host job runs, use the time for code, tests, analysis or the next batch. Make
+  your own long queue: when you finish an item pick the next gap against the user's goals (view-dependent elements correct and controllable, writer and reader
+  coverage, DWG parser/writer/viewer, extraction, review folders), verify it with numbers against Revit/AutoCAD exports, commit tested work. Heavy work only on
+  remote-host via h1run (remote-host is thermally throttled and short on memory).
+● Usage limit reached again · continuing automatically at 1:10am · esc to cancel
+  ⎿  You've hit your session limit · resets 1:10am (Europe/London)
+✻ Brewed for 1s · done 9:20 PM · 2 shells still running
+❯ ORCHESTRATOR keepalive (user wants the account limits MAXED OUT): you stopped. Do not reply to me and do not wait for a timer. Take the next concrete item
+  from your PROGRESS/HANDOFF/brief/USER-TASKS list and work on it now; when a remote-host job runs, use the time for code, tests, analysis or the next batch. Make
+  your own long queue: when you finish an item pick the next gap against the user's goals (view-dependent elements correct and controllable, writer and reader
+  coverage, DWG parser/writer/viewer, extraction, review folders), verify it with numbers against Revit/AutoCAD exports, commit tested work. Heavy work only on
+  remote-host via h1run (remote-host is thermally throttled and short on memory).
+● Usage limit reached again · continuing automatically at 1:10am · esc to cancel
+  ⎿  You've hit your session limit · resets 1:10am (Europe/London)
+✻ Worked for 1s · done 9:24 PM · 2 shells still running
+❯ 
+  ⚠ Usage limit reached · limit resets 1:10am
+    Continuing automatically at 1:10am · esc to cancel · /usage-credits to continue now

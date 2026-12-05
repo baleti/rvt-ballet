@@ -1,0 +1,47 @@
+{"id": 1456977, "class": "ViewSheet", "name": "Title Sheet"}
+{"id": 1457028, "class": "ViewSheet", "name": "Framing Plans"}
+{"id": 1457045, "class": "ViewSheet", "name": "Upper House Framing"}
+{"id": 1457064, "class": "ViewSheet", "name": "Wall Section"}
+{"id": 1457151, "class": "ViewSheet", "name": "Central Pile Section"}
+{"id": 1457181, "class": "ViewSheet", "name": "Footing Detail"}
+{"id": 1457199, "class": "ViewSheet", "name": "Column Schedules"}
+{"id": 1457228, "class": "ViewSheet", "name": "Elevations"}
+{"id": 8237, "class": "ViewSection", "name": "West"}
+{"id": 98984, "class": "ViewSection", "name": "South"}
+{"id": 245443, "class": "ViewPlan", "name": "Level 2"}
+{"id": 1064656, "class": "ViewPlan", "name": "Level 1"}
+{"id": 1141621, "class": "View3D", "name": "Structure (Complete)"}
+{"id": 1182565, "class": "ViewSection", "name": "Central Pile"}
+{"id": 1199134, "class": "ViewSection", "name": "Section Wall"}
+{"id": 1214432, "class": "ViewSection", "name": "Cross Section"}
+{"id": 1250040, "class": "View", "name": "Graphical Column Schedule"}
+{"id": 1251893, "class": "ViewSection", "name": "Longitudinal Section"}
+{"id": 1253612, "class": "ViewSection", "name": "Wall Roof Connection Detail"}
+{"id": 1292652, "class": "View3D", "name": "Analytical Model"}
+{"id": 1373835, "class": "ViewSection", "name": "Section Wall2"}
+{"id": 1382180, "class": "ViewDrafting", "name": "Pile cap Detail"}
+{"id": 1382552, "class": "ViewDrafting", "name": "Spread Footing"}
+{"id": 1382670, "class": "ViewDrafting", "name": "Continuous Footing"}
+{"id": 1382760, "class": "ViewDrafting", "name": "Wall (627729)"}
+{"id": 1383032, "class": "ViewSection", "name": "Roof Peak"}
+{"id": 1383083, "class": "View3D", "name": "Structure 3D box Wall"}
+{"id": 1386343, "class": "View3D", "name": "Central Pile"}
+{"id": 1457004, "class": "ViewSection", "name": "Framing - Detail"}
+{"id": 1457170, "class": "View3D", "name": "Central Pile - 3D"}
+{"id": 8157, "class": "ViewSection", "name": "North"}
+{"id": 8176, "class": "ViewSection", "name": "East"}
+{"id": 196649, "class": "ViewPlan", "name": "Top of Parapet"}
+{"id": 417295, "class": "ViewPlan", "name": "Roof Level"}
+{"id": 511142, "class": "ViewPlan", "name": "Foundation"}
+{"id": 515290, "class": "ViewPlan", "name": "Level Lower"}
+{"id": 1138902, "class": "View3D", "name": "3D View 1"}
+{"id": 1138909, "class": "View3D", "name": "3D View 2"}
+{"id": 1138916, "class": "View3D", "name": "3D View 3"}
+{"id": 1138923, "class": "View3D", "name": "3D View 4"}
+{"id": 1250103, "class": "View3D", "name": "Structure (Foundation)"}
+{"id": 1250376, "class": "View3D", "name": "Structure 3D box section (Framing)"}
+{"id": 1300883, "class": "ViewPlan", "name": "Ref Beam system"}
+{"id": 1351711, "class": "ViewPlan", "name": "FOUNDATION-2700"}
+{"id": 1382272, "class": "ViewDrafting", "name": "Pile cap (512522)"}
+{"id": 1454508, "class": "View3D", "name": "{3D}"}
+{"id": 1456455, "class": "ImageView", "name": "Structure Complete"}

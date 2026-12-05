@@ -1,0 +1,28 @@
+{"id": 193082, "class": "ViewSheet", "name": "Plan/Sections"}
+{"id": 205524, "class": "ViewSheet", "name": "Elevations"}
+{"id": 206124, "class": "ViewSheet", "name": "Details"}
+{"id": 206143, "class": "ViewSheet", "name": "Cover Sheet"}
+{"id": 32, "class": "ViewPlan", "name": "Level 1"}
+{"id": 29154, "class": "ViewSection", "name": "East"}
+{"id": 29181, "class": "ViewSection", "name": "North"}
+{"id": 29191, "class": "ViewSection", "name": "West"}
+{"id": 29201, "class": "ViewSection", "name": "South"}
+{"id": 29237, "class": "ViewPlan", "name": "Site"}
+{"id": 173631, "class": "ViewSection", "name": "Building Section"}
+{"id": 193216, "class": "ViewPlan", "name": "Enlarged Toilet Rooms"}
+{"id": 195581, "class": "ViewSection", "name": "Typical Wall Section"}
+{"id": 195606, "class": "ViewSection", "name": "Typ. Canopy/Flat Roof"}
+{"id": 195619, "class": "ViewSection", "name": "Canopy Wall"}
+{"id": 196766, "class": "ViewSection", "name": "Restroom Elevation A"}
+{"id": 196785, "class": "ViewSection", "name": "Restroom Elevation B"}
+{"id": 196813, "class": "ViewSection", "name": "Typ. Parapet"}
+{"id": 196826, "class": "ViewSection", "name": "Typ. Wall at Grade"}
+{"id": 204521, "class": "ViewSection", "name": "Restroom Elevation C"}
+{"id": 206158, "class": "View3D", "name": "Cover Sheet"}
+{"id": 206449, "class": "View", "name": "Frame Types"}
+{"id": 229197, "class": "View3D", "name": "Section Perspective"}
+{"id": 36, "class": "ViewPlan", "name": "Level 1"}
+{"id": 147034, "class": "View3D", "name": "{3D}"}
+{"id": 157296, "class": "ViewPlan", "name": "Level 1"}
+{"id": 214385, "class": "ViewPlan", "name": "Mezzanine"}
+{"id": 214395, "class": "ViewPlan", "name": "Mezzanine"}
