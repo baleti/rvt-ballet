@@ -30,13 +30,15 @@ def score_pair(d):
         edited = {c['id'] for c in meta.get('changed', [])} | set(meta.get('added', []))
         out['edited_complete'] = len(meta.get('changed', [])) == (meta.get('n_changed') or 0) and len(meta.get('added', [])) == (meta.get('n_added') or 0)
         fr = R.free(base, after); EP = R.ep_of(base); out['EP'] = EP
+        # intent label: was a transaction committed? (observable in the witness as a new History episode entry; it is the experiment's label, not a prediction)
+        episode = after.inflated('Global/History') != base.inflated('Global/History'); out['episode'] = episode
         v = {}
-        p, why = R.pred_history(base, fr); v['core.history'] = ('NA', why) if p is None else (('MATCH' if p == after.inflated('Global/History') else 'MISMATCH'), why)
+        p, why = R.pred_history_full(base, fr, {'episode': episode}); v['core.history'] = ('NA', why) if p is None else (('MATCH' if p == after.inflated('Global/History') else 'MISMATCH'), why)
         p, why = R.pred_bfi(base, fr)
         if p is None: v['core.bfi'] = ('NA', why)
         else:
             ok = R.mask_paths(p) == R.mask_paths(after.raw['BasicFileInfo']); v['core.bfi'] = ('MATCH' if ok else 'MISMATCH', why)
-        p, why = R.pred_contents(base, fr)
+        p, why = R.pred_contents_c6(base, fr)
         v['core.contents'] = ('NA', why) if p is None else (('MATCH' if R.contents_view(p) == R.contents_view(after.raw['Contents']) else 'MISMATCH'), why)
         newp = [n for n in after.layers() if n not in base.layers()]
         if lay in ('newlayer',) and len(newp) == 1:
@@ -44,8 +46,8 @@ def score_pair(d):
             ed = {'layout': 'newpart', 'nelem': nelem}
         else:
             ed = {'layout': 'same', 'drows': len(after.rows()) - len(base.rows())}
-        p, why = R.pred_dit(base, fr, ed)
-        if p is not None and os.environ.get('SOLVER_NO_C6') != '1': p = R.fix_c6(p, base, R.has_preview(base)); why += ' +c6'
+        ed['episode'] = episode
+        p, why = R.pred_dit_full(base, fr, ed)
         v['core.dit'] = ('NA', why) if p is None else (('MATCH' if p == after.inflated('Global/DocumentIncrementTable') else 'MISMATCH'), why + ' ' + ed['layout'])
         try:
             p, why = R.pred_projinfo(base, fr); v['core.projinfo'] = ('MATCH' if p == R.projinfo_norm(R.projinfo_xml(after.raw['ProjectInformation'])) else 'MISMATCH', why)

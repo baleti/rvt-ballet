@@ -31,7 +31,7 @@ def free(base, after):
     D = _D(); f = {}
     hb = after.inflated('Global/History'); EP = D.top_epb(base.inflated('Global/DocumentIncrementTable'))
     k = hb.find(b'\x66\x0a\x00\x00' + U.pack(EP + 1)) if hb else -1
-    f['hist_guid'] = bytes(hb[k + 8:k + 24]) if k >= 0 else None
+    f['hist_guid'] = bytes(hb[k + 8:k + 24]) if k >= 0 else None      # None on a no-op save (no episode entry)
     order = []
     for m in GUIDRE.finditer(after.raw.get('BasicFileInfo', b'')):
         if m.group(0) not in order and m.group(0) != '00000000-0000-0000-0000-000000000000'.encode('utf-16le'): order.append(m.group(0))
@@ -159,8 +159,8 @@ def projinfo_xml(raw):
 
 def projinfo_norm(xml):
     """free fields masked: <title> (file stem) and <updated> (save time, UTC)"""
-    xml = re.sub(r'<title>[^<]*</title>', '<title/>', xml, count=1)
-    return re.sub(r'<updated>[^<]*</updated>', '<updated/>', xml, count=1)
+    xml = re.sub(r'<((?:A:)?title)>[^<]*</(?:A:)?title>', r'<\1/>', xml)       # <title> stem, <A:title> file name
+    return re.sub(r'<((?:A:)?updated)>[^<]*</(?:A:)?updated>', r'<\1/>', xml)  # save time (UTC)
 
 
 def pred_projinfo(base, fr, edit=None):
@@ -201,3 +201,64 @@ def has_preview(c):
 
 register(Rule(id='core.dit_c6', lane=LANE, edit_class='save', derives=['Global/DocumentIncrementTable#rest6'], formula=fix_c6, level=1,
               note='DIT counter rest[6] +1 iff the file has a RevitPreview4.0 stream, else kept'))
+
+
+def pred_contents_c6(base, fr, edit=None):
+    """core.contents with core.dit_c6: the Contents counter run mirrors the new DIT top record (counters minus index 7), so its first counter
+    advances only when the file has a preview. Same encoding as tools/rvt_contents_episode.contents_next (compact deflate, old slot tail kept)."""
+    import rvt_contents_episode as C, rvtw
+    x = bytes(base.raw['Contents']); i = x.find(b'\x1f\x8b\x08')
+    if i not in (24, 91): return None, 'unexpected Contents header size %d' % i
+    raw = bytearray(zlib.decompressobj(31).decompress(x[i:]))
+    counters = _D().top_counters(base.inflated('Global/DocumentIncrementTable'))
+    c9 = [v for j, v in enumerate(counters[:10]) if j != 7]
+    pat = struct.pack('<9I', *c9) + b'\xff\xff\xff\xff' + struct.pack('<I', counters[10]); k = bytes(raw).find(pat)
+    if k < 0 or bytes(raw).find(pat, k + 1) >= 0:
+        offs = list(C.OFFS); how = 'fixed offsets'
+    else:
+        offs = [k + 4 * j for j in range(9)] + [k + 40]; how = 'counter run'
+    keep0 = not has_preview(base)
+    for n, o in enumerate(offs):
+        if n == 0 and keep0: continue
+        struct.pack_into('<I', raw, o, struct.unpack_from('<I', raw, o)[0] + 1)
+    hdr = bytearray(x[:i]); hdr[87 if i == 91 else 20] += 1
+    z = min((zlib.compressobj(l, zlib.DEFLATED, -15) for l in (9, 6, 1)), key=lambda c: 0)
+    cand = []
+    for lvl in (9, 6, 1):
+        c = zlib.compressobj(lvl, zlib.DEFLATED, -15); cand.append(c.compress(bytes(raw)) + c.flush())
+    z = min(cand, key=len)
+    if len(z) + 18 > len(x) - i: return None, 'compact deflate does not fit the Contents slot'
+    gz = x[i:i + 10] + z + struct.pack('<II', zlib.crc32(bytes(raw)) & 0xffffffff, len(raw))
+    return bytes(hdr) + gz + x[i + len(gz):], 'contents c6 (%s)' % how
+
+
+# ------------------------------------------------------------------ NO-OP save (no transaction committed in the session)
+def dit_resave(pred_next, base):
+    """core.dit_resave (c3x-opussolvercore 2026-12-05): a save with NO committed transaction opens no episode: the newest record is superseded
+    exactly as dit_next does (save+1, counters per core.dit_c6, element count += row delta) but the new record KEEPS epA/epB.
+    Fit: 78 of 79 no-episode Revit pairs in ~/c2x-diff (2020/2022/2023/2024/2025/2026); the miss is a workshared file (c4xws3)."""
+    x = base.inflated('Global/DocumentIncrementTable')
+    top = max(dit_records(x), key=lambda q: (q[2][1], q[2][4]))[2]
+    y = bytearray(pred_next)
+    for off, nw, rest in dit_records(bytes(pred_next)):
+        if rest[4] == top[4] + 1: struct.pack_into('<2I', y, off + 12 + 4 * nw, top[0], top[1])
+    return bytes(y)
+
+
+def pred_dit_full(base, fr, edit):
+    """the planner's DIT: edit = {'episode': bool (a transaction was committed), 'layout': 'same'|'newpart', 'drows'|'nelem': ...}"""
+    p, why = pred_dit(base, fr, edit)
+    if p is None: return p, why
+    p = fix_c6(p, base, has_preview(base)); why += ' +c6'
+    if not edit.get('episode', True): p = dit_resave(p, base); why += ' +resave'
+    return p, why
+
+
+def pred_history_full(base, fr, edit):
+    """core.history: +17 B episode entry when a transaction was committed; byte-identical on a no-op save (79 of 79 no-episode pairs)"""
+    if not edit.get('episode', True): return base.inflated('Global/History'), 'unchanged (no episode)'
+    return pred_history(base, fr)
+
+
+register(Rule(id='core.dit_resave', lane=LANE, edit_class='noop', derives=['Global/DocumentIncrementTable', 'Global/History'], formula=pred_dit_full,
+              level=1, note='no committed transaction: no new episode (epA/epB kept, History unchanged), save+1, counters per dit_c6'))
