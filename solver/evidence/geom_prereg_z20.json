@@ -1,0 +1,4 @@
+{"registered": "2026-12-05 before VM run", "base": "corpus/2020/20_Residential_Sample_Project.rvt", "eid": 153723, "stored": [159925, null],
+ "cases": [{"tag": "g1zw20top", "op": "move:153723:0:0:10.0", "predicted": [194972, null], "hypothesis": "half-open [lo, hi): z = top of 159925 [0,10] belongs to the upper room 194972"},
+           {"tag": "g1zw20ovl", "op": "move:153723:0:0:9.9", "predicted": "UNKNOWN (model refuses: inside 159925 and 194972 vertically overlapping): learn which one Revit picks"}],
+ "readback": "Revit FamilyInstance.Room on the twin after (logged by readroom op)"}

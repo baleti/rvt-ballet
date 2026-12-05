@@ -1,0 +1,4 @@
+{"registered": "2026-12-05 before VM run", "base": "Autodesk 2020 Residential opened + saved by Revit 2024 in the offline VM (BASE is the 2024 file)", "cases": [
+ {"tag": "g1w24c", "op": "move:153597:30.849856:14.189408:0", "eid": 153597, "stored": [159931, null], "predicted": [159917, null], "deletion_list": "159931 -> 159917, sorted"},
+ {"tag": "g1w24d", "op": "move:153510:-11.478372:-11.213837:0", "eid": 153510, "stored": [159921, null], "predicted": [159913, null], "note": "target = seed of room 159940 (other level / redundant); model says 159913"}],
+ "also_predicted": "solver run on the Revit-2024 BASE itself reproduces these predictions before after.rvt is read"}

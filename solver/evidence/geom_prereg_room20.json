@@ -1,0 +1,7 @@
+{"registered": "2026-12-05 before VM run", "base": "corpus/2020/20_Residential_Sample_Project.rvt", "tag": "g3w20room", "op": "move:159923:2.0:-0.6:0",
+ "predicted": {"changed_elements": [159923],
+   "RoomElem.m_point": [-16.693752132374925, -1.8893535183040736],
+   "Plane.m_origin (both)": "+ (2.0, -0.6, 0)",
+   "RoomTagPlacement.m_offset0": -1.663973, "RoomTagPlacement.m_offset1": -2.912598, "m_ref0/m_ref1": "unchanged 146659/147257",
+   "rule": "m_offsetK = -(signed distance from wall refK location line, left normal, to the seed)",
+   "Outline.m_minmax, ElementParents.m_deletion, plan topology, FI m_idRoom": "unchanged (seed stays in the same circuit, 1.66 ft from its boundary)"}}

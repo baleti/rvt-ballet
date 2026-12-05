@@ -1,0 +1,5 @@
+{"registered": "2026-12-05 before VM run", "tag": "g4w20rdel", "base": "corpus/2020/20_Residential_Sample_Project.rvt", "op": "delete:159923",
+ "predicted": {"removed": [159923, 159924], "note_removed": "room + its RoomTag; LevelRoomPlan 159908 stays (12 other rooms)",
+   "changed": {"193497 (lighting fixture storing 159923)": "m_idRoom -> None; header ElementParents.m_deletion drops 159923 (count -1)",
+               "159908 LevelRoomPlan": "m_rooms drops 159923 (or the entry is replaced): uncertain which; segments/circuits unchanged",
+               "others": "none predicted"}}}

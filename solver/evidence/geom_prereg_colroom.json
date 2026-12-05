@@ -1,0 +1,5 @@
+{"registered": "2026-12-05 before VM run", "edit": "move structural column 140949 by (0.3, 0, 0) inside room 177305 (1.95 ft from its boundary)",
+ "bases": ["corpus/2018/09_rac_advanced_sample_project.rvt (g2w18colr)", "corpus/2019/15_rac_advanced_sample_project.rvt (g2w19colr, held-out year)"],
+ "predicted": {"changed_elements": "only 140949, unless beams/floors are joined to it (then those too; check before reading: none predicted)",
+   "140949": "G0 fields translate by d (Trf.m_or, m_instOrigin, InstInfoBase.m_Trf origin, Outline, zone boxes); room/space stays (None, None) (G1C)",
+   "LevelRoomPlan": "unchanged (lazy cache, as g2w20col)", "RoomElem 177305": "unchanged"}}
