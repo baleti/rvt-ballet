@@ -30,7 +30,7 @@ def other_partition(ed, host, hh):
     t0 = ed.g.e.trace
     def tr(e, *a, **k):
         t = t0(e, *a, **k)
-        return (t[0] + 1,) + tuple(t[1:]) if e == hh else t
+        return ((t[0] + '#other') if isinstance(t[0], str) else t[0] + 1,) + tuple(t[1:]) if e == hh else t      # partition ids are names (str)
     ed.g.e.trace = tr
     try: return g0(ed, host, hh)
     finally: ed.g.e.trace = t0
