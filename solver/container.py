@@ -1,7 +1,8 @@
 """solver.container (lane core, c3x-opussolvercore): the file as Revit's SAVE sees it. Read-only.
 
   * streams      every compound-file stream (raw bytes); gzip-framed streams (Global/*, Partitions/*) inflated on demand
-  * elemtable    Global/ElemTable rows {id: Row(id, a, f1, f2, raw)}; 28-byte rows (4-byte ids, 2020-2023) or 40-byte rows (8-byte ids).
+  * elemtable    Global/ElemTable rows {id: Row(id, a, f1, f2, raw)}; 28-byte rows (4-byte ids, 2020-2023: id, id, a, f1, f2, 0, link) or 40-byte rows
+                 (8-byte ids: id, a, f1, f2, id, -1, 0); the triple is at +8 in both.
                  f1 = the save episode whose LAYER holds the element's newest record (PATTERNS 771 q91); f2 = episode of the last change
   * layers       Partitions/N, bottom first. Each upper layer = one save episode (PATTERNS 659)
   * records      id -> [Rec(layer, off, length, tag, raw)]: every Adler-valid record in the RECORD region of every layer (the ElementHeader
@@ -66,7 +67,7 @@ class Container:
             F = '<I' if W == 4 else '<Q'; rows = {}
             for q in range(n):
                 r = a[6 + RW * q:6 + RW * (q + 1)]
-                i = struct.unpack_from(F, r, 0)[0]; x, f1, f2 = struct.unpack_from('<III', r, W)
+                i = struct.unpack_from(F, r, 0)[0]; x, f1, f2 = struct.unpack_from('<III', r, 8)      # triple at +8 in both layouts (28-byte: id, id copy, a, f1, f2, 0, link)
                 if i in rows: raise ValueError('duplicate ElemTable id %d' % i)
                 rows[i] = Row(i, x, f1, f2, bytes(r))
             self._et = (rows, W, RW, bytes(a[:6]), bytes(a[6 + RW * n:]))
