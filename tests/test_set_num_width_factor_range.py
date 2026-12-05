@@ -6,7 +6,7 @@ def op(v): return {'op': 'set_num', 'eid': 388, 'param': 'Width Factor', 'kind':
 @pytest.mark.parametrize('v', [0.0, 0.001, 0.0999, 10.01, 50.0, 1000.0, 1e5, -1.0])
 def test_out_of_range_refused(v, monkeypatch):
     monkeypatch.setenv('RVTBALLET_EDIT_BACKEND', 'rvtedit')
-    with pytest.raises(edit.EditError, match='outside the range Revit accepts|negative value'): edit.validate_op(op(v))
+    with pytest.raises(edit.EditError, match='outside the range Revit accepts|negative value|zero value for'): edit.validate_op(op(v))
 @pytest.mark.parametrize('v', [0.1, 0.5, 1.5, 3.0, 10.0])
 def test_in_range_not_refused_by_range(v, monkeypatch):
     monkeypatch.setenv('RVTBALLET_EDIT_BACKEND', 'rvtedit')
