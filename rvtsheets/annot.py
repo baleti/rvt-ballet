@@ -1304,6 +1304,15 @@ def section_extent_record(drawer, vid, eid, _grow=False):
     return {}
 
 
+def section_grow_ends(P, grow):
+    """move each end of the 2-point section line P to the borrowed record end `grow` only where that lies further out along the line
+    (RVT_SECTION_LEVELEXT_GROW); a borrowed end inside the crop-fitted line is ignored"""
+    P = np.array(P, float); ax_ = P[0, :2] - P[-1, :2]; ax_ = ax_ / (np.linalg.norm(ax_) or 1.0)
+    if float((grow[0] - P[0, :2]) @ ax_) > 1e-6: P[0, :2] = grow[0]
+    if float((grow[-1] - P[-1, :2]) @ -ax_) > 1e-6: P[-1, :2] = grow[-1]
+    return P
+
+
 def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
     """section marker in a plan: the section line (Section.m_frontCut polyline, jogs included), the type's head symbol at the first point and
     tail symbol at the last (SectionAttributes.m_sectionHeadFamilyTagId / m_sectionTailFamilyTagId), labels = detail / sheet number of the
@@ -1352,9 +1361,7 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
         P = _section_visible(P, fl.get('m_boundedSpace') or {}, O, Mv, (doc['views'].get(vid) or {}), scale)
         if P is None: return []
         if grow_ is not None and len(P) == 2:
-            P = np.array(P, float); ax_ = P[0, :2] - P[-1, :2]; ax_ = ax_ / (np.linalg.norm(ax_) or 1.0)
-            if float((grow_[0] - P[0, :2]) @ ax_) > 1e-6: P[0, :2] = grow_[0]
-            if float((grow_[-1] - P[-1, :2]) @ -ax_) > 1e-6: P[-1, :2] = grow_[-1]
+            P = section_grow_ends(P, grow_)
         if os.environ.get('RVT_DBG_SEC'): print('SEC', eid, np.round(P0_[:, :2], 1).tolist(), np.round(P[:, :2], 1).tolist())
         clipped_ = len(P) != len(P0_) or not np.allclose(P[0], P0_[0], atol=1e-6) or not np.allclose(P[-1], P0_[-1], atol=1e-6)
     # the cut line itself takes category -2000201 (pen 3 in Snowdon: Revit 2024 PDF of Plumbing P100 draws it 0.58 pt = 0.2032 mm, pen 3; the
