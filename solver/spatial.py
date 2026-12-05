@@ -236,7 +236,7 @@ class Spatial:
         if c == CAT_SPACES: return 1
         raise Refusal('seed %d has category %s, neither Rooms nor MEP Spaces' % (r, c))
 
-    def predict_membership(self, eid, point=None):
+    def predict_membership(self, eid, point=None, zlimits=True):
         """predicted (m_idRoom, m_idSpace) for FamilyInstance eid with its origin at point (default: stored origin), in 3D: a room/space r
         holds P when P.xy is in the same circuit of r's last-phase plan as r's seed and P.z is inside r's vertical extent (rme_basic 2018:
         a riser on one level stores three rooms of three levels by height). Rooms/spaces are told apart by header category (both are class
@@ -260,10 +260,10 @@ class Spatial:
                 if _eid((self.f.get(r) or {}).get('m_areaSchemeId')) is not None: raise Refusal('area %d listed in a phase topology (not witnessed)' % r)
                 lo, hi = self.zrange(r)
                 # lower limit inclusive: 2020 Residential plumbing at z 0.0 on a room [0, 10] stores that room (6 of 6); upper limit not witnessed
-                if abs(pt[2] - hi) <= ZTOL and os.environ.get('SPATIAL_UPPER_EXCLUSIVE') != '1': raise Refusal('element %d: z %.6f is on the upper limit of room/space %d [%.6f, %.6f]' % (eid, pt[2], r, lo, hi))
+                if zlimits and abs(pt[2] - hi) <= ZTOL and os.environ.get('SPATIAL_UPPER_EXCLUSIVE') != '1': raise Refusal('element %d: z %.6f is on the upper limit of room/space %d [%.6f, %.6f]' % (eid, pt[2], r, lo, hi))
                 if lo - ZTOL <= pt[2] < hi: live.append(r)
                 elif hi <= pt[2] <= hi + ABOVE_TOP_BAND_FT: above.append(r)
-            if above:      # Revit stores a room for points ABOVE its computed top (rme_basic 2018 room 575874: air terminals IN up to +0.339 ft); rule not known
+            if above and zlimits:      # Revit stores a room for points ABOVE its computed top (rme_basic 2018 room 575874: air terminals IN up to +0.339 ft); rule not known
                 self.band_check_plan(pl, pt); c = pl.cell_of(pt[:2])
                 for r in above:
                     if c is not None and pl.seed_in(self.room_seed(r), c):
@@ -282,6 +282,30 @@ class Spatial:
         return self.predict_membership(eid, point)[0]
 
 
+def family_of(S, eid):
+    sym = _eid(S.f.get(eid, {}).get('m_masterSymbolId'))
+    return _eid(S.f.get(sym, {}).get('m_familyId')) if sym is not None else None
+
+
+def family_check(S, eid):
+    """family-level self-check: every other instance of eid's family must also get its stored room/space from the model. Families can
+    carry a room calculation point offset (in the family document, not decoded): rme_basic 2018 mechanical equipment 399752 / 422679
+    store the NEIGHBOUR space 2.95 / 1.46 ft away. A mate that passes the per-instance check by luck would be mispredicted after a
+    move, so one disagreeing instance refuses the whole family. Mates the model refuses (band, limits) do not count either way."""
+    fam = family_of(S, eid)
+    if fam is None: raise Refusal('element %d: family not decoded (needed for the family-level membership self-check)' % eid)
+    cache = S.__dict__.setdefault('_famcheck', {})
+    if fam not in cache:
+        bad = None
+        for e, c in S.cls.items():
+            if c != 'FamilyInstance' or e == eid or family_of(S, e) != fam: continue
+            try: m = S.predict_membership(e, zlimits=False)      # z-limit refusals off: a mate just above a room top still shows its space disagreement
+            except Refusal: continue
+            if m != S.stored_membership(e): bad = (e, S.stored_membership(e), m); break
+        cache[fam] = bad
+    if cache[fam]: raise Refusal('element %d: family %d instance %d stores %s where the model says %s (room calculation point offset or stale value): family refused' % ((eid, fam) + cache[fam]))
+
+
 def membership_change(S, eid, new_point):
     """solver entry for a MOVE of FamilyInstance eid to new_point (absolute xyz of its origin):
     -> {} when the stored room/space stays right, {'m_idRoom': (old, new), 'm_idSpace': (old, new)} entries for what Revit rewrites,
@@ -290,6 +314,7 @@ def membership_change(S, eid, new_point):
     st = S.stored_membership(eid)
     now = S.predict_membership(eid)
     if now != st: raise Refusal('element %d: the membership model does not reproduce the stored room/space %s at the current point (model %s); not understood for this instance' % (eid, st, now))
+    family_check(S, eid)
     new = S.predict_membership(eid, tuple(new_point))
     out = {}
     for i, nm in ((0, 'm_idRoom'), (1, 'm_idSpace')):
