@@ -1285,14 +1285,14 @@ def view_extents(drawer, vid):
     return c[vid]
 
 
-def section_extent_record(drawer, vid, eid):
+def section_extent_record(drawer, vid, eid, _grow=False):
     """the plan's extent record of section `eid` (ExtentElem m_oExtentData); without one, the record of another plan of the SAME level, reduced
     to its uncropped m_horzExtents (it is cropped to that other view's crop; ours clips later). Revit 2024 PDFs, Snowdon Plumbing 'Working EW'
     1537815: P103 / P203 print the L3 water plan's 39.8 .. 62.6 ft, P102 / P202 the L2 one, P105 / P205 the L5 one (RVT_SECTION_LEVELEXT,
     RVT_SECTION_LEVELEXT_UNCROP)"""
     xe = view_extents(drawer, vid).get(eid) or {}
     if xe or os.environ.get('RVT_SECTION_LEVELEXT', '1') != '1': return xe
-    if os.environ.get('RVT_SECTION_LEVELEXT_EMPTY', '1') == '1' and view_extents(drawer, vid): return xe
+    if os.environ.get('RVT_SECTION_LEVELEXT_EMPTY', '1') == '1' and view_extents(drawer, vid) and not _grow: return xe
     doc = drawer.doc; lv = (doc['views'].get(vid) or {}).get('level')
     if lv in (None, -1): return xe
     for ov, w in sorted(doc['views'].items()):
@@ -1302,6 +1302,15 @@ def section_extent_record(drawer, vid, eid):
                 if os.environ.get('RVT_SECTION_LEVELEXT_UNCROP', '1') == '1' and xe.get('m_horzExtents'): xe = {'m_horzExtents': xe['m_horzExtents']}
                 return xe
     return {}
+
+
+def section_grow_ends(P, grow):
+    """move each end of the 2-point section line P to the borrowed record end `grow` only where that lies further out along the line
+    (RVT_SECTION_LEVELEXT_GROW); a borrowed end inside the crop-fitted line is ignored"""
+    P = np.array(P, float); ax_ = P[0, :2] - P[-1, :2]; ax_ = ax_ / (np.linalg.norm(ax_) or 1.0)
+    if float((grow[0] - P[0, :2]) @ ax_) > 1e-6: P[0, :2] = grow[0]
+    if float((grow[-1] - P[-1, :2]) @ -ax_) > 1e-6: P[-1, :2] = grow[-1]
+    return P
 
 
 def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
@@ -1332,12 +1341,27 @@ def section_marker(drawer, eid, O, Mv, scale, res, vid, pts=None):
                 F0 = np.asarray(pts[0], float); dF = np.asarray(pts[1], float) - F0; dF = dF / (np.linalg.norm(dF) or 1.0)
                 vx_ = np.asarray([((F0 + float(t_) * dF - O) @ Mv.T)[:2] for t_ in hz_])
         except Exception: vx_ = None
+    grow_ = None
+    if vx_ is None and not given and len(pts) == 2 and (doc['views'].get(vid) or {}).get('kind') == 'plan' and view_extents(drawer, vid) \
+            and os.environ.get('RVT_SECTION_VIEWEXT', '1') == '1' and os.environ.get('RVT_SECTION_LEVELEXT_GROW', '1') == '1':
+        # a plan WITH extent records but none for this section: the same-level plan's record, each end only where it lies further out than
+        # the crop-fitted line (Revit 2024 PDF Snowdon Plumbing P402 / P403 'PLAN L2 / L3 Water': riser heads at the L2 / L3 plans' record
+        # starts -31.83 / -30.81, 2.8 / 1.8 ft beyond ours; P200 / P400 Parking: the borrowed -26.96 is shorter, Revit keeps the long line)
+        try:
+            xg_ = section_extent_record(drawer, vid, eid, _grow=True)
+            hz_ = xg_.get('m_croppedHorzExtents') or xg_.get('m_horzExtents')
+            if hz_ and len(hz_) == 2 and abs(float(hz_[1]) - float(hz_[0])) > 1e-6:
+                F0 = np.asarray(pts[0], float); dF = np.asarray(pts[1], float) - F0; dF = dF / (np.linalg.norm(dF) or 1.0)
+                grow_ = np.asarray([((F0 + float(t_) * dF - O) @ Mv.T)[:2] for t_ in hz_])
+        except Exception: grow_ = None
     if vx_ is not None:
         P = vx_
     elif not given and (doc['views'].get(vid) or {}).get('kind') == 'plan':
         P0_ = P
         P = _section_visible(P, fl.get('m_boundedSpace') or {}, O, Mv, (doc['views'].get(vid) or {}), scale)
         if P is None: return []
+        if grow_ is not None and len(P) == 2:
+            P = section_grow_ends(P, grow_)
         if os.environ.get('RVT_DBG_SEC'): print('SEC', eid, np.round(P0_[:, :2], 1).tolist(), np.round(P[:, :2], 1).tolist())
         clipped_ = len(P) != len(P0_) or not np.allclose(P[0], P0_[0], atol=1e-6) or not np.allclose(P[-1], P0_[-1], atol=1e-6)
     # the cut line itself takes category -2000201 (pen 3 in Snowdon: Revit 2024 PDF of Plumbing P100 draws it 0.58 pt = 0.2032 mm, pen 3; the
