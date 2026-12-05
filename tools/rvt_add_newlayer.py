@@ -46,12 +46,17 @@ def stub_stream(base_part_data, W=8):
     and every frame re-derived by the build anyway."""
     import rvtw
     st = rvtw.Stream(base_part_data); ver = struct.unpack_from('<I', st.payload, 8)[0]; ones = b'\xff' * W
+    # c3x-opusdiag 12-05: the three frame stamp words are per Revit YEAR, not constants (header word 2020 0d70, 2021 0d74, 2022 0de9, 2023 0e4e,
+    # 2024 0e7c, 2025 0ed9, 2026 0f28; B = A-7; every Autodesk 2020-2026 sample; the old constants were 2025's, wrong on 2024/2026): A = header word, B = first frame word after member 0, C = section end
+    q = st.payload; A = struct.unpack_from('<H', q, 18)[0]; l0 = struct.unpack_from('<I', q, 28)[0] - 8; B = struct.unpack_from('<H', q, 44 + l0)[0]
+    k = q.rfind(struct.pack('<H', A) + b'\0' * 16); C = struct.unpack_from('<H', q, k + 18)[0] if k > 0 else None
+    if C is None or B != A - 7 or not 0 < C - A < 0x20: raise ValueError('stamp words of the base partition not found (%r %r %r)' % (A, B, C))
     mems = [ones + b'\0' * 8, ones + b'\x01' + b'\0' * 11, ones + b'\x01' + b'\0' * 11]
     gz = b'\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x0b'; comp = [rvtw.gz_member(m, gz, None) for m in mems]
-    def frame(own, x1, nxt, x2, f6, code=4): return struct.pack('<HIHIIIII', 0x0ed2, own, 0x0ed9, code, x1, nxt, x2, f6) + b'\0' * 4
-    hdr = struct.pack('<QI', 9, ver) + b'\0' * 6 + struct.pack('<HIIIIII', 0x0ed9, 4, 1, len(comp[0]) + 8, 0, 0x65, 0)
+    def frame(own, x1, nxt, x2, f6, code=4): return struct.pack('<HIHIIIII', B, own, A, code, x1, nxt, x2, f6) + b'\0' * 4
+    hdr = struct.pack('<QI', 9, ver) + b'\0' * 6 + struct.pack('<HIIIIII', A, 4, 1, len(comp[0]) + 8, 0, 0x65, 0)
     p = hdr + comp[0] + frame(len(comp[0]) + 8, 1, len(comp[1]) + 8, 0, 0x66) + comp[1] + frame(len(comp[1]) + 8, 1, len(comp[2]) + 8, 0, 0x67) + comp[2]
-    p += struct.pack('<HIH', 0x0ed2, len(comp[2]) + 8, 0x0ed9) + b'\0' * 16 + struct.pack('<H', 0x0eee) + b'\0' * 8 + struct.pack('<I', ver) + b'\0' * 2 + b'\xff' * 4 + b'\0' * 5
+    p += struct.pack('<HIH', B, len(comp[2]) + 8, A) + b'\0' * 16 + struct.pack('<H', C) + b'\0' * 8 + struct.pack('<I', ver) + b'\0' * 2 + b'\xff' * 4 + b'\0' * 5
     return st.build(p)
 
 def joined(path, pn):

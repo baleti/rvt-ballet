@@ -8,6 +8,7 @@ TOOL = os.path.join(ROOT, 'tools', 'rvt_add_newlayer.py')
 FA25 = os.path.expanduser('~/rvt-research/corpus/2025/52_Snowdon_Towers_Sample_Facades.rvt')
 X119 = os.path.expanduser('~/c2x-diff/c2xq119/after.rvt'); Q119 = os.path.expanduser('~/c2x-opusadds-work/q119/q119a.rvt')
 STUB = os.path.expanduser('~/c5x-opus/abl74/seed25.rvt')
+RA23 = os.path.expanduser('~/rvt-research/corpus/2023/37_rst_advanced_sample_project.rvt'); RB23 = os.path.expanduser('~/rvt-research/corpus/2023/36_rst_basic_sample_project.rvt')
 
 def run(*a):
     return subprocess.run([sys.executable, TOOL] + list(a), capture_output=True, text=True, env=dict(os.environ, RVT_CORE_NOCACHE='1'))
@@ -41,5 +42,21 @@ class T(unittest.TestCase):
         self.assertEqual([bytes(m['raw']) for m in p.mem], [b'\xff' * 8 + b'\0' * 8] + [b'\xff' * 8 + b'\x01' + b'\0' * 11] * 2)
         self.assertEqual(struct.unpack_from('<I', bytes(p.hdr), 8)[0], 0x391)
         self.assertEqual([struct.unpack_from('<I', g, 24)[0] for g in p.gaps], [0x66, 0x67])
+
+    @unittest.skipUnless(os.path.exists(RA23) and os.path.exists(RB23), 'Autodesk 2023 rst samples not present')
+    def test_stub_stream_2023_stamps(self):
+        """c3x-opusdiag 12-05: a W=4 (2023) stub takes the frame stamp words from the base partition (Revit 2023 4e/47/61, not the 2024+
+        d9/d2/ee): equal to Revit's own empty 2023 partition (36 rst_basic /57) in members, header, frames and section end; only the deflate
+        bytes of the 3 tiny members differ (the build re-deflates every member)"""
+        sys.path[:0] = [os.path.join(ROOT, 'tools'), os.path.expanduser('~/rvt-research/write-lab'), os.path.expanduser('~/rvt-research')]
+        import struct, cfb, rvtw, wlpart, rvt_add_newlayer as N
+        def words(x):
+            q = rvtw.Stream(x).payload; l0 = struct.unpack_from('<I', q, 28)[0] - 8; k = q.rfind(q[18:20] + b'\0' * 16)
+            return q[:20], q[18:20], q[44 + l0:46 + l0], q[k + 18:k + 20]
+        gen = N.stub_stream(bytes(cfb.CFB(open(RA23, 'rb').read()).streams()['Partitions/9'].data), W=4)
+        don = bytes(cfb.CFB(open(RB23, 'rb').read()).streams()['Partitions/57'].data)
+        self.assertEqual(words(gen), words(don))
+        self.assertEqual([bytes(m['raw']) for m in wlpart.Partition(rvtw.Stream(gen), hs=20).mem], [bytes(m['raw']) for m in wlpart.Partition(rvtw.Stream(don), hs=20).mem])
+        self.assertEqual(len(gen), len(don))
 
 if __name__ == '__main__': unittest.main()
