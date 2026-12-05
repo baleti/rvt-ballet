@@ -23,3 +23,7 @@ register(Rule('G2-CIRCUIT-AREA', 'geom', 'move', ['LevelRoomPlan.m_circuits[].m_
               note='positive circuit area = area of the polygon of its sides (centreline segments) each offset to its left by its wall half width, '
                    'consecutive offset lines intersected. Phase topologies: 196/196 decodable circuits on 5 Autodesk files 2017-2020 (solver/tools/geom_circfit.py); '
                    'AreaScheme topologies use other boundary rules (18+18+1 misses, not this rule). Non-wall bounding elements skipped (width not decoded).'))
+register(Rule('G2-CIRCUIT-ENV', 'geom', 'move', ['LevelRoomPlan.m_circuits[].m_envelope.m_corners'], 1, 'PROPOSED',
+              evidence=['evidence/geom.jsonl#g2_circuit_env'],
+              note='circuit envelope = axis box of every stored point of its side segments (location lines, not faces); '
+                   '525/525 circuits (2020 Residential, 2018 rac_advanced incl. 164 with curved sides, 2018 rme_basic): solver/tools/geom_envfit.py'))
