@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """rvt_bfi_episode.py: offline model of Revit's BasicFileInfo change on a save, derived from 28 Revit-made base->after pairs (Autodesk samples).
 bfi_next(x, new_guid): (1) every occurrence of the document GUID (36-char UTF-16 text) is replaced by new_guid; (2) the u32 save counter after the
-'ENU' locale string +1; (3) the same count as decimal text at three places (+1; same digit count only, a 9->10 carry is refused).
+'ENU' locale string +1; (3) the same count as decimal text at three places (+1; a 9->10 carry also bumps the digit-count prefix, Revit 2022 twin).
 Self-test: python3 rvt_bfi_episode.py BASE.rvt AFTER.rvt. Offline model only; not wired into any save path."""
 import re, struct, sys
 GUID = re.compile(rb'(?:[0-9a-f]\x00){8}-\x00(?:(?:[0-9a-f]\x00){4}-\x00){3}(?:[0-9a-f]\x00){12}')
@@ -22,12 +22,14 @@ def bfi_next(x, new_guids):
     y = bytearray(y); n = struct.unpack_from('<I', y, j)[0]; struct.pack_into('<I', y, j, n + 1)
     # the save count n also appears as decimal text: after its u32 length marker (digit count, e.g. 02 00 00 00 for '42'), after 'latest: ' and after 'Increments: '
     txt = str(n).encode('utf-16le'); nxt = str(n + 1).encode('utf-16le')
-    if len(txt) != len(nxt): raise ValueError('save-count digit carry changes the string length; refused')
+    # c3x-opusdiag 2026-12-05: a digit carry (9 -> 10, 99 -> 100) lengthens the three texts; Revit 2022 twin (Autodesk rst_advanced, save count
+    # 9 -> 10) writes the length prefix as the NEW digit count (02 00 00 00 '10') and the free text block ('latest: 10', 'Increments: 10') runs
+    # to the end of the stream without any enclosing length, so the stream simply grows by 2 bytes per text. Was refused before.
     ys = bytes(y); cnt = 0
-    for pre in (struct.pack('<I', len(str(n))), 'latest: '.encode('utf-16le'), 'Increments: '.encode('utf-16le')):      # length prefix = digit count (Site 2026: '102' after 03 00 00 00; was hard-coded 2)
+    for pre, npre in ((struct.pack('<I', len(str(n))), struct.pack('<I', len(str(n + 1)))), ('latest: '.encode('utf-16le'),) * 2, ('Increments: '.encode('utf-16le'),) * 2):      # length prefix = digit count (Site 2026: '102' after 03 00 00 00; was hard-coded 2)
         k = ys.find(pre + txt)
         assert k >= 0, 'save-count text not found after %r' % pre
-        ys = ys[:k+len(pre)] + nxt + ys[k+len(pre)+len(txt):]; cnt += 1
+        ys = ys[:k] + npre + nxt + ys[k+len(pre)+len(txt):]; cnt += 1
     y = bytearray(ys)
     return bytes(y), docs
 if __name__ == '__main__':
