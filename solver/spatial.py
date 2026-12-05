@@ -14,6 +14,8 @@ for _lib in ('~/rvt-research', '~/rvt-research/write-lab'):
     if _p not in sys.path: sys.path.insert(0, _p)
 
 GAP_MAX_FT = 1.0
+ZTOL = 1e-6
+CAT_ROOMS, CAT_SPACES = -2000160, -2003600      # BuiltInCategory OST_Rooms, OST_MEPSpaces
 UNKNOWN_BAND_FT = 3.0      # boundary band for a bounding element whose thickness is not decoded (roof edge, column, floor...): conservative
 NOID = (4294967295, 0xFFFFFFFFFFFFFFFF, -1)
 
@@ -187,10 +189,10 @@ class Spatial:
             return w if w is not None else UNKNOWN_BAND_FT
         return UNKNOWN_BAND_FT
 
-    def band_check(self, lvl, pt):
+    def band_check_plan(self, pl, pt):
         from shapely.geometry import Point, LineString
         P = Point(pt[:2])
-        for pl in self.plans_for_level(lvl):
+        if True:
             for p, e, si, mj in pl.segments:
                 if len(p) < 2: continue
                 b = self.band(e)
@@ -199,28 +201,80 @@ class Spatial:
     def plans_for_level(self, level):
         return [p for p in self.plans if p.level == level]
 
+    def level_elev(self, lvl):
+        """Level elevation (ft) = z of its datum plane (m_pFace.m_pSurf.m_origin), plane must be horizontal; None when not decodable"""
+        f = self.f.get(lvl) or {}
+        sf = _obj((_obj(f.get('m_pFace')) or {}).get('m_pSurf')) or {}
+        o, x, y = sf.get('m_origin'), sf.get('m_xVec'), sf.get('m_yVec')
+        if not o or not x or not y or abs(x[2]) > 1e-9 or abs(y[2]) > 1e-9: return None
+        return float(o[2])
+
+    def zrange(self, r):
+        """vertical extent [lo, hi] of room/space r: level elevation + m_lowerOffset .. (upper limit level or own level) + m_upperOffset"""
+        f = self.f.get(r) or {}; L = _eid(f.get('m_levelId')); U = _eid(f.get('m_upperLevelId')) or L
+        e0, e1 = self.level_elev(L), self.level_elev(U)
+        lo, hi = f.get('m_lowerOffset'), f.get('m_upperOffset')
+        if None in (e0, e1, lo, hi): raise Refusal('room/space %d: vertical extent not decodable (levels %s/%s)' % (r, L, U))
+        return e0 + float(lo), e1 + float(hi)
+
+    def kind(self, r):
+        c = self.cat.get(r)
+        if c == CAT_ROOMS: return 0
+        if c == CAT_SPACES: return 1
+        raise Refusal('seed %d has category %s, neither Rooms nor MEP Spaces' % (r, c))
+
     def predict_membership(self, eid, point=None):
-        """predicted (m_idRoom, m_idSpace) for FamilyInstance eid at point (default: its stored origin). Rooms and MEP spaces are both
-        seeds listed in LevelRoomPlan.m_rooms; class RoomElem -> m_idRoom, any other seed class -> m_idSpace. Refusal when undecidable."""
+        """predicted (m_idRoom, m_idSpace) for FamilyInstance eid with its origin at point (default: stored origin), in 3D: a room/space r
+        holds P when P.xy is in the same circuit of r's last-phase plan as r's seed and P.z is inside r's vertical extent (rme_basic 2018:
+        a riser on one level stores three rooms of three levels by height). Rooms/spaces are told apart by header category (both are class
+        RoomElem). Refusal when undecidable (thickness band, undecoded circuit, z on a limit, several hits, missing phase/topology)."""
         if self.cls.get(eid) != 'FamilyInstance': raise Refusal('element %d is %s, not a FamilyInstance' % (eid, self.cls.get(eid)))
-        f = self.f[eid]; lvl = _eid(f.get('m_assocLevelId'))
-        pt = point or self.fi_point(eid)
-        rooms, spaces = set(), set()
+        pt = tuple(point or self.fi_point(eid))
         if self.last_phase is None and self.room_levels: raise Refusal('file has rooms/spaces but its last phase is not decoded')
-        if lvl in self.room_levels and not self.plans_for_level(lvl): raise Refusal('level %s has rooms/spaces but no decoded last-phase plan topology' % lvl)
-        if lvl is None and self.room_levels: raise Refusal('element %d has no level' % eid)
-        self.band_check(lvl, pt)
-        for pl in self.plans_for_level(lvl):
+        hit = (set(), set())
+        inplan = {r for pl in self.plans for r in pl.rooms}
+        for r, c in self.cls.items():      # a placed room/space of the last phase that no decoded plan lists: its region is unknown
+            if c != 'RoomElem' or r in inplan or self.room_seed(r) is None or _eid(self.f[r].get('m_areaSchemeId')) is not None: continue
+            if _eid(self.f[r].get('m_phaseId')) not in (None, self.last_phase): continue
+            try: lo, hi = self.zrange(r)
+            except Refusal: lo, hi = float('-inf'), float('inf')
+            if lo - ZTOL <= pt[2] <= hi + ZTOL: raise Refusal('element %d: room/space %d (placed, last phase) is in no decoded plan topology and its height range holds the point' % (eid, r))
+        for pl in self.plans:
+            live = []
+            for r in pl.rooms:
+                if r is None or self.room_seed(r) is None: continue
+                if _eid((self.f.get(r) or {}).get('m_areaSchemeId')) is not None: raise Refusal('area %d listed in a phase topology (not witnessed)' % r)
+                lo, hi = self.zrange(r)
+                # lower limit inclusive: 2020 Residential plumbing at z 0.0 on a room [0, 10] stores that room (6 of 6); upper limit not witnessed
+                if abs(pt[2] - hi) <= ZTOL: raise Refusal('element %d: z %.6f is on the upper limit of room/space %d [%.6f, %.6f]' % (eid, pt[2], r, lo, hi))
+                if lo - ZTOL <= pt[2] < hi: live.append(r)
+            if not live: continue
+            self.band_check_plan(pl, pt)
             c = pl.cell_of(pt[:2])
             if c is None: continue
-            for r in pl.rooms:
-                sd = self.room_seed(r) if r is not None else None
-                if sd is None: continue
-                if _eid((self.f.get(r) or {}).get('m_areaSchemeId')) is not None: raise Refusal('area %d listed in a phase topology (not witnessed)' % r)
-                if pl.seed_in(sd, c): (rooms if self.cls.get(r) == 'RoomElem' else spaces).add(r)
-        for nm, s in (('rooms', rooms), ('spaces', spaces)):
-            if len(s) > 1: raise Refusal('element %d: point %r is in cells holding several %s %s (redundant, or several phases)' % (eid, pt, nm, sorted(s)))
-        return (min(rooms) if rooms else None), (min(spaces) if spaces else None)
+            for r in live:
+                if pl.seed_in(self.room_seed(r), c): hit[self.kind(r)].add(r)
+        for nm, s in (('rooms', hit[0]), ('spaces', hit[1])):
+            if len(s) > 1: raise Refusal('element %d: point %r is inside several %s %s (overlapping, redundant or several plans)' % (eid, pt, nm, sorted(s)))
+        return (min(hit[0]) if hit[0] else None), (min(hit[1]) if hit[1] else None)
 
     def predict_room(self, eid, point=None):
         return self.predict_membership(eid, point)[0]
+
+
+def membership_change(S, eid, new_point):
+    """solver entry for a MOVE of FamilyInstance eid to new_point (absolute xyz of its origin):
+    -> {} when the stored room/space stays right, {'m_idRoom': (old, new), 'm_idSpace': (old, new)} entries for what Revit rewrites,
+    or Refusal. Self-check first: the model must reproduce the instance's STORED membership at its current point (category behaviour,
+    vertical extent, phase all included implicitly); any disagreement refuses (never guess)."""
+    st = S.stored_membership(eid)
+    now = S.predict_membership(eid)
+    if now != st: raise Refusal('element %d: the membership model does not reproduce the stored room/space %s at the current point (model %s); not understood for this instance' % (eid, st, now))
+    new = S.predict_membership(eid, tuple(new_point))
+    out = {}
+    for i, nm in ((0, 'm_idRoom'), (1, 'm_idSpace')):
+        if new[i] == st[i]: continue
+        if st[i] is None: raise Refusal('element %d stores no %s but its new point is in %d: whether Revit tracks this category (furniture stores none in 2020 Residential) and the header deletion-list growth are not witnessed' % (eid, nm, new[i]))
+        if new[i] is None: raise Refusal('element %d leaves %s %d for no room/space: header deletion-list shrink not witnessed' % (eid, nm, st[i]))
+        out[nm] = (st[i], new[i])
+    return out
