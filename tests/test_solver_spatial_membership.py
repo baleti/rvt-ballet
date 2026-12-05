@@ -53,3 +53,11 @@ def test_cross_room_move_rewrites_room_like_revit(tmp_path):
     h = [v for k, v in X['eh'].items() if (k[0] if isinstance(k, tuple) else k) == 152823][0]
     dl = [spatial._eid(x) for x in spatial._obj(h['m_parents'])['m_deletion']]
     assert 159923 in dl and 159921 not in dl and dl == sorted(dl)
+
+
+def test_deletion_list_remove_synthetic():
+    base = bytes.fromhex('050000001e00000076ce0100d6530200e3530200bb700200')      # [5][30, 118390, 152534, 152547, 159931]
+    assert spatial.deletion_list_remove(base, 159931) == bytes.fromhex('040000001e00000076ce0100d6530200e3530200')
+    wide = struct.pack('<I3Q', 3, 30, 118390, 1390818)
+    assert spatial.deletion_list_remove(wide, 118390) == struct.pack('<I2Q', 2, 30, 1390818)
+    with pytest.raises(spatial.Refusal): spatial.deletion_list_remove(base, 111)

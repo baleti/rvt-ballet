@@ -354,6 +354,23 @@ def deletion_list_rewrite(raw, old, new):
     return raw[:4] + struct.pack(fmt, *sorted(ids))
 
 
+def deletion_list_remove(raw, old):
+    """header ElementParents.m_deletion bytes with id old dropped (count - 1, rest kept sorted): the room-delete cascade of a member
+    instance (prediction pre-registered as g4w20rdel; NOT yet witnessed: callers must keep it behind a refusal until the twin agrees).
+    Shrinks the field by one id width: the writer must support a length change of this header field."""
+    import struct
+    if len(raw) < 4: raise Refusal('deletion list too short')
+    n = struct.unpack_from('<I', raw, 0)[0]
+    if n == 0 or (len(raw) - 4) % n: raise Refusal('deletion list layout not understood (len %d, count %d)' % (len(raw), n))
+    W = (len(raw) - 4) // n
+    if W not in (4, 8): raise Refusal('deletion list id width %d not understood' % W)
+    ids = list(struct.unpack_from('<%d%s' % (n, 'I' if W == 4 else 'Q'), raw, 4))
+    if ids != sorted(ids): raise Refusal('deletion list is not sorted (G1B not witnessed for unsorted lists)')
+    if ids.count(old) != 1: raise Refusal('deletion list does not hold %d exactly once' % old)
+    ids.remove(old)
+    return struct.pack('<I', n - 1) + struct.pack('<%d%s' % (n - 1, 'I' if W == 4 else 'Q'), *ids)
+
+
 def membership_patches(S, eid, change, id_width, hdr_deletion_raw):
     """change-set entries for rvtedit (part, field name, occurrence, bytes): record m_idRoom/m_idSpace and the header deletion list"""
     import struct
