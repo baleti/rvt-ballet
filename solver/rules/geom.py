@@ -27,3 +27,7 @@ register(Rule('G2-CIRCUIT-ENV', 'geom', 'move', ['LevelRoomPlan.m_circuits[].m_e
               evidence=['evidence/geom.jsonl#g2_circuit_env'],
               note='circuit envelope = axis box of every stored point of its side segments (location lines, not faces); '
                    '525/525 circuits (2020 Residential, 2018 rac_advanced incl. 164 with curved sides, 2018 rme_basic): solver/tools/geom_envfit.py'))
+register(Rule('G1C-SELF-BOUNDING', 'geom', 'move', ['FamInstDesignPropertyManager.m_idRoom/m_idSpace of a room-bounding instance'], 1, 'PROPOSED',
+              evidence=['evidence/geom.jsonl#g1c'],
+              note='an instance hosting segments of the plan topology (m_roomBounding 1) stores no room/space (514/514, 4 years); Revit move twin '
+                   'g2w20col changed only the column record: LevelRoomPlan is a lazy cache, not regenerated on save.'))

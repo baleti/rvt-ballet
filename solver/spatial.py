@@ -282,6 +282,12 @@ class Spatial:
         return self.predict_membership(eid, point)[0]
 
 
+def self_bounding(S, eid):
+    """eid hosts segments of a decoded last-phase plan topology and its m_roomBounding flag is set"""
+    if str(S.f.get(eid, {}).get('m_roomBounding')) not in ('1', 'True'): return False
+    return any(e == eid for pl in S.plans for p, e, si, mj, lr in pl.segments)
+
+
 def family_of(S, eid):
     sym = _eid(S.f.get(eid, {}).get('m_masterSymbolId'))
     return _eid(S.f.get(sym, {}).get('m_familyId')) if sym is not None else None
@@ -312,6 +318,12 @@ def membership_change(S, eid, new_point):
     or Refusal. Self-check first: the model must reproduce the instance's STORED membership at its current point (category behaviour,
     vertical extent, phase all included implicitly); any disagreement refuses (never guess)."""
     st = S.stored_membership(eid)
+    if self_bounding(S, eid):
+        # G1C: an instance that is itself a room boundary (its own segments in a decoded plan topology, m_roomBounding 1) is a hole in
+        # the room, never inside it: 514/514 such instances store no room/space (columns, 2017/2018/2020/2023 Autodesk samples), and
+        # Revit's own move of column 202763 (twin g2w20col, 2020) changed only the column record (topology left as it was, room None).
+        if st != (None, None): raise Refusal('element %d is room-bounding but stores %s: not witnessed' % (eid, st))
+        return {}
     now = S.predict_membership(eid)
     if now != st: raise Refusal('element %d: the membership model does not reproduce the stored room/space %s at the current point (model %s); not understood for this instance' % (eid, st, now))
     family_check(S, eid)
