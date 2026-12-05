@@ -5,7 +5,14 @@ from .decode import FT_MM, color
 def line_pitch(font=None):
     """baseline-to-baseline in em: Arial 1.22, Trebuchet 1.26 (Snowdon cover sheet PDF: 3/32in notes 12 pt over 9.5 pt, titleblock addresses 8.4 mm over 6.7 mm)"""
     import os
-    return 1.26 if 'trebuchet' in (font or '').lower() and os.environ.get('RVT_TEXTBASE', '1') == '1' else LINE_PITCH
+    if 'trebuchet' in (font or '').lower() and os.environ.get('RVT_TEXTBASE', '1') == '1': return 1.26
+    # Arial without a stored text height: the GDI cell height (win ascent + descent 1.1172 em), not 1.15 (Revit 2022 / 2023 PDFs: viewport
+    # titles 24 pt pitch 26.81, 20 pt 22.31, legend notes 6 pt 6.75, wrapped titles 12.5 pt 14.06, rst_basic S001 \fs143 title 79.8 at 71.5;
+    # ours 1.15 em: 27.59 / 23.0 / 6.9 / 14.38 / 82.2; RVT_ARIAL_WINPITCH=0: 1.15)
+    if (font or '').lower().startswith('arial') and 'black' not in (font or '').lower() and 'narrow' not in (font or '').lower() \
+            and 'RVT_LINE_PITCH' not in os.environ and os.environ.get('RVT_ARIAL_WINPITCH', '1') == '1':
+        return WIN_EM['arial']
+    return LINE_PITCH
 
 
 LINE_PITCH = float(os.environ.get('RVT_LINE_PITCH', '1.15'))      # baseline-to-baseline distance in em (measured on the 2026 rosetta sheet export)
