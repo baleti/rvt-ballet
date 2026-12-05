@@ -16,7 +16,8 @@ def contents_next(x, counters=None):
         offs = [k + 4 * j for j in range(9)] + [k + 40]
     for o in offs:
         v = struct.unpack_from('<I', raw, o)[0]; struct.pack_into('<I', raw, o, v + 1)
-    hdr = bytearray(x[:i]); hdr[87 if i == 91 else 20] += 1
+    hdr = bytearray(x[:i]); o = 87 if i == 91 else 20      # c3x-opussolvercore 2026-12-05: u32 with carry (Revit 2025/2026 pairs: ff 00 00 00 -> 00 01 00 00); was a byte +1 (crash / wrong at 0xff)
+    struct.pack_into('<I', hdr, o, struct.unpack_from('<I', hdr, o)[0] + 1)
     sys.path[:0] = ['~/rvt-research/write-lab', '~/rvt-research']
     import rvtw      # write-lab: deflate_to_size makes a valid deflate stream of EXACTLY the original length (the stream keeps Revit's size)
     # c4x 2026-11-11 (VM verdict z_c): padding the deflate with empty sync blocks to fill the slot made Revit 2026 say 'saved by a later version'. Revit writes a COMPACT

@@ -221,8 +221,8 @@ def pred_contents_c6(base, fr, edit=None):
     for n, o in enumerate(offs):
         if n == 0 and keep0: continue
         struct.pack_into('<I', raw, o, struct.unpack_from('<I', raw, o)[0] + 1)
-    hdr = bytearray(x[:i]); hdr[87 if i == 91 else 20] += 1
-    z = min((zlib.compressobj(l, zlib.DEFLATED, -15) for l in (9, 6, 1)), key=lambda c: 0)
+    hdr = bytearray(x[:i]); o = 87 if i == 91 else 20      # u32, not a byte: Revit carries 0xff -> 0x100 (5 Revit 2025/2026 pairs, c2ceh26 lineage)
+    struct.pack_into('<I', hdr, o, struct.unpack_from('<I', hdr, o)[0] + 1)
     cand = []
     for lvl in (9, 6, 1):
         c = zlib.compressobj(lvl, zlib.DEFLATED, -15); cand.append(c.compress(bytes(raw)) + c.flush())
