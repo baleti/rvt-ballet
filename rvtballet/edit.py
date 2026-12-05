@@ -2180,6 +2180,9 @@ def _check_wall_height_pid(o, pid, log):
 _SETNUM_GEOM_CLASSES = ('Floor', 'SWall', 'ArcWall', 'Wall')
 
 
+FAMILY_FORM_CLASSES = ('ExtrusionElem', 'BlendElem', 'SweepElem', 'SweptBlendElem', 'RevolutionElem', 'RevolveElem', 'GenSweep')      # family solids/voids whose Start/End/Angle parameters drive stored geometry
+
+
 def _setnum_geom_class(cls):
     """Floors, walls, ceilings and roofs (any class name containing Ceiling or Roof): their offset/thickness/fascia numbers drive stored geometry (c4x-rvtdiff 2026-11-16: floor and wall verified stale in the Revit VM; ceiling and roof by analogy, ledger PASS rows compared only the parameter readback)"""
     if cls.endswith(('Type', 'Attributes', 'Attr', 'Sym')): return False      # type/attribute elements are edited through the type ops (set_type_num, VM-verified), not here
@@ -2225,6 +2228,8 @@ def _set_num_by_pid(ed, o):
     if _cls0.endswith(('Sym', 'Symbol', 'Type', 'Attributes', 'Attr')) and os.environ.get('RVTBALLET_TYPENUM_PLACED') != '1':      # c4x-opusyears 142: a number on a TYPE drives every placed element of that type (mullion width, text width factor); same rule as set_type_num (3b4a79f)
         n_used = _type_users(ed, ed.src, o['eid'])
         if n_used: raise EditError('element %d is a type (%s) used by %d placed element(s): Revit rebuilds them from this value, a bare write leaves them at the old geometry; refused, nothing was changed' % (o['eid'], _cls0, n_used))
+    if os.environ.get('RVTBALLET_SETNUM_GEOM') != '1' and (ed.g.e.trace(o['eid'])[2].get('class') or '') in FAMILY_FORM_CLASSES:      # c3x-opusjudge 269 (Autodesk 2026 sample family, ExtrusionElem 82 'Extrusion End' 1.4993 -> 1.6: set_num accepted, saved, opened clean with readback 1.6, but the stored solid (Z item/header) stays at the old end and Revit's own twin of the edit fails 'Constraints are not satisfied' on the locked labelled dims 442/472 and ref plane 47)
+        raise EditError('element %d is a family form (%s): its numbers drive the stored solid and may be locked by dimensions/constraints that Revit re-solves; a bare parameter write leaves the solid at the old size and can contradict the constraints, so it is refused (use rfa_set_extrusion_end / rfa_set_extrusion_start for an unconstrained extrusion); nothing was changed' % (o['eid'], ed.g.e.trace(o['eid'])[2].get('class')))
     if o.get('kind') == 'Double' and os.environ.get('RVTBALLET_SETNUM_GEOM') != '1' and _setnum_geom_class(ed.g.e.trace(o['eid'])[2].get('class') or ''):      # c4x-rvtdiff 2026-11-16 (walls: Revit VM elemhash, Structural 2024 wall 585072 Top Offset 0 -> 2: Unconnected Height reads 78.75 but Area 780.29 and Volume 645.19 are unchanged) (Revit VM, Snowdon Structural 2024 floor 621720 Height Offset From Level 0 -> 1.5): the saved file reads Height Offset 1.5 but Elevation at Bottom/Top stay 5.0/5.5 (a Revit-made change gives 6.5/7.0: Floor.m_bottom/m_top and 5 Plane.m_origin shift with the parameter); a bare parameter write leaves stale geometry
         raise EditError('element %d is a floor, wall, ceiling or roof: its offset/dimension parameters drive stored geometry (Floor.m_bottom/m_top and the sketch planes) that Revit regenerates; a bare parameter write leaves the geometry at the old position, so it is refused (RVTBALLET_SETNUM_GEOM=1 to force); nothing was changed' % o['eid'])
     for l in log:
