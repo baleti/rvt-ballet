@@ -1208,7 +1208,7 @@ def _room_member_refuse(ed, o, verb):
     if hit: raise EditError('element %d stores its room/space (%s): Revit reassigns it when the instance is %s into another room, the writer cannot (no room geometry), so the stored room would go stale; %s refused, nothing was changed; %s it in Revit' % (o['eid'], ', '.join(hit), 'moved' if verb == 'move' else 'rotated', verb, verb))
 
 
-G0_FI_ZONE_TRANSLATE = ('GRep.m_bBox', 'GRep.m_tightbBox', 'Trf.m_or')      # solver rule G0 (learned): Revit move twins c7firm20, dmv26b, gm589763_mv translate these zone fields by d (3 of 3)
+G0_FI_ZONE_TRANSLATE = ('GRep.m_bBox', 'GRep.m_tightbBox', 'Trf.m_or', 'GPoint.m_coord')      # solver rule G0 (learned, solver/spatial_learn.py): 6 of 6 FamilyInstance Revit move twins translate these zone fields by d (GPoint.m_coord: 1 twin has it)
 
 
 def _solver_membership(ed, o):

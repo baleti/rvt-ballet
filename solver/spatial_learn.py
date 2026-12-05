@@ -68,14 +68,22 @@ def main(twins, out):
             for e in ids:
                 try: F[e] = (fields(gB, e), fields(gA, e))
                 except Exception as x: rows.append({'twin': D, 'eid': e, 'err': str(x)[:120]})
-            d = None
+            d = None; d_src = None
             for e, ((cB, fB), (cA, fA)) in F.items():
                 a, b = trf(fB), trf(fA)
-                if a and b and a != b and rot(fB) == rot(fA): d = tuple(y - x for x, y in zip(a, b)); break
+                if a and b and a != b and rot(fB) == rot(fA): d = tuple(y - x for x, y in zip(a, b)); d_src = 'Trf'; break
+            if d is None:      # walls / floors / curves have no Trf: a header outline whose two corners moved by the same vector gives d
+                for e, ((cB, fB), (cA, fA)) in F.items():
+                    oB = [b for p, n, b in fB if p == 'hlog' and n == 'Outline.m_minmax' and len(b) == 48]
+                    oA = [b for p, n, b in fA if p == 'hlog' and n == 'Outline.m_minmax' and len(b) == 48]
+                    if len(oB) == 1 and len(oA) == 1 and oB != oA:
+                        u, v = struct.unpack('<6d', oB[0]), struct.unpack('<6d', oA[0])
+                        dd = [v[i] - u[i] for i in range(6)]
+                        if all(abs(dd[i] - dd[i + 3]) < 1e-9 for i in range(3)): d = tuple(dd[:3]); d_src = 'outline'; break
             for e, ((cB, fB), (cA, fA)) in F.items():
                 if d is None: rows.append({'twin': D, 'eid': e, 'cls': cB, 'skip': 'no pure translation in twin'}); continue
                 if [x[:2] for x in fB] != [x[:2] for x in fA]: rows.append({'twin': D, 'eid': e, 'cls': cB, 'd': d, 'skip': 'layout differs'}); continue
-                rows.append({'twin': D, 'eid': e, 'cls': cB, 'd': d, 'fields': [[p, nm, i, classify(b0, b1, d), len(b0)] for i, ((p, nm, b0), (_, _, b1)) in enumerate(zip(fB, fA))]})
+                rows.append({'twin': D, 'eid': e, 'cls': cB, 'd': d, 'd_src': d_src, 'fields': [[p, nm, i, classify(b0, b1, d), len(b0)] for i, ((p, nm, b0), (_, _, b1)) in enumerate(zip(fB, fA))]})
         except Exception as x:
             rows.append({'twin': D, 'err': str(x)[:200]})
         with open(out, 'a') as fh:
