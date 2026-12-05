@@ -1,0 +1,26 @@
+{
+ "GeomStep": {
+  "prefix": 9,
+  "first": [
+   "GeomStep"
+  ],
+  "skip": [
+   "GeomStep.m_pElem"
+  ]
+ },
+ "GeomTable": {
+  "prefix": 0,
+  "order": "base",
+  "suffix": 4
+ },
+ "Face": {
+  "prefix": 8,
+  "order": "base",
+  "suffix": 4
+ },
+ "Plane": {
+  "prefix": 8,
+  "order": "base",
+  "suffix": 4
+ }
+}
