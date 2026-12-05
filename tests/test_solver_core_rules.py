@@ -55,3 +55,27 @@ class CoreRules(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class NoopCompose(unittest.TestCase):
+    def test_noop_saveas_bookkeeping(self):
+        """solver.save.noop on a Revit-saved 2026 base: only DIT/BFI/Contents/ProjectInformation change, the single partition is renamed N+1,
+        BFI keeps the document GUID (it must stay in History), DIT/Contents follow the no-op rules, ElemTable and records untouched"""
+        import tempfile
+        b, a = pair('c4xcm4')
+        from solver import save
+        from solver.container import Container
+        from solver.rules import core as R
+        with tempfile.TemporaryDirectory() as td:
+            out = os.path.join(td, 'o.rvt')
+            r = save.noop(b.path, out)
+            self.assertEqual(r['changed'], ['BasicFileInfo', 'Contents', 'Global/DocumentIncrementTable', 'ProjectInformation'])
+            o = Container(out)
+            self.assertEqual(o.layers(), ['Partitions/%d' % (int(b.layers()[0].split('/')[1]) + 1)])
+            self.assertEqual(o.rows(), b.rows())
+            self.assertEqual(o.inflated('Global/History'), b.inflated('Global/History'))
+            g = [m.group(0) for m in R.GUIDRE.finditer(o.raw['BasicFileInfo'])]; gb = [m.group(0) for m in R.GUIDRE.finditer(b.raw['BasicFileInfo'])]
+            self.assertEqual(g, gb)                                                     # document GUID kept on a no-op
+            self.assertEqual(len(o.raw['Global/DocumentIncrementTable']), len(a.raw['Global/DocumentIncrementTable']))      # Revit's next save has the same stored DIT size
+            from rvtballet import save as S
+            S._refuse_bad_output(open(out, 'rb').read(), open(b.path, 'rb').read())   # product damage gate
