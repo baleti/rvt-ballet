@@ -11,5 +11,16 @@ register(Rule('CT-DERIVED-SET', 'types', 'change_type',
                'role:new derived symbol when the instance has one (ADD), host of a hosted instance'], 3,
               'PROPOSED', evidence=['evidence/types.jsonl#ct24_671837'],
               note='the SET of elements Revit rewrites is predicted from the graph; their contents come from a Revit twin (level 3) until formulas exist'))
+def tag_head(outline_minmax, rel_head):
+    """IndependentTag head = centre of the tagged element's header Outline.m_minmax + m_relHeadLocation (rel z is 0)."""
+    lo, hi = outline_minmax[:3], outline_minmax[3:]
+    return [(a + b) / 2 + r for a, b, r in zip(lo, hi, rel_head)]
+
+
 register(Rule('CT-TAG-HEAD', 'types', 'change_type', ['IndependentTag.m_oTagOrientationCell.m_headLocation'], 1, 'PROPOSED',
-              note='witness 671837: head z -31.5 -> -20.5, x/y only float noise; candidate: head = f(tagged bbox, relHead)'))
+              formula=tag_head, evidence=['evidence/types.jsonl#taghead_671837'],
+              note='fits ct24_671837 to 1e-12 (before and after the edit); needs a 2nd base and year'))
+
+register(Rule('TP-DERIVED-SET', 'types', 'type_edit',
+              ['role:edited type', 'role:elements that die with the type (instances, derived symbols) and their dependents', 'role:hosts'], 3,
+              'PROPOSED', note='contents from a Revit twin (level 3) until per-class formulas exist; no witness yet'))

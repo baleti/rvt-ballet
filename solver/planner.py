@@ -8,6 +8,8 @@ class ChangeSet:
     primary: list = field(default_factory=list)      # (eid, path, value)
     derived: dict = field(default_factory=dict)      # eid -> (role, rule id)
     added: list = field(default_factory=list)        # roles of elements Revit is predicted to create
+    may_add_derived_of: set = field(default_factory=set)   # master symbol ids whose new derived symbols Revit may create
+    may_remove: set = field(default_factory=set)     # element ids Revit may delete (old derived symbols)
     refusals: list = field(default_factory=list)
     def writable(self):
         return not self.refusals
@@ -53,6 +55,18 @@ def plan_change_type(ed, eid, new_type):
         if y in (master, sym): continue
         if c == 'IndependentTag': cs.derived[y] = ('tag head', 'CT-TAG-HEAD')
         else: cs.derived.setdefault(y, ('joined/dependent %s' % c, 'CT-DERIVED-SET'))
+    cs.may_add_derived_of.add(new_type)
+    for y in list(cs.derived):      # ct24_608209: joined framing re-trimmed -> derived symbols replaced, masters touched
+        try: fy = e.trace(y)[2]
+        except Exception: continue
+        if fy.get('class') != 'FamilyInstance': continue
+        ff = fy.get('fields') or {}; my = int(ff.get('m_masterSymbolId', -1))
+        ii = ff.get('m_pInstanceInfo') or {}; ii = ii.get('obj', ii) if isinstance(ii, dict) else {}
+        sy = int(ii.get('m_symbolId', -1)) if ii else -1
+        if y != eid and my > 0 and my < (1 << 62):
+            cs.derived.setdefault(my, ('master type of a joined instance', 'CT-DERIVED-SET'))
+        if sy > 0 and sy != my and sy < (1 << 62):
+            cs.may_remove.add(sy); cs.may_add_derived_of.add(my)
     if host is not None:
         cs.derived.setdefault(host, ('host', 'CT-DERIVED-SET'))
         for y, c in partners(host):
@@ -60,6 +74,28 @@ def plan_change_type(ed, eid, new_type):
     return cs
 
 
+def plan_type_edit(ed, type_eid, limit=5000):
+    """type parameter / material edit (rule TP-DERIVED-SET, level 3): candidates = the type, every element that dies with it
+    (instances, derived symbols: header deletion lists name the type), their dependents (tags, derived symbols) and hosts.
+    Above `limit` candidates: refuse (a lift that large is not reviewable)."""
+    cs = ChangeSet({'op': 'type_edit', 'type': type_eid}); e = ed.g.e
+    cs.derived[type_eid] = ('edited type', 'TP-DERIVED-SET')
+    todo = [type_eid]; seen = {type_eid}
+    while todo:
+        x = todo.pop()
+        for d in ed.dependents(x):
+            if d in seen: continue
+            seen.add(d)
+            try: r = e.trace(d)[2]
+            except Exception: cs.refusals.append('dependent %d undecodable' % d); continue
+            cs.derived[d] = ('dependent %s of %d' % (r.get('class'), x), 'TP-DERIVED-SET'); todo.append(d)
+            h = (r.get('fields') or {}).get('m_hostId')
+            if h is not None and int(h) < (1 << 62) and int(h) not in cs.derived: cs.derived[int(h)] = ('host', 'TP-DERIVED-SET')
+        if len(cs.derived) > limit: cs.refusals.append('more than %d candidate elements' % limit); break
+    return cs
+
+
 def plan(ed, intent):
     if intent.get('op') == 'change_type': return plan_change_type(ed, intent['eid'], intent['type'])
+    if intent.get('op') in ('set_type_num', 'set_type_material', 'set_type_eid', 'set_type_yesno'): return plan_type_edit(ed, intent['eid'])
     cs = ChangeSet(intent); cs.refusals.append('no solver plan for op %r' % intent.get('op')); return cs
