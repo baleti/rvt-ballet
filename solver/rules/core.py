@@ -55,6 +55,19 @@ def pred_history(base, fr, edit=None):
     return N.hist_next(base.inflated('Global/History'), ep_of(base), uuid.UUID(bytes_le=fr['hist_guid'])), 'hist_next +17 B'
 
 
+def bfi_guids_for(base, fr, episode):
+    """core.bfi_guid (c3x-opussolvercore 2026-12-05): the BasicFileInfo document GUID = the NEWEST Global/History episode GUID: unchanged on a
+    no-op save (Revit pairs c1xdel_sheet251, c1xlvl), the new episode's GUID on an episode save (in Revit's after History: mark25, c4xcm4,
+    c2ceh26). The all-zero GUID is kept. NOT a free input: a fresh GUID absent from History fails the product gate."""
+    import uuid
+    order = []
+    for m in GUIDRE.finditer(base.raw['BasicFileInfo']):
+        if m.group(0) not in order and m.group(0) != '00000000-0000-0000-0000-000000000000'.encode('utf-16le'): order.append(m.group(0))
+    if not episode: return [g.decode('utf-16le') for g in order]
+    if len(order) != 1: raise ValueError('BasicFileInfo holds %d distinct GUIDs (1 modelled)' % len(order))
+    return [str(uuid.UUID(bytes_le=fr['hist_guid']))]
+
+
 def pred_bfi(base, fr, edit=None):
     import rvt_bfi_episode as B
     try:
@@ -223,12 +236,11 @@ def pred_contents_c6(base, fr, edit=None):
         struct.pack_into('<I', raw, o, struct.unpack_from('<I', raw, o)[0] + 1)
     hdr = bytearray(x[:i]); o = 87 if i == 91 else 20      # u32, not a byte: Revit carries 0xff -> 0x100 (5 Revit 2025/2026 pairs, c2ceh26 lineage)
     struct.pack_into('<I', hdr, o, struct.unpack_from('<I', hdr, o)[0] + 1)
-    cand = []
-    for lvl in (9, 6, 1):
-        c = zlib.compressobj(lvl, zlib.DEFLATED, -15); cand.append(c.compress(bytes(raw)) + c.flush())
-    z = min(cand, key=len)
-    if len(z) + 18 > len(x) - i: return None, 'compact deflate does not fit the Contents slot'
-    gz = x[i:i + 10] + z + struct.pack('<II', zlib.crc32(bytes(raw)) & 0xffffffff, len(raw))
+    _up = os.path.join(_T, 'rvt_upgrade_lab')
+    if _up not in sys.path: sys.path.insert(0, _up)
+    from upbuild import gz_revit      # level 3 + sync + fixed final block (VM-passed fr2024/fr2026); a level-9 compact member left 63 slot bytes (gate max 57)
+    gz = x[i:i + 10] + gz_revit(bytes(raw), partial=False)[10:]
+    if len(gz) > len(x) - i: return None, 'Contents member does not fit the slot'
     return bytes(hdr) + gz + x[i + len(gz):], 'contents c6 (%s)' % how
 
 

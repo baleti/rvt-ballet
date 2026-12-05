@@ -34,7 +34,8 @@ def score_pair(d):
         episode = after.inflated('Global/History') != base.inflated('Global/History'); out['episode'] = episode
         v = {}
         p, why = R.pred_history_full(base, fr, {'episode': episode}); v['core.history'] = ('NA', why) if p is None else (('MATCH' if p == after.inflated('Global/History') else 'MISMATCH'), why)
-        p, why = R.pred_bfi(base, fr)
+        fr2 = dict(fr); fr2['bfi_guids'] = R.bfi_guids_for(base, fr, episode) if (fr.get('hist_guid') or not episode) else fr['bfi_guids']
+        p, why = R.pred_bfi(base, fr2)
         if p is None: v['core.bfi'] = ('NA', why)
         else:
             ok = R.mask_paths(p) == R.mask_paths(after.raw['BasicFileInfo']); v['core.bfi'] = ('MATCH' if ok else 'MISMATCH', why)
