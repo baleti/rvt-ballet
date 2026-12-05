@@ -8,7 +8,8 @@ import math
 import os, sys
 import numpy as np
 from .reader import ob, path, INVALID, wref
-from .dimgeom import current_face, remeasured_value
+from .dimgeom import current_face, remeasured_value, tick_primitives
+from .decode import leader_style
 from . import units, spotplace
 from .visibility import dim_floor_z
 
@@ -581,17 +582,38 @@ class Annotations:
             try: rgb_ = list(res.line(None, lc_, 'proj', eid, annotation=True)['rgb'])[:3] if lc_ in self.doc['categories'] else None
             except Exception: rgb_ = None
             if rgb_ and rgb_ != [0, 0, 0] and list(line['rgb'])[:3] == [0, 0, 0]: line = dict(line, rgb=rgb_)
-        tickst = res.line(None, self.f.eid(tf.get('m_tickCategoryId')) if tf.get('m_tickCategoryId') is not None else cat, 'proj', eid, annotation=True)
+        tick_cat = self.f.eid(tf.get('m_tickCategoryId', cat))
+        tickst = res.line(None, tick_cat, 'proj', eid, annotation=True)
         gap = 1 / 16 * IN * scale; ext = 3 / 32 * IN * scale; tick = 3 / 64 * IN * scale
         lsn = self.f.rec(self.f.eid(tf.get('m_arrowHeadStyleId')))
-        if lsn:
-            nm = path(lsn['fields'], 'm_symbolInfo', 'm_name') or ''
+        stored_marks = ('m_arrowHeadStyleId' in tf and os.environ.get('RVT_DIM_MARKS', '1') == '1'
+                        and os.environ.get('RVT_DIM_TICKSTYLE', '1') == '1')
+        mark = leader_style(self.f, lsn)
+        diag_ = False
+        dim_ext = 0.0
+        if stored_marks:
+            doubles = {self.f.eid(p['m_paramId']): p['m_value'] * scale
+                       for p in path(tf, 'm_pParamValueSetDouble', 'm_paramSet') or []}
+            ext = doubles.get(-1006404, ext)
+            gap = doubles.get(-1006405, gap)
+            dim_ext = doubles.get(-1006431, 0.0)
+            interior_id = self.f.eid(tf.get('m_interiorTickMarkStyleId', -2))
+            interior_mark = mark if interior_id == -2 else leader_style(self.f, self.f.rec(interior_id))
+            center_id = self.f.eid(tf.get('m_centerlineTickMarkStyleId', -2))
+            center_mark = mark if center_id == -2 else leader_style(self.f, self.f.rec(center_id))
+        elif lsn:
+            # Compatibility with the original slash and name-based sizing.
             import re
-            m = re.search(r'(\d+)/(\d+)"', nm)
+            m = re.search(r'(\d+)/(\d+)"', path(lsn['fields'], 'm_symbolInfo', 'm_name') or '')
             if m: tick = int(m.group(1)) / int(m.group(2)) * IN * scale
+            if mark and os.environ.get('RVT_DIM_TICKSTYLE', '1') == '1':
+                for param in path(lsn['fields'], 'm_pParamValueSetDouble', 'm_paramSet') or []:
+                    if self.f.eid(param.get('m_paramId')) == -1006414 and param.get('m_value'):
+                        tick = param['m_value'] * scale
+                diag_ = mark['tick'] == 0
         out = []
         t0, t1 = min(t for i_, t in enumerate(ts) if i_ not in bad_), max(t for i_, t in enumerate(ts) if i_ not in bad_)
-        out.append({'t': 'line', 'pts': [(o + d * t0).tolist(), (o + d * t1).tolist()], 'style': line, 'elem': eid, 'layer': 'annotation', 'part': 'line'})
+        out.append({'t': 'line', 'pts': [(o + d * (t0 - dim_ext)).tolist(), (o + d * (t1 + dim_ext)).tolist()], 'style': line, 'elem': eid, 'layer': 'annotation', 'part': 'line'})
         # references to family instances (window/door centre planes) take the type's centerline tick mark ('Dot Open 1/16"') instead of the linear tick
         wr = fl.get('m_witnessRefs') or []
         cen = set()
@@ -599,11 +621,11 @@ class Annotations:
             for i_, w_ in enumerate(wr):
                 try:
                     g_ = wref(w_)['m_geomRef']; r_ = self.f.rec(self.f.eid(g_['m_elemId']))
-                    if r_ and r_['class'] == 'FamilyInstance' and (os.environ.get('RVT_CEN_STRUCT', '0') == '1' or self.d.vis.info.info.get(r_['id'], {}).get('cat') not in (-2001320, -2001330, -2001300)): cen.add(i_)      # structural framing / columns / foundations take the linear tick (rst_basic 1214432 EQ dimension on joists: slash ticks in Revit's PNG, windows / doors keep the centerline dot)
+                    if r_ and r_['class'] == 'FamilyInstance' and (os.environ.get('RVT_CEN_STRUCT', '0') == '1' or self.d.vis.info.info.get(r_['id'], {}).get('cat') not in (-2001320, -2001330, -2001300)) and not (self.d.vis.info.info.get(r_['id'], {}).get('cat') == -2002000 and os.environ.get('RVT_DIM_DETAIL_LINTICK', '1') == '1'): cen.add(i_)      # structural framing / columns / foundations take the linear tick (rst_basic 1214432 EQ dimension on joists: slash ticks in Revit's PNG, windows / doors keep the centerline dot)
                 except Exception: pass
         cdia = 1 / 16 * IN * scale
         cl_texts = self.centerline_texts(tf) if os.environ.get('RVT_DIM_CLSYM', '1') == '1' else []
-        cst = self.f.rec(self.f.eid(tf.get('m_centerlineTickMarkStyleId')))
+        cst = None if stored_marks else self.f.rec(self.f.eid(tf.get('m_centerlineTickMarkStyleId')))
         if cst:
             import re as _re
             m_ = _re.search(r'(\d+)/(\d+)"', path(cst['fields'], 'm_symbolInfo', 'm_name') or '')
@@ -621,11 +643,23 @@ class Annotations:
                 out.append({'t': 'line', 'pts': [(p + u * gap_i).tolist(), (q + u * ext).tolist()], 'style': line, 'elem': eid, 'layer': 'annotation', 'part': 'witness'})
             if i_ in cen and cl_texts:
                 out += self.centerline_symbol(cl_texts, q, (u if L > gap_i else n), d, scale, eid)   # the type's centreline symbol instead of the dot, with the linear tick below
-            elif i_ in cen:
+            if stored_marks:
+                selected = mark if t in (t0, t1) else interior_mark
+                if i_ in cen and not cl_texts:
+                    selected = center_mark
+                pen = tickst
+                if selected and selected['tick'] == 7:
+                    heavy_cat = self.f.eid(tf.get('m_heavyEndCatId'))
+                    heavy_pen = selected['heavy_pen']
+                    pen = res.line(None, heavy_cat if heavy_cat != INVALID else tick_cat, 'proj', eid,
+                                   annotation=True, ov={'proj_weight': heavy_pen} if heavy_pen and heavy_pen > 0 else None)
+                out.extend(tick_primitives(selected, q, -d if t == t1 else d, scale, pen, eid))
+                continue
+            if i_ in cen and not cl_texts:
                 th = np.linspace(0, 2 * math.pi, 25)
                 out.append({'t': 'line', 'pts': [(q + (d * math.cos(x) + n * math.sin(x)) * cdia / 2).tolist() for x in th], 'style': dict(tickst, w=line['w']), 'elem': eid, 'layer': 'annotation', 'part': 'arrow'})
                 continue
-            a = (d + n) / math.sqrt(2) * tick / 2
+            a = (d + n) * tick / 2 if diag_ else (d + n) / math.sqrt(2) * tick / 2
             out.append({'t': 'line', 'pts': [(q - a).tolist(), (q + a).tolist()], 'style': dict(tickst, w=max(tickst['w'], line['w'] * 2)), 'elem': eid, 'layer': 'annotation', 'part': 'arrow'})
         toff = 0.0
         if os.environ.get('RVT_DIMTOFF', '1') == '1':           # dimension type 'text offset' (m_pParamValueSetDouble entry 6, paper length): Commercial 'Linear - 3/32in Arial' 1/16in = text 1.46 mm higher in Revit's PDF than Snowdon 'Default' (1/128in)
@@ -1137,9 +1171,65 @@ class Tags:
                 if np.linalg.norm(end - o[:2]) > 1e-6:
                     out.append({'t': 'line', 'pts': pts_ or [o[:2].tolist(), end.tolist()], 'style': res.line(None, cat_, 'proj', eid, annotation=True), 'elem': eid, 'layer': 'annotation', 'part': 'leader', '_tagged': None if exact_ else tagged})
             except Exception: pass
+        if r['class'] == 'IndependentTag' and 'm_leader' not in fl and os.environ.get('RVT_TAG_CELL_LEADERS', '1') == '1':
+            try: out += self.cell_leaders(eid, fl, pos, o, out, O, Mv, scale, res, sid)
+            except Exception: self.d.stats['tag_cell_leader_error'] += 1
         if anchor is not None:
             for p_ in out: p_['anchor'] = anchor; p_['host'] = tagged       # anchor: world feet (a text prim's old boolean 'anchor' is replaced; both truthy)
         return out
+
+
+    def leader_style(self, sid):
+        """the tag type's leader arrowhead (type parameter -1006315 'Leader Arrowhead' -> LeaderStyle: m_tickType, m_arrowFilled / m_arrowClosed,
+        doubles -1006426 angle (full), -1006414 size (paper feet)); None: no arrowhead"""
+        s_ = self.f.rec(sid)
+        if not s_: return None
+        ls = None
+        for x in path(s_['fields'], 'm_pParamValueSetElementId', 'm_paramSet') or []:
+            if self.f.eid(x.get('m_paramId')) == -1006315: ls = self.f.rec(self.f.eid(x.get('m_value'))); break
+        return leader_style(self.f, ls)
+
+    def cell_leaders(self, eid, fl, pos, o, out, O, Mv, scale, res, sid):
+        """leaders of the 2022+ multi-reference tag layout (m_cellList cell m_references: one leader per tagged element, Revit 2026 Snowdon
+        Structural S600 detail item tags, up to 3 arrows from one label). Each enabled reference: from the label block edge facing the target,
+        grown by the label text type's Leader/Border Offset, at the head height; through the elbow head + m_elbowOffset unless m_isStraightLeader;
+        to the tagged element's drawn extent (box edge facing the leader, at the box centre: ViewDrawer._finish '_tagbox') + m_endOffset;
+        arrowhead of the type's LeaderStyle. Revit 2026 PDF S600: ends, elbows and 1/8\" 15 degree filled arrows to 0.02 ft (model, 1:8)"""
+        refs = []
+        for c in (ob(fl.get('m_cellList')) or {}).get('m_cells') or []:
+            refs = (ob(c) or {}).get('m_references') or []
+            if refs: break
+        if not refs or pos is None: return []
+        tp_ = next((q for q in reversed(out) if q.get('t') == 'text' and q.get('text') and q.get('layer') == 'text'), None)
+        P2 = lambda w: ((np.asarray(w, float) - O) @ Mv.T)[:2]
+        h = np.asarray(o[:2], float); xl_ = xr_ = float(h[0]); yc_ = float(h[1]); mg_ = 0.0
+        if tp_ is not None and abs(float((tp_.get('x') or [1, 0])[1])) < 1e-6:
+            from .viewdraw import _font
+            sz_ = float(tp_['size']); em_ = sz_ / 0.72; lines_ = tp_['text'].split('\n')
+            fo_ = _font(tp_.get('font') or 'Arial', bool(tp_.get('bold')))
+            W_ = max((fo_.getlength(l_) / 200.0 * em_) if fo_ else len(l_) * 0.5 * em_ for l_ in lines_)
+            ox_ = float(tp_['origin'][0]); ha_ = tp_.get('halign') or 0
+            xl_ = {0: ox_, 1: ox_ - W_ / 2, 2: ox_ - W_}[ha_]; xr_ = xl_ + W_
+            tt_ = self.doc['text_types'].get(tp_.get('_ttype')) if tp_.get('_ttype') is not None else None
+            mg_ = float(((tt_ or {}).get('leader_offset')) or (5 / 64 * IN)) * scale
+        st = self.leader_style(sid); line = res.line(None, self.d.vis.info.info.get(eid, {}).get('cat'), 'proj', eid, annotation=True)
+        res_ = []
+        for rf in refs:
+            rf = ob(rf) or {}
+            if not rf.get('m_isLeaderEnabled', 1): continue
+            tagged = self.f.eid(path(rf, 'm_referenceIdKey', 'm_hostOrLinkElemId', 'm_linkInstOrHostId'))
+            if tagged in (None, INVALID, -1): continue
+            eb = None if rf.get('m_isStraightLeader') else P2(np.asarray(pos, float) + np.asarray(path(rf, 'm_elbowOffset', 'm_xyz') or [0, 0, 0], float))
+            toward = eb if eb is not None else None
+            bb = self.d.vis.info.bbox(tagged)
+            guess = P2((np.asarray(bb[0], float) + np.asarray(bb[1], float)) / 2) if bb is not None else (eb if eb is not None else h)
+            ev_ = (np.asarray(path(rf, 'm_elbowOffset', 'm_xyz') or [0, 0, 0], float) @ Mv.T)[:2]
+            left = float(ev_[0]) < 0 if abs(float(ev_[0])) > 1e-9 else float((toward if toward is not None else guess)[0]) < float(h[0])      # the stored elbow says which side even for straight leaders
+            start = np.array([(xl_ - mg_) if left else (xr_ + mg_), yc_])
+            pts = [start.tolist()] + ([eb.tolist()] if eb is not None else []) + [guess.tolist()]
+            eo = (np.asarray(path(rf, 'm_endOffset', 'm_xyz') or [0, 0, 0], float) @ Mv.T)[:2]
+            res_.append({'t': 'line', 'pts': pts, 'style': line, 'elem': eid, 'layer': 'annotation', 'part': 'leader', '_tagbox': (tagged, eo.tolist(), st, scale)})
+        return res_
 
 
 class Markers:

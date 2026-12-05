@@ -58,6 +58,28 @@ def readable_text(p, view_dir):
     return q
 
 
+def edge_arc_uv(uvs, tol=1e-6):
+    """stored sample points of a curved B-rep edge (first, interior, last in the face's (u, v)) resampled as the circular arc they lie on, at
+    gfx.ARC_SEG steps; None when the points are not on one circle with a monotonic sweep (splines, ellipses: keep Revit's samples). Revit stores
+    a 90 degree bend as 3 interior points (22.5 degree chords) but prints the true arc (2026 Snowdon Structural S600 rebar details)"""
+    P = np.asarray(uvs, float)[:, :2]
+    if len(P) < 3: return None
+    a, b, c = P[0], P[len(P) // 2], P[-1]
+    d = 2.0 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]))
+    if abs(d) < 1e-12: return None
+    aa, bb, cc = a @ a, b @ b, c @ c
+    C = np.array([aa * (b[1] - c[1]) + bb * (c[1] - a[1]) + cc * (a[1] - b[1]), aa * (c[0] - b[0]) + bb * (a[0] - c[0]) + cc * (b[0] - a[0])]) / d
+    r = np.linalg.norm(P - C, axis=1); R_ = float(r.mean())
+    if not np.isfinite(R_) or R_ <= 0 or float(np.abs(r - R_).max()) > tol * max(1.0, R_): return None
+    th = np.unwrap(np.arctan2(P[:, 1] - C[1], P[:, 0] - C[0])); dt = np.diff(th)
+    if not (np.all(dt > 1e-9) or np.all(dt < -1e-9)) or abs(th[-1] - th[0]) > 2 * math.pi - 1e-6: return None
+    n = max(2, int(math.ceil(abs(th[-1] - th[0]) / gfx.ARC_SEG)) + 1)
+    if n <= len(P): return None
+    out = [[C[0] + R_ * math.cos(t), C[1] + R_ * math.sin(t)] for t in np.linspace(th[0], th[-1], n)]
+    out[0] = P[0].tolist(); out[-1] = P[-1].tolist()
+    return out
+
+
 class Walker:
     def __init__(self, f, ctx, max_depth=4):
         self.f = f; self.ctx = ctx; self.max_depth = max_depth
@@ -176,6 +198,13 @@ class Walker:
         self._node_body(n, x, cls, gi, g, R, o, depth, out, eid)
 
     def _node_body(self, n, x, cls, gi, g, R, o, depth, out, eid):
+        # Hidden family graphics remain in the saved symbol, including both the
+        # surface and the boundary of an optional masking region. The same
+        # 0xe0 visibility bits occur on optional detail curves.
+        if ((gi.get('m_flags') or 0) & 0xe0 == 0xe0 and depth > 0
+                and cls in ('Geometry', 'GLine', 'GArc', 'GEllipse', 'GPolyLine')
+                and self.is_2d(eid) and os.environ.get('RVT_DETAIL_VISIBILITY', '1') == '1'):
+            return
         if cls in ('GElement', 'GFilter', 'GGroup', 'GNode') or (x.get('m_subNodes') is not None and cls not in ('Geometry',)):
             for s in x.get('m_subNodes') or []: self.node(s, R, o, depth, out, g, eid)
             return
@@ -278,7 +307,7 @@ class Walker:
             fo = ob(fc) or {}
             pl = rvt_brep.plane_of(fo.get('m_pSurf')) if fo.get('m_pSurf') else None
             if pl: planes[fc.get('handle')] = pl
-        all_polys = {}
+        all_polys = {}; curved_ = set(); arcs_ = os.environ.get('RVT_EDGE_ARCS', '1') == '1'
         for ed in geo.get('m_pEdges') or []:                  # every boundary edge (also invisible ones: masking regions) for loops the reader cannot build (curved edges)
             eo = ob(ed) if isinstance(ed, dict) else None
             if not isinstance(eo, dict): continue
@@ -287,6 +316,8 @@ class Walker:
             if side is None or len(fl_) < 2: continue
             try:
                 uvs = [ob(fl_[0])['uv'][side]] + [ob(q)['uv'][side] for q in eo.get('m_interiorEdgePnts') or []] + [ob(fl_[1])['uv'][side]]
+                if len(uvs) > 2: curved_.add(refs[side])
+                uvs = (arcs_ and edge_arc_uv(uvs)) or uvs
                 all_polys.setdefault(refs[side], []).append([rvt_brep.uv3d(planes[refs[side]], *uv) for uv in uvs])
             except Exception: pass
         for ed in geo.get('m_pEdges') or []:
@@ -304,6 +335,7 @@ class Walker:
             pl = planes[refs[side]]
             try:
                 uvs = [ob(fl_[0])['uv'][side]] + [ob(q)['uv'][side] for q in eo.get('m_interiorEdgePnts') or []] + [ob(fl_[1])['uv'][side]]     # curved edges: interior points
+                uvs = (arcs_ and edge_arc_uv(uvs)) or uvs
                 P3 = [rvt_brep.uv3d(pl, *uv) for uv in uvs]
             except Exception: continue
             out['curves'].append({'t': 'line', 'pts': (np.asarray(P3, float) @ R.T + o).tolist(), 'gs': gsid, 'elem': eid, 'cond': [], 'boundary': True})
@@ -316,6 +348,7 @@ class Walker:
             if loops and all_polys.get(h) and os.environ.get('RVT_FACE_EDGELOOPS', '1') == '1':
                 ch_ = [l for l in self._chain_loops(all_polys[h]) if np.linalg.norm(np.asarray(l[0]) - np.asarray(l[-1])) < 1e-6]
                 if len(ch_) > len(loops): loops = ch_; self.__dict__.setdefault('_edgeloop_fix', 0); self._edgeloop_fix += 1      # a face whose curved-edge loop the reader dropped (masking region with the building outline as a hole)
+                elif arcs_ and h in curved_ and len(ch_) == len(loops): loops = ch_      # the reader's loops join a curved edge's end points with one chord: a bent bar's fill gets chamfered corners, a break line's mask a straight top that hides what Revit shows above the wave (2026 Snowdon Structural S600 'Drilled Pier'); RVT_EDGE_ARCS=0: chords (old)
             if not loops and edge_polys.get(h):
                 loops = self._chain_loops(edge_polys[h])         # loops the reader could not build (curved edges): chained from the edge polylines
             if not loops: continue

@@ -2231,6 +2231,49 @@ class ViewDrawer:
                     'AreaTag': ('head', 'head'), 'InteriorElev': ('head', 'arrow'), 'Section': ('head', 'head'), 'SpotElevation': ('target', 'target'), 'TextNote': ('frame', 'frame')}
     PAPER_LAYERS = {'annotation', 'annotation_fill', 'text', 'datum'}
 
+    @staticmethod
+    def _tagbox_ends(prims, tb):
+        """2022+ tag leaders (annot.cell_leaders): the end is on the tagged element's drawn extent (lines and fills, view coordinates), on the box edge
+        facing the previous leader point along the dominant axis, at the box centre on the other axis, + m_endOffset; then the arrowhead
+        (LeaderStyle: filled / closed / open, full angle, size x scale). Revit 2026 S600: bar ends at the bar's right end, mid-thickness"""
+        ext = {}
+        want = {p['_tagbox'][0] for p in tb}
+        for p in prims:
+            e = p.get('elem')
+            if e not in want or p.get('_tagbox') is not None or p.get('layer') in ('text', 'annotation', 'annotation_fill'): continue
+            for A in ([p['pts']] if p.get('pts') is not None and len(p['pts']) else []) + list(p.get('loops') or []) + list(p.get('segs') or []):
+                A = np.asarray(A, float)
+                if A.ndim == 2 and len(A):
+                    lo, hi = A[:, :2].min(0), A[:, :2].max(0); c = ext.get(e)
+                    ext[e] = (lo, hi) if c is None else (np.minimum(c[0], lo), np.maximum(c[1], hi))
+        out = []
+        for p in tb:
+            tg, eo, st, scale = p.pop('_tagbox')
+            pts = p['pts']; prev = np.asarray(pts[-2], float)
+            if tg in ext:
+                lo, hi = ext[tg]; c = (lo + hi) / 2; d = prev - c
+                end = c.copy(); straight = len(pts) == 2
+                if abs(d[0]) >= abs(d[1]):
+                    end[0] = hi[0] if d[0] > 0 else lo[0]
+                    if straight: end[1] = min(max(prev[1], lo[1]), hi[1])      # straight leader: level with the head where the box allows (Revit S600 'Beam to Column Connection'), elbowed: box centre (pier bars 919537 / 919544)
+                else:
+                    end[1] = hi[1] if d[1] > 0 else lo[1]
+                    if straight: end[0] = min(max(prev[0], lo[0]), hi[0])
+                pts[-1] = (end + np.asarray(eo, float)).tolist()
+            a = np.asarray(pts[-1], float); u = prev - a; L_ = float(np.linalg.norm(u))
+            if not st or L_ < 1e-9: continue
+            u = u / L_; n = np.array([-u[1], u[0]]); L = float(st['size']) * scale; w = L * math.tan(float(st['ang']) / 2)
+            b1, b2 = a + u * L + n * w, a + u * L - n * w
+            k0 = len(out)
+            if st.get('filled'):
+                out.append({'t': 'fill', 'loops': [[a.tolist(), b1.tolist(), b2.tolist(), a.tolist()]], 'color': [0, 0, 0], 'elem': p['elem'], 'layer': 'annotation_fill', 'part': 'arrow'})
+                out.append({'t': 'line', 'pts': [a.tolist(), b1.tolist(), b2.tolist(), a.tolist()], 'style': p.get('style'), 'elem': p['elem'], 'layer': 'annotation', 'part': 'arrow'})
+            else:
+                out.append({'t': 'line', 'pts': [b1.tolist(), a.tolist(), b2.tolist()] + ([b1.tolist()] if st.get('closed') else []), 'style': p.get('style'), 'elem': p['elem'], 'layer': 'annotation', 'part': 'arrow'})
+            if 'order' in p:
+                for q in out[k0:]: q['order'] = p['order']      # _finish runs after _apply_draw_order: without the leader's paint order the arrowheads sank under the detail items' masking regions (S600 fan of 'Stirrups @ 3\" OC Top' inside the pier mask 901469)
+        return out
+
     def _finish(self, prims, O, Mv):
         """control-API keys on every prim (all optional for consumers, see CONTROL-API-ANSWERS.md): cat (category id of the owner element),
         paper (sizes are paper sizes: grow with the view scale), part (sub-part of the element: text | line | leader | arrow | witness | head | frame ...),
@@ -2238,6 +2281,8 @@ class ViewDrawer:
         info = self.vis.info.info; first = {}
         for p in prims:
             if '_tagged' in p and p['_tagged'] is None: del p['_tagged']
+        tb = [p for p in prims if p.get('_tagbox') is not None]
+        if tb: prims.extend(self._tagbox_ends(prims, tb))
         lead = [p for p in prims if p.get('_tagged') is not None]
         if lead:                                                  # tag leaders end on the tagged element's drawn geometry, nearest to the tag head
             byel = {}
@@ -2705,15 +2750,7 @@ class ViewDrawer:
             a, cv, c = P
             b = (a + 2 * cv + c) / 4.0            # the stored middle point is the arc's control vertex: the arc passes halfway between it and the chord (Revit 2022 rme_basic E201 overlay)
             m_ = (a + c) / 2.0; ch_ = float(np.linalg.norm(c - a)); h_ = float(np.linalg.norm(b - m_))
-            tan_ = False
-            if os.environ.get('RVT_WIRE_ARC_TANGENT', '1') == '1' and ch_ > 1e-9:
-                # a steep arc's control vertex is where its end tangents meet: half angle t, tan t = h / (c / 2), sagitta (c / 2) tan(t / 2).
-                # Snowdon Electrical E204, 26 arc wires matched by end points: sagitta error 0.012 mm of paper. Only for h / (c / 2) above
-                # RVT_WIRE_ARC_TANGENT_MIN (1.0): rme_basic 2022 E201 (973 flat wires) prints 'halfway' (tangent everywhere lost P .006 R .008)
-                n_ = np.array([-(c - a)[1], (c - a)[0]]) / ch_; hv_ = float((cv - m_) @ n_)
-                if abs(hv_) / (ch_ / 2.0) > float(os.environ.get('RVT_WIRE_ARC_TANGENT_MIN', '1.0')):
-                    b = m_ + n_ * (ch_ / 2.0) * math.tan(math.atan2(abs(hv_), ch_ / 2.0) / 2.0) * (1.0 if hv_ > 0 else -1.0); tan_ = True
-            if not tan_ and os.environ.get('RVT_WIRE_SEMICAP', '1') == '1' and ch_ > 1e-9 and h_ > ch_ / 2.0:
+            if os.environ.get('RVT_WIRE_SEMICAP', '1') == '1' and ch_ > 1e-9 and h_ > ch_ / 2.0:
                 # at most a half circle: a far control vertex gives the semicircle on the chord toward it (Revit 2024 PDF Snowdon Electrical E204:
                 # 5 arc wires with the vertex 3 to 19 chords away print r = chord / 2, sagitta / chord .43 to .49; uncapped they were near-full circles)
                 n_ = np.array([-(c - a)[1], (c - a)[0]]) / ch_

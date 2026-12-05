@@ -11,7 +11,7 @@ FAR = {'m_rgPoints': [[0, 0, 0], [-5, 40, 0], [2, 0, 0]], 'm_bDrawCircularArc': 
 
 
 def test_far_vertex_gives_semicircle(monkeypatch):
-    monkeypatch.delenv('RVT_WIRE_SEMICAP', raising=False); monkeypatch.setenv('RVT_WIRE_ARC_TANGENT', '0')
+    monkeypatch.delenv('RVT_WIRE_SEMICAP', raising=False)
     P = W(FAR)
     assert np.allclose(P[0], [0, 0]) and np.allclose(P[-1], [2, 0])
     assert np.allclose(np.hypot(P[:, 0] - 1, P[:, 1]), 1, atol=1e-9)        # centre = chord midpoint, r = chord / 2
@@ -19,7 +19,7 @@ def test_far_vertex_gives_semicircle(monkeypatch):
 
 
 def test_flag_off_is_the_old_big_circle(monkeypatch):
-    monkeypatch.setenv('RVT_WIRE_SEMICAP', '0'); monkeypatch.setenv('RVT_WIRE_ARC_TANGENT', '0')
+    monkeypatch.setenv('RVT_WIRE_SEMICAP', '0')
     assert W(FAR)[:, 1].max() > 5
 
 

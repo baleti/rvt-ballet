@@ -23,6 +23,22 @@ def xyz(v):
     return [float(a) for a in v] if v is not None else None
 
 
+def leader_style(f, record):
+    """Decode a LeaderStyle shared by dimension marks and annotation leaders."""
+    if not record or record['class'] != 'LeaderStyle':
+        return None
+    fields = record['fields']
+    doubles = {f.eid(p['m_paramId']): p['m_value']
+               for p in path(fields, 'm_pParamValueSetDouble', 'm_paramSet') or []}
+    integers = {f.eid(p['m_paramId']): p['m_value']
+                for p in path(fields, 'm_pParamValueSetInt', 'm_paramSet') or []}
+    return {'tick': fields.get('m_tickType', integers.get(-1006413)),
+            'filled': bool(fields.get('m_arrowFilled', integers.get(-1006425))),
+            'closed': bool(fields.get('m_arrowClosed', integers.get(-1006449))), 'centered': bool(fields.get('m_arrowCentered')),
+            'heavy_pen': integers.get(-1006447),
+            'ang': doubles.get(-1006426, math.radians(15)), 'size': doubles.get(-1006414, 1 / 96)}
+
+
 class Decoder:
     def __init__(self, fn):
         self.f = File(fn)
