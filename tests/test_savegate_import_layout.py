@@ -8,11 +8,13 @@ code = r'''
 import sys; sys.path.insert(0, '.')
 import savegate as early      # what a script run from the repo root gets
 from rvtballet import save
+A0 = save._cached_adapter()      # first: a direct caller with the namespace module bound and no prior _import()
 sg = save._import()
 assert sg is not None, 'savegate not importable'
 assert getattr(sg, '__file__', None), ('namespace package bound', sg)
 assert hasattr(sg, 'Config'), ('no Config on', sg)
-c = save.cfg() if hasattr(save, 'cfg') else None
+A = save._cached_adapter()      # direct callers (tools, tests) without a prior _import()
+assert A.__mro__[1].__module__ == 'savegate.adapters', A.__mro__
 print('ok', sg.__file__)
 '''
 r = subprocess.run([sys.executable, '-c', code], cwd=R, capture_output=True, text=True, stdin=subprocess.DEVNULL)

@@ -124,6 +124,7 @@ def _cached_adapter():
     """RvtAdapter whose snapshot() is memoised by content hash (last 3 buffers): the source dump (~14 s on a 5.6k-element file) is taken once per loaded
     file instead of at every save; the output of a save is cached too, so after SAVE (overwrite) the new loaded bytes cost nothing."""
     import hashlib
+    _import()      # the real package, never the repo-root namespace dir (one-repo layout)
     from savegate.adapters import RvtAdapter
     class CachedRvtAdapter(RvtAdapter):
         def _snapshot_in_worker(self, buf):
