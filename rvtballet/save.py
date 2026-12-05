@@ -2,19 +2,21 @@
 import os, sys
 
 def _import():
+    """the real savegate package. Since the one-repo layout (savegate/ project dir at the repo root, package in savegate/savegate) a bare
+    'import savegate' with the repo root on sys.path (cwd = repo root) binds the project dir as an EMPTY namespace package: no Config,
+    every in-place save failed. Put the project dirs on sys.path first and never accept a namespace module."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for p in (os.path.expanduser('~/src/savegate'), os.path.join(root, 'savegate')):      # inserted in turn at 0: the repo's own copy wins
+        if os.path.isfile(os.path.join(p, 'savegate', '__init__.py')) and p not in sys.path:
+            sys.path.insert(0, p)
+    m = sys.modules.get('savegate')
+    if m is not None and getattr(m, '__file__', None) is None:
+        for k in [k for k in sys.modules if k == 'savegate' or k.startswith('savegate.')]: del sys.modules[k]
     try:
         import savegate as sg
-        return sg
     except ImportError:
-        p = os.path.expanduser('~/src/savegate')
-        if os.path.isdir(os.path.join(p, 'savegate')) and p not in sys.path:
-            sys.path.insert(0, p)
-            try:
-                import savegate as sg
-                return sg
-            except ImportError:
-                pass
-    return None
+        return None
+    return sg if getattr(sg, '__file__', None) else None
 
 _WORKER = r'''
 import sys, os, pickle
@@ -24,7 +26,7 @@ try:      # POSIX only: on Windows (no 'resource') the worker runs WITHOUT a mem
     resource.setrlimit(resource.RLIMIT_AS, (int(lim), int(lim)))
 except Exception:
     pass
-sys.path[:0] = [here, wl, os.path.expanduser('~/src/savegate'), os.path.expanduser('~/rvt-research')]
+sys.path[:0] = [here, wl, os.path.join(here, 'savegate'), os.path.expanduser('~/src/savegate'), os.path.expanduser('~/rvt-research')]
 try:
     from savegate.adapters import RvtAdapter
     from savegate import rvt_elements
