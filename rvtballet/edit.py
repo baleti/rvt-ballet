@@ -1205,9 +1205,9 @@ ROOMCLEAR_MARGIN_FT = 1.0      # c1x-rvtmove 2026-12-05: a column whose old AND 
 def _column_clear_of_rooms(ed, o):
     """True only when it is PROVEN that moving column o by (dx, dy) cannot touch any room or space: the column bbox (before and after the move,
     XY) is disjoint from the bbox of every Room/Space/Area element by ROOMCLEAR_MARGIN_FT; a room with an unreadable bbox counts as near.
-    Move only (rotate keeps the strict refusal). Any doubt returns False and the caller refuses as before."""
+    Move and rotate (rotate: box grown by its diagonal). Any doubt returns False and the caller refuses as before."""
     try:
-        if o.get('op') != 'move': return False
+        if o.get('op') not in ('move', 'rotate'): return False
         import numpy as np
         from . import fastquery as _fq
         z = _fq.scan(ed.src, want_elements=True)['arrays']
@@ -1216,8 +1216,12 @@ def _column_clear_of_rooms(ed, o):
         if len(idx) != 1: return False
         b = [float(v) for v in bb[idx[0]]]
         if any(v != v for v in b): return False
-        dx, dy = float(o['dx']), float(o['dy'])
-        boxes = [(b[0], b[1], b[3], b[4]), (b[0] + dx, b[1] + dy, b[3] + dx, b[4] + dy)]
+        if o['op'] == 'rotate':      # any rotation about any pivot stays inside the box grown by its diagonal on every side (pivot is on/in the instance)
+            g = ((b[3] - b[0]) ** 2 + (b[4] - b[1]) ** 2) ** 0.5
+            boxes = [(b[0] - g, b[1] - g, b[3] + g, b[4] + g)]
+        else:
+            dx, dy = float(o['dx']), float(o['dy'])
+            boxes = [(b[0], b[1], b[3], b[4]), (b[0] + dx, b[1] + dy, b[3] + dx, b[4] + dy)]
         m = ROOMCLEAR_MARGIN_FT
         for i in range(len(ids)):
             k = int(cls[i])

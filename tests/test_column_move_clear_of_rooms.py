@@ -12,7 +12,8 @@ def test_clear():
     assert not E._column_clear_of_rooms(_Ed, mv(301592, 1.0))      # inside the room
     assert not E._column_clear_of_rooms(_Ed, mv(301598, -10.0))    # lands within 1 ft of the room box
     assert not E._column_clear_of_rooms(_Ed, mv(301598, -5.0))     # lands 0.7 ft from the room box (margin)
-    assert not E._column_clear_of_rooms(_Ed, {'op': 'rotate', 'eid': 301598, 'deg': 30.0})   # rotate keeps the strict refusal
+    assert E._column_clear_of_rooms(_Ed, {'op': 'rotate', 'eid': 301598, 'deg': 30.0})       # rotate: far from the room even grown by its diagonal
+    assert not E._column_clear_of_rooms(_Ed, {'op': 'rotate', 'eid': 301592, 'deg': 30.0})   # inside the room
     assert not E._column_clear_of_rooms(_Ed, mv(999999999, 1.0))   # unknown id: refuse
     print('ok')
 if __name__ == '__main__': test_clear()
