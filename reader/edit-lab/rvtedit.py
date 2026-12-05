@@ -653,6 +653,10 @@ class Edit:
             z=g.locate(eid)['zone']; assert len(z)==1; T['item']=bytes(g.bj[z[0][0]+4:z[0][0]+z[0][1]])
         try: hdr,rec,item,cnt=self._shifted(T,dx,dy,dz)
         except NotImplementedError: _mv.discard(eid); raise      # the caller falls back to move_annotation (TextNote ...): the eid must not look already moved
+        for _pt,_fn,_oc,_nb in self.__dict__.get('_derived',{}).get(eid,()):      # c5x-opussolvergeom: solver change-set (rvt-ballet solver/spatial.py), derived fields by decoded name, same length only
+            _L=[(o,e) for n,o,e,v in T['log' if _pt=='rec' else 'hlog'] if n==_fn]; _o,_e=_L[_oc]; assert _e-_o==len(_nb),(_fn,_e-_o,len(_nb))
+            if _pt=='rec': rec=bytearray(rec); rec[_o:_e]=_nb; rec=bytes(rec)
+            else: hdr=bytearray(hdr); hdr[_o:_e]=_nb; hdr=bytes(hdr)
         _sk=os.environ.get('MV_SKIP','')      # bisect knob: keep the original header / record / zone item
         if 'h' in _sk: hdr=T['hdr']
         if 'r' in _sk: rec=T['rec']
@@ -669,6 +673,17 @@ class Edit:
         if start>=0 and g.bj.find(T['item'],start+1)>=0:      # identical bytes elsewhere: take this element's own zone entry
             c=[st for st,ln in g.locate(eid)['zone'] if bytes(g.bj[st:st+len(T['item'])])==T['item']]; assert len(c)==1,'zone item not unique'; start=c[0]
         assert start>=0,'zone item not found'
+        _g0=set(self.__dict__.get('_g0zone',{}).get(eid,()))      # c5x-opussolvergeom G0: zone fields Revit translates by d (learned table, solver/rules/geom.py), set by decoded name
+        if _g0:
+            import struct as _st; item=bytearray(item); _dd=g.e.m.dec
+            for _zs,_zl in g.locate(eid)['zone']:
+                if not (_zs<=start<_zs+_zl): continue
+                _dd.log=[]; _dd.trace=True; _dd.record(g.bj,_zs,False)
+                for _l in _dd.log:
+                    if _l[1] in _g0 and _l[3]>_l[2] and (_l[3]-_l[2])%24==0 and start<=_l[2] and _l[3]<=start+len(item):
+                        _n=(_l[3]-_l[2])//8; _v=_st.unpack_from('<%dd'%_n,g.bj,_l[2])
+                        _st.pack_into('<%dd'%_n,item,_l[2]-start,*[_v[k]+(dx,dy,dz)[k%3] for k in range(_n)])
+            import genlib as _gl; item=_gl.restamp(bytes(item),self.g.W)      # stamp-lo = Adler32 of the item body: always recomputed after the patch
         pt=g.pt; old=T['item']
         g.edits=getattr(g,'edits',[])+[(start,lambda: rvtgen_e._spans(pt,start,old,item))]
         return dict(hdr=cnt[0],rec=cnt[1],item=cnt[2])
