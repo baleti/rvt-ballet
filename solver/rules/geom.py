@@ -14,3 +14,12 @@ register(Rule('G0-MOVE-FIELDS', 'geom', 'move', ['every decoded record/header/zo
               evidence=['evidence/geom.jsonl#learn_move'],
               note='learned table (class, part, field) -> same | translate | other from Revit move twins (solver/spatial_learn.py); '
                    'a field seen as other (or never seen) refuses'))
+register(Rule('G2-SEG-AREA', 'geom', 'move', ['LevelRoomPlan.m_segments[].m_info.m_area', 'm_info.m_areaOnRight'], 1, 'PROPOSED',
+              evidence=['evidence/geom.jsonl#g2_seg_area'],
+              note='straight SWall segment p0->p1 (wall centreline piece), h = type width / 2: m_area = cross(p0,p1)/2 + h*L - h*h, '
+                   'm_areaOnRight = cross(p0,p1)/2 - h*L + h*h (residual < 1e-13, 2020 Residential, any location line). Arc walls differ (open).'))
+register(Rule('G2-CIRCUIT-AREA', 'geom', 'move', ['LevelRoomPlan.m_circuits[].m_area (room/space area)'], 1, 'PROPOSED',
+              evidence=['evidence/geom.jsonl#g2_circuit_area'],
+              note='positive circuit area = area of the polygon of its sides (centreline segments) each offset to its left by its wall half width, '
+                   'consecutive offset lines intersected. Phase topologies: 196/196 decodable circuits on 5 Autodesk files 2017-2020 (solver/tools/geom_circfit.py); '
+                   'AreaScheme topologies use other boundary rules (18+18+1 misses, not this rule). Non-wall bounding elements skipped (width not decoded).'))
