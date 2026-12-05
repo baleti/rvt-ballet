@@ -1470,7 +1470,8 @@ def _move_roof(ed, o):
         raise EditError('roof/floor %d: the move rule is Revit-verified on 2024-2026 files, and for floors on 2021-2023 (with RVTBALLET_PRE2024_OPS=1); refused, nothing changed' % eid)
     _lim = 0xFFFFFF00 if g.W == 4 else 2 ** 40      # 4-byte ids read unsigned: -1..-256 are not element references
     _hos = _hosted_on(ed, eid); _co = []
-    if _hos and os.environ.get('RVTBALLET_ROOF_COMOVE') == '1' and g.e.trace(eid)[2].get('class') == 'ProfileRoof' and len(_hos) == 1 and g.e.trace(_hos[0])[2].get('class') == 'FamilyInstance' and not _hosted_on(ed, _hos[0]) and not o['dz']:
+    _rco = os.environ.get('RVTBALLET_ROOF_COMOVE', '1' if g.W == 8 else '0') == '1'      # c7x-opusmoves q151: default on 2024-2026 (judge1 VM PASS 9 files, 3 per year), opt-in on 4-byte years, '0' disables
+    if _hos and _rco and g.e.trace(eid)[2].get('class') == 'ProfileRoof' and len(_hos) == 1 and g.e.trace(_hos[0])[2].get('class') == 'FamilyInstance' and not _hosted_on(ed, _hos[0]) and not o['dz']:
         _co = list(_hos)      # c7x-opusmoves item 45 (opt-in): Revit-made roof twins c7rfmv2021/2022/2023: the one hosted instance moves by its Trf origin only (+d)
     elif _hos: raise EditError('roof/floor %d hosts elements (skylights, openings): their co-move is not witnessed; refused, nothing changed' % eid)
     ids = lambda e: {int(x) for l in g.e.trace(e)[3] if l[1] == 'ElementId.m_id' for x in _re.findall(r'(\d+)', str(l[4]))[-1:] if int(x) < _lim}      # leaf ids one per field: a logged list value is cut at 60 chars (rvt_decode), never parse lists
