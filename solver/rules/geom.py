@@ -17,7 +17,7 @@ register(Rule('G0-MOVE-FIELDS', 'geom', 'move', ['every decoded record/header/zo
 register(Rule('G2-SEG-AREA', 'geom', 'move', ['LevelRoomPlan.m_segments[].m_info.m_area', 'm_info.m_areaOnRight'], 1, 'PROPOSED',
               evidence=['evidence/geom.jsonl#g2_seg_area'],
               note='straight SWall segment p0->p1 (wall centreline piece), h = type width / 2: m_area = cross(p0,p1)/2 + h*L - h*h, '
-                   'm_areaOnRight = cross(p0,p1)/2 - h*L + h*h (residual < 1e-13, 2020 Residential, any location line). Arc walls differ (open).'))
+                   'm_areaOnRight = cross(p0,p1)/2 - h*L + h*h: 1434/1435 straight SWall segments on 4 files 2017-2023 (solver/tools/geom_segfit.py); 1 open exception (2020 wall 169877, w 2.0, L 1.75: no real h fits). Curved segments and walls without a decoded type width not covered.'))
 register(Rule('G2-CIRCUIT-AREA', 'geom', 'move', ['LevelRoomPlan.m_circuits[].m_area (room/space area)'], 1, 'PROPOSED',
               evidence=['evidence/geom.jsonl#g2_circuit_area'],
               note='positive circuit area = area of the polygon of its sides (centreline segments) each offset to its left by its wall half width, '
