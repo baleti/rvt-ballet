@@ -19,7 +19,7 @@ def tag_head(outline_minmax, rel_head):
 
 register(Rule('CT-TAG-HEAD', 'types', 'change_type', ['IndependentTag.m_oTagOrientationCell.m_headLocation'], 1, 'PROPOSED',
               formula=tag_head, evidence=['evidence/types.jsonl#taghead_671837'],
-              note='fits ct24_671837 to 1e-12 (before and after the edit); needs a 2nd base and year'))
+              note='scope: m_tagRelOffsetCondition == 1 only (HVAC 2024 28/28 exact; condition 2 on duct curves 0/121 = other anchor, refuse). Needs a 2nd year'))
 
 register(Rule('TP-DERIVED-SET', 'types', 'type_edit',
               ['role:edited type', 'role:elements that die with the type (instances, derived symbols) and their dependents', 'role:hosts'], 3,
