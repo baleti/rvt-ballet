@@ -1199,6 +1199,38 @@ def _col_attach_refuse(ed, o, verb):
         raise EditError('element %d: cannot read its column attachments (%s): %s refused, nothing was changed' % (o['eid'], str(x)[:80], verb))
     if hit: raise EditError('element %d is attached to %s (ColumnAttachment, m_targetId): Revit re-extends an attached column to its host at the new position and rewrites the attachment cell (own origin copy, extent); the writer cannot, so the column would go stale; %s refused, nothing was changed; detach it or %s it in Revit' % (o['eid'], sorted(set(hit)), verb, verb))
 
+ROOMCLEAR_MARGIN_FT = 1.0      # c1x-rvtmove 2026-12-05: a column whose old AND new XY box stay this far outside every room/space XY box cannot change a room boundary
+
+
+def _column_clear_of_rooms(ed, o):
+    """True only when it is PROVEN that moving column o by (dx, dy) cannot touch any room or space: the column bbox (before and after the move,
+    XY) is disjoint from the bbox of every Room/Space/Area element by ROOMCLEAR_MARGIN_FT; a room with an unreadable bbox counts as near.
+    Move only (rotate keeps the strict refusal). Any doubt returns False and the caller refuses as before."""
+    try:
+        if o.get('op') != 'move': return False
+        import numpy as np
+        from . import fastquery as _fq
+        z = _fq.scan(ed.src, want_elements=True)['arrays']
+        ids = z['id']; cn = [str(x) for x in z['cls_names']]; cls = z['cls']; bb = z['bbox']
+        idx = np.where(ids == o['eid'])[0]
+        if len(idx) != 1: return False
+        b = [float(v) for v in bb[idx[0]]]
+        if any(v != v for v in b): return False
+        dx, dy = float(o['dx']), float(o['dy'])
+        boxes = [(b[0], b[1], b[3], b[4]), (b[0] + dx, b[1] + dy, b[3] + dx, b[4] + dy)]
+        m = ROOMCLEAR_MARGIN_FT
+        for i in range(len(ids)):
+            k = int(cls[i])
+            if k == 65535 or cn[k] not in ('RoomElem', 'Room', 'SpaceElem', 'Space', 'MEPSpace', 'AreaElem', 'Area'): continue
+            r = [float(v) for v in bb[i]]
+            if any(v != v for v in r): return False
+            for (x0, y0, x1, y1) in boxes:
+                if not (x1 + m < r[0] or x0 - m > r[3] or y1 + m < r[1] or y0 - m > r[4]): return False
+        return True
+    except Exception:
+        return False
+
+
 def _move_roombounding_refuse(ed, o, verb):
     """c7x-opusmoves q74: refuse moving/rotating a room-bounding WALL (HostObj.m_roomBounding = 1) in a file with rooms or spaces. Revit
     recomputes the boundary, area and volume of the rooms the wall bounds when it moves (same mechanism as the Room Bounding toggle, VM twin
@@ -1222,6 +1254,7 @@ def _move_roombounding_refuse(ed, o, verb):
     if _c == 'FamilyInstance':      # q91: columns carry an instance Room Bounding param (default Yes) the writer cannot read yet: fail closed in files with rooms/spaces
         _k = _fi_category(ed, o['eid'])
         if _k is None or _k in ROOMBOUND_FI_CATS:
+            if _column_clear_of_rooms(ed, o): return      # c1x-rvtmove: proven clear of every room/space box at both positions
             try: _roombound_rooms_refuse(ed)
             except EditError as e:
                 raise EditError('element %d (%s) may bound rooms (Room Bounding of columns is not read) and %s' % (o['eid'], ROOMBOUND_FI_CATS.get(_k, 'unknown category'), str(e).replace('when Room Bounding changes', 'when a bounding element is %s' % ('moved' if verb == 'move' else 'rotated')).replace('change Room Bounding in Revit', '%s it in Revit' % verb)))
