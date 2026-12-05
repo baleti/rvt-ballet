@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+import os, sys
+# Under LANG=C (cron, systemd, containers) Python's file-name encoding is ASCII and every family with a non-ASCII name (umlauts, CJK) failed to be written.
+# Restart once in UTF-8 mode so output names do not depend on the locale (2026-12-03).
+if os.name == 'posix' and sys.getfilesystemencoding().lower().replace('-', '') != 'utf8' and not os.environ.get('RVTX_UTF8_REEXEC'):
+    os.environ['PYTHONUTF8'] = '1'; os.environ['RVTX_UTF8_REEXEC'] = '1'
+    try: os.execv(sys.executable, [sys.executable] + sys.argv)
+    except OSError: pass
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..'))
+from rvtx.cli import main
+sys.exit(main())
