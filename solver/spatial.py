@@ -17,6 +17,7 @@ GAP_MAX_FT = 1.0
 ZTOL = 1e-6
 CAT_ROOMS, CAT_SPACES = -2000160, -2003600      # BuiltInCategory OST_Rooms, OST_MEPSpaces
 UNKNOWN_BAND_FT = 3.0      # boundary band for a bounding element whose thickness is not decoded (roof edge, column, floor...): conservative
+ABOVE_TOP_BAND_FT = 1.0      # refuse points this close above a room top inside its cell (observed IN up to +0.339 ft, rme_basic 2018)
 NOID = (4294967295, 0xFFFFFFFFFFFFFFFF, -1)
 
 
@@ -253,7 +254,7 @@ class Spatial:
             except Refusal: lo, hi = float('-inf'), float('inf')
             if lo - ZTOL <= pt[2] <= hi + ZTOL: raise Refusal('element %d: room/space %d (placed, last phase) is in no decoded plan topology and its height range holds the point' % (eid, r))
         for pl in self.plans:
-            live = []
+            live = []; above = []
             for r in pl.rooms:
                 if r is None or self.room_seed(r) is None: continue
                 if _eid((self.f.get(r) or {}).get('m_areaSchemeId')) is not None: raise Refusal('area %d listed in a phase topology (not witnessed)' % r)
@@ -261,6 +262,12 @@ class Spatial:
                 # lower limit inclusive: 2020 Residential plumbing at z 0.0 on a room [0, 10] stores that room (6 of 6); upper limit not witnessed
                 if abs(pt[2] - hi) <= ZTOL and os.environ.get('SPATIAL_UPPER_EXCLUSIVE') != '1': raise Refusal('element %d: z %.6f is on the upper limit of room/space %d [%.6f, %.6f]' % (eid, pt[2], r, lo, hi))
                 if lo - ZTOL <= pt[2] < hi: live.append(r)
+                elif hi <= pt[2] <= hi + ABOVE_TOP_BAND_FT: above.append(r)
+            if above:      # Revit stores a room for points ABOVE its computed top (rme_basic 2018 room 575874: air terminals IN up to +0.339 ft); rule not known
+                self.band_check_plan(pl, pt); c = pl.cell_of(pt[:2])
+                for r in above:
+                    if c is not None and pl.seed_in(self.room_seed(r), c):
+                        raise Refusal('element %d: z %.6f is within %.1f ft above the top of room/space %d (%.6f): Revit counts some such points as inside (rme_basic 2018 575874, +0.339 ft), vertical tolerance not decided' % (eid, pt[2], ABOVE_TOP_BAND_FT, r, hi))
             if not live: continue
             self.band_check_plan(pl, pt)
             c = pl.cell_of(pt[:2])
