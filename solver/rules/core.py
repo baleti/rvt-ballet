@@ -221,7 +221,7 @@ def pred_contents_c6(base, fr, edit=None):
     advances only when the file has a preview. Same encoding as tools/rvt_contents_episode.contents_next (compact deflate, old slot tail kept)."""
     import rvt_contents_episode as C, rvtw
     x = bytes(base.raw['Contents']); i = x.find(b'\x1f\x8b\x08')
-    if i not in (24, 91): return None, 'unexpected Contents header size %d' % i
+    if not 16 <= i <= 256: return None, 'unexpected Contents header size %d' % i      # 24 (2025/26), 91 (2021-2024), 91..100 (2020)
     raw = bytearray(zlib.decompressobj(31).decompress(x[i:]))
     counters = _D().top_counters(base.inflated('Global/DocumentIncrementTable'))
     c9 = [v for j, v in enumerate(counters[:10]) if j != 7]
@@ -234,7 +234,7 @@ def pred_contents_c6(base, fr, edit=None):
     for n, o in enumerate(offs):
         if n == 0 and keep0: continue
         struct.pack_into('<I', raw, o, struct.unpack_from('<I', raw, o)[0] + 1)
-    hdr = bytearray(x[:i]); o = 87 if i == 91 else 20      # u32, not a byte: Revit carries 0xff -> 0x100 (5 Revit 2025/2026 pairs, c2ceh26 lineage)
+    hdr = bytearray(x[:i]); o = i - 4      # the header's LAST u32 (87 of 91, 20 of 24; 2020 headers 92/93/100 likewise); u32, not a byte: Revit carries 0xff -> 0x100 (5 Revit 2025/2026 pairs, c2ceh26 lineage)
     struct.pack_into('<I', hdr, o, struct.unpack_from('<I', hdr, o)[0] + 1)
     _up = os.path.join(_T, 'rvt_upgrade_lab')
     if _up not in sys.path: sys.path.insert(0, _up)
