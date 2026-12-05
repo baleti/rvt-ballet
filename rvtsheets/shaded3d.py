@@ -37,7 +37,7 @@ def _raster(tx, ty, tz, col, alpha, W, H, zb, img):
 
 
 def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, perspective=True, ortho_half=None, centre=(0.0, 0.0), sun=(-0.4, -0.5, 0.75),
-           sky=((176, 197, 218), (232, 238, 244)), ground=(150, 150, 150), gain=1.0, plan=False, caster=None, horizon=False, soft=None, view_sun=None, flat=False):
+           sky=((176, 197, 218), (232, 238, 244)), ground=(150, 150, 150), gain=1.0, plan=False, caster=None, horizon=False, soft=None, view_sun=None, flat=False, ao=False):
     """tris (n,3,3) world feet, colors (n,3) 0..255 base colours. tan_x/tan_y: half field of view tangents (perspective) or None.
     Returns (png bytes, width, height). Camera looks along fwd; right/up orthonormal."""
     if perspective:
@@ -106,6 +106,7 @@ def render(tris, colors, alphas, eye, right, up, fwd, tan_x, tan_y, width_px, pe
         img[:] = rows[:, None, :].astype(np.uint8)
     if len(px):
         _raster(np.ascontiguousarray(px), np.ascontiguousarray(py), np.ascontiguousarray(iz), np.ascontiguousarray(col), np.ascontiguousarray(alphas), W, H, zb, img)
+        if ao and perspective and not os.environ.get('RVT_SHADE_DEBUG'): _ambient_occlusion(zb, img)      # perspective only: 1 / depth is affine on a plane there (no public ortho view has ambient shadows); debug renders (element ids) stay exact
     if plan and os.environ.get('RVT_PLAN_SHADOW', '1') == '1' and len(px):
         # cast shadows of what stands above the ground (Revit's shaded plan: dark band right of / below the building): every triangle is projected along the light
         # (vertex shift proportional to its height, so vertical walls sweep a band), the mask darkens only surfaces lying low (ground, pads, paving)
@@ -135,6 +136,46 @@ SHADOW_K = (0.21, 0.15)          # screen px shift per foot of height as a fract
 SHADOW_DARK = 0.42
 PLANT_GREY = (78, 78, 78)      # Revit's shaded views draw planting (RPC entourage) as dark charcoal two-tone silhouettes, not green
 SITE_CATS = {-2001340, -2001360}                                   # topography, planting?: green when no material colour
+
+
+def ao_params():
+    """RVT_AO = 'radius (fraction of the image width), strength, tolerance (fraction of 1 / depth), blur (x radius, 0 = none)'; default fitted on
+    Snowdon Site G100 (sweep of 12 settings: tree tone mean difference 0 to 4 grey)"""
+    v = [float(x) for x in os.environ.get('RVT_AO', '0.08,0.9,0.025,0').split(',')]
+    return (v + [0.0])[:4]
+
+
+def _ambient_occlusion(zb, img):
+    """screen-space ambient occlusion on the depth buffer (zb = 1 / depth, -1 = background): a pixel is darkened by the share of its
+    neighbours (16 directions x 3 radii) that stand in front of the plane through it (1 / depth is affine in screen space for a plane, so a
+    tilted face occludes nothing); an occluder counts only when its 1 / depth is less than (1 + 40 x radius / width) times the pixel's. Revit 'Ambient Shadows' (view m_shadows.m_ambientShadows): Snowdon Site G100 dense paper-material trees print 159-217
+    grey in Consistent Colors where their flat colour is 231"""
+    r_, k_, tol_, blur_ = ao_params()
+    H, W = zb.shape; fg = zb > 0
+    if not fg.any() or k_ <= 0: return
+    R = max(2, int(round(r_ * W)))
+    z = np.where(fg, zb, 0.0)
+    gx = np.zeros_like(z); gy = np.zeros_like(z)
+    fx = z[:, 1:] - z[:, :-1]; fy = z[1:, :] - z[:-1, :]
+    gx[:, 1:-1] = np.where(np.abs(fx[:, 1:]) < np.abs(fx[:, :-1]), fx[:, 1:], fx[:, :-1]); gy[1:-1, :] = np.where(np.abs(fy[1:, :]) < np.abs(fy[:-1, :]), fy[1:, :], fy[:-1, :])
+    occ = np.zeros_like(z); n = 0
+    zp = np.pad(z, R, constant_values=0.0)
+    for rad in (R / 3.0, 2 * R / 3.0, float(R)):
+        for a in np.linspace(0, 2 * np.pi, 16, endpoint=False):
+            ox = int(round(rad * np.cos(a))); oy = int(round(rad * np.sin(a)))
+            if ox == 0 and oy == 0: continue
+            q = zp[R + oy:R + oy + H, R + ox:R + ox + W]
+            pred = z + gx * ox + gy * oy
+            d = q - pred
+            occ += (q > 0) & (d > tol_ * z) & (q < z * (1 + 4 * rad / W * 10))
+            n += 1
+    o_ = np.clip(occ / max(n, 1), 0, 1)
+    if blur_ > 0:      # Revit's ambient shadows are soft: the occlusion share averaged over the foreground within blur x radius
+        from scipy.ndimage import uniform_filter
+        sz = max(3, int(round(blur_ * R)) | 1); wf = uniform_filter(fg.astype(float), sz)
+        o_ = np.where(fg, uniform_filter(o_ * fg, sz) / np.maximum(wf, 1e-6), 0.0)
+    f = 1.0 - k_ * o_
+    img[fg] = np.clip(img[fg].astype(float) * f[fg][:, None], 0, 255).astype(np.uint8)
 
 
 def view_background(drawer, vid):
@@ -253,11 +294,12 @@ def view_image(drawer, vid, width_px=1600, max_tris=2_000_000):
     # m_surfaces 7 = Consistent Colors: faces print in their flat material colour (Revit 2024 PDF, Snowdon Site G100 cover view: glass 105,187,199 vs flat
     # 107,190,204, lit 78,139,149; greens within 3-15 levels, the rest from ambient shadows, which only this view enables). RVT_SHADE7_FLAT=0: lit as Shaded
     flat_ = ((v_.get('display') or {}).get('m_model') or {}).get('m_surfaces') == 7 and os.environ.get('RVT_SHADE7_FLAT', '1') == '1'
+    ao_ = bool(((v_.get('display') or {}).get('m_shadows') or {}).get('m_ambientShadows')) and os.environ.get('RVT_AMBIENT_SHADOWS', '1') == '1'
     if persp:
         # crop bounds of a perspective view = tangents on the unit-distance plane: [[right, left], [top, bottom], ...]
         pd = c.get('proj_dist') or 0.1                           # distance of the crop plane from the eye (feet)
         png, w, h = render(T, C, A, O, X, Y, Z, (b[0][0] - b[0][1]) / 2 / pd, (b[1][0] - b[1][1]) / 2 / pd, width_px, True, sky=sky, horizon=hlr_sky, ground=(160, 160, 150),
-                           centre=((b[0][0] + b[0][1]) / 2 / pd, (b[1][0] + b[1][1]) / 2 / pd), flat=flat_)
+                           centre=((b[0][0] + b[0][1]) / 2 / pd, (b[1][0] + b[1][1]) / 2 / pd), flat=flat_, ao=ao_)
     else:
         half = ((b[0][0] - b[0][1]) / 2, (b[1][0] - b[1][1]) / 2)
         png, w, h = render(T, C, A, O, X, Y, Z, None, None, width_px, False, ortho_half=half, flat=flat_)

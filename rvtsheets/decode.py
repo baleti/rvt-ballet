@@ -292,7 +292,7 @@ class Decoder:
         v['workset_vis'] = {path(p, 'first', 'm_guid', 'm_guid'): p.get('second') for p in path(fl, 'm_oWorksetVisibilityViewSettings', 'm_worksetVisibilityPGUIDMap') or [] if isinstance(p, dict)}      # workset GUID (hex) -> 1 visible / 0 hidden; absent = the workset's global default
         v['draw_order'] = path(fl, 'm_pDetailDrawOrderMgr', 'm_aDrawOrder')
         vd = path(fl, 'm_pViewDisplayMgr') or {}
-        v['display'] = {k: ob(vd.get(k)) for k in ('m_model',) if k in vd}
+        v['display'] = {k: ob(vd.get(k)) for k in ('m_model', 'm_shadows') if k in vd}
         return v
 
     def _adhoc(self, ah):
