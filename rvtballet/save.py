@@ -720,7 +720,9 @@ def source_damage(buf):
                 out.extend((k + ' (gzip CRC)', i) for i in member_report(bytes(rvtw.Stream(v.data).payload))[1])
             elif k not in rvtw.PLAIN and not k.startswith('\x05') and k != 'Formats/Latest':
                 if k.startswith('Global/'): out.extend((k + ' (gzip CRC)', i) for i in member_report(bytes(rvtw.Stream(v.data).payload))[1])      # c7x-rvtread 106: a flip inside Global/ElemTable etc. with the page ECC restamped passed every check; 0 of 360 clean Global streams (60 files) fail the member CRC      # c7x-rvtread 68: the other paged streams (Global/*, Contents..) carry page ECC too; the savegate gate checks them, SAVE AS did not
-                out.extend((k + ' (page ECC)', i) for i in _ecc_bad_pages(v.data, rvtw))
+                # c5x-opusupgrade 100: a stream whose name Revit never writes (third-party data) is not page-ECC'd at all: still refused, but named for what it is
+                lab = ' (page ECC)' if k.startswith('Global/') else ' (not a Revit stream)'
+                out.extend((k + lab, i) for i in _ecc_bad_pages(v.data, rvtw))
         return out
     except Exception:
         return out
@@ -728,6 +730,8 @@ def source_damage(buf):
 
 def _refuse_damaged(d):
     bad = source_damage(d.buf)
+    if bad and all(k.endswith(' (not a Revit stream)') for k, _ in bad):
+        raise SourceDamaged('refused: the file carries stream(s) that Revit does not write (%s, e.g. third-party data); saving such a file is not verified. Nothing was written.' % ', '.join(sorted({k[:-len(' (not a Revit stream)')] for k, _ in bad})))
     if bad: raise SourceDamaged('refused: the source file is already damaged (%d compressed block(s) in %s fail their checksum), so saving would carry the damage into the copy. Nothing was written.' % (len(bad), ', '.join(sorted({k for k, _ in bad}))))
 
 
