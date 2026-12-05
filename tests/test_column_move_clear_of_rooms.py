@@ -16,7 +16,7 @@ def test_clear():
     assert not E._column_clear_of_rooms(_Ed, {'op': 'rotate', 'eid': 301592, 'deg': 30.0})   # inside the room
     assert not E._column_clear_of_rooms(_Ed, mv(999999999, 1.0))   # unknown id: refuse
     print('ok')
-if __name__ == '__main__': test_clear(); test_default_off(); print('ok2')
 
 def test_default_off():
     os.environ.pop('RVTBALLET_COLUMN_CLEAR_OF_ROOMS'); assert not E._column_clear_of_rooms(_Ed, mv(301598, 1.0)); os.environ['RVTBALLET_COLUMN_CLEAR_OF_ROOMS'] = '1'
+if __name__ == '__main__': test_clear(); test_default_off(); print('ok2')
