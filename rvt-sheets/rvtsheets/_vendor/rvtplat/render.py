@@ -30,6 +30,19 @@ def _run(args, timeout):
     if not b:
         raise RuntimeError('no Chromium-family browser found (set RVT_BROWSER)')
     prof = os.environ.get('RVTPLAT_RENDER_PROFILE') or dirs.cache_dir('rvtplat-render', make=True)     # persistent: first-run profile setup is slow (~40 s on a cold VM)
+    # A second browser on a profile that is in use hands the job to the first one and exits without output: of three
+    # concurrent prints on one profile only one wrote its PDF. Whoever holds the lock uses the shared profile, the others a
+    # private temporary one.
+    lock = own = None
+    try:
+        import fcntl
+        lock = open(os.path.join(prof, '.rvtplat-render.lock'), 'a')
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            own = prof = tempfile.mkdtemp(prefix='rvtplat-render-')
+    except ImportError:          # no flock (Windows): shared profile as before
+        pass
     try:
         cmd = [b, '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
                '--hide-scrollbars', '--user-data-dir=' + prof] + args
@@ -37,7 +50,8 @@ def _run(args, timeout):
             cmd.append('--no-sandbox')
         return subprocess.run(cmd, capture_output=True, timeout=timeout)
     finally:
-        pass
+        if lock: lock.close()
+        if own: shutil.rmtree(own, ignore_errors=True)
 
 
 def svg_to_png(svg, out, width=None, timeout=120):
