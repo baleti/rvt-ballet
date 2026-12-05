@@ -2705,7 +2705,15 @@ class ViewDrawer:
             a, cv, c = P
             b = (a + 2 * cv + c) / 4.0            # the stored middle point is the arc's control vertex: the arc passes halfway between it and the chord (Revit 2022 rme_basic E201 overlay)
             m_ = (a + c) / 2.0; ch_ = float(np.linalg.norm(c - a)); h_ = float(np.linalg.norm(b - m_))
-            if os.environ.get('RVT_WIRE_SEMICAP', '1') == '1' and ch_ > 1e-9 and h_ > ch_ / 2.0:
+            tan_ = False
+            if os.environ.get('RVT_WIRE_ARC_TANGENT', '1') == '1' and ch_ > 1e-9:
+                # a steep arc's control vertex is where its end tangents meet: half angle t, tan t = h / (c / 2), sagitta (c / 2) tan(t / 2).
+                # Snowdon Electrical E204, 26 arc wires matched by end points: sagitta error 0.012 mm of paper. Only for h / (c / 2) above
+                # RVT_WIRE_ARC_TANGENT_MIN (1.0): rme_basic 2022 E201 (973 flat wires) prints 'halfway' (tangent everywhere lost P .006 R .008)
+                n_ = np.array([-(c - a)[1], (c - a)[0]]) / ch_; hv_ = float((cv - m_) @ n_)
+                if abs(hv_) / (ch_ / 2.0) > float(os.environ.get('RVT_WIRE_ARC_TANGENT_MIN', '1.0')):
+                    b = m_ + n_ * (ch_ / 2.0) * math.tan(math.atan2(abs(hv_), ch_ / 2.0) / 2.0) * (1.0 if hv_ > 0 else -1.0); tan_ = True
+            if not tan_ and os.environ.get('RVT_WIRE_SEMICAP', '1') == '1' and ch_ > 1e-9 and h_ > ch_ / 2.0:
                 # at most a half circle: a far control vertex gives the semicircle on the chord toward it (Revit 2024 PDF Snowdon Electrical E204:
                 # 5 arc wires with the vertex 3 to 19 chords away print r = chord / 2, sagitta / chord .43 to .49; uncapped they were near-full circles)
                 n_ = np.array([-(c - a)[1], (c - a)[0]]) / ch_
