@@ -27,7 +27,8 @@ def _trim():
 
 
 def _paths():
-    for p in (os.environ.get('RVT_READER_DIR'), os.path.expanduser('~/rvt-research'), os.path.expanduser('~/src/rvt-core/python')):
+    for p in (os.environ.get('RVT_READER_DIR'), os.path.expanduser('~/rvt-research'), os.path.expanduser('~/src/rvt-core/python'),
+              os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'reader')):      # one-repo layout: the published reader is the last fallback (a fresh clone has no lab dir)
         if p and os.path.isdir(p) and p not in sys.path: sys.path.append(p)
     try:
         from . import plat   # noqa: F401  (adds the sibling rvt-core / rvt-sheets dirs to sys.path)
