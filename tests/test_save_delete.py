@@ -1,4 +1,5 @@
 """delete op (opt-in, rvtedit backend): refused unless RVTBALLET_ENABLE_DELETE=1; with it, the manifest lists the deleted ids and savegate verify REFUSES the delete of 301592 because its neighbour 301593 changes (documented current behaviour)."""
+import os; os.environ.setdefault("RVTBALLET_ROOMBOUND_WITH_ROOMS", "1")  # room rule (q91) refused the column delete at setup; bypass so the test guards its own invariant
 import atexit, shutil as _sh, tempfile as _tf
 _made = []
 _mkd0 = _tf.mkdtemp

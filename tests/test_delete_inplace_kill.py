@@ -23,8 +23,9 @@ class T(unittest.TestCase):
                 if p.returncode != -signal.SIGKILL or not fs: seen.append((at, 'NOT-KILLED rc=%s' % p.returncode)); bad.append(at); continue
                 f = fs[0]
                 if sha(f) == h0: seen.append((at, 'original')); continue
-                try: ok = int(E) not in R.elements(open(f, 'rb').read())
-                except Exception: ok = False
+                try: ok = int(E) not in R.elements(open(f, 'rb').read()); why = 'target still present' if not ok else ''
+                except Exception as ex: ok = False; why = 'unparsable: %r' % (ex,)
+                if not ok: print('BAD_REASON', at, why, 'size', os.path.getsize(f), 'orig', os.path.getsize(S))
                 seen.append((at, 'complete' if ok else 'BAD'))
                 if not ok: bad.append(at)
         print('KILL_OUTCOMES', seen)

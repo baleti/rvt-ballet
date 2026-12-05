@@ -8,7 +8,7 @@ T = 301595; C = 281147
 async def run():
     from aiohttp.test_utils import TestClient, TestServer
     src = os.path.join(_T, 'src.rte'); shutil.copy(RTE, src); md = os.path.join(_T, 'm'); os.makedirs(md); models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}
-    ops = [{'op': 'move', 'eid': T, 'dx': 2.0}, {'op': 'rotate', 'eid': T, 'deg': 30}, {'op': 'move', 'eid': T, 'dx': -2.0}, {'op': 'set_string', 'eid': C, 'param': 'Comments', 'value': 'first'}, {'op': 'set_string', 'eid': C, 'param': 'Comments', 'value': 'second'}]
+    ops = [{'op': 'move', 'eid': T, 'dx': 2.0}, {'op': 'rotate', 'eid': T, 'deg': 90}, {'op': 'move', 'eid': T, 'dx': -2.0}, {'op': 'set_string', 'eid': C, 'param': 'Comments', 'value': 'first'}, {'op': 'set_string', 'eid': C, 'param': 'Comments', 'value': 'second'}]
     async with TestClient(TestServer(server.make_app(models))) as c:
         await c.get('/api/m/m/saveinfo')
         for o in ops:
@@ -18,7 +18,7 @@ async def run():
         dest = os.path.join(_T, 'out.rte'); r = await c.post('/api/m/m/saveas', json={'dest': dest}); j = await r.json(); assert r.status == 200, j
         json.dump(j['expectations'], open(os.path.join(_T, 'exp.json'), 'w'))
     exp = sorted(j['expectations'], key=lambda e: (e['eid'], e['kind']))
-    want = sorted([{'eid': C, 'kind': 'param', 'name': 'Comments', 'value': 'second', 'type': 'String'}, {'eid': T, 'kind': 'rotate', 'deg': 30.0}], key=lambda e: (e['eid'], e['kind']))
+    want = sorted([{'eid': C, 'kind': 'param', 'name': 'Comments', 'value': 'second', 'type': 'String'}, {'eid': T, 'kind': 'rotate', 'deg': 90.0}], key=lambda e: (e['eid'], e['kind']))
     assert exp == want, exp
     assert save.expectations([{'op': 'delete', 'eid': 5}], [5, 7]) == [{'eid': 5, 'kind': 'absent'}, {'eid': 7, 'kind': 'absent'}]
     if os.environ.get('KEEP_EXPECT'): shutil.copy(dest, os.environ['KEEP_EXPECT'] + '/out.rte'); shutil.copy(os.path.join(_T, 'exp.json'), os.environ['KEEP_EXPECT'] + '/exp.json'); shutil.copy(src, os.environ['KEEP_EXPECT'] + '/orig.rte')

@@ -24,7 +24,7 @@ def test_gate_flags_empty_member():
 @pytest.mark.skipif(not os.path.exists(BASE), reason='local floor ADD output not present')
 def test_delete_own_floor_refused(tmp_path):
     out = tmp_path / 'o.rvt'; h = hashlib.sha256(open(BASE, 'rb').read()).hexdigest()
-    env = {**os.environ, 'RVTBALLET_ENABLE_DELETE': '1', 'RVTBALLET_DELETE_ANY': '1', 'RVT_CORE_NOCACHE': '1'}
+    env = {**os.environ, 'RVTBALLET_ENABLE_DELETE': '1', 'RVTBALLET_DELETE_ANY': '1', 'RVT_CORE_NOCACHE': '1', 'RVTBALLET_DROP_EMPTY_MEMBERS': '0'}   # 81fd1b8: default drops the members on 2025; '0' keeps the refusal this test pins
     r = subprocess.run([CLI, 'edit', BASE, '--delete', '1032724', '-o', str(out)], capture_output=True, text=True, timeout=3000, env=env)
     assert r.returncode != 0 and not out.exists(), (r.stdout[-300:], r.stderr[-300:])
     assert hashlib.sha256(open(BASE, 'rb').read()).hexdigest() == h

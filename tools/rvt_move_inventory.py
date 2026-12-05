@@ -17,9 +17,10 @@ if os.environ.get("LIST"):
     print({c: len(v) for c, v in sorted(by.items())}); sys.exit(0)
 for c in sorted(by):
     if c not in WANT: continue
-    ok = 0; why = ''; ids = by[c][:N]
+    ok = 0; acc = []; why = ''; ids = by[c][int(os.environ.get('OFFSET', 0)):int(os.environ.get('OFFSET', 0)) + N]
     for e in ids:
-        try: edit.apply_full(buf, [edit.validate_op({'op': 'move', 'eid': e, 'dx': 1.0, 'dy': 0.0, 'dz': 0.0})]); ok += 1
+        try: edit.apply_full(buf, [edit.validate_op({'op': 'move', 'eid': e, 'dx': 1.0, 'dy': 0.0, 'dz': 0.0})]); ok += 1; acc.append(e)
         except Exception as x:
             if not why: why = (type(x).__name__ + ': ' + str(x))[:110].replace('\n', ' ')
     print('%-28s total %-6d tried %d accepted %d %s' % (c, len(by[c]), len(ids), ok, why), flush=True)
+    if os.environ.get('SHOW_IDS'): print('  accepted ids:', acc, flush=True)

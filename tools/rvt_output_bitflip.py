@@ -21,8 +21,10 @@ async def main(src, n, seed):
             cl.session._timeout = aiohttp.ClientTimeout(total=None)
             await cl.get('/api/m/m/saveinfo')
             r = await cl.post('/api/m/m/edit', json={'op': 'set_string', 'eid': eid, 'param': PARAM, 'value': 'first %d' % i}); r1 = r.status
-            if r1 == 200: r = await cl.post('/api/m/m/save', json={}); r1 = r.status
-        if r1 != 200: c['FIRST_SAVE_FAILED'] += 1; os.remove(work); continue
+            body1 = ''
+            if r1 != 200: body1 = (await r.text())[:300]
+            if r1 == 200: r = await cl.post('/api/m/m/save', json={}); r1 = r.status; body1 = (await r.text())[:300] if r1 != 200 else ''
+        if r1 != 200: c['FIRST_SAVE_FAILED'] += 1; print('first-save', r1, body1, flush=True); os.remove(work); continue
         b = bytearray(open(work, 'rb').read()); pos = R.randrange(len(b)); b[pos] ^= 1 << R.randrange(8); open(work, 'wb').write(b); flipped = bytes(b)
         try: ref = rvt_params.params(work)
         except Exception: ref = None

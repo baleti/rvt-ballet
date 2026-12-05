@@ -1,5 +1,6 @@
 """# RVT_TEST_TIMEOUT=4000 (measured 1952 s on remote-host, 6G scope). (severity-1 gap found by c2x-rvtsave, fixed) Autodesk 2026 HVAC sample: for most FamilyInstances the writer does not rebuild the cached tessellation, so the bounding box is unchanged after a move and the displacement check was skipped. Bytes moved by dx=7 under a declared dx=1 passed the read-back unseen. Now the record origin is the fallback witness: a wrong displacement is refused, the correct one still passes."""
 import os, sys
+os.environ.setdefault('RVTBALLET_MOVE_ROOMMEMBER', '1')      # deliberate room/space refusal (q98): these tests exercise writer/readback mechanics on a room member
 os.environ['RVTBALLET_EDIT_BACKEND'] = 'rvtedit'
 sys.path[:0] = [os.path.expanduser('~/src/savegate'), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')]
 S = os.path.expanduser('~/rvtfix/corpus/2026/54_Snowdon_Towers_Sample_HVAC.rvt')

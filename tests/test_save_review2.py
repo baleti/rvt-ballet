@@ -35,7 +35,7 @@ fake_cfb = types.ModuleType('cfb'); fake_cfb.CFB = FakeCFB; real_cfb = sys.modul
 calls = []
 class FakeEdit:
     def __init__(self, path):
-        self.path = path; self.g = types.SimpleNamespace(e=types.SimpleNamespace(m=types.SimpleNamespace(parts={'a': 1, 'b': 2}, find=lambda eid: [(1 if eid < 100 else 2,)]), trace=lambda eid: ('Partitions/%d' % (1 if eid < 100 else 2), 0, {'class': 'FamilyInstance'}, [])))
+        self.path = path; self.g = types.SimpleNamespace(replace_existing=lambda *a, **k: None, e=types.SimpleNamespace(m=types.SimpleNamespace(parts={'a': 1, 'b': 2}, find=lambda eid: [(1 if eid < 100 else 2,)]), trace=lambda eid: ('Partitions/%d' % (1 if eid < 100 else 2), 0, {'class': 'FamilyInstance'}, [])))
     def owned_set(self, eid): return [eid]
     def delete(self, *ids): pass
     def move(self, eid, dx, dy, dz): calls.append(('move', eid, os.environ.get('PART')))

@@ -12,7 +12,7 @@ if not os.path.exists(S) or not save.SaveSessions().available: print('skip'); sy
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 try:
     p = T + '/m.rvt'; shutil.copy(S, p); b0 = save._bbox_of(open(p, 'rb').read(), EID); seen = [sha(p)]
-    for k, o in enumerate(({'op': 'move', 'dx': 1.0}, {'op': 'rotate', 'deg': 30.0}, {'op': 'rotate', 'deg': -30.0}, {'op': 'move', 'dx': -1.0})):
+    for k, o in enumerate(({'op': 'move', 'dx': 1.0}, {'op': 'rotate', 'deg': 90.0}, {'op': 'rotate', 'deg': -90.0}, {'op': 'move', 'dx': -1.0})):
         ss = save.SaveSessions(); d = ss.doc('m%d' % k, p)
         nb, _ = edit.apply_full(d.buf, [edit.validate_op(dict(o, eid=EID))])
         save.save_overwrite(ss, 'm%d' % k, p, new_bytes=nb, manifest={'modified': ['el:%d' % EID]})

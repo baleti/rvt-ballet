@@ -49,7 +49,7 @@ _fp0 = _seed_fp(a.seed)
 import cfb as _cfb
 try: yr = int(re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(a.seed, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
 except Exception: refuse('cannot read the Revit version of the file')
-if yr not in (2022, 2023, 2024, 2025, 2026): refuse('owner-type duplicate is modelled on Revit 2022-2026 only (this file is %d)' % yr)
+if yr not in (2021, 2022, 2023, 2024, 2025, 2026): refuse('owner-type duplicate is modelled on Revit 2021-2026 only (this file is %d)' % yr)
 from rvtballet import save as _sv, edit as _ed
 _ws = _sv.worksharing_state(open(a.seed, 'rb').read())
 if not (_ws or '').startswith('Not enabled'): refuse('workshared model (%r)' % (_ws,))
@@ -88,7 +88,7 @@ ren26 = yr == 2026 and not inplace
 # product build itself has VM PASSes on several samples.
 # c3x-opusdiag 12-05 (queue 124): Revit 2022 Duplicate writes the same new-partition layout (twin q113: /8 untouched, new /9 = 4 new ids + 13
 # superseding copies); 2022 is enabled by its OWN opt-in until product outputs pass the VM there too.
-new23 = yr in (2022, 2023)
+new23 = yr in (2021, 2022, 2023)      # c3x-opusdiag 12-05: 2021 twin q113 = same layout (59331 -> 272906)
 if new23 and os.environ.get('RVTBALLET_DUP_OWNER_TYPE_%d' % yr) != '1': refuse('Revit %d owner-type duplicate is experimental (set RVTBALLET_DUP_OWNER_TYPE_%d=1 as well)' % (yr, yr))
 if new23 and not inplace: refuse('Revit %d file with %d element partitions: only the single-partition new-partition layout is modelled' % (yr, len(R.header_partitions(a.seed))))
 # c3x-opusdiag 11-29: SUSPENDED. VM cases97: the product output on the 2026 Facades sample (2 partitions, type 1391442) passed every offline

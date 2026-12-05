@@ -31,7 +31,7 @@ def _replace_record(g, start, ln, new_wo_A):
     g.edits = getattr(g, 'edits', []) + [(start + ln + 0.5, f)]
 
 
-def lift(orig, tbase, tafter, out, eids, check_base=True):
+def lift(orig, tbase, tafter, out, eids, adds=(), removes=(), check_base=True):
     import rvtgen_e as rvtgen
     if os.path.exists(out) and os.path.samefile(orig, out): raise LiftRefused('output is the input file')
     go, ga = rvtgen.Gen(orig), rvtgen.Gen(tafter)
@@ -50,10 +50,35 @@ def lift(orig, tbase, tafter, out, eids, check_base=True):
         for (s, l), zi_o, zi_a in zip(L['zone'], zo, za):
             if zi_o != zi_a: _replace_record(go, s, l, zi_a); n += 1
         log.append((e, n))
+    if adds or removes:
+        import genlib
+        rows_o = go._etrows(); rows_a = ga._etrows()
+        for r in removes:
+            if r not in rows_o: raise LiftRefused('removal %d is not an element of the original' % r)
+            if gb is not None and storage(go, r)[:3] != storage(gb, r)[:3]: raise LiftRefused('removal %d differs from the twin base' % r)
+        tmpl_row = rows_o[sorted(removes)[0]] if removes else None
+        for a in sorted(adds):
+            if a in rows_o: raise LiftRefused('added id %d already exists in the original' % a)
+            T = ga.template(a); La = ga.locate(a)
+            if len(La['zone']) != 1: raise LiftRefused('added %d has %d zone items (1 supported)' % (a, len(La['zone'])))
+            if tmpl_row is None: raise LiftRefused('added %d: no removed sibling to take the row episode pattern from' % a)
+            W = go.W; idb = a.to_bytes(W, 'little')
+            row = bytearray(tmpl_row); row[0:W] = idb; row[W + 12:W + 12 + W] = idb      # id, (f0,f1,f2) of the replaced derived symbol, id again
+            go.new.append((T['hdr'], go.stamp(T['rec']), genlib.restamp(T['item'], W), a)); go.rows.append(bytes(row))
+            log.append((a, 'add'))
+        for r in removes: go.delete(r); log.append((r, 'remove'))
+        if adds: go.nextid = max(go.nextid, ga.nextid, max(adds) + 1)
+        os.environ.setdefault('HDR_SKIP', '0'); os.environ.setdefault('REC_SKIP', '0'); os.environ.setdefault('ITEM_SKIP', '0')
     go.commit(out)
     return log
 
 
 if __name__ == '__main__':
-    a = sys.argv[1:]
-    print(lift(a[0], a[1], a[2], a[3], [int(x) for x in a[4].split(',')]))
+    import argparse
+    ap = argparse.ArgumentParser(); ap.add_argument('orig'); ap.add_argument('tbase'); ap.add_argument('tafter'); ap.add_argument('out')
+    ap.add_argument('--from-json', help='take changed/added/removed from the twin BASE_AFTER.json'); ap.add_argument('--eids', default='')
+    o = ap.parse_args()
+    ch, ad, rm = [int(x) for x in o.eids.split(',') if x], [], []
+    if o.from_json:
+        import json; j = json.load(open(o.from_json)); ch = [c['id'] for c in j['changed']]; ad = j['added']; rm = j['removed']
+    print(lift(o.orig, o.tbase, o.tafter, o.out, ch, ad, rm))

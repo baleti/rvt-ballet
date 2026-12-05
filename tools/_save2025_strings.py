@@ -11,8 +11,9 @@ async def run(y, orig, out):
     from aiohttp.test_utils import TestClient, TestServer
     os.makedirs(out, exist_ok=True); allp = save._read_params(open(orig, 'rb').read())
     em = next((k, v['params']['Mark']) for k, v in sorted(allp.items()) if k >= 1000 and isinstance(v.get('params', {}).get('Mark'), str))
-    ec = next((k, v['params']['Comments']) for k, v in sorted(allp.items()) if k >= 1000 and k != em[0] and isinstance(v.get('params', {}).get('Comments'), str))
+    ec = next(((k, v['params']['Comments']) for k, v in sorted(allp.items()) if k >= 1000 and k != em[0] and isinstance(v.get('params', {}).get('Comments'), str) and v['params']['Comments']), None) or next((k, v['params']['Comments']) for k, v in sorted(allp.items()) if k >= 1000 and k != em[0] and isinstance(v.get('params', {}).get('Comments'), str))
     V = [('c1', ec, 'Comments', 'Q'), ('c255', ec, 'Comments', 'x' * 255), ('ccjk', ec, 'Comments', '漢字テスト'), ('cempty', ec, 'Comments', ''), ('msp', em, 'Mark', '  sp ace  ')]
+    _only = os.environ.get('VARIANTS'); V = [v for v in V if not _only or v[0] in _only.split(',')]
     rows = []
     for name, (eid, old), p, val in V:
         src = _T + '/%s.rvt' % name; shutil.copy(orig, src); h0 = sha(src); md = tempfile.mkdtemp(dir=_T); models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}

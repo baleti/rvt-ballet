@@ -10,9 +10,10 @@ _T = tempfile.mkdtemp(); os.environ['SAVEGATE_JOURNAL'] = _T + '/j'; os.environ[
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 RTE = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')
 from rvtballet import save, edit
+import os; os.environ.setdefault('RVTBALLET_ROOMBOUND_WITH_ROOMS', '1')      # room rule (q91) refused the delete at setup; W is now 301592 (a column with no dependents, as test_save_delete uses) because wall 301553 is refused by the dangling net, and the gate rightly refuses its dangling output
 if not os.path.exists(RTE) or not save.SaveSessions().available: print('skip'); sys.exit(0)
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
-src = os.path.join(_T, 'src.rte'); shutil.copy(RTE, src); h0 = sha(src); W = 301553
+src = os.path.join(_T, 'src.rte'); shutil.copy(RTE, src); h0 = sha(src); W = 301592
 ss = save.SaveSessions(); d = ss.doc('m', src)
 nb, deleted = edit.apply_full(d.buf, [edit.validate_op({'op': 'delete', 'eid': W})]); assert nb != d.buf and deleted, deleted
 op = edit.validate_op({'op': 'delete', 'eid': W}); m = save.Edits() if hasattr(save, 'Edits') else __import__('rvtballet.edit', fromlist=['Edits']).Edits(); m.ops = [op]

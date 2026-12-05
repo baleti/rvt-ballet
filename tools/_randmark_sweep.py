@@ -24,6 +24,7 @@ async def run(orig, n, seed):
             r = await c.post('/api/m/m/save', json={}); ok = r.status == 200
             after = save._read_params(open(src, 'rb').read()); only = [k for k in before if before[k] != after.get(k)] == [eid] and after[eid]['params']['Mark'] == val
             if not (ok and only): bad += 1
-            print(i, eid, len(val), 'save', r.status, 'only_target', only, flush=True)
+            print(i, eid, len(val), 'save', r.status, 'only_target', only, 'rss_mb', int([l for l in open('/proc/self/status') if l.startswith('VmRSS')][0].split()[1]) // 1024, flush=True)
+        if os.environ.get('KEEP'): shutil.copy(src, os.environ['KEEP']); print('kept', os.environ['KEEP'], flush=True)
         rr = await c.post('/api/m/m/restore', json={'n': n - 1, 'confirm': True}); print('restore oldest', rr.status, 'identical', sha(src) == h0, 'BAD', bad, flush=True)
 asyncio.run(run(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 1)); sys.exit(0)

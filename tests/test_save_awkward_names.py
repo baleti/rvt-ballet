@@ -21,7 +21,7 @@ async def run():
         models = server.Models(); models.m['m'] = {'dir': md, 'name': 'a', 'src': src}
         async with TestClient(TestServer(server.make_app(models))) as c:
             await c.get('/api/m/m/saveinfo')
-            r = await c.post('/api/m/m/edit', json={'op': 'rotate', 'eid': 301595, 'deg': 30.0}); assert r.status == 200, await r.text()
+            r = await c.post('/api/m/m/edit', json={'op': 'rotate', 'eid': 301595, 'deg': 90.0}); assert r.status == 200, await r.text()
             r = await c.post('/api/m/m/save', json={}); j = await r.json()
             print(len(nm.encode()), 'bytes ->', r.status, j.get('code') or j.get('verify', {}).get('n_unexpected'))
             if r.status == 200: assert j['verify']['n_unexpected'] == 0 and sha(src) != h0 and j.get('backup') and sha(j['backup']) == h0

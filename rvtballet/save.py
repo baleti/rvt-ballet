@@ -1859,6 +1859,23 @@ def risky_membership(mem, ops):
     return out
 
 
+def _roof_comove_exempt(mem, ops, d):
+    """c7x-opusmoves q161 (proposal q153 in NEEDS-FROM-SAVEGATE): a plan move of a ProfileRoof that hosts exactly one element is the roof
+    co-move rule of edit._move_roof (default on 2024-2026 since q151; judge1 strict VM PASS 9/9 by SAVE AS, hosted panel == Revit twin;
+    the edit layer refuses pinned / grouped / referenced / room-storing / other-partition hosted instances itself). SAVE! refused it only
+    because the generic dependents rule flags any 'hosts N' on a moved element. Exempt exactly that shape: move (not rotate), class
+    ProfileRoof, the single reason 'hosts 1 element(s)', 2024-2026 file, RVTBALLET_ROOF_COMOVE not '0'. Every other reason still refuses."""
+    if os.environ.get('RVTBALLET_ROOF_COMOVE', '1') == '0': return mem
+    mv = {o['eid'] for o in ops if o.get('op') == 'move' and not o.get('dz')}; rot = {o['eid'] for o in ops if o.get('op') == 'rotate'}
+    cand = [e for e, why in mem.items() if e in mv and e not in rot and list(why) == ['hosts 1 element(s)']]
+    if not cand: return mem
+    try:
+        from .edit import _src_year
+        if _src_year(d.path) not in (2024, 2025, 2026): return mem
+    except Exception: return mem
+    return {e: why for e, why in mem.items() if not (e in cand and _bbox_class(d.buf, e) == 'ProfileRoof')}
+
+
 def rotate_connected_refusal(mem, ops):
     """c8x-rvtjudge2 2026-11-17 (Revit 2022 VM oracle, judge1 TWIN): a 30 deg ROTATE of family instance 731025, connected to only 4 MEP elements (below CONNECTED_MOVE_REFUSE), opened clean and read back right, but made PipingSystem 730260 report Volume 89.98 -> 0 (stable over two opens); the Revit-made twin (same rotate inside Revit) leaves the system unchanged. A move of the same element passes. So a rotate of any element with connector links is refused. Returns (eid, n) or None."""
     rot = {o['eid'] for o in ops if o.get('op') == 'rotate'}
@@ -2053,6 +2070,7 @@ def save_overwrite(ss, mid, src, force=False, new_bytes=None, manifest=None):
         try: mem = risky_membership(membership(d.buf, {o['eid'] for o in ops}), ops)
         except OSError as e: raise DiskError('overwrite refused: disk error while checking the edited elements (%s); the file was not touched. Free disk space or use SAVE AS elsewhere.' % e)
         except Exception as e: raise GroupOrOption('overwrite refused: could not check whether the edited elements belong to a group or design option (%s); the file was not touched. Use SAVE AS.' % e)
+        if mem: mem = _roof_comove_exempt(mem, ops, d)
         if mem:
             e0 = sorted(mem)[0]
             raise GroupOrOption('overwrite refused: element %d is part of a group or design option, or is a moved element with dependents (hosted elements, dimensions, level-relative elements) (%s); such edits can leave an inconsistent model that Revit still opens. Use SAVE AS and check the copy; the file was not touched.' % (e0, '; '.join(mem[e0])))
