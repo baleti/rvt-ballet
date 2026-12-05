@@ -2172,6 +2172,7 @@ class ViewDrawer:
         font = self.doc['fonts'].get(tt.get('font')) or {}
         fl_ = fl.get('m_flags') or 0
         size = font.get('size') or 0.0078
+        fs = None
         if raw is not None and not (cls == 'TagNote' and font.get('size')):      # a label's RTF carries the rich-edit default (fs24), its type's font has the real size
             fs = gfx.rtf_runs(raw).get('fs')
             if fs: size = fs / 2 / 72 / 12 * 0.72          # first run's em size (half points) -> Revit text size
@@ -2219,6 +2220,9 @@ class ViewDrawer:
                 'bold': tt.get('bold'), 'italic': tt.get('italic'), 'halign': SheetComposer._halign(fl_), 'valign': SheetComposer._valign(fl_), 'anchor': True,
                 'elem': eid, 'layer': 'text', 'width': (fl.get('m_lineWidth') or 0) * scale, 'width_scale': tt.get('width_scale') or 1.0}
         if runs: pr['runs'] = runs
+        # an explicit RTF size (\fsN half points) prints exactly N / 2 pt, also from 45 pt up where type sizes gain 0.5 pt (Revit 2022 / 2023 PDF
+        # rst_basic S001 'Autodesk  Revit' / 'Basic Structural Sample Project' \fs143: 71.5 pt, ours 72.0, second line 3.1 pt low; RVT_PTSNAP_RTFEXACT)
+        if fs and os.environ.get('RVT_PTSNAP_RTFEXACT', '1') == '1': pr['pt_exact'] = True
         if indl and any(indl): pr['indents'] = indl
         if lstl and any(lstl) and tab_ft: pr['list'] = lstl; pr['tab'] = tab_ft * scale
         return pr
