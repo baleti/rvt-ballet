@@ -1,4 +1,4 @@
-import sys,collections; sys.path.insert(0,'~/rvt-research')
+import sys,collections; sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_elemmesh as EM, rvt_geomparams as GP, rvt_mesh as M, numpy as np
 path=sys.argv[1]; doc=EM.Doc(path)
 for eid in map(int,sys.argv[2:]):

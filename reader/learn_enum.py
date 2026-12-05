@@ -7,7 +7,7 @@ usage: learn_enum.py OUT.json train|all [per_class [file-filter,...]]   (trainin
 Each file is counted in its own subprocess (learn_enum.py --one RVT TSV PER_CLASS OUT.pkl): peak memory = one file, the parent only holds the merged counts.
 Output {K: {bip: {'via','path','table':{repr(src value): [storage, value]}, 'agree','n'} | {'const': [storage, value], 'agree','n'}}}"""
 import sys, os, json, random, collections, gc, pickle, subprocess, tempfile
-sys.path.insert(0, '~/rvt-research'); os.environ['RVT_GEOM'] = '1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM'] = '1'
 
 def _key(v):
     if isinstance(v, bool) or isinstance(v, str): return repr(v)
@@ -53,7 +53,7 @@ def one_file(rvt, tsv, per_class):
 
 def main():
     out, which = sys.argv[1], sys.argv[2]; per_class = int(sys.argv[3]) if len(sys.argv) > 3 else 60
-    split = json.load(open('~/rvt-research/split.json')); pairs = split['train'] if which == 'train' else split['train'] + split['test']
+    split = json.load(open('./split.json')); pairs = split['train'] if which == 'train' else split['train'] + split['test']
     if len(sys.argv) > 4: pairs = [p for p in pairs if any(k in p[0] for k in sys.argv[4].split(','))]
     tab = collections.defaultdict(lambda: collections.defaultdict(collections.Counter))     # (K,bip) -> (via,path) -> Counter((key, stg, gt))
     tot = collections.Counter(); gtv = collections.defaultdict(collections.Counter); pruned = set()

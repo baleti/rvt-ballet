@@ -1,4 +1,4 @@
-#!~/rvt-research/.venv3/bin/python
+#!./.venv3/bin/python
 """tools/reader_check.py FILE MANIFEST : our own reader (rvt_geometry) vs the writer manifest for shifted copies: bbox centre of every copy element must equal the template element's bbox centre + (dx,dy)"""
 import sys as _s
 if "venv3" not in _s.executable: raise SystemExit("run with ~/rvt-research/.venv3/bin/python (system python3 lacks mapbox_earcut; the reader silently falls back to boxes)")

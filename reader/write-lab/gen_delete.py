@@ -1,5 +1,5 @@
 """gen_delete.py SEED OUT ID[,ID..] [--fill]  delete elements completely (header, record, zone records, ElemTable row); --fill also removes the ids from the FillPattern registry in Latest"""
-import sys,struct,json; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,json; sys.path.insert(0,'./write-lab')
 import rvtgen
 seed,out,ids=sys.argv[1],sys.argv[2],[int(x) for x in sys.argv[3].split(',')]; fill='--fill' in sys.argv
 g=rvtgen.Gen(seed); W=g.W

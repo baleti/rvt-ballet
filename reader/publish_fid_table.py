@@ -2,7 +2,7 @@
 usage: publish_fid_table.py 'note on code/date'"""
 import subprocess,sys,re,datetime
 note=sys.argv[1] if len(sys.argv)>1 else ''
-out=subprocess.run(['python3','fid_table.py','5','-y'],capture_output=True,text=True,cwd='~/rvt-research').stdout
+out=subprocess.run(['python3','fid_table.py','5','-y'],capture_output=True,text=True,cwd='.').stdout
 open('FID_TABLE_FINAL.txt','w').write(out)
 m=re.search(r'^FamilyInstance\s+(\d+)\s+([\d.]+)%\s+([\d.]+)%\s+([\d.]+)%',out,re.M)
 acc={r.group(1):float(r.group(2)) for r in re.finditer(r'^(\w+)\s+\d+\s+([\d.]+)%',out,re.M)}

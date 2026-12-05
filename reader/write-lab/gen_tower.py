@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """gen_tower.py - parametric twisting tower: N generated Levels (spacing law), one sketch plane per level and a regular n-gon floor outline of model lines per level
 (radius law + twist per level). Everything is produced with my own writer on top of a Revit-saved 2024 .rte seed (ds0.rte). Deterministic (--seed only perturbs radius jitter)."""
-import sys,struct,math,argparse,json,random; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,math,argparse,json,random; sys.path.insert(0,'./write-lab')
 import rvtgen,genlib
 from gen_levels import elevations,latest_patch
 def main():

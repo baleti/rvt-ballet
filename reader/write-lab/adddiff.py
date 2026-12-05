@@ -1,4 +1,4 @@
-import sys,struct,zlib; sys.path.insert(0,'~/rvt-research/write-lab'); sys.path.insert(0,'~/rvt-research')
+import sys,struct,zlib; sys.path.insert(0,'./write-lab'); sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import adiff,rvtw,cfb,wlpart
 a,b=sys.argv[1:3]
 for n in ('Global/ElemTable','Global/History','Global/DocumentIncrementTable'):

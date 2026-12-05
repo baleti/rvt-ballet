@@ -1,5 +1,5 @@
 import sys, os, pickle, json, collections
-sys.path.insert(0, '~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import numpy as np, rvt_expr as X
 from multiprocessing import Pool
 tr = [int(a) for a in sys.argv[1].split(',')]

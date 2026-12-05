@@ -1,5 +1,5 @@
 import sys,os,pickle
-sys.path.insert(0,"~/rvt-research"); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import numpy as np, g103_get as GG, rvt_mesh as M
 f=sys.argv[1]; res=pickle.load(open(sys.argv[2],'rb')); i=int(sys.argv[3])
 o,dec=GG.load_dec(f); r=GG.get_record(f,res[i],o,dec)

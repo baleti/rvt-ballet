@@ -1,5 +1,5 @@
 import sys,zlib,olefile,struct,os,collections
-sys.path.insert(0,"~/rvt-research"); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import rvt2text as T, rvt_scan as S, rvt_decode as D
 f,pn,k=sys.argv[1],sys.argv[2],int(sys.argv[3])
 o,cls,ids=S.load(f); W=S.id_size(cls); sch=D.Schema(cls); dec=D.Dec(sch,idsize=W)

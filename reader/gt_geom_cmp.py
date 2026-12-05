@@ -1,11 +1,11 @@
 """Compare element_mesh results with the Revit geometry oracle gt_geom/<file>.tsv (session 181): per element sum of solids (volume, area, centroid), element bbox (BB), classes from EL.
 Usage: gt_geom_cmp.py corpus/2020/18_rst_basic_sample_project.rvt out.jsonl"""
 import sys, os, json, collections
-sys.path.insert(0, '~/rvt-research'); os.environ['RVT_GEOM'] = '1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM'] = '1'
 import numpy as np, rvt_elemmesh as EM, rvt_mesh as M
 f, out = sys.argv[1:3]; y = f.split('/')[-2]; b = os.path.basename(f)
-tsv = '~/rvt-research/gt_geom/%s_%s.tsv' % (y, b)
-if not os.path.exists(tsv): tsv = '~/rvt-research/gt_geom/%s.tsv' % os.path.splitext(b)[0]
+tsv = './gt_geom/%s_%s.tsv' % (y, b)
+if not os.path.exists(tsv): tsv = './gt_geom/%s.tsv' % os.path.splitext(b)[0]
 finst = {}; chain = {}; lastd = {}; wsum = {}
 cls = {}; sol = collections.defaultdict(lambda: [0.0, 0.0, np.zeros(3), 0]); bbox = {}
 for ln in open(tsv, encoding='utf-8'):

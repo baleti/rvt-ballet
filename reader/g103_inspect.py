@@ -1,5 +1,5 @@
 import sys,os,pickle,collections
-sys.path.insert(0,"~/rvt-research"); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import g103_get as GG, rvt_xcache
 f=sys.argv[1]; pk=sys.argv[2]; res=pickle.load(open(pk,'rb')); x=rvt_xcache.get_x(f); cl={}
 for (e,c) in x['recs']: cl.setdefault(e,c)

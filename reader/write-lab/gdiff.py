@@ -1,4 +1,4 @@
-import sys,zlib,struct; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,zlib,struct; sys.path.insert(0,'./write-lab')
 import rvtw,cfb
 def raws(f):
     c=cfb.CFB(open(f,'rb').read()); out={}

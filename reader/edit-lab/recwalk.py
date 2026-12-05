@@ -1,5 +1,5 @@
 """recwalk.py FILE [OUT.pkl]: walk each partition's header chain and record chain; {id: {'h':md5 of header,'r':[(len,md5)...]}} and chain stats"""
-import sys,struct,hashlib,pickle; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,hashlib,pickle; sys.path.insert(0,'./write-lab')
 import wledit
 def walk(path):
     e=wledit.Editor(path); m=e.m; W=m.IDW; hs=12+W; EHT=struct.pack('<H',m.sch.by['ElementHeader']+12)

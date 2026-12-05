@@ -1,5 +1,5 @@
 import sys,os,pickle,collections
-sys.path.insert(0,"~/rvt-research"); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import numpy as np, g103_get as GG, rvt_mesh as M, rvt_entities as E_, eval_gt as G, rvt_famparams as F
 f=sys.argv[1]; tsv=sys.argv[2]; res=pickle.load(open(sys.argv[3],'rb')); maxn=int(sys.argv[4])
 x=E_.extract(f,extra=('FamilyInstance',)); Egt,P=G.load_gt(tsv); o,dec=GG.load_dec(f)

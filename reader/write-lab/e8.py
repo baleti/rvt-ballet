@@ -1,4 +1,4 @@
-import sys,struct,os; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,os; sys.path.insert(0,'./write-lab')
 os.environ['RVT_GEOM']='1'
 import wledit
 e=wledit.Editor('files/orig2024.rte'); W=e.m.IDW; hs=12+W

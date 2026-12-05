@@ -1,5 +1,5 @@
 import sys,glob,re,olefile,zlib,os
-sys.path.insert(0,'~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from rvt_extract import inflate_chunks
 for f in sorted(glob.glob('samples/*'))+glob.glob('F106*.rvt'):
     try: o=olefile.OleFileIO(f)

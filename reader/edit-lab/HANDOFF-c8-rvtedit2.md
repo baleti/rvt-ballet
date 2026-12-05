@@ -1,7 +1,7 @@
 # HANDOFF rvtedit2 (claude8, stopped 2026-10-26 on account cap)
 Goal: .rvt edited by our tools opens in Revit with no corruption, edit visible as intended, untouched content unchanged. Matrix = file x op x year.
 ## Tooling (edit-lab/mx, all committed in the local ~/rvt-research git)
-- mx.py RUNID --files b0xxx,.. [--corpus cNN=path] [--ops a,b] [--batch 12] [--phase CEVA]: C control (Revit VM open+discovery+fingerprint) -> E offline edit (rvtedit.py) -> V verify (one Revit session, audit open, readback, SaveAs) -> A fingerprint-diff analysis. Results ~/studyx-tests/rvtedit2/runs/RUNID/. Manifest ~/studyx-tests/rvtedit2/manifest.tsv (LOCAL ONLY), sel50.txt = 35 stratified files.
+- mx.py RUNID --files b0xxx,.. [--corpus cNN=path] [--ops a,b] [--batch 12] [--phase CEVA]: C control (Revit VM open+discovery+fingerprint) -> E offline edit (rvtedit.py) -> V verify (one Revit session, audit open, readback, SaveAs) -> A fingerprint-diff analysis. Results ~/office-collection/rvtedit2/runs/RUNID/. Manifest ~/office-collection/rvtedit2/manifest.tsv (LOCAL ONLY), sel50.txt = 35 stratified files.
 - summ.py RUNID: op x year table from plans.json+verify.json (no fingerprints). sweep_run.py RUNID groups..: E,V,A in small size groups, deletes edited .rvt per group (disk). probe.py SRC 'name[@SRC]|ENV=v|ops'..: variants in one Revit session. offsweep.py: Revit-free robustness sweep. gt_*.py: Revit-made ground truth (text note, move).
 - vmbatch.py: batch runner (incremental guest log, copy-verify, warm-up, retry, no-port retry). NOTE: the CI Revit dies on the first open after start (fresh_warm idles); campaign/vm.lock is unfair and shared (rfacheck/lkoracle starve waiters for hours).
 ## Results so far (details in PROGRESS.md and ~/demo-state/SCOREBOARD.md)

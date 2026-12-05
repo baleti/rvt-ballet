@@ -1,5 +1,5 @@
 import sys,os,collections
-sys.path.insert(0,"~/rvt-research"); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import rvt_elemmesh as EM, rvt_mesh as M
 f=sys.argv[1]; eid=int(sys.argv[2]); hh=[int(x) for x in sys.argv[3].split(',')]; doc=EM.Doc(f); rec=doc.rec(eid); geos,inst=EM._geos(rec['fields']); g=geos[0]
 em=M._edge_map(g); print('edges defined',len(em),'min/max handle',min(em),max(em))

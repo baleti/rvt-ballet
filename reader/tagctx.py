@@ -1,5 +1,5 @@
 import sys,os,struct,collections
-sys.path.insert(0,'~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import numpy as np, olefile, rvt_scan as S, rvt2text as T
 f,pn,name=sys.argv[1:4]; n=int(sys.argv[4]) if len(sys.argv)>4 else 6
 o,cls,ids=S.load(f); tag=[i+12 for i,c in enumerate(cls) if c['name']==name][0]

@@ -1,6 +1,6 @@
 """Profile families (rosetta prof_* files): our curves from saved graphics vs Revit PROFCURVE rows (per symbol id: same set of line segments / arcs up to 1e-6 ft)."""
 import sys, os, re, collections, numpy as np
-sys.path.insert(0, '~/rvt-research'); os.environ['RVT_GEOM'] = '1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM'] = '1'
 import rvt_elemmesh as EM
 def parse(c):
     t = c.split()

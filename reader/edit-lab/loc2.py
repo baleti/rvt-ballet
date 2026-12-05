@@ -1,4 +1,4 @@
-import sys,struct; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct; sys.path.insert(0,'./write-lab')
 import rvtgen
 g=rvtgen.Gen(sys.argv[1]); W=g.W; bj=g.bj
 for tid in map(int,sys.argv[2:]):

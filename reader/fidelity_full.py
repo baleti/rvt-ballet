@@ -1,6 +1,6 @@
 """Per-element geometry fidelity rows (JSONL) for one file: class, source, bbox IoU vs the stored Revit bbox, closed-mesh volume vs gt4 Volume."""
 import sys,os,json,collections,time
-sys.path.insert(0,"~/rvt-research"); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import numpy as np, rvt_geom as Gm, rvt_elemmesh as EM, rvt_mesh as M, rvt_entities as E_, eval_gt as G
 f,tsv,out=sys.argv[1:4]; cap=int(sys.argv[4]) if len(sys.argv)>4 else 3000
 doc=EM.Doc(f); Egt,P=G.load_gt(tsv)

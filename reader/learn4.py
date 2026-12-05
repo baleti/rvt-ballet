@@ -1,6 +1,6 @@
 """Learn field->parameter mapping (per class + universal '*') from xcache'd files; split.json train set; sampled per class."""
 import sys, os, json, random, collections, tempfile
-sys.path.insert(0, '~/rvt-research'); os.environ['RVT_GEOM'] = '1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM'] = '1'
 import rvt_xcache, rvt_map2 as M, eval_gt as G
 split = json.load(open('split.json')); which = sys.argv[1]; out = sys.argv[2]; per_class = int(sys.argv[3]) if len(sys.argv) > 3 else 40
 pairs = split['train'] if which == 'train' else split['train'] + split['test']

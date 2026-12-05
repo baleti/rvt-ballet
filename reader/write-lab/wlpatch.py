@@ -1,5 +1,5 @@
 import sys, struct, zlib
-sys.path.insert(0,'~/rvt-research/write-lab')
+sys.path.insert(0,'./write-lab')
 import numpy as np, rvtw, cfb
 class Patcher:
     """same-size byte patches at offsets of the joined decoded buffer of a Partitions/* stream"""

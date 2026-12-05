@@ -1,8 +1,8 @@
 """Per-element face material check: set/multiset of Revit's FMAT material ids vs ours (material_for_face over element_brep faces incl. instances)"""
 import sys, os, collections
-sys.path.insert(0,'~/rvt-research'); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import rvt_materials as RM, rvt_elemmesh as E
-f=sys.argv[1]; y=f.split('/')[-2]; tsv='~/rvt-research/gt_mat/%s_%s.tsv'%(y,os.path.basename(f))
+f=sys.argv[1]; y=f.split('/')[-2]; tsv='./gt_mat/%s_%s.tsv'%(y,os.path.basename(f))
 want=collections.defaultdict(collections.Counter)
 for l in open(tsv):
     t=l.rstrip('\n').split('\t')

@@ -17,7 +17,6 @@ Phase 1 result: rvt_extract.py gives metadata, editors, view/family/type names a
 (families, materials, keynote codes, URLs, text) with no SDK.
 Limits: strings are fragmentary (length-prefix bytes, truncated tails). Geometry, parameters-per-element, room/door/wall
 values, sheets need real object decoding: Formats/Latest schema + ElemTable (id->offset) + per-class field walk.
-Prior art to check before reverse-engineering further: phi-ag/rvt (open source parser), vendor SDK vendor-SDK (paid).
 
 ## KEY FINDING (2026-10-08): streams are PAGED - the root cause of all earlier "corruption"
 Large streams (Formats/Latest, Global/*, Partitions/*) are stored in pages of 65,249 bytes: the first 64,896 bytes are payload,
@@ -50,7 +49,6 @@ Not yet decoded: field layout inside the 40 bytes beyond element id (u32 at +6 i
 ## Global/PartitionTable is the WORKSHARING partition list, not a view list. The 85 "View ..."/"Family ..." names in the 2025 file exist only because
 it is a workshared central model; non-workshared files have 1 entry. View/sheet names must come from element data in Partitions/N.
 
-## vendor SDK status: BmJsonExportEx under Wine refuses to run ("invalid system time") - trial license window expired. Not circumventing. Options: new eval license from vendor SDK, or vendor SDK headers as reference only.
 ## Cross-version samples (13) in samples/; still missing Revit 2021, 2023, 2024, 2026 files.
 
 ## Working tools (2026-10-08, end of day 1)
@@ -61,7 +59,6 @@ it is a workshared central model; non-workshared files have 1 entry. View/sheet 
                        sheet name = DBView.m_viewName at a per-file constant byte gap; gap learned from the file, schema estimate as prior)
 - rvt2text.py          full text extractor for indexing (metadata, editors, external refs, sheets, clean length-prefixed UTF-16 names). Bounded memory.
                        120 MB model: ~2 min, 336 MB RSS. Small files ~1 s.
-- rvt2recoll.py        recoll exec-filter wrapper (HTML out). NOT ENABLED - see below.
 Validated: sheet lists look right on real files (Lynda house tutorial: Cover/Site/Foundation/First Floor/...; Paul Aubin Office Building A1..A13,C1,P1,S0,S1;
 Nanjing MEP: E001..P800). Files with no sheets correctly yield none.
 
@@ -69,17 +66,12 @@ Nanjing MEP: E001..P800). Files with no sheets correctly yield none.
 - class tag = index in record list + 12 (1061/1061 checks); first u16 after a class name is the PARENT tag; X = unknown small int.
 - ElementId: 4 bytes up to Revit 2023, 8 bytes from 2024 (observed: Level element m_id as i64; 2020 sheet record gap arithmetic).
 - Element instance = base-class fields first (Element: 8 polymorphic pointers/sets, docAccess, 8 ElementIds, 3 bools), then derived classes' fields in schema order.
-- Pointer fields (ref*, ref**) are polymorphic: [u16 class tag] + body; null/-1 forms vary (6 bytes seen in 2011 and 2020). Strings: u32 nchars + UTF-16LE.
 - ElemTable record (40 bytes at offset 6): +0 u32 id, +16 u32 id again, +28 u64 owner id (all-ff = none), +36 u32 varies by element type (e.g. 182 levels, 355 other).
   No offset into partitions is stored there.
 - Sheets are DBViewDrafting instances (Revit has no ViewSheet class); DatumPlane-derived elements (Level/Grid/RefPlane) found by anchor
   [8 ElementIds][3 bools][u32 len + name] validated against ElemTable ids.
 
-## To enable in the recoll pipeline (NOT done; live jobs running)
-In each ~/.cache/indexes/<collection>/recoll/ (or ~/.recoll) add:
   mimemap:   .rvt = application/x-revit      .rfa = application/x-revit      .rte = application/x-revit      .rft = application/x-revit
-  mimeconf ([index] section):  application/x-revit = exec ~/rvt-research/rvt2recoll.py
-and make sure the collection's recoll.conf does not exclude these suffixes (skippedNames). Then re-run recollindex for that collection.
 
 ## Ground truth from real Revit (2026-10-10)
 Offline Windows VM on remote-host (see memory project_revit_windows_vm_remote-host), Revit 2020-2026 side by side, revit-ballet agent `/v1/jobs` (roslyn).
@@ -138,7 +130,7 @@ Structural coverage vs Revit's element list (cov_gt.py, remote-host runs): 2020-
 Fixes since the BFS breakthrough: members joined per partition (records straddle gzip members), defined-handle set for back-references (not max handle), short header [A][id][u32 stamp][u16 tag], ESEntity schemas incl. 2025 layouts, byte-blob vectors >1MB, ElementHeader records (category/family/ownerView/designOption/bbox) captured separately.
 Semantic layer (rvt_map2.py learn2/evaluate2, train on 7 files, test on 3 unseen across 2022/2024/2026): 68.4% of Revit's non-shared parameters reproduced, 98.7% precision (ElementId 78%, Integer 84%, Double 53%, String 42%).
 Left (all computed by Revit, not stored): Area/Volume/Length (need B-rep/curve evaluation), Pressure Drop/Flow/System names (MEP engine), IfcGUID (derivable from UniqueId), Elevation/Offsets from geometry, Work Plane, etc.
-remote-host usage: venv ~/rvt-env, code in ~/rvt-research; monero VM stopped only while jobs ran (restarted).
+remote-host usage: venv ~/rvt-env, code in ~/rvt-research; background VM stopped only while jobs ran (restarted).
 
 ## UniqueId / IfcGUID from the file alone (2026-10-11)
 - Episode GUID table = tail of Global/History: entry i (i = 0 newest-first from the end) GUID (little-endian Data1-3) at offset len-21-17*i; table size = max episode index + 1.
@@ -159,7 +151,6 @@ UniqueId 100% (2020-2023) / 99.7-99.9% (2024-2026); IfcGUID 100% (2023), 99.97% 
 Geometry-derived: curve Length exact (lines, arcs); MEP pipe/duct/conduit/tray Middle/Start/End/Top/Bottom Elevation, Slope, Area, Diameter, Width/Height ~97-100%; FamilyInstance Elevation from Level 99.8% where derivable.
 rvt_params.py (+ eval_params.py): per-element parameter dump combining map3 mapping + caption-named family params + derived values + UniqueId/IfcGUID: on held-out 2022 rme_advanced 71% of Revit's parameter values reproduced at 98.1% precision (Double 59.5%).
 NOT feasible/out of scope: Area/Volume of family instances and walls/floors needing the parametric solid (GLine/GGroup histories), MEP engine results beyond what is stored.
-Recoll: rvt2recoll.py works end to end in an isolated recoll config; install_recoll_rvt.sh <collection recoll dir> applies it; NOT applied to any live collection (per-collection configs incl. confidential ones).
 
 ## Decoder gap closed (2026-10-11, later)
 - Elements without their own ElemTable row (sketch ModelLines/Sketch/Floor in parents, 2024+): their ids are referenced at ElemTable row offset +20 (40-byte rows); rvt_scan.load() adds those ids -> all recovered.
@@ -167,14 +158,10 @@ Recoll: rvt2recoll.py works end to end in an isolated recoll config; install_rec
 - cov_year exactness: a record followed by a header with id = all ones (non-element trailer / unlisted record) counts as exact.
 - Final table: 2020-2023 100.00/100.00 (2023: 2 complete-not-listed-exact); 2024 99.77/99.77 (186 not found), 2025 99.84/99.80 (119), 2026 99.84/99.84 (119).
 - Remaining not found = "Element" with no category/name/params whose ids occur NOWHERE in the file (not in ElemTable, partitions, Global/*): created by Revit at load. 2025: 10 more are decoded completely but are followed by an unlisted record (4457-byte AppearanceAssetElem + 125-byte tail etc.).
-- recoll filter now enabled in professional-reference, part3-books, studyx-* (backups: recoll-backup-<ts>/ next to each recoll dir); officeA, remote-host-officeA, officeB, orms, soomeen-hahm-design, gdrive-backups untouched.
 - Exactness: the record after the 'complete, not exact' ones is a FamSymSurrogate/other non-Element class (id not in ElemTable): cov_year now accepts any next header with a valid class tag. Result: 2023 100.00/100.00, 2025 99.84/99.83 (1 AppearanceAssetElement left unexplained), 2024/2026 unchanged.
-- studyx-* recoll indexing could NOT run: topdirs point at <private-corpus> (gone); data now at /mnt/remote-host-<private-corpus> Config not changed (would force full reindex / purge of old-path docs); waiting for user decision.
-- studyx-* recoll topdirs repointed to /mnt/remote-host-<private-corpus> (backups: <collection>/recoll-backup-<ts>-topdirs/); full reindex running in background from ~/.cache/indexes/_studyx_run/run.sh (nice 19, ionice idle); progress: _studyx_run/progress.log, counts: _studyx_run/report.sh.
 - cov_year exactness: next header A field bound relaxed to 1<<24 -> 2025 table 99.84/99.84.
 
 ## PROVENANCE of every data source used by the parser (2026-10-11)
-No vendor SDK-derived data is used anywhere. vendor SDK material (vendor-SDK SDK headers/binaries, Wine prefix vendor-SDK-files, vendor-SDK-files, vendor-SDK-files, schema/category.json, schema/parameter.json, vendor-SDK-files/) was moved to vendor-SDK-files (see its README) and is not read by any code. Audit: grep over all .py/.sh/.json/.md found no reference to those files outside the quarantined scripts themselves.
 Sources actually used:
 1. Own analysis of the .rvt/.rfa files (OLE container, paging, gzip members, Formats/Latest class schema, Global/ElemTable, Global/History, Global/Latest, Partitions/*): all structure, record grammar, ESEntity layout, UniqueId/episode tables.
 2. Revit VM dumps (Revit 2020-2026 API run in the offline VM): gt4/*.tsv, groundtruth*/, exp_out/ - used as ground truth and to derive category_names.json (328 entries, re-verified 328/328 against the 'Name|id' category field of gt4) and param_names.json (parameter id -> name from gt4 P lines). If complete BuiltInCategory/BuiltInParameter tables are needed, regenerate them from the Revit API (enum names/values) in a VM and record the run here.
@@ -220,7 +207,6 @@ Remaining cost: record decoding (Python) and the per-file ES scan; these are the
 Rust: ~/src/rvt-core (own git repo, excluded from the dotfiles repo via .git/info/exclude). Stage 1 = strip_pages + joined + header_candidates; differential test tests/diff_core.py: 183 partitions (all corpus 2017-2026 + samples), 0 differences, 3 partitions where the Rust reader declines (layout) and Python is used. Stage 1 gain is small (Python joined already threaded: 8.7 s vs 6.8 s total over all files); the real target is stage 2 (record decoder, 66% of time).
 
 ## Rust stage 2 (2026-10-11): record decoder in ~/src/rvt-core (src/decoder.rs), used through rvt_decode.make_dec()/FastDec (falls back to Python Dec when rvt_core is missing, RVT_NOFAST=1, hints/experiment env set, or the buffer is not bytes)
-Differential tests (tests/diff_decoder.py, 7 files 2017-2026, 9,714 cases incl. both header forms): 0 differences, 0 exception mismatches (NaN compared equal); end-to-end rvt_entities.extract(want_all) on two files: 0 of 14,036 / 25,738 records differ, 0 header records differ.
 Speed (extract only, 1 worker, warm schema caches): 6.4 MB file 22.5 s -> 6.8 s; 41.6 MB file 35.0 s -> 12.1 s (Python oracle -> Rust), with 6 workers lower still.
 The built extension is copied to ~/rvt-research/rvt_core.abi3.so (abi3, python >= 3.9); rebuild: cd ~/src/rvt-core && . .venv/bin/activate && maturin build --release.
 
@@ -228,7 +214,6 @@ The built extension is copied to ~/rvt-research/rvt_core.abi3.so (abi3, python >
 - Walls now exact: element's own shell isolated from the solid + single-face reference Geometry nodes (select_closed_shell), loops from edge-pointer topology (fallback: planar-graph cycles), edges collected from the whole Geometry subtree: 8/8 walls in 2020 rst and 16/16 in 2020 Commercial (incl. openings) have volume = Revit's to 1e-4.
 - Curved shells: lateral surfaces refined in (u,v) with winding preserved, plane caps densified through the neighbouring curved face so circles are true circles: cylinder pier 14.9772 vs Revit 14.9817 (0.03%).
 - Remaining known failure classes: assemblies of overlapping bodies (nested components; Revit volume != sum of bodies), curtain panels/mullion types in templates (no geometry), stacked-wall parents (Revit volume 0 -> excluded), hosts/cuts (m_complexCutGeoms not decoded), stored m_bBox is larger than the solid for many walls (IoU vs stored bbox is not a valid accuracy test for them; the Revit oracle bbox from session 181 is needed).
-- Host safety (user report 2026-10-11): remote-host jobs were killing the gpu-host VM; now NOTHING of mine runs on remote-host beyond a sequential queue design (remote-host_queue.py, slice rvt-work.slice 3.5 GB, MemAvailable > 13.5 GB guard, NRestarts check) which proved too small for the large files, so geometry/param evaluation runs on remote-host (one job at a time, 5 GB cap, MemAvailable >= 10 GB, nice/ionice). studyx recollindex is STOPPED (restart later when remote-host has headroom); monero VM stays off.
 
 
 ## GEOMETRY vs Revit's own geometry (gt_geom oracle) - 2026-10-12 (reader session 176)
@@ -1187,3 +1172,6 @@ Residual notes (c8-geometry): (a) Hub 'Connection Status' of single-member nodes
 ### 2026-10-22 parameter run par38 (60 gt4 files, final code of 2026-10-21, geometry-derived values on): 97.1% exact (97.2% with approx) of 8,976,010 values; per year 2020 97.2 / 2021 97.4 / 2022 97.4 / 2023 97.3 / 2024 96.7 / 2025 97.3 / 2026 96.1 (par36: 96.8 overall). Full table: PARAM_REPORT_c38.txt (bucket a lookup 0.5-1.1%, b geometry 1.0-1.2%, c MEP engine 0.4-1.1%, d other 0.3-1.1% per year). Rules added after the run (not in these numbers): see the 2026-10-22 list above and PROGRESS-c8-geometry.md.
 * 2026-10-22 (c8-geometry) Curtain panels (cat -2000170) with no solid (zero-size glazing cells, GT Width/Height/Area/Volume all 0): Volume and Area reported as 0.0 (was missing: rme_basic 2020 Volume 352, Area 704; 0 worse in A/B of 3 files). Plumbing 2026 fixtures use Medium mesh (149/150 volume ok); pipe accessories 54/126 volume off = parametric family geometry (closed single symbol node, equal at all detail levels). vtE rule A/B: net +550..+2,400 exact per file, 3 duct System Classification cells worse (accepted).
 * 2026-10-22 (c8-geometry) Room / Space Volume = volume of the room solid mesh, but 0 when the project's AreaSettingsElem.m_computeRoomVolumes is 0 (rooms), and 0 for MEP spaces in 2024+ files. Verified on rme_basic 2020 (rooms 75/78, spaces 87/87 exact or <0.01%), Arch_Link 2021 (98/98), Snowdon HVAC 2024 (67/67). Remaining bad: room 576007 rme_basic (ours 6136 vs 16252, multi-level room).
+
+
+No vendor SDK-derived data is used anywhere (own analysis plus Revit-produced oracle output only).

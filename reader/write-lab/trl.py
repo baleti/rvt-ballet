@@ -1,5 +1,5 @@
 import sys, olefile
-sys.path.insert(0,'~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from rvtfmt import *
 f=sys.argv[1]
 o=olefile.OleFileIO(f)

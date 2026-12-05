@@ -1,5 +1,5 @@
 import sys,glob,os,re,collections,json,time
-sys.path.insert(0,'~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_fail as F
 p=sys.argv[1]; t=time.time()
 try:

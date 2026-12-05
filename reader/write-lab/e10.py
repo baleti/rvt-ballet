@@ -1,5 +1,5 @@
 """add ONE FillPatternElement (clone of S) to a 2024 .rte written by Revit (ds0), generating every piece myself (no donor bytes)"""
-import sys,struct,os,zlib; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,os,zlib; sys.path.insert(0,'./write-lab')
 os.environ['RVT_GEOM']='1'
 import wledit,wlrec,rvtw,cfb,wlpart
 base,dst=sys.argv[1:3]; S=int(os.environ.get('SRC','281158')); NAME=os.environ.get('NAME','WL pattern')

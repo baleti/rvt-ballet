@@ -1,4 +1,4 @@
-import sys,struct,difflib; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,difflib; sys.path.insert(0,'./write-lab')
 import rvtgen
 a=rvtgen.Gen(sys.argv[1]); b=rvtgen.Gen(sys.argv[2])
 def show(v): s=repr(v); return s if len(s)<110 else s[:110]+'..'

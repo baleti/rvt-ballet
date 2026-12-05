@@ -1,5 +1,5 @@
 import sys, os, collections, json
-sys.path.insert(0, '~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_params as RP, rvt_map2 as M, eval_gt as G
 rvt, tsv = sys.argv[1:3]
 p = RP.params(rvt); E, P = G.load_gt(tsv)

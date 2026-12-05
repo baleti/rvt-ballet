@@ -1,4 +1,4 @@
-import sys,re,os; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,re,os; sys.path.insert(0,'./write-lab')
 os.environ['PART']=sys.argv[2]
 import rvtgen_e as R
 g=R.Gen(sys.argv[1])

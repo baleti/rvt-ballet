@@ -1,4 +1,4 @@
-import sys,struct,os,zlib; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,os,zlib; sys.path.insert(0,'./write-lab')
 os.environ['RVT_GEOM']='1'
 import wledit,wlrec,rvtw,cfb,wlpart
 base,donor,dst=sys.argv[1:4]; MODE=os.environ.get('MODE','graft'); S=281158; N=301553

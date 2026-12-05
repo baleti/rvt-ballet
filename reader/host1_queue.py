@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Single sequential job queue for remote-host (shares the box with the user's 17 GB gpu-host VM): one job at a time, all inside rvt-work.slice (MemoryMax 3.5G, no swap),
+"""Single sequential job queue for remote-host (shares the box with the user's 17 GB remote-vm VM): one job at a time, all inside rvt-work.slice (MemoryMax 3.5G, no swap),
 each job waits until MemAvailable > 10 GB + its cap, nice/ionice. Tasks are (name, command) in the order of the user's priorities."""
 import os, sys, glob, time, subprocess
-HOME = '~/rvt-research'; os.chdir(HOME)
+HOME = '.'; os.chdir(HOME)
 os.environ['XDG_RUNTIME_DIR'] = '/run/user/%d' % os.getuid()
 CAP_G = 3.5
 def avail_gb():
     for ln in open('/proc/meminfo'):
         if ln.startswith('MemAvailable'): return int(ln.split()[1]) / 1048576
 def restarts():
-    r = subprocess.run(['systemctl', '--user', 'show', 'qemu-gpu-host', '-p', 'NRestarts'], capture_output=True, text=True).stdout.strip()
+    r = subprocess.run(['systemctl', '--user', 'show', 'qemu-remote-vm', '-p', 'NRestarts'], capture_output=True, text=True).stdout.strip()
     return r
 BASE = restarts()
 def run(name, cmd, env=None):
     while avail_gb() < 10 + CAP_G:
         time.sleep(30)
     if restarts() != BASE:
-        print('qemu-gpu-host restart counter changed (%s -> %s): stopping queue' % (BASE, restarts()), flush=True); sys.exit(3)
+        print('qemu-remote-vm restart counter changed (%s -> %s): stopping queue' % (BASE, restarts()), flush=True); sys.exit(3)
     e = dict(os.environ); e.update(env or {})
     full = ['systemd-run', '--user', '--scope', '-q', '--slice=rvt-work.slice', '-p', 'MemoryMax=%dM' % int(CAP_G * 1024), '-p', 'MemorySwapMax=0', 'nice', '-n', '12', 'ionice', '-c3'] + cmd
     t = time.time(); r = subprocess.run(full, env=e, capture_output=True, text=True, timeout=7200)

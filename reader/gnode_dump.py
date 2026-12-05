@@ -1,5 +1,5 @@
 import sys,os
-sys.path.insert(0,'~/rvt-research'); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import rvt_entities as E
 rvt,cl,eid=sys.argv[1],sys.argv[2],int(sys.argv[3]); key=sys.argv[4] if len(sys.argv)>4 else 'm_pretaggingGNodes'; maxd=int(sys.argv[5]) if len(sys.argv)>5 else 9
 x=E.extract(rvt,extra=(cl,),only_ids={eid}); r=list(x['recs'].values())[0]; f=r['fields']

@@ -1,4 +1,4 @@
-import sys,struct,os,zlib; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,os,zlib; sys.path.insert(0,'./write-lab')
 os.environ['RVT_GEOM']='1'
 import wledit,wlrec,rvtw,cfb
 src,dst,srcid=sys.argv[1],sys.argv[2],int(sys.argv[3]); which=sys.argv[4].split(',')   # which globals to take from donor: History,DocumentIncrementTable,Latest

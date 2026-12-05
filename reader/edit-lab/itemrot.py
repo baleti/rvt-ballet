@@ -1,5 +1,5 @@
 """compare the BRep vertex block of original vs Revit-rotated item (offline): list doubles triples at the BRep stride and their rotated images"""
-import sys,struct,math; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,math; sys.path.insert(0,'./write-lab')
 import rvtgen
 a=rvtgen.Gen(sys.argv[1]).template(606069)['item']; b=rvtgen.Gen(sys.argv[2]).template(606069)['item']
 def tr(x,o): return [round(v,4) for v in struct.unpack_from('<3d',x,o)]

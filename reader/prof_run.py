@@ -1,5 +1,5 @@
 import sys,cProfile,pstats,io,time
-sys.path.insert(0,'~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt2text
 f=sys.argv[1]; pr=cProfile.Profile(); t=time.time()
 pr.runcall(rvt2text.run,f,30000)

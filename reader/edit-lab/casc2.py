@@ -1,4 +1,4 @@
-import sys,os,collections; sys.path.insert(0,'~/rvt-research/edit-lab'); os.environ['PART']=sys.argv[2]
+import sys,os,collections; sys.path.insert(0,'./edit-lab'); os.environ['PART']=sys.argv[2]
 import rvtedit
 ed=rvtedit.Edit(sys.argv[1]); d=ed.dependents(int(sys.argv[3]))
 c=collections.Counter(); ex={}

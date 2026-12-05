@@ -1,5 +1,5 @@
 import sys,zlib,olefile,struct,os,collections
-sys.path.insert(0,"~/rvt-research"); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import rvt2text as T, rvt_scan as S, rvt_decode as D
 try: sys.path.append(os.path.expanduser('~/src/rvt-core/python')); import rvt_fast as _F
 except Exception: _F = None

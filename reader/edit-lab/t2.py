@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys; sys.path.insert(0,'./write-lab')
 import rvtgen
 src,dst=sys.argv[1:3]; ops=sys.argv[3:]
 g=rvtgen.Gen(src)

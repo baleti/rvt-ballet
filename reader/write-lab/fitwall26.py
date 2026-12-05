@@ -1,4 +1,4 @@
-import sys,os,struct,math,json; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,os,struct,math,json; sys.path.insert(0,'./write-lab')
 import numpy as np, rvtgen
 rows=[l.split() for l in open('files/kwalls60_26.txt') if l.strip()]
 ws=[(int(r[1]),int(r[2]),float(r[3]),float(r[4]),float(r[5]),float(r[6]),float(r[7]),float(r[8])) for r in rows]   # id,level,x0,y0,x1,y1,h,z0

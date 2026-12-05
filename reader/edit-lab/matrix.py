@@ -1,7 +1,7 @@
 """matrix.py YEAR FILE [FILE...] : per corpus file copy+move one FamilyInstance (+ string-free), oracle readback with audit; appends a row to matrix.tsv
 usage: python3 matrix.py 2024 corpus/2024/42_...rvt ..."""
 import sys,os,subprocess,re,json
-HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE); sys.path.insert(0,'~/rvt-research/write-lab')
+HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE); sys.path.insert(0,'./write-lab')
 import wledit,oracle
 year=int(sys.argv[1])
 def pick(path):

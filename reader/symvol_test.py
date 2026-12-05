@@ -1,7 +1,7 @@
 import resource
 def rss(t): print(t,resource.getrusage(resource.RUSAGE_SELF).ru_maxrss//1024,'MB',flush=True)
 import sys,os,pickle,collections,math
-sys.path.insert(0,"~/rvt-research"); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import g103_get as GG, rvt_mesh as M, rvt_brep as B, rvt_occ_brep as OB, rvt_xcache, eval_gt as G, rvt_famparams as F
 f=sys.argv[1]; tsv=sys.argv[2]; res=pickle.load(open(sys.argv[3],'rb')); maxn=int(sys.argv[4]) if len(sys.argv)>4 else 300
 import rvt_entities as E_

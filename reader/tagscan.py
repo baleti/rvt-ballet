@@ -1,5 +1,5 @@
 import sys,os,struct,collections
-sys.path.insert(0,'~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import numpy as np, olefile, rvt_scan as S, rvt2text as T
 f=sys.argv[1]; pn=sys.argv[2]; kws=sys.argv[3:]
 o,cls,ids=S.load(f); names={i+12:c['name'] for i,c in enumerate(cls)}

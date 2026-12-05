@@ -1,9 +1,9 @@
 """Class-level regression tests on corpus/2020/18_rst_basic_sample_project.rvt: closed-shell volumes must equal Revit's Volume (gt4) for walls and floors,
 every Geometry-bearing FamilyInstance must give a mesh with bbox IoU >= 0.5 against the stored bbox. Run with the occ-env python (needs mapbox_earcut)."""
 import sys, os
-sys.path.insert(0, '~/rvt-research'); os.environ['RVT_GEOM'] = '1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM'] = '1'
 import numpy as np, rvt_elemmesh as EM, rvt_mesh as M, eval_gt as G
-F = '~/rvt-research/corpus/2020/18_rst_basic_sample_project.rvt'; T = '~/rvt-research/gt4/2020_18_rst_basic_sample_project.rvt.tsv'
+F = './corpus/2020/18_rst_basic_sample_project.rvt'; T = './gt4/2020_18_rst_basic_sample_project.rvt.tsv'
 doc = EM.Doc(F); E, P = G.load_gt(T)
 def gtvol(e): return [float(v) for b, nm, stg, v in P[e] if nm == 'Volume' and stg == 'Double' and v != ''][0]
 def vol(e):

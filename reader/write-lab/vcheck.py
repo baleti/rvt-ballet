@@ -4,7 +4,7 @@ usage: vcheck.py FILE [--seed SEEDFILE] [--manifest JSON]   exit 0 = all invaria
 checks: page ECC (every page of every ECC stream), gzip CRC32/ISIZE of every member, partition frames (own/next size, X1 vs walked A fields, X2), member raw <= 131088,
  header chain + record chain walk to the end of the first section, A/L consistency, Adler32 stamp of every record, header ids == ElemTable ids == count fields, ids unique/ascending,
  next-id counter >= max id, unchanged seed streams (History/IncrementTable/Basic/Contents/ProjectInfo byte-equal unless generator changes them), seed records preserved in order, new ids == manifest ids."""
-import sys,os,struct,zlib,json,argparse,hashlib; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,os,struct,zlib,json,argparse,hashlib; sys.path.insert(0,'./write-lab')
 import numpy as np, cfb, rvtw, ecc, wlpart
 errs=[]; warns=[]
 def E(m): errs.append(m)

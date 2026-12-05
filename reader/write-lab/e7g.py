@@ -1,4 +1,4 @@
-import sys,struct,os; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,os; sys.path.insert(0,'./write-lab')
 os.environ['RVT_GEOM']='1'
 import wledit,wlrec
 src,dst,srcid=sys.argv[1],sys.argv[2],int(sys.argv[3])      # srcid: existing element whose ElemTable row is copied and after whose record we insert

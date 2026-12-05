@@ -3,14 +3,14 @@ BOX-ONLY (no saved graphics / empty mesh / IoU<0.5)."""
 import json,glob,os,collections,sys,statistics
 rows=collections.defaultdict(list)
 _best={}
-for f in glob.glob('~/rvt-research/fidfull*/*.jsonl'):
+for f in glob.glob('./fidfull*/*.jsonl'):
     b=os.path.basename(f)
     if b not in _best or os.path.getmtime(f)>os.path.getmtime(_best[b]): _best[b]=f
 kinds_cache = {}
 def kinds(b):
     if b not in kinds_cache:
         k = {}
-        for ln in open('~/rvt-research/gt4/' + b.replace('.jsonl', '.tsv'), encoding='utf-8'):
+        for ln in open('./gt4/' + b.replace('.jsonl', '.tsv'), encoding='utf-8'):
             if ln.startswith('E\t'):
                 q = ln.rstrip('\n').split('\t'); k[int(q[1])] = q[7] if len(q) > 7 else ''
         kinds_cache[b] = k
@@ -22,7 +22,7 @@ def xvol(b):
     model = b.split('_', 2)[2]
     if model not in _xv:
         d = {}
-        for g in sorted(glob.glob('~/rvt-research/gt4/*_' + model.replace('.jsonl', '.tsv'))):
+        for g in sorted(glob.glob('./gt4/*_' + model.replace('.jsonl', '.tsv'))):
             for ln in open(g, encoding='utf-8'):
                 if ln.startswith('P\t') and '\tVolume\tDouble\t' in ln:
                     q = ln.rstrip('\n').split('\t')
@@ -36,7 +36,7 @@ def oracle(b):
     k = b[:7]
     if k not in _or:
         d = {}
-        g = '~/rvt-research/gtg_r9/%s.jsonl' % k
+        g = './gtg_r9/%s.jsonl' % k
         if os.path.exists(g):
             for ln in open(g):
                 q = json.loads(ln); rv, mv = q.get('rvol'), q.get('mvol')

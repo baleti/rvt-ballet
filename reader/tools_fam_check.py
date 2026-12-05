@@ -1,4 +1,4 @@
-import sys, glob, os, re, collections; sys.path.insert(0,'~/rvt-research')
+import sys, glob, os, re, collections; sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_elemmesh as EM, rvt_mesh as M
 for g in sorted(glob.glob('gt_geom/*_fam_*.tsv')):
     f='rosetta/'+os.path.basename(g)[:-4]+'.rte'; d=EM.Doc(f)

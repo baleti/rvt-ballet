@@ -1,5 +1,5 @@
 import sys,zlib,olefile
-sys.path.insert(0,"~/rvt-research")
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt2text as T
 f,pn=sys.argv[1],sys.argv[2]
 o=olefile.OleFileIO(f); st=o.openstream(pn).read(); data=T.strip_pages(st)

@@ -1,4 +1,4 @@
-import sys,struct,os; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,os; sys.path.insert(0,'./write-lab')
 import wledit
 src,dst,eid,z=sys.argv[1],sys.argv[2],int(sys.argv[3]),float(sys.argv[4])
 e=wledit.Editor(src); pn,i,r,log,q=e.trace(eid); b=e.m.parts[pn]['joined']

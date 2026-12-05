@@ -1,5 +1,5 @@
 import sys, os, pickle
-sys.path.insert(0, '~/rvt-research'); os.environ['RVT_GEOM'] = '1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM'] = '1'
 import rvt_entities as E, rvt_expr as X, eval_gt as G, rvt_famparams as F
 rvt, tsv, out = sys.argv[1:4]
 x = E.extract(rvt, want_all=True); Egt, P = G.load_gt(tsv)

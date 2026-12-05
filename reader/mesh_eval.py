@@ -1,5 +1,5 @@
 import sys,os,pickle,collections
-sys.path.insert(0,"~/rvt-research"); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import numpy as np, rvt_elemmesh as EM, rvt_mesh as M, rvt_entities as E_, eval_gt as G
 f,tsv,pk,maxn=sys.argv[1],sys.argv[2],sys.argv[3],int(sys.argv[4]); only=sys.argv[5].split(',') if len(sys.argv)>5 else None
 doc=EM.Doc(f,pk); Egt,P=G.load_gt(tsv)

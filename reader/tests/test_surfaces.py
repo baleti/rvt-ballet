@@ -1,6 +1,6 @@
 """Regression tests for the surface/curve evaluators (formulas fitted exactly against Revit edges: cylinder, cone, ruled, revolution)."""
 import sys, math
-sys.path.insert(0, '~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import numpy as np, rvt_mesh as M, rvt_curves as C
 
 def close(a, b, tol=1e-9): return np.linalg.norm(np.asarray(a) - np.asarray(b)) < tol

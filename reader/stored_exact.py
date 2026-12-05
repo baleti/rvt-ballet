@@ -1,5 +1,5 @@
 import sys, json, collections, math
-sys.path.insert(0, '~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_cache, eval_gt as G, rvt_map2 as M
 pairs = json.load(open('train_pairs.json'))
 tot = collections.Counter(); bad = collections.Counter(); ex = {}

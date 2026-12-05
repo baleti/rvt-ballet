@@ -1,4 +1,4 @@
-import sys,struct; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct; sys.path.insert(0,'./write-lab')
 import rvtgen
 ga=rvtgen.Gen(sys.argv[1]); gb=rvtgen.Gen(sys.argv[3]); A=ga.template(int(sys.argv[2])); B=gb.template(int(sys.argv[4]))
 for key,lk in (('hdr','hlog'),('rec','log')):

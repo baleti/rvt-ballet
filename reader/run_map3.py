@@ -1,5 +1,5 @@
 import sys, json
-sys.path.insert(0, '~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_map2 as M
 pairs = json.load(open('train_pairs.json'))
 tr = [pairs[i] for i in (0, 1, 2, 3, 5, 7, 8)]; te = [pairs[i] for i in (4, 6, 9)]

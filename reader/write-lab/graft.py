@@ -1,5 +1,5 @@
 """bisect helper: base (Revit-saved) + donor's (Revit-saved base+1 element) records and, selectively, donor's Global streams / plain streams"""
-import sys,struct,os,zlib; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,os,zlib; sys.path.insert(0,'./write-lab')
 import rvtgen,cfb,rvtw
 base,donor,dst,nid=sys.argv[1],sys.argv[2],sys.argv[3],int(sys.argv[4]); take=sys.argv[5].split(',') if len(sys.argv)>5 else []
 d=rvtgen.Gen(donor); T=d.template(nid)

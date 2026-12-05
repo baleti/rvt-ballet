@@ -1,5 +1,5 @@
 import sys,os
-sys.path.insert(0,"~/rvt-research"); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import numpy as np, g103_get as GG
 f=sys.argv[1]; res=GG.cached_index(f); o,dec=GG.load_dec(f)
 cand=sorted((r['size'],i) for i,r in res.items() if r['bodies'].get('HermiteSurf'))

@@ -1,5 +1,5 @@
 import sys, os, math, json, collections
-sys.path.insert(0, '~/rvt-research'); os.environ['RVT_GEOM'] = '1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM'] = '1'
 import rvt_geometry as GG, rvt_solids as So, eval_gt as G
 from OCP.gp import gp_Pnt, gp_Vec
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox

@@ -12,7 +12,7 @@ READ FIRST: EDITING.md (ops, rules), PROGRESS.md (pass matrix + oracle queue), N
 - UNVERIFIED after refactor: move now edits the record via _rec_edit (re-run regress.sh / t6 move on VM).
 ## Blockers at handover
 - remote-host has NO VMs (oracle unavailable) since the reboot; user must restore (QXL VMs).
-- remote-host h1run gate (11 GB) closed by the monero VM (known, user informed); do not touch VMs or the gate.
+- remote-host h1run gate (11 GB) closed by the background VM (known, user informed); do not touch VMs or the gate.
 - A background chain builds.sh may still be waiting (remote-host builds: work/mp56.rvt, work/t40.rvt, work/fac3*.rvt); restart with `bash builds.sh &` if gone. Queue noted in ~/demo-state/H1-QUEUE.md.
 ## Next steps (priority)
 1. When VMs return: run the oracle queue in PROGRESS.md (items 1-7): multi-partition end-to-end (nextbatch6.sh run()), rotation BREP=2 (rb_rotg.cs, rb_sol.cs; target volume 46.333, x -71.366..-68.634), Facades 2024 copy skip variants (rb_f.cs), HVAC Mark edit, hosted copy (cp:589763), regress.sh after the _rec_edit refactor, matrix.py reruns (54/56/58/59 2026; 44/45/47 2024).

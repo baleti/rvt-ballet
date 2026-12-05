@@ -1,7 +1,7 @@
 import sys,glob,struct,json
-sys.path.insert(0,'~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_decode as D, rvt_scan as S, rvt2text as T
-p=glob.glob('~/rvt-research/samples/2015_1_*.rvt')[0]
+p=glob.glob('./samples/2015_1_*.rvt')[0]
 o,cls,ids=S.load(p); sch=D.Schema(cls); dec=D.Dec(sch)
 tag_room=sch.by['RoomElem']+12
 for pn in [x for x in ['/'.join(e) for e in o.listdir(streams=True)] if x.startswith('Partitions/')]:

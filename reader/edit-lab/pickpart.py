@@ -1,4 +1,4 @@
-import sys,os; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,os; sys.path.insert(0,'./write-lab')
 import wledit
 e=wledit.Editor(sys.argv[1]); part=sys.argv[2]; ids=sorted(e.m.ids)[::-1]; out=[]
 for i in ids[:int(sys.argv[3])]:

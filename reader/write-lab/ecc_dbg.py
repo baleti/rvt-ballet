@@ -1,5 +1,5 @@
 import sys,glob,collections
-sys.path.insert(0,'~/rvt-research/write-lab'); sys.path.insert(0,'~/rvt-research')
+sys.path.insert(0,'./write-lab'); sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import cfb, ecc, numpy as np
 from rvtfmt import *
 ecc.POLY[8]=0b100011101   # x^8+x^4+x^3+x^2+1 (primitive)

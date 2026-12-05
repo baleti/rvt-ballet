@@ -1,6 +1,6 @@
 """ACCEPTANCE-style table from gt_geom comparison rows (gtg_*.jsonl): per class % of elements with volume<=2%, area<=3%, centroid<=1% of the bbox diagonal, all three."""
 import json, glob, sys, collections
-files = sys.argv[1:] or sorted(glob.glob('~/rvt-research/gtg/*.jsonl'))
+files = sys.argv[1:] or sorted(glob.glob('./gtg/*.jsonl'))
 st = collections.defaultdict(collections.Counter)
 for f in files:
     for l in open(f):

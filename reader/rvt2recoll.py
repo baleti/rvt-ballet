@@ -24,21 +24,21 @@ try:
         for _ in range(60):                              # wait (up to ~15 min) for remote-host to have room
             if os.path.exists(HALT): sys.exit(1)
             try:
-                out = remote-host("grep MemAvailable /proc/meminfo; systemctl --user show qemu-gpu-host -p NRestarts")
+                out = remote-host("grep MemAvailable /proc/meminfo; systemctl --user show qemu-remote-vm -p NRestarts")
                 mem = int(out.split('MemAvailable:')[1].split()[0]) // 1024
                 nr = int(out.split('NRestarts=')[1].split()[0])
             except Exception:
                 time.sleep(15); continue
             if nr > BASE:
-                open(HALT, 'w').write('qemu-gpu-host NRestarts %d\n' % nr); sys.exit(1)
+                open(HALT, 'w').write('qemu-remote-vm NRestarts %d\n' % nr); sys.exit(1)
             if mem > 11264: ok = True; break
             time.sleep(15)
         if not ok: sys.exit(1)                           # failure, not an empty document: it is retried later
-        r = subprocess.run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', 'remote-host', 'systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 -p CPUQuota=200% nice -n 19 env PATH=~/rvt-env/bin:$PATH python3 ~/rvt-research/rvt_cache_get.py ' + "'" + hp.replace("'", "'\\''") + "'"], capture_output=True, timeout=1150)
+        r = subprocess.run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', 'remote-host', 'systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 -p CPUQuota=200% nice -n 19 env PATH=~/rvt-env/bin:$PATH python3 ./rvt_cache_get.py ' + "'" + hp.replace("'", "'\\''") + "'"], capture_output=True, timeout=1150)
         txt = r.stdout.decode('utf-8', 'replace')
         try:
-            if int(remote-host("systemctl --user show qemu-gpu-host -p NRestarts").split('=')[1]) > BASE:
-                open(HALT, 'w').write('qemu-gpu-host restarted\n')
+            if int(remote-host("systemctl --user show qemu-remote-vm -p NRestarts").split('=')[1]) > BASE:
+                open(HALT, 'w').write('qemu-remote-vm restarted\n')
         except Exception: pass
     else:
         txt = subprocess.run([sys.executable, '-I', os.path.join(here, 'rvt2text.py'), f], capture_output=True, timeout=1100).stdout.decode('utf-8', 'replace')

@@ -1,5 +1,5 @@
 import sys,os,itertools,math
-sys.path.insert(0,"~/rvt-research"); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import numpy as np, g103_get as GG
 f=sys.argv[1]; rank=int(sys.argv[2]) if len(sys.argv)>2 else 0
 res=GG.cached_index(f); o,dec=GG.load_dec(f)

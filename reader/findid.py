@@ -1,5 +1,5 @@
 import sys,struct,glob,olefile
-sys.path.insert(0,"~/rvt-research")
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt2text as T
 from rvtfmt import inflate_stream
 f=sys.argv[1]; ids=[int(a) for a in sys.argv[2].split(',')]

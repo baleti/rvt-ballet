@@ -1,6 +1,6 @@
 """Profile symbols (rosetta prof_* files): our outline (saved-graphics curves) vs Revit's per-type dimension parameters (TYPE rows: Height, Width, Thickness, Depth ...) and, for the family's current type, the PROFCURVE segments."""
 import sys, os, re, collections, numpy as np
-sys.path.insert(0, '~/rvt-research'); os.environ['RVT_GEOM'] = '1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM'] = '1'
 import rvt_elemmesh as EM
 DIMS = ('Height', 'Width', 'Thickness', 'Depth', 'Length', 'Flange Width', 'Overall Depth', 'Overall Width', 'Diameter')
 def bbox(curves):

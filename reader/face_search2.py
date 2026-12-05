@@ -1,5 +1,5 @@
 import sys, os, struct, itertools, math
-sys.path.insert(0, '~/rvt-research'); os.environ['RVT_GEOM'] = '1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM'] = '1'
 import rvt_scan as S, rvt_decode as D, rvt2text as T
 p='exp_out/e1.rvt'; o,cls,ids=S.load(p); sch=D.Schema(cls); W=4
 tags={c['name']:i+12 for i,c in enumerate(cls)}

@@ -1,4 +1,4 @@
-import sys,struct; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct; sys.path.insert(0,'./write-lab')
 import wledit
 e=wledit.Editor(sys.argv[1]); nid=int(sys.argv[2]); b=struct.pack('<Q',nid)
 for pn,p in e.m.parts.items():

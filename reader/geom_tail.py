@@ -1,5 +1,5 @@
 import sys,glob,struct,os
-sys.path.insert(0,'~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_scan as S, rvt_decode as D, rvt2text as T, rvt_inventory as I
 p=glob.glob(sys.argv[1])[0]; cname=sys.argv[2]; N=int(sys.argv[3]) if len(sys.argv)>3 else 4
 o,cls,ids=S.load(p); sch=D.Schema(cls); dec=D.Dec(sch,idsize=S.id_size(cls)); lt=sch.by[cname]+12; et=I.element_tags(cls)

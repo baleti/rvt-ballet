@@ -1,5 +1,5 @@
 import pickle,sys,time
-sys.path.insert(0,'~/rvt-research/write-lab')
+sys.path.insert(0,'./write-lab')
 from gf2 import *
 T=pickle.load(open('/tmp/claude-1000/trailers.pkl','rb'))
 full=[t for t in T if t[3][0]==0][:6]

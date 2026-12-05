@@ -1,11 +1,11 @@
 """Validate rvt_materials.py against the Revit oracle gt_mat/*.tsv (MAT / APP / APROP / FMAT / LAYER rows).  usage: gtg_mat.py corpus-file [more files]"""
 import sys, os, re, collections
-sys.path.insert(0, '~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_materials as RM, rvt_elemmesh as E
 def kv(t): return dict(x.split('=', 1) for x in t if '=' in x)
 tot = collections.Counter(); bad = collections.defaultdict(list)
 for f in sys.argv[1:]:
-    y = f.split('/')[-2]; b = os.path.basename(f); tsv = '~/rvt-research/gt_mat/%s_%s.tsv' % (y, b)
+    y = f.split('/')[-2]; b = os.path.basename(f); tsv = './gt_mat/%s_%s.tsv' % (y, b)
     mt = RM.material_table(f); app = RM.appearance_table(f); doc = None
     aprop = collections.defaultdict(dict); appn = {}
     for l in open(tsv, encoding='utf-8'):

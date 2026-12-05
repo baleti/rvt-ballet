@@ -1,5 +1,5 @@
 import sys, os, json, collections
-sys.path.insert(0, '~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_params as RP, rvt_map2 as M, eval_gt as G
 rvt, tsv = sys.argv[1:3]
 if os.environ.get('SKIP_EXISTING') and os.path.exists(os.environ.get('POUT_DIR', 'pout') + '/%s.json' % os.path.basename(rvt)): sys.exit(0)

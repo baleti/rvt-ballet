@@ -1,4 +1,4 @@
-import sys,collections; sys.path.insert(0,'~/rvt-research')
+import sys,collections; sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_params as RP, eval_gt as G
 rvt,tsv=sys.argv[1:3]
 p=RP.params(rvt,geom=True); E,P=G.load_gt(tsv)

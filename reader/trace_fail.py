@@ -1,5 +1,5 @@
 import sys,glob,struct,collections
-sys.path.insert(0,'~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_scan as S, rvt_decode as D, rvt2text as T, rvt_inventory as I
 from schema_view import tn
 p=glob.glob(sys.argv[1])[0]; cname=sys.argv[2]; fld=sys.argv[3]; nlog=int(sys.argv[4]) if len(sys.argv)>4 else 25

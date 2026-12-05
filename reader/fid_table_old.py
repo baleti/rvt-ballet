@@ -3,14 +3,14 @@ BOX-ONLY (no saved graphics / empty mesh / IoU<0.5)."""
 import json,glob,os,collections,sys,statistics
 rows=collections.defaultdict(list)
 _best={}
-for f in glob.glob('~/rvt-research/fidold/*.jsonl'):
+for f in glob.glob('./fidold/*.jsonl'):
     b=os.path.basename(f)
     if b not in _best or os.path.getmtime(f)>os.path.getmtime(_best[b]): _best[b]=f
 
 def _gtfile(b):
     m=b.replace('.jsonl','')
     for key,g in (('rst_basic','2020_18_rst_basic_sample_project.rvt'),('rst_advanced','2020_21_rst_advanced_sample_project.rvt'),('Arch_Link','2021_26_Arch_Link_Model.rvt'),('rme_basic','2020_22_rme_basic_sample_project.rvt'),('rme_advanced','2020_23_rme_advanced_sample_project.rvt')):
-        if key in m: return '~/rvt-research/gt4/'+g+'.tsv'
+        if key in m: return './gt4/'+g+'.tsv'
 kinds_cache = {}
 def kinds(b):
     if b not in kinds_cache:
@@ -27,7 +27,7 @@ def xvol(b):
     model = b.split('_', 2)[2]
     if model not in _xv:
         d = {}
-        for g in sorted(glob.glob('~/rvt-research/gt4/*_' + model.replace('.jsonl', '.tsv'))):
+        for g in sorted(glob.glob('./gt4/*_' + model.replace('.jsonl', '.tsv'))):
             for ln in open(g, encoding='utf-8'):
                 if ln.startswith('P\t') and '\tVolume\tDouble\t' in ln:
                     q = ln.rstrip('\n').split('\t')
@@ -41,7 +41,7 @@ def oracle(b):
     k = b[:7]
     if k not in _or:
         d = {}
-        g = '~/rvt-research/gtg_r9/%s.jsonl' % k
+        g = './gtg_r9/%s.jsonl' % k
         if os.path.exists(g):
             for ln in open(g):
                 q = json.loads(ln); rv, mv = q.get('rvol'), q.get('mvol')

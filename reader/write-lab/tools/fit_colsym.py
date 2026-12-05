@@ -1,4 +1,4 @@
-#!~/rvt-research/.venv3/bin/python
+#!./.venv3/bin/python
 """tools/fit_colsym.py YEAR : fit the hidden per-geometry column symbol ('variant FamilySymbol' that Revit creates for every distinct column z-range and
 references from the column's saved graphics) over rosetta cols_lv base+var. Features 1,z0,z1. -> files/colsym_<YEAR>.json
 (samples: variant symbol id, z0, z1, template record lengths; fit of rec and item doubles)"""

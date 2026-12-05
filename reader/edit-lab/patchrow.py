@@ -1,5 +1,5 @@
 """patchrow.py SRC DST ID a b c : set the three increment fields of the ElemTable row of ID (light: no model decode)"""
-import sys,struct,zlib; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,zlib; sys.path.insert(0,'./write-lab')
 import cfb,rvtw,adiff
 src,dst,eid,a,b,c=sys.argv[1],sys.argv[2],int(sys.argv[3]),*map(lambda x:int(x,0),sys.argv[4:7])
 ct=cfb.CFB(open(src,'rb').read()); name='Global/ElemTable'

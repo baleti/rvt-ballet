@@ -1,5 +1,5 @@
 import olefile,zlib,sys
-sys.path.insert(0,'~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import fmt_parser as fp
 def tobits(b): return ''.join(f'{c:08b}'[::-1] for c in b)   # LSB-first per byte
 def frombits(s):
@@ -12,7 +12,7 @@ def score(out):
     except Exception: pass
     return len(pr.classes)
 if __name__=='__main__':
-    b=olefile.OleFileIO('~/rvt-research/F106-LAC724-MOD-AR-00061.rvt').openstream('Formats/Latest').read()
+    b=olefile.OleFileIO('./F106-LAC724-MOD-AR-00061.rvt').openstream('Formats/Latest').read()
     pre=b[:10]; body=b[10:]
     bits=tobits(body); base=(64896-10)*8
     res=[]

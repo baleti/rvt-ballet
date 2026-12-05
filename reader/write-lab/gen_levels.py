@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """gen_levels.py - add N generated Levels (elevations from a formula, names L01..) to a Revit-saved 2024 .rte (seed ds0.rte) with my own writer.
 Latest registries (6 per-level tables, structure learnt from Revit's own lv1/lv2/lv3 saves) + partition (header, record, dummy zone record per level) + ElemTable."""
-import sys,struct,math,argparse,json,os,zlib; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,math,argparse,json,os,zlib; sys.path.insert(0,'./write-lab')
 import rvtgen,wledit,rvtw
 def elevations(kind,n,step,start):
     phi=(1+5**.5)/2

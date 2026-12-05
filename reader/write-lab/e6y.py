@@ -1,4 +1,4 @@
-import sys,struct; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct; sys.path.insert(0,'./write-lab')
 import wledit
 src,dst,eid=sys.argv[1],sys.argv[2],int(sys.argv[3])
 e=wledit.Editor(src); W=4+4*0

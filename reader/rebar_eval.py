@@ -1,8 +1,8 @@
 """rvt_rebar centre-lines vs Revit's GetCenterlineCurves (gt_rebar/*.tsv): per bar position, per curve: endpoints / mid within 1e-4 ft"""
 import sys, os, collections
-sys.path.insert(0, '~/rvt-research'); os.environ['RVT_GEOM'] = '1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM'] = '1'
 import numpy as np, rvt_rebar as RB
-f = sys.argv[1]; y = f.split('/')[-2]; tsv = '~/rvt-research/gt_rebar/%s_%s.tsv' % (y, os.path.splitext(os.path.basename(f))[0])
+f = sys.argv[1]; y = f.split('/')[-2]; tsv = './gt_rebar/%s_%s.tsv' % (y, os.path.splitext(os.path.basename(f))[0])
 gt = collections.defaultdict(lambda: collections.defaultdict(list)); cls = {}
 P = lambda s: np.array([float(a) for a in s.split(',')])
 for l in open(tsv):

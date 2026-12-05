@@ -1,5 +1,5 @@
 import sys,os,struct,collections
-sys.path.insert(0,'~/rvt-research'); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import numpy as np, rvt_scan as S, rvt_decode as D, rvt2text as T, rvt_xcache
 f=sys.argv[1]; klass=sys.argv[2]; nmax=int(sys.argv[3])
 o,cls,ids=S.load(f); W=S.id_size(cls); F='<I' if W==4 else '<Q'; sch=D.Schema(cls); dec=D.Dec(sch,idsize=W)

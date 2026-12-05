@@ -1,4 +1,4 @@
-import sys,struct; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct; sys.path.insert(0,'./write-lab')
 import rvtgen
 g=rvtgen.Gen(sys.argv[1]); W=g.W
 sd=g.e.m.sch.by['SerializedDummy']+12; print('dummy tag',sd,hex(sd))

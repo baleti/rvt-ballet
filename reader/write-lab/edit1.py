@@ -1,5 +1,5 @@
 import sys, struct, zlib
-sys.path.insert(0,'~/rvt-research/write-lab')
+sys.path.insert(0,'./write-lab')
 import rvtw, cfb
 def edit_same_size(src, dst, stream, repls, part_hdr=44):
     """repls: list of (old_utf16_text, new_utf16_text) same char count. Returns report."""

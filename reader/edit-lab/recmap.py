@@ -1,5 +1,5 @@
 """recmap.py FILE OUT.pkl : {id: (hdr,rec,item?)} raw bytes per element (via write-lab Gen.locate)"""
-import sys,pickle,hashlib; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,pickle,hashlib; sys.path.insert(0,'./write-lab')
 import rvtgen
 g=rvtgen.Gen(sys.argv[1]); bj=g.bj; out={}
 for tid in sorted(g.e.m.ids):

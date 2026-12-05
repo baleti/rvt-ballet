@@ -1,5 +1,5 @@
 import sys, glob, re, os, collections, json
-sys.path.insert(0, '~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_entities as R, eval_gt as G
 def gt_sets(tsv):
     E, P = G.load_gt(tsv); s = collections.defaultdict(set)

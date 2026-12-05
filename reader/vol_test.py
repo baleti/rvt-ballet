@@ -1,5 +1,5 @@
 import sys,os
-sys.path.insert(0,"~/rvt-research"); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import numpy as np, rvt_elemmesh as EM, rvt_mesh as M, eval_gt as G
 f,tsv=sys.argv[1:3]; eids=[int(x) for x in sys.argv[3].split(',')]; doc=EM.Doc(f); E,P=G.load_gt(tsv)
 for e in eids:

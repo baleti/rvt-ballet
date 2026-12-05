@@ -1,4 +1,4 @@
-import sys,zlib,struct,difflib; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,zlib,struct,difflib; sys.path.insert(0,'./write-lab')
 import rvtw,cfb
 def graw(f,n):
     c=cfb.CFB(open(f,'rb').read()); e=c.streams()[n]

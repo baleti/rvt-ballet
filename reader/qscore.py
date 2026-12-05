@@ -1,5 +1,5 @@
 import sys,re,struct
-sys.path.insert(0,'~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import parse_formats as pf
 def vocab(out,limit=141000):
     return {t[2] for t in pf.scan(out[:limit])}

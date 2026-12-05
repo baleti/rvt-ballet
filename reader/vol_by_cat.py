@@ -1,4 +1,4 @@
-import sys,collections,os; sys.path.insert(0,'~/rvt-research')
+import sys,collections,os; sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_params as RP, rvt_elemmesh as EM, rvt_geomparams as GP, rvt_xcache
 path,gt=sys.argv[1:3]; lim=int(sys.argv[3]) if len(sys.argv)>3 else 150
 g=collections.defaultdict(dict)

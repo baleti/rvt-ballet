@@ -1,5 +1,5 @@
 import sys,os,struct,collections
-sys.path.insert(0,'~/rvt-research'); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import numpy as np, olefile, rvt_scan as S, rvt_decode as D, rvt_inventory as I
 from rvtfmt import inflate_stream
 f=sys.argv[1]

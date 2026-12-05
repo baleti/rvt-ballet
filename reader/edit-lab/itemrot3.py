@@ -1,4 +1,4 @@
-import sys,struct,math; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,math; sys.path.insert(0,'./write-lab')
 import rvtgen
 a=rvtgen.Gen(sys.argv[1]).template(606069)['item']; b=rvtgen.Gen(sys.argv[2]).template(606069)['item']
 SH=-357; o=8104; out=[]

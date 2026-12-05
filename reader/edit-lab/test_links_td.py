@@ -33,7 +33,7 @@ def test_set_cad_path_fields():
 
 def test_add_link_instance_roundtrip():
     import pytest,tempfile
-    src=os.path.expanduser('~/studyx-tests/links/w/mk_link24.rvt')       # Revit-made empty project + one link type + 2 instances (no Autodesk sample content)
+    src=os.path.expanduser('~/office-collection/links/w/mk_link24.rvt')       # Revit-made empty project + one link type + 2 instances (no Autodesk sample content)
     if not os.path.exists(src): pytest.skip('mk_link24.rvt not present')
     os.environ['PART']='Partitions/1'
     import rvtedit,links_edit
@@ -43,7 +43,7 @@ def test_add_link_instance_roundtrip():
 
 def _mk():
     import pytest
-    src=os.path.expanduser('~/studyx-tests/links/w/mk_link24.rvt')
+    src=os.path.expanduser('~/office-collection/links/w/mk_link24.rvt')
     if not os.path.exists(src): pytest.skip('mk_link24.rvt not present')
     os.environ['PART']='Partitions/1'; return src
 def _fields(path,eid):

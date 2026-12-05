@@ -1,10 +1,10 @@
 """per-triangle materials (element_mesh 'mat') vs Revit's face materials (gt_mat FMAT rows): same material SET per element (detail Fine)"""
 import sys, os, collections
-sys.path.insert(0, '~/rvt-research'); os.environ['RVT_GEOM'] = '1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM'] = '1'
 import rvt_elemmesh as E
 f = sys.argv[1]; y = f.split('/')[-2]; N = int(sys.argv[2]) if len(sys.argv) > 2 else 10**9
-tsv = '~/rvt-research/gt_mat/%s_%s.fmatall.tsv' % (y, os.path.splitext(os.path.basename(f))[0])
-if not os.path.exists(tsv) or os.environ.get('FMAT_SAMPLE'): tsv = '~/rvt-research/gt_mat/%s_%s.tsv' % (y, os.path.basename(f))
+tsv = './gt_mat/%s_%s.fmatall.tsv' % (y, os.path.splitext(os.path.basename(f))[0])
+if not os.path.exists(tsv) or os.environ.get('FMAT_SAMPLE'): tsv = './gt_mat/%s_%s.tsv' % (y, os.path.basename(f))
 print('oracle', os.path.basename(tsv))
 want = collections.defaultdict(collections.Counter); cls = {}
 for l in open(tsv):

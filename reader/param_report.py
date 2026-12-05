@@ -2,9 +2,9 @@
 and the bucket breakdown of what is still not reproduced: (a) lookup candidates, (b) geometry-derived, (c) MEP engine, (d) other.
 usage: param_report.py [BEFORE_DIR AFTER_DIR [TOPN]]   (default pout_before pout)"""
 import json,glob,os,re,collections,sys
-sys.path.insert(0,'~/rvt-research')
-exec(open('~/rvt-research/agg_pout.py').read().split("files=sorted")[0])
-corp={os.path.basename(p):p.split('/')[-2] for p in glob.glob('~/rvt-research/corpus/*/*')}
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
+exec(open('./agg_pout.py').read().split("files=sorted")[0])
+corp={os.path.basename(p):p.split('/')[-2] for p in glob.glob('./corpus/*/*')}
 bdir,adir=(sys.argv[1],sys.argv[2]) if len(sys.argv)>2 else ('pout_before','pout'); topn=int(sys.argv[3]) if len(sys.argv)>3 else 25
 def load(d):
     st=collections.defaultdict(collections.Counter); un=collections.defaultdict(collections.Counter); ub=collections.defaultdict(collections.Counter); files=collections.Counter()

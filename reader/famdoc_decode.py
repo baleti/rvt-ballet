@@ -1,5 +1,5 @@
 import sys,os,collections
-sys.path.insert(0,"~/rvt-research"); os.environ["RVT_GEOM"]="1"
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ["RVT_GEOM"]="1"
 import rvt_xcache, rvt_scan as S, rvt_entities as E
 f=sys.argv[1]
 x=rvt_xcache.get_x(f); recs={}

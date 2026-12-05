@@ -1,5 +1,5 @@
 import sys,os,collections
-sys.path.insert(0,"~/rvt-research"); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import numpy as np, rvt_elemmesh as EM, rvt_mesh as M
 f=sys.argv[1]; eid=int(sys.argv[2]); doc=EM.Doc(f); m=EM.element_mesh(doc,eid)
 tris=m['tris']; meta=m['meta']; print('tris',len(tris),collections.Counter(k for k,_,_ in meta))

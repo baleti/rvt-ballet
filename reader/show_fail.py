@@ -1,5 +1,5 @@
 import sys,glob,re,collections
-sys.path.insert(0,'~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_fail as F
 from schema_view import tn
 p=glob.glob(sys.argv[1])[0]; want=sys.argv[2:]

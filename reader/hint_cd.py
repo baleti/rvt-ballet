@@ -1,5 +1,5 @@
 import sys, os, copy, json, itertools, random
-sys.path.insert(0, '~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import hint_search2 as H, rvt_decode as D
 items = H.build('exp_out/e1.rvt', [(2471, 2472), (2472, 2473), (2473, 2474)])
 classes = sys.argv[1].split(','); rounds = int(sys.argv[2]) if len(sys.argv) > 2 else 2
@@ -17,4 +17,4 @@ for rd in range(rounds):
             else: h.pop(cname, None)
             sc = H.dist(items, h)
             if sc[0] < best[0]: best = sc; cur = h; print('round', rd, cname, c, '->', best, flush=True)
-json.dump(cur, open('~/rvt-research/rvt_hints_candidate.json', 'w'), indent=1); print(json.dumps(cur)); print(best)
+json.dump(cur, open('./rvt_hints_candidate.json', 'w'), indent=1); print(json.dumps(cur)); print(best)

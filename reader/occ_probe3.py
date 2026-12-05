@@ -1,5 +1,5 @@
 import sys,os,collections
-sys.path.insert(0,'~/rvt-research'); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import rvt_entities as E
 rvt,cl,eid=sys.argv[1],sys.argv[2],int(sys.argv[3])
 x=E.extract(rvt,extra=(cl,),only_ids={eid})

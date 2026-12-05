@@ -1,4 +1,4 @@
-import sys,struct; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct; sys.path.insert(0,'./write-lab')
 import os; os.environ['PART']=sys.argv[2]
 import rvtgen_e as R
 g=R.Gen(sys.argv[1]); T=g.template(int(sys.argv[3]))

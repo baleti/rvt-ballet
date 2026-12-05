@@ -1,5 +1,5 @@
 import sys, os, struct, json, copy, itertools
-sys.path.insert(0, '~/rvt-research'); os.environ['RVT_GEOM'] = '1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM'] = '1'
 import rvt_scan as S, rvt_decode as D, rvt2text as T, rvt_inventory as I
 # items: (file, id, next_id)
 def build(file, pairs):

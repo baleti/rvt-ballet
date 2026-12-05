@@ -1,8 +1,8 @@
 import sys,os,glob,time,olefile
-sys.path.insert(0,'~/rvt-research'); os.environ['RVT_NOCACHE']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_NOCACHE']='1'
 import rvt_es as ES, es_ref, rvt_decode as D, rvt_scan as S, fmt_parser as fp
 from rvtfmt import inflate_stream
-files=sorted(glob.glob('~/rvt-research/corpus/20*/*.rvt'))
+files=sorted(glob.glob('./corpus/20*/*.rvt'))
 import random; random.Random(3).shuffle(files)
 ok=bad=0
 for f in files[:int(sys.argv[1])]:

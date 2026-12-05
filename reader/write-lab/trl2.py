@@ -1,5 +1,5 @@
 import sys, olefile, glob, hashlib
-sys.path.insert(0,'~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from rvtfmt import *
 seen={}
 for f in sorted(glob.glob('../corpus/2020/*.rvt')+glob.glob('../corpus/2021/*.rvt')):

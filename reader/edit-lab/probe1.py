@@ -1,4 +1,4 @@
-import sys,time; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,time; sys.path.insert(0,'./write-lab')
 import wledit,resource
 t=time.time(); e=wledit.Editor(sys.argv[1]); print('load',time.time()-t, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss//1024,'MB')
 eid=int(sys.argv[2])

@@ -1,4 +1,4 @@
-import sys,struct; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct; sys.path.insert(0,'./write-lab')
 import wledit,adiff
 A=wledit.Editor(sys.argv[1]).m; B=wledit.Editor(sys.argv[2]).m
 pa=list(A.parts.values())[0]['joined']; pb=list(B.parts.values())[0]['joined']; print(len(pa),len(pb),flush=True)

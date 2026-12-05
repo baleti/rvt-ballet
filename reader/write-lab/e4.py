@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys; sys.path.insert(0,'./write-lab')
 import wledit
 e=wledit.Editor('files/orig2020.rvt')
 # descending offsets: room (2900614) < symbol (3257483) -> do symbol first

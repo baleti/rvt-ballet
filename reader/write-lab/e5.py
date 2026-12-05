@@ -1,4 +1,4 @@
-import sys,struct; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct; sys.path.insert(0,'./write-lab')
 import wledit
 e=wledit.Editor('files/orig2020.rvt')
 pn,i,r,log,q=e.trace(857191)

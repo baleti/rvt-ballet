@@ -1,5 +1,5 @@
 import sys,glob,collections
-sys.path.insert(0,'~/rvt-research/write-lab'); sys.path.insert(0,'~/rvt-research')
+sys.path.insert(0,'./write-lab'); sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import cfb, ecc
 from rvtfmt import *
 files=sorted(glob.glob('../corpus/20*/*.rv?'))

@@ -1,5 +1,5 @@
 import sys, pickle, json, collections, math
-sys.path.insert(0, '~/rvt-research')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 import rvt_expr as X
 rules = json.load(open(sys.argv[1])); import rvt_expr as _X
 def _leaves(t): return [t] if isinstance(t, str) and t not in _X.CONST else ([] if isinstance(t, str) else [l for a in t[1:] for l in _leaves(a)])

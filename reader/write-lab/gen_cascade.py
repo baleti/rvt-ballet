@@ -8,7 +8,7 @@ A single-record clone sharing the source's category/font is silently dropped by 
 Fail-closed: refuses closures with classes other than CategoryElem/GStyleElem/FontElem, any closure id found elsewhere in Latest,
 a root registered in a sorted Latest id list, or a residual source id left in any cloned byte string.
 --twin FILE --twin-part P: rebuild with the twin's ids/name and compare byte for byte with Revit's own records (offline proof)."""
-import sys,struct,os,argparse,gc; sys.path.insert(0,'~/rvt-research/write-lab'); sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+import sys,struct,os,argparse,gc; sys.path.insert(0,'./write-lab'); sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import rvtgen,genlib
 OK_SUB={'CategoryElem','GStyleElem','FontElem'}
 def die(msg): sys.exit('REFUSED: '+msg+'; nothing written')

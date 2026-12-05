@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """gen_lines.py - generate a Revit file full of model lines (Koch snowflake / Sierpinski / spiral / star) with my own .rvt writer.
 seed: Revit-saved .rte that already holds one sketch plane + one model line (template records). Verification: Revit API dump (verify_lines.cs)."""
-import sys,struct,math,argparse,json,os; sys.path.insert(0,'~/rvt-research/write-lab')
+import sys,struct,math,argparse,json,os; sys.path.insert(0,'./write-lab')
 import rvtgen,genlib
 def koch(depth,size):
     pts=[(0,0),(size,0),(size/2,size*math.sqrt(3)/2)]

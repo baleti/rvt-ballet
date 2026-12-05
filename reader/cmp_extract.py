@@ -1,5 +1,5 @@
 import sys,time,os,subprocess,pickle
-sys.path.insert(0,'~/rvt-research'); os.environ['RVT_GEOM']='1'; os.environ['RVT_WORKERS']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'; os.environ['RVT_WORKERS']='1'
 f=sys.argv[1]
 if len(sys.argv)>2:
     import rvt_entities as E, rvt_decode as D

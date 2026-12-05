@@ -1,5 +1,5 @@
 import sys,os,pickle,collections
-sys.path.insert(0,"~/rvt-research"); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import g103_get as GG, rvt_scan as S
 f=sys.argv[1]; res=pickle.load(open(sys.argv[2],'rb')); o,dec=GG.load_dec(f)
 cls=S.load(f)[1]; names={i+12:c['name'] for i,c in enumerate(cls)}

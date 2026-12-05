@@ -182,14 +182,14 @@ def instance_box(ctx, eid, rec):
 BUILDERS = {'Floor': floor_like, 'Ceiling': floor_like, 'SWall': wall, 'RbsPipeCurve': mep_curve, 'RbsDuctCurve': mep_curve, 'RbsConduitCurve': mep_curve, 'CableTray': mep_curve, 'FamilyInstance': instance_box}
 
 _docs = {}
-_BBOX_ONLY_CLASSES = ('BaseRailing', 'Railing', 'StairsRun', 'DirectShape')                 # classes where real files carry elements with a stored bbox but no saved graphics (studyx sample: BaseRailing 11% none)
+_BBOX_ONLY_CLASSES = ('BaseRailing', 'Railing', 'StairsRun', 'DirectShape')                 # classes where real files carry elements with a stored bbox but no saved graphics (office-collection sample: BaseRailing 11% none)
 def _mesh_geometry(file, element_id, rec, allow_box=False):
     import rvt_elemmesh as EM
     d = _docs.get(file)
     if d is None: d = _docs[file] = (_F.Doc if _F and _F.on() else EM.Doc)(file)
     m = EM.element_mesh(d, int(element_id))
     if not m['tris']:
-        bb = m.get('bbox')                                      # element with a stored bbox but no saved graphics (stair-hosted / unplaced railing): box instead of 'none' (studyx: BaseRailing 11% none)
+        bb = m.get('bbox')                                      # element with a stored bbox but no saved graphics (stair-hosted / unplaced railing): box instead of 'none' (office-collection: BaseRailing 11% none)
         if allow_box and rec and rec['class'] in _BBOX_ONLY_CLASSES and 'symbol_no_graphics' in m.get('flags', []) and bb and len(bb) == 2 and all(bb[1][i] - bb[0][i] >= 0 for i in range(3)) and any(bb[1][i] - bb[0][i] > 1e-9 for i in range(3)):
             return _res(None, element_id, rec, 'box', [{'kind': 'box', 'min': list(bb[0]), 'max': list(bb[1])}], ['symbol_no_graphics', 'bbox_only'], bbox=[list(bb[0]), list(bb[1])], notes='stored bbox, no saved graphics')
         return None
@@ -211,7 +211,7 @@ def element_geometry(file, element_id):
         try: r = b(ctx, int(element_id), rec)
         except Exception as e: r = None
     merr = None
-    if r is not None and r['confidence'] == 'approx' and rec['class'] == 'SWall':       # saved graphics carry joins and openings that the parametric wall lacks (studyx: 26/30 real SWall had a closed-shell mesh)
+    if r is not None and r['confidence'] == 'approx' and rec['class'] == 'SWall':       # saved graphics carry joins and openings that the parametric wall lacks (office-collection: 26/30 real SWall had a closed-shell mesh)
         try:
             m = _mesh_geometry(file, element_id, rec)
             if m and 'closed_shell' in m['flags']: return m

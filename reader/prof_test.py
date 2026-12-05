@@ -1,5 +1,5 @@
 import sys,os
-sys.path.insert(0,"~/rvt-research"); os.environ['RVT_GEOM']='1'
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__))); os.environ['RVT_GEOM']='1'
 import numpy as np, rvt_elemmesh as EM, rvt_entities as E_, rvt_famparams as F
 f=sys.argv[1]; doc=EM.Doc(f); x=E_.extract(f,extra=('FamilyInstance',)); n=0
 for (eid,c),r in x['recs'].items():
