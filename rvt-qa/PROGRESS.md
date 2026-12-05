@@ -1,0 +1,66 @@
+# c5-qa progress
+- 2026-10-15: venv (.venv: numpy, opencv-headless, scikit-image, pytesseract, scipy, ezdxf, pymupdf). qa-view and qa-dash working on Residential view 32 (first floor): SSIM 0.76, ink P/R@3px 0.68/0.61, text matched 52/126 (DXF), size ratio 1.0, median position error 4.2 mm.
+- Findings (Residential 32, for c5-sheets): door tag texts (A-DOOR-IDEN, e.g. 2'-6" / 6'-8") and many tag texts missing; dimension strings extra/different format.
+- remote-host job qa-dash20 queued via h1dash.sh (remote-host was busy).
+- VLM probe done: SmolVLM-256M useless (64 s, generic). Dashboard on remote-host pending (retry loop h1dash.sh, log /tmp/claude-1000/h1dash.log).
+- 2026-10-15: dashboards on remote-host (capped): Residential 25 views (1 pass, 19 reliable, median SSIM 0.78, ink P/R@3px 0.65/0.56), Commercial 47 (0 pass, 23 reliable, SSIM 0.75, P/R 0.74/0.38), rst basic 76 rows (6 pass, 4 errors, 56 reliable, SSIM 0.80, P/R 0.69/0.55). Low recall = our views drop annotations/tags. 3D views are shaded in Revit's PNG: registration unreliable (reg_score < 0.35 flagged, rely on text findings). Fix: tall exports (3000x11103) downscaled (was OOM at 3 GB). dashboards at out/<file>/dashboard.html.
+
+- geom findings now carry at_mm and get a Revit | ours | overlay crop. Residential view 32: top extra elements 234610/234684/234150/234712/234330 sit on dimension strings (tick marks and witness lines drawn where Revit has none or offset); A-AREA-IDEN / A-DETL-MBND layers missing. OCR bench: tesseract is absent on remote-host, bench now skips it (remote-host numbers stand).
+- full-tier dashboards on remote-host (out2/): rst basic 47 views, 3 pass, Commercial 28/0 pass, Residential 29/1 pass; only remaining errors are 16 sheets without a remote-host-rendered SVG. Regression baseline refreshed with geometry tier.
+- baseline re-saved from dev tree (annot 3d50ef7, all-annotation framing): view 36 text 1.0, view 32 text 0.984; numbers identical to the pre-annot baseline.
+
+- qadash3 (remote-host, dev tree annot 3d50ef7, all tiers, sheets included, out3/): 0 errors. rst basic 47 views, 7 pass, median score 73.2; Commercial 28 / 2 pass / 66.1; Residential 29 / 4 pass / 70.6. Text tier: 43 views registered, 1220 of 1295 Revit texts matched (94%). `./qa-textcat out3` for categories.
+- combined score falls back to DXF geometry (recall/precision) + text when image registration is unreliable (details/sections); e.g. Residential 'typ. eave' 4.8 -> 40.4 (recall 0.87, precision 0.075: ProfileRoof/SWall extra ink).
+- bubble-missing/extra (circle detector) demoted to informational: on Residential 32 it reported 53 missing although the overlay shows the grid bubbles matching; detector fires on door swings and symbols.
+- qaall after topography outlines (dev 8996ce1): rst basic 7/47 med 76.6 (was 73.2), Commercial 2/28 med 66.5 (66.1), Residential 3/29 med 70.3 (70.6, one pass lost); text 96% (was 94%). Rosetta unchanged (13/14 per scene; view_l 7/15).
+- qaall2 (dev 650fb0d, annot merge): rst basic 8/47 med 78.8 (76.6), Commercial 5/28 med 67.5 (66.5), Residential 4/29 med 76.2 (70.3); text 98% (1288/1309). Biggest gains: Residential 'typ. door head' 237863 +40.8, Section Wall 1199134 +38.5, south 29201 +24, Site 29237 +20.9. Drop: rst 1214432 'Cross Section' -14.9, Residential 'cross section' 237764 -1.6.
+- 2026-10-17 (c3-qa, claude3 takeover): read handoff; verified tspan wrapping and trivial-view are already handled in qa/vec.py and qa/compare.py (no multi-tspan blocks without dy in cached SVGs). Added qa-scorediff OLD NEW (per-view score drops/gains/pass flips/medians; exit 1 on drop >= 5). Next: after the next rvt-sheets-dev merge, run h1all.sh via h1queue, then qa-scorediff out3 out5.
+- 2026-10-17 qaall3 + Snowdon (remote-host, dev 4c4b174): corpus unchanged (medians 78.8/67.6/76.2). Snowdon (out6, not committed): 43 Structural 52 views median 69.0 (5 pass), 55 Structural 69.0 (5), 46 Facades 10 views 66.2 (2), 58 Facades 66.5 (2); 0 errors. Lowest: 916437 Beam to Column Connection 45.8, 921485 Cover Sheet 47.5, 910139 Beam to Beam Connection 49.9. Bubble/longline findings dominate counts (informational, noisy). 2024 and 2026 versions agree to <0.5.
+- qaall4 (dev cb53624, parent-wall fix): medians unchanged (78.8 / 67.5 / 76.2). Gains Commercial 196826 Typ. Wall at Grade 9.0->15.8, 195619 +4.3, 196813 Typ. Parapet +4.2; drop Commercial 36 Level 1 -1.7. Combined score barely moves although c5-sheets reports DXF precision .688->.97 on Typ. Parapet: those detail views score from the image tier / unreliable registration, so combined score underrates real vector gains. TODO: report DXF P/R next to the score in qa-scorediff.
+- qaall5 (clip-aware vecgeom, same dev cb53624): medians 81.6 / 78.7 / 78.4; many detail views +20..+40; earlier over-drawing claims retracted.
+- pass flag now uses DXF P/R>=0.85 (and text>=0.9) when image registration is unreliable; on qaall5 data this flips 3 of 16 such views (1382670 Continuous Footing, 1383032 Roof Peak, 1382272 Pile cap). Takes effect at the next sweep.
+- qa-regress --dev on cb53624: no regressions vs old baseline; baseline re-saved (32/36/29154/29181/156499).
+- snow2 (dev 43af8b6): Snowdon numbers unchanged (69.0/66.2/69.0/66.5); EID(...) text still in 10 SVGs (5 details x 2 files): fix not yet in dev.
+- qaall8 (dev 7076006/88ff41b): corpus medians 81.6/78.7/78.4; rst 8157 North back to 74.0 (the qaall6 drop is gone), Roof Peak 90.9 (the 95.2 was qaall6 only). NOTE: snow/snow2 Snowdon numbers were STALE (qa-dash reused cached SVGs in out6/*/ours); h1snow.sh now deletes them first; snow3 queued.
+- 2026-10-17 c3-qa: Snowdon real run (dev 7778a2a) results + plan DXF recall regressions reported; cover sheet 206143 audit (AUDIT-206143.md, review/audit_regions.py), watch snapshot dev_67a24e0 score 60.5; review folder 312 pairs.
+- 2026-10-18 c3-qa: 3D pairs rebuilt with full scale search (hidden-line median 20.6 -> 25.7, shaded 16.7 -> 20.6; 53/58 scored); baseline check skips repeated strings; Snowdon 55 sheets on annot HEAD within 0.4 mm; qaall9 medians 83.3/81.6/80.4.
+- qaall10 (dev 55c9b9d): medians 86.6/81.6/81.1; 206143 cover sheet 96.9 PASS; font diffs 0.
+- 2026-10-18 c6-qa (claude6 takeover): read handoffs; synced dev 564062d to remote-host, submitted qaall11 (h1all_snow.sh). Next: pull, qa-scorediff vs out12c/out6, report.
+- qaall11 corpus: medians 85.7/82.1/80.8; drop Residential 258720 -7.2; see NEEDS-FROM-QA
+- qaall11 Snowdon: medians 75.1/75.0/80.1/78.5 (from 68.5/70.4/68.3/68.4)
+- 258720 'at grade' -7.2 was a QA flap (raster layer registration crossing 0.3; DXF/text/ink identical), not a drawing regression; fixed in compare.py, takes effect next sweep
+- c6-qa: the corpus-wide 'MTEXT ours lower 2-4.7 mm' (median of medians arial +3.1, trebuchet +4.7) was a QA artefact (MTEXT insert = top of text, = 0.72-0.81 x height). Corrected in fonts.baseline; view-level text baseline now clean on 258720/32. Sheet PDF baselines were already 0.0 +-0.1 mm. Not a drawing defect.
+- c6-qa: pass_vector flag (DXF recall>=.95, precision>=.9, text>=.85): 54 of 130 views, 33 of them FAIL the image-based pass, i.e. the image tier underrates e.g. Snowdon L2 582468 (geom .99/.986, score 57). C+L centerline pairs collapsed. Takes effect at next sweep (qaall12 queued, remote-host gate).
+- 2026-10-19 c7-qa (claude7 takeover): read handoffs. remote-host MemAvailable ~3.9 GB (qemu VMs), h1run gate closed. Synced rvt-sheets-dev to remote-host; qaall12 retry loop restarted (h1queue.sh now retries up to 12 h, log /tmp/claude-1000/qaall12-queue.log). When it runs: pull out3->out15, ./qa-scorediff out13 out15, report in NEEDS-FROM-QA.md.
+- c7-qa: qa-triage OUTDIR [N] added (cheap ranking of failing views). Unreliable-registration 3D views (score 0) dominate; qaall12 still waiting for remote-host gate.
+- c7-qa: out13 finding census: longline/bubble kinds (~15k) are informational noise; actionable kinds are text-extra-dim (164 in 8 views), text-moved (161 in 25), geom-extra-element (348 in 66), layer-missing (132 in 48). Sweep qaall12 still gated (remote-host ~3.6 GB).
+- c7-qa: confirmed 600158 wireframe-without-HLR visually; qaall12 still gated.
+- c7-qa: qaall12 done (out15/out16): medians 85.9/83.3/81.1; Snowdon 76.5/82.5/76.7/79.8; reported in NEEDS-FROM-QA.
+- c7-qa: qaall13 submitted on dev a7c0039 (with the 29237 score fix); nudged c7-sheets about qaall12.
+- c7-qa: qaall13 done (out17/out18): medians 85.9/84.2/83.7; Snowdon 79.0/84.1/78.7/82.6; 1292652 -70 is an image-registration flap (to harden).
+- c7-qa: codex task c7qa-01-pick-offset left in ~/src/codex-eval/inbox (extract pick_offset from vecgeom.compare; acceptance tests validated against my own reference impl). Apply patch.diff from its RESULT when returned, then rerun qa-view on 29154 to confirm unchanged.
+- c7-qa: image-registration scale ranges (reliable views): sheets 0.997-1.002, plans 0.77-1.08, sections 0.5-1.6, 3D 0.5-1.9, drafting 0.83-1.24 -> no safe global prior to stop the 1292652 flap; only sheets could be pinned (already stable). Left as is; flap is flagged in NEEDS. Waiting: dev commit for qaall14, codex patch c7qa-01.
+- c7-qa: PDF tier for non-sheet views evaluated on paper: only Snowdon has per-view PDFs (rst 0, Commercial 2, Residential 1); the DXF tier already gives registered text/baseline for every view, PDF would add only font names/line weights and needs its own offset registration. Not pursued. Remaining: qaall14 (needs new dev commit), codex patch c7qa-01.
+- c7-qa: qaall14 queued on dev c21f314 (beam-tag change 5f4b382: expect Snowdon 871873/594716 tag offsets to shrink).
+- c7-qa: codex c7qa-01 applied: pick_offset extracted, 3 tests pass (pytest from ~/.local/bin with PYTHONPATH=.venv site-packages), 29154 offset/recall identical (154.02,112.12; .743/.378).
+- c7-qa: codex tasks c7qa-02-scorediff-module and c7qa-03-triage-module queued (pure refactors + tests). Apply patches when RESULT.md appears; verify CLI output identical on out15/out17 first.
+- c7-qa: codex c7qa-02/03 applied (patch 03 needed its shebang line restored; applied with the tests excluded and the overlay tests copied). qa-scorediff and qa-triage output byte-identical on out13/out15, exit code kept, 8 tests pass.
+- c7-qa: qaall14 (out19/out20) reported: 594716 beam tags fixed (moved 38->7), 871873 CB tags worse (5.3->6.5 mm), Facades L3/L5 drops are registration flaps.
+- c7-qa: qaall15 queued on dev f7fc7b2 (annot/units/visibility/areapoly changes).
+- c7-qa: retracted CB-tag finding (pdfvec rotated text bug, measured 0.19 mm after fix).
+- c7-qa: qaall15 (out21/22) neutral. Codex tasks c7qa-04 (sample vectorise), 05 (pdf anchor_point), 06 (qa-summary) queued.
+- c7-qa: qaall16 queued on dev 698f5cc (merge vg 00c6525); codex 04/05/06 pending.
+- c7-qa: codex c7qa-04 applied (sample vectorised), real-data 29154 identical, 11 tests pass.
+- c7-qa: codex c7qa-05 applied (anchor_point), 871873 pdf compare identical, 14 tests.
+- c7-qa: codex c7qa-06 applied (qa-summary OUTDIR [--json]); out21 corpus 103 views/32 pass/8 +vec, Snowdon 120/24/26.
+- c7-qa: qaall16 (out23/24) identical to qaall15, no regression from vg merge.
+- c7-qa: text tier fixed (MTEXT top-left + real advance): beam tags at all rotations 0.1-0.2 mm; only spot dims (18'-4" 8-16 mm), TOS(18'-10") 10 mm, 2VLI-6" 5.6 mm are really off on 594716. qaall17 queued to re-baseline.
+- 2026-10-20 c8-qa takeover (claude8): qaall17 pulled (out25/out26), identical scores to qaall16, text-moved 126 -> 96 in corpus; reported in NEEDS-FROM-QA. Next: wait for new dev commit, then qaall18; look at residual text-moved + spot-dim classes.
+- 2026-10-20 c8-qa: triage of out25: remaining worst views are 3D shaded (registration unreliable, DXF meaningless) plus the known unimplemented Graphical Column Schedule (1250040, already in NEEDS). watch_dev.sh 18 waits for the next dev commit.
+- c8-qa: reg_margin probe on flap view 1292652: margin 0.023 (reg_score .293), flagged by qa-scorediff (<0.03). Corpus-wide margin distribution comes with qaall18 (dev 41b9572, queued).
+- c8-qa: qaall18 (dev 41b9572, out27/28): corpus scores identical to qaall17, Snowdon only +1.4 on L3/L4 (582478/582488). Codex c8qa01 imgdiff tests applied (55 pass). reg_margin over 103 corpus views: median 0.059, 38 below 0.03 (many 3D/detail views), so the tag only matters on rows whose score changed.
+- c8-qa: codex c8qa02 applied (vec/vecgeom tests), 90 tests pass; qaall19 running on remote-host (dev 583ffb8).
+- c8-qa: qaall19 (out29/30) no regressions; codex c8qa03 applied, 127 tests pass.
+- c8-qa: qaall20 (out31/32) no regressions; qaall21 queued to verify the verdict/textcat refactor on current QA code (expect identical to qaall20).
+- c8-qa: qaall21 (out33/34, refactored verdict/textcat code, same dev) identical to qaall20: no drops/gains/flips, so the refactor is verified end to end.
+- c8-qa: SCOREBOARD.md section added (~/demo-state), update it when a sweep moves a median.
