@@ -20,7 +20,10 @@ own Duplicate renames the newest partition up by one (/41 -> /42) and re-points 
 gen_cascade --part <highest partition> --supersede family+src+members; rvt_new_episode EP_RENAME_NEWEST=1 EP_BUMP_F1_FROM=<old episode>
 EP_DIT_COUNT=<records written there>; Family row f1,f2 := new episode. Needs RVTBALLET_DUP_OWNER_TYPE_2026MP=1 as well until product
 outputs pass the VM on two samples.
-OFF by default: RVTBALLET_DUP_OWNER_TYPE=1 enables it; Revit 2024 and 2026 (single partition, in place) and 2025 (multi-partition) only."""
+Revit 2023 single-partition files (W=4 ids) use the NEW-PARTITION variant (Revit twins q106/q107i; lab e37b VM cases108 PASS): an empty
+Partitions/N+1 from rules, superseding copies of Family + members + source type there, a new save episode, Family row := new episode.
+Needs RVTBALLET_DUP_OWNER_TYPE_2023=1 as well (the 2024 in-place layout on 2023 is unsafe: VM cases106).
+OFF by default: RVTBALLET_DUP_OWNER_TYPE=1 enables it; Revit 2023 (extra opt-in), 2024 and 2026 (single partition, in place) and 2025 (multi-partition) only."""
 import json, os, re, subprocess, sys, tempfile, argparse, shutil
 WL = os.path.expanduser('~/rvt-research/write-lab'); HERE = os.path.dirname(os.path.abspath(__file__))
 def refuse(msg): sys.exit('REFUSED: %s; nothing written' % msg)
@@ -46,7 +49,7 @@ _fp0 = _seed_fp(a.seed)
 import cfb as _cfb
 try: yr = int(re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(a.seed, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
 except Exception: refuse('cannot read the Revit version of the file')
-if yr not in (2024, 2025, 2026): refuse('owner-type duplicate is VM-proven on Revit 2024, 2025 and 2026 (single partition) only (this file is %d)' % yr)
+if yr not in (2023, 2024, 2025, 2026): refuse('owner-type duplicate is VM-proven on Revit 2024, 2025 and 2026 (single partition) only (this file is %d)' % yr)
 from rvtballet import save as _sv, edit as _ed
 _ws = _sv.worksharing_state(open(a.seed, 'rb').read())
 if not (_ws or '').startswith('Not enabled'): refuse('workshared model (%r)' % (_ws,))
@@ -79,6 +82,13 @@ inplace = len(R.header_partitions(a.seed)) == 1
 # c3x-opusdiag 11-28: Revit 2026 single-partition files take the 2024 in-place layout (lab VM cases82/84 PASS on the HVAC + Plumbing samples);
 # 2026 multi-partition saves MOVE the newest partition's content into a new one (Revit twin), not modelled -> refused
 ren26 = yr == 2026 and not inplace
+# c3x-opusdiag 12-05: Revit 2023 Duplicate on an edited Family = NEW partition N+1 (Family + its members + source type + the new records, superseding
+# copies) + a new save episode (Revit twins q106/q107i, 2 samples). The in-place 2024 layout on 2023 is UNSAFE (VM cases106 p37: title block type
+# 2295 lost its bbox, every offline gate passed). Lab e37b = this layout, VM cases108 PASS (0 of 10019 untouched differ). Extra opt-in until the
+# product build itself has VM PASSes on several samples.
+new23 = yr == 2023
+if new23 and os.environ.get('RVTBALLET_DUP_OWNER_TYPE_2023') != '1': refuse('Revit 2023 owner-type duplicate is experimental (set RVTBALLET_DUP_OWNER_TYPE_2023=1 as well)')
+if new23 and not inplace: refuse('Revit 2023 file with %d element partitions: only the single-partition 2023 new-partition layout is modelled' % len(R.header_partitions(a.seed)))
 # c3x-opusdiag 11-29: SUSPENDED. VM cases97: the product output on the 2026 Facades sample (2 partitions, type 1391442) passed every offline
 # gate but Revit opened it with 107 'Some families have become unusable' warnings (control 0). Only a lab escape hatch remains.
 if ren26 and os.environ.get('RVTBALLET_DUP_OWNER_TYPE_2026MP') != 'lab-unsafe': refuse('Revit 2026 file with %d element partitions: the rename-up layout is suspended (VM cases97: families became unusable on the Facades sample)' % len(R.header_partitions(a.seed)))
@@ -91,17 +101,28 @@ if ren26:
     old_ep = max((t[1] for t in tr.values() if t[1] < 0xffffffff), default=None)
     if old_ep is None or new_ep != old_ep + 1: refuse('episode layout not the modelled one (DIT top %s, newest row episode %s)' % (new_ep, old_ep))
     n_old = sum(1 for t in tr.values() if t[1] == old_ep)
-elif inplace != (yr in (2024, 2026)): refuse('Revit %d file with %d element partition(s): only 2024/2026 single-partition and 2025 multi-partition layouts are VM-proven' % (yr, len(R.header_partitions(a.seed))))
+elif not new23 and inplace != (yr in (2024, 2026)): refuse('Revit %d file with %d element partition(s): only 2024/2026 single-partition and 2025 multi-partition layouts are VM-proven' % (yr, len(R.header_partitions(a.seed))))
 if inplace and where[a.eid] != newest: refuse('type %d is not in the build partition %s' % (a.eid, newest))
 ep = new_ep if ren26 else max((t[1] for i, t in tr.items() if where.get(i) == newest and t[1] < 0xffffffff), default=None)
 if ep is None: refuse('episode of %s not found' % newest)
 tmp = tempfile.mkdtemp(prefix='dupown_', dir=os.path.dirname(os.path.abspath(a.out)) or '.')
 try:
     s1, s2 = os.path.join(tmp, 's1.rvt'), os.path.join(tmp, 's2.rvt')
-    cmd = [sys.executable, os.path.join(WL, 'gen_cascade.py'), a.seed, s1, '--src', str(a.eid), '--tmpl-part', where[a.eid], '--part', newest, '--name', a.name] + ([] if inplace else ['--supersede', 'family+src+members'])
+    base = a.seed
+    if new23:       # empty partition N+1 from rules (stub_stream, Revit 2023 stamps; equal to Revit's own empty /57 apart from deflate bytes)
+        import cfb, rvt_add_newlayer as _NL
+        c = cfb.CFB(open(a.seed, 'rb').read()); st = c.streams(); newp = 'Partitions/%d' % (int(newest.split('/')[1]) + 1)
+        if newp in st: refuse('%s already exists' % newp)
+        tmpl = next(e for e in c.entries if e.type == 2 and c.path(e).lstrip('/') == newest)
+        cfb.add_stream(c, 'Partitions', newp.split('/')[1], _NL.stub_stream(bytes(st[newest].data), W=4), template=tmpl)
+        base = os.path.join(tmp, 's0.rvt'); cfb.write(c, base)
+        s0 = cfb.CFB(open(base, 'rb').read()).streams()
+        if sorted(s0) != sorted(list(st) + [newp]) or any(bytes(s0[n].data) != bytes(st[n].data) for n in st): refuse('stub partition step changed other streams')
+        newest = newp
+    cmd = [sys.executable, os.path.join(WL, 'gen_cascade.py'), base, s1, '--src', str(a.eid), '--tmpl-part', where[a.eid], '--part', newest, '--name', a.name] + ([] if inplace and not new23 else ['--supersede', 'family+src+members'])
     if a.first_id: cmd += ['--first-id', str(a.first_id)]
     if not inplace and not ren26: cmd += ['--allow-no-family']      # family-less type (m_famId=-1): Revit 2025 twin changes no existing element (queue 39); 2024 untested -> refused there
-    env = dict(os.environ, WL_2026_RENAME_RECIPE='1', WL_XPART_ANYYEAR='1', WL_CASCADE_ANY_PART='1') if ren26 else None
+    env = dict(os.environ, WL_2026_RENAME_RECIPE='1', WL_XPART_ANYYEAR='1', WL_CASCADE_ANY_PART='1') if ren26 else dict(os.environ, WL_XPART_ANYYEAR='1', WL_CASCADE_ANY_PART='1') if new23 else None
     r = _run(cmd, capture_output=True, text=True, cwd=WL, env=env)
     if r.returncode or not os.path.exists(s1): refuse('cascade builder: %s' % (r.stdout + r.stderr).strip().splitlines()[-1:])
     nofam = bool(re.search(r'^family none$', r.stdout, re.M))
@@ -110,7 +131,8 @@ try:
     # family+src+members copies them (VM cases86 new-partition + cases88 this layout: 100 percent untouched identical); vcheck now FAILs a
     # Family copy without its members (family_members_missing), so the 2025 with-Family mode is re-enabled behind that gate.
     vargs = []
-    if inplace:
+    if new23 and nofam: refuse('family-less type on Revit 2023: no Revit twin yet')
+    if inplace and not new23:
         # 2024 in place: the Family absorbed-set record is patched in its only copy (VM cases69b tc24n); declare exactly that id as edited
         # so vcheck still compares every OTHER seed record byte for byte (without it the gate refused the VM-proven layout)
         famm = re.search(r'^family (\d+)$', r.stdout, re.M)
@@ -135,6 +157,14 @@ try:
         if r1.returncode or not m1 or not m2 or not os.path.exists(s1b): refuse('new episode step failed: %s' % (r1.stdout + r1.stderr).strip().splitlines()[-1:])
         if int(m1.group(1)) != new_ep or int(m1.group(2)) != n_old: refuse('new episode step: EP %s changed %s, expected %d and %d' % (m1.group(1), m1.group(2), new_ep, n_old))
         s1, newest = s1b, m2.group(1)
+      if new23:       # new save episode (2023 DIT W=4 keep=(6,13), byte-exact vs 2 Revit twins apart from time/count); the Family row moves to it
+        s1b = os.path.join(tmp, 's1b.rvt')
+        r1 = _run([sys.executable, os.path.join(HERE, 'rvt_new_episode.py'), a.seed, s1, s1b], capture_output=True, text=True, env=dict(os.environ, EP_DIT_USER='User'))
+        m1 = re.search(r'OK EP=(\d+) rows \d+->\d+ new=(\d+) changed=(\d+)', r1.stdout)
+        nnew = len(re.search(r'new ids \[([^\]]*)\]', r.stdout).group(1).split(','))
+        if r1.returncode or not m1 or not os.path.exists(s1b): refuse('new episode step failed: %s' % (r1.stdout + r1.stderr).strip().splitlines()[-1:])
+        if int(m1.group(1)) != ep + 1 or int(m1.group(2)) != nnew or int(m1.group(3)) != 0: refuse('new episode step: EP %s new %s changed %s, expected %d, %d, 0' % (m1.group(1), m1.group(2), m1.group(3), ep + 1, nnew))
+        s1, ep = s1b, int(m1.group(1))
       r2 = _run([sys.executable, os.path.join(WL, 'exp_rowbump.py'), s1, s2, '--id', str(fam), '--ep', str(ep), '--part', newest], capture_output=True, text=True, cwd=WL)
       if r2.returncode or not os.path.exists(s2) or 'row before' not in r2.stdout: refuse('Family row update failed: %s' % (r2.stdout + r2.stderr).strip().splitlines()[-1:])
     import rvt_parents_check as _pc

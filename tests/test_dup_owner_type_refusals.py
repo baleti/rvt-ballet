@@ -96,3 +96,17 @@ def test_output_hardlink_of_seed_refused():
     r = run(s, o, {'RVTBALLET_DUP_OWNER_TYPE': '1'})
     assert r.returncode and 'already exists' in r.stderr, r.stdout + r.stderr
     assert open(s, 'rb').read() == b'seed bytes' and os.stat(s).st_nlink == 2
+A37 = os.path.expanduser('~/rvt-research/corpus/2023/37_rst_advanced_sample_project.rvt'); B38 = os.path.expanduser('~/rvt-research/corpus/2023/38_Arch_Link_Model.rvt')
+@pytest.mark.skipif(not os.path.exists(A37), reason='sample absent')
+def test_2023_needs_its_own_optin():
+    """c3x-opusdiag 12-05: Revit 2023 takes the new-partition layout (lab e37b VM cases108/109 PASS); the in-place 2024 layout on 2023 failed in
+    the VM (cases106 p37). The product 2023 mode stays behind RVTBALLET_DUP_OWNER_TYPE_2023=1 until product outputs pass the VM"""
+    o = tempfile.mktemp(suffix='.rvt'); r = run(A37, o, {'RVTBALLET_DUP_OWNER_TYPE': '1', 'RVTBALLET_DUP_OWNER_TYPE_2023': ''}, eid='275350', name='X t23')
+    assert r.returncode and 'RVTBALLET_DUP_OWNER_TYPE_2023' in r.stderr and not os.path.exists(o), r.stderr
+@pytest.mark.skipif(not os.path.exists(B38), reason='sample absent')
+def test_2023_multipartition_refused():
+    """2023 seed with two element partitions (Arch_Link /9 + /10): no Revit twin of that layout, refused even with both opt-ins, nothing written.
+    Both Autodesk 2023 multi-partition samples (36 with its empty /57, 38) also hold design options, which refuse first: this pins fail-closed
+    only; the partition gate itself has no reachable sample"""
+    o = tempfile.mktemp(suffix='.rvt'); r = run(B38, o, {'RVTBALLET_DUP_OWNER_TYPE': '1', 'RVTBALLET_DUP_OWNER_TYPE_2023': '1'}, eid='1', name='X t23')
+    assert r.returncode and 'REFUSED' in r.stderr and not os.path.exists(o), r.stderr
