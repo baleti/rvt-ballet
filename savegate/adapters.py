@@ -1245,6 +1245,75 @@ class RvtAdapter:
             if a is not None and a == b: bad.append(('restored_unchanged', '%s re-stored with unchanged content (stored bytes differ, decompressed bytes equal); a writer must keep the source stored bytes' % n))
         return bad
 
+    @staticmethod
+    def _deflate_final_type(data):
+        """btype of the BFINAL block of a raw deflate stream (0 stored, 1 fixed, 2 dynamic); None when it cannot end in an EMPTY stored block
+        (cheap exit: such a stream ends with LEN/NLEN 00 00 ff ff). Pure-Python walker, only run on that suffix."""
+        if not data.endswith(b'\x00\x00\xff\xff'): return None
+        pos = [0]
+        def bits(n):
+            v = 0
+            for i in range(n): p = pos[0]; v |= ((data[p >> 3] >> (p & 7)) & 1) << i; pos[0] = p + 1
+            return v
+        def huff(lens):
+            mx = max(lens) if lens else 0; cnt = [0] * (mx + 2); t = {}; code = 0; nxt = [0] * (mx + 2)
+            for l in lens:
+                if l: cnt[l] += 1
+            for b in range(1, mx + 1): code = (code + cnt[b - 1]) << 1 if b > 1 else 0; nxt[b] = code
+            for sym, l in enumerate(lens):
+                if l: t[(l, nxt[l])] = sym; nxt[l] += 1
+            return t
+        def dec(t):
+            c = l = 0
+            while True:
+                c = (c << 1) | bits(1); l += 1
+                if (l, c) in t: return t[(l, c)]
+                if l > 20: raise ValueError('bad huffman code')
+        LE = [0] * 8 + [1] * 4 + [2] * 4 + [3] * 4 + [4] * 4 + [5] * 4 + [0]; DE = [0, 0, 0, 0] + [k // 2 for k in range(2, 28)]
+        FL = huff([8] * 144 + [9] * 112 + [7] * 24 + [8] * 8); FD = huff([5] * 30)
+        while True:
+            final = bits(1); bt = bits(2)
+            if bt == 0:
+                pos[0] = (pos[0] + 7) & ~7; n = bits(16); bits(16); pos[0] += 8 * n
+            elif bt == 3: raise ValueError('reserved block type')
+            else:
+                if bt == 1: lt, dt = FL, FD
+                else:
+                    hl = bits(5) + 257; hd = bits(5) + 1; hc = bits(4) + 4; o = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]; cl = [0] * 19
+                    for i in range(hc): cl[o[i]] = bits(3)
+                    ct = huff(cl); L = []
+                    while len(L) < hl + hd:
+                        x = dec(ct)
+                        if x < 16: L.append(x)
+                        elif x == 16: L += [L[-1]] * (3 + bits(2))
+                        elif x == 17: L += [0] * (3 + bits(3))
+                        else: L += [0] * (11 + bits(7))
+                    lt, dt = huff(L[:hl]), huff(L[hl:])
+                while True:
+                    x = dec(lt)
+                    if x == 256: break
+                    if x > 256: bits(LE[x - 257]); bits(DE[dec(dt)])
+            if final: return bt
+
+    def _stored_final(self, bufs):
+        """c4x-opusadds 2026-11-23, VM-PROVEN (single-variable twins, only the deflate tail changed): a Global/* stream whose deflate ends in an
+        empty STORED final block (01 00 00 ff ff) is a CorruptModelException / ArchiveException 105 in Revit (2020 + 2022 stored->fixed PASS,
+        2021 fixed->stored CorruptModel; 8/8 VM FAIL vs 3/3 PASS on disk). Revit always ends with an empty FIXED final block."""
+        import cfb, rvtw
+        try: sa, sb = (cfb.CFB(x).streams() for x in bufs)
+        except Exception: return []
+        bad = []
+        for n in sorted(k for k in sb if k.startswith('Global/') and k not in rvtw.PLAIN):
+            if n in sa and bytes(sa[n].data) == bytes(sb[n].data): continue
+            try:
+                P = bytes(rvtw.Stream(sb[n].data).payload); i = P.find(rvtw.GZ)
+                if i < 0: continue
+                import zlib as _z
+                do = _z.decompressobj(-15); do.decompress(P[i + 10:]); end = len(P) - len(do.unused_data)
+                if self._deflate_final_type(P[i + 10:end]) == 0: bad.append(('stored_final', '%s deflate ends with an empty STORED final block (Revit ends with an empty fixed block; VM CorruptModel)' % n))
+            except Exception: continue      # unreadable framing is judged by source_damage / verify
+        return bad
+
     def _lastpage_resized(self, bufs):
         """c5x-opusupgrade 2026-11-30, VM-PROVEN escape of the size-only rule (_ecc_last_shape_ok): single-variable twins (only one Global
         stream re-stored, identical content, only the last ECC page size varies) crash Revit at sizes the shape rule accepts: 2025 DIT
@@ -1311,6 +1380,23 @@ class RvtAdapter:
             if a != b: bad.append(('frozen_stream', '%s content differs from the source (%d -> %d bytes); no writer operation changes it' % (n, len(a), len(b))))
         return bad
 
+    def _empty_members(self, bufs):
+        """c2x-opusadds 2026-12-03 q67: a partition member that inflates to 0 bytes is CorruptModel in Revit 2025 (VM c2x-q62j: delete of a
+        writer-added floor emptied its member). 0 empty members in 103493 members of the local corpus (q70). Rule, independent of what the
+        writer declares: a changed partition may not have more empty members than the source has."""
+        try:
+            import cfb, rvtw, wlpart
+            sa, sb = (cfb.CFB(x).streams() for x in bufs); bad = []
+            for k in sb:
+                if not k.startswith('Partitions/') or (k in sa and sa[k].data == sb[k].data): continue
+                try:
+                    eb = [i for i, m in enumerate(wlpart.Partition(rvtw.Stream(sb[k].data)).mem) if not len(m['raw'])]
+                    if not eb: continue
+                    ea = sum(1 for m in wlpart.Partition(rvtw.Stream(sa[k].data)).mem if not len(m['raw'])) if k in sa else 0
+                except Exception: continue      # unparseable partitions are refused by the member/CRC rules
+                if len(eb) > ea: bad.append(('empty_member', '%s member(s) %s inflate to 0 bytes (source has %d empty): Revit refuses such files (VM CorruptModel)' % (k, eb[:6], ea)))
+            return bad
+        except ImportError: return []
     def _header_ids(self, bufs):
         """c5x-rvttype 2026-11-14: in a CHANGED partition stream every element header must carry the same id as its record (H[i][0] == R[i][0]): 2360791 records of 18 Autodesk 2024-2026 files, 0 exceptions. A duplicate-type output whose new element header carried another id (1542917 -> 1542924, record and ElemTable row unchanged) was ACCEPTED."""
         try:
@@ -1380,23 +1466,6 @@ class RvtAdapter:
             if A is None: continue
             A, canon_a = A
             try: B = recs(sb[k])
-    def _empty_members(self, bufs):
-        """c2x-opusadds 2026-12-03 q67: a partition member that inflates to 0 bytes is CorruptModel in Revit 2025 (VM c2x-q62j: delete of a
-        writer-added floor emptied its member). 0 empty members in 103493 members of the local corpus (q70). Rule, independent of what the
-        writer declares: a changed partition may not have more empty members than the source has."""
-        try:
-            import cfb, rvtw, wlpart
-            sa, sb = (cfb.CFB(x).streams() for x in bufs); bad = []
-            for k in sb:
-                if not k.startswith('Partitions/') or (k in sa and sa[k].data == sb[k].data): continue
-                try:
-                    eb = [i for i, m in enumerate(wlpart.Partition(rvtw.Stream(sb[k].data)).mem) if not len(m['raw'])]
-                    if not eb: continue
-                    ea = sum(1 for m in wlpart.Partition(rvtw.Stream(sa[k].data)).mem if not len(m['raw'])) if k in sa else 0
-                except Exception: continue      # unparseable partitions are refused by the member/CRC rules
-                if len(eb) > ea: bad.append(('empty_member', '%s member(s) %s inflate to 0 bytes (source has %d empty): Revit refuses such files (VM CorruptModel)' % (k, eb[:6], ea)))
-            return bad
-        except ImportError: return []
             except Exception as ex: B = None; _why = type(ex).__name__
             if B is not None:
                 B, canon_b = B
@@ -1421,6 +1490,7 @@ class RvtAdapter:
         if len(bufs) == 2: pre = pre + self._frozen_streams(bufs, manifest.get('allow_changed_streams', ()))
         if len(bufs) == 2: pre = pre + self._restored_unchanged(bufs)
         if len(bufs) == 2: pre = pre + self._latest_future_ids(bufs)
+        if len(bufs) == 2: pre = pre + self._stored_final(bufs)
         if len(bufs) == 2: pre = pre + self._lastpage_resized(bufs)
         if len(bufs) == 2 and self.elements_fn: pre = pre + self._name_mirror_broken(bufs)      # c4x-opusyears 221
         if len(bufs) == 2 and manifest.get('modified') and not manifest.get('added') and not manifest.get('deleted') and 'Global/Latest' not in manifest.get('allow_changed_streams', ()):      # c7x-fam2020 11-14: modify-only edit never changes Global/Latest (byte-identical in 10 of 10 same-source real modify pairs); closes the +16 zero append that ECC and the gzip check cannot see (Revit 2021/2024 refuse it)
@@ -1540,6 +1610,7 @@ class RvtAdapter:
             except Exception: pass
         if len(bufs) == 2: pre = pre + self._record_identity(bufs, manifest)
         if len(bufs) == 2: pre = pre + self._header_ids(bufs)
+        if len(bufs) == 2 and os.environ.get('SAVEGATE_RVT_EMPTY_MEMBER', '1') != '0': pre = pre + self._empty_members(bufs)
         if dm is None or len(bufs) != 2: return pre
         import cfb, rvtw, wlpart
         sa, sb = (cfb.CFB(x).streams() for x in bufs)
@@ -1610,7 +1681,6 @@ class RvtAdapter:
                 for j, (g, m) in enumerate(zip(GB, B.mem)):      # universal in the sources probed (403 of 403, 1010 of 1010 frames): the frame after member j holds, at +2, the member's compressed length + 8
                     if len(g) >= 6 and _st.unpack_from('<I', g, 2)[0] != m['end'] - m['pos'] + 8: bad.append(('dirty_members', '%s frame after member %d: size field is not member length + 8' % (k, j)))
                 if len(GA) != len(GB): bad.append(('dirty_members', '%s frame count %d -> %d' % (k, len(GA), len(GB))))
-        if len(bufs) == 2 and os.environ.get('SAVEGATE_RVT_EMPTY_MEMBER', '1') != '0': pre = pre + self._empty_members(bufs)
                 if bytes(A.tail) != bytes(B.tail) and not want: bad.append(('dirty_members', '%s tail differs with no declared member' % k))
                 if bytes(A.hdr) != bytes(B.hdr):
                     HM = set(range(14, 18)) | (set(range(24, 36)) if 0 in want else set())
@@ -1693,20 +1763,20 @@ class RvtAdapter:
                 return _w.elemtable_id_width(et)      # c3x-opusjudge 262: 2024+ families carry a 600-byte ElemTable trailer (was W=4 there: false refusal + blind frame model)
             W = _width(B)
             def _mm(data):
-                pt = _wl.Partition(_w.Stream(data), 12 + W)
+                _st = _w.Stream(data); pt = _wl.Partition(_st, 12 + W)
                 if pt.n <= 3: return set()
-                exp = _fg.derive([m['raw'] for m in pt.mem], [len(g) for g in pt.gaps], W); r = set()
+                exp = _fg.derive([m['raw'] for m in pt.mem], [len(g) for g in pt.gaps], W); r = set(); _P = bytes(_st.payload)
                 for k, v in exp.items():
-                    if k < 0 or len(pt.gaps[k]) != 32: continue
-                    u = struct.unpack('<8I', bytes(pt.gaps[k])); got = (u[2], u[3], u[5]); m = v[:3]
-                    if got != m and not (m[0] == 5 and got[0] == 5 and got[2] == m[2]): r.add((k, got, m))
+                    if k >= 0 and len(pt.gaps[k]) != 32: continue
+                    u = struct.unpack_from('<8I', _P, 12) if k < 0 else struct.unpack('<8I', bytes(pt.gaps[k])); got = (u[2], u[3], u[5], u[6]); m = tuple(v[:4])      # k = -1: the frame in front of member 0 = partition head bytes 12..44 (its X1/X2 were checked by nothing; model 0 mismatches on 73 Autodesk head frames 2020-2026)
+                    if got != m and not (m[0] == 5 and got[0] == 5 and got[2:] == m[2:]): r.add((k, got, m))      # f6 (stamp = 101 + chain terminators before the member) added 2026-11-27: Revit 2024 VM rejects a wrong f6 on a code-4 frame (CorruptModelException, 2/2) and tolerates it on a code-6 frame; checked on every frame, 0 mismatches on 40 Autodesk originals 2020-2026
                 return r
             for n, e in B.items():
                 if not n.startswith('Partitions/') or (n in A and bytes(A[n].data) == bytes(e.data)): continue
                 mo = _mm(bytes(e.data))
                 if not mo: continue
                 new = sorted(mo - (_mm(bytes(A[n].data)) if n in A else set()))
-                if new: out.append(('frame_model', '%s: %d member frame(s) disagree with the payload (frame, file code/X1/X2, model): %s' % (n, len(new), new[:3])))
+                if new: out.append(('frame_model', '%s: %d member frame(s) disagree with the payload (frame, file code/X1/X2/f6, model): %s' % (n, len(new), new[:3])))
         except Exception as ex:
             out.append(('frame_model', 'frame model could not run (%s: %s); refusing' % (type(ex).__name__, str(ex)[:80])))
         return out

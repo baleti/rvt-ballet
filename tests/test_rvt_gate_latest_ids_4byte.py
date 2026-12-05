@@ -8,6 +8,7 @@ pytestmark = pytest.mark.skipif(not os.path.exists(RTE), reason='2021 sample abs
 
 
 def _out(b, mutate):
+    if not mutate: return b      # c4x-opusadds 2026-11-23: a true untouched control (rebuilding the stream re-stores it: restored_unchanged, e2361a3)
     sys.path.insert(0, WL); import cfb, rvtw, olefile
     from savegate.rvt_elements import elements
     st = rvtw.Stream(cfb.CFB(b).streams()['Global/Latest'].data); P = bytes(st.payload); i = P.find(rvtw.GZ)

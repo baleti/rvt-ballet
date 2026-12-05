@@ -109,7 +109,13 @@ def _produce(doc, new_bytes, manifest, dest, verify):
         with open(long_path(tmp), 'rb') as f: back = f.read()
         if back != new_bytes: raise DiskError('read-back of temp file differs (short write?)')
         T['readback'] = time.time() - t; t = time.time()
-        rep = _verify(doc, back, manifest) if verify else {'verify': 'skipped'}
+        try: rep = _verify(doc, back, manifest) if verify else {'verify': 'skipped'}
+        except SaveError: raise
+        except MemoryError: raise
+        except Exception as e:
+            if type(e).__name__ == 'TooBig': raise      # resource refusal of the host app (maps to 507 too_big, UI offers limited verification): not a parse failure (c1x-rvtdiff 60)
+            # a grossly damaged candidate can break the parser itself (AssertionError, struct.error): classify, never leak
+            raise VerifyFailed('the new file could not be parsed for verification (%s: %s); nothing was written' % (type(e).__name__, str(e)[:120])) from e
         T['verify'] = time.time() - t; rep['timing'] = T
     except BaseException:
         try: os.remove(long_path(tmp))
