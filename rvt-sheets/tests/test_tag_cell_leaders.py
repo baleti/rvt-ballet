@@ -29,11 +29,15 @@ def test_straight_and_elbowed_ends_and_arrows():
     L = np.asarray(fills[0]['loops'][0]); assert np.isclose(np.linalg.norm(L[1] - L[0]), 8.0 / 96 / np.cos(ST['ang'] / 2), atol=1e-9)
 
 
-F = os.path.expanduser('~/rvt-research/corpus/2026/55_Snowdon_Towers_Sample_Structural.rvt')
+CORPUS = os.path.expanduser('~/rvt-research/corpus')
+FILES = {2024: CORPUS + '/2024/43_Snowdon_Towers_Sample_Structural.rvt', 2026: CORPUS + '/2026/55_Snowdon_Towers_Sample_Structural.rvt'}
 
 
-@pytest.mark.skipif(not os.path.exists(F), reason='Autodesk sample not on this machine')
-def test_snowdon_s600_fan_of_three():
+@pytest.mark.parametrize('year', sorted(FILES))
+def test_snowdon_s600_fan_of_three(year):
+    """2026 stores the references in m_cellList m_references, 2024 in m_taggedEntitiesCell m_taggedEntities (m_taggedId): same leaders"""
+    F = FILES[year]
+    if not os.path.exists(F): pytest.skip('Autodesk sample not on this machine')
     from rvtsheets.decode import Decoder
     dec = Decoder(F); doc = dec.doc(); dr = ViewDrawer(dec, doc).draw(900694)
     ld = [p for p in dr['prims'] if p.get('elem') == 908206 and p.get('part') == 'leader']

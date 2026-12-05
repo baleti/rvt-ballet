@@ -1199,6 +1199,8 @@ class Tags:
         for c in (ob(fl.get('m_cellList')) or {}).get('m_cells') or []:
             refs = (ob(c) or {}).get('m_references') or []
             if refs: break
+        if not refs and os.environ.get('RVT_TAG_CELL_LEADERS_2024', '1') == '1':
+            refs = (ob(fl.get('m_taggedEntitiesCell')) or {}).get('m_taggedEntities') or []      # 2024 layout: same leader fields, tagged id in m_taggedId (Snowdon S600 2024)
         if not refs or pos is None: return []
         tp_ = next((q for q in reversed(out) if q.get('t') == 'text' and q.get('text') and q.get('layer') == 'text'), None)
         P2 = lambda w: ((np.asarray(w, float) - O) @ Mv.T)[:2]
@@ -1217,7 +1219,7 @@ class Tags:
         for rf in refs:
             rf = ob(rf) or {}
             if not rf.get('m_isLeaderEnabled', 1): continue
-            tagged = self.f.eid(path(rf, 'm_referenceIdKey', 'm_hostOrLinkElemId', 'm_linkInstOrHostId'))
+            tagged = self.f.eid(path(rf, 'm_referenceIdKey', 'm_hostOrLinkElemId', 'm_linkInstOrHostId') or path(rf, 'm_taggedId', 'm_linkInstOrHostId'))
             if tagged in (None, INVALID, -1): continue
             eb = None if rf.get('m_isStraightLeader') else P2(np.asarray(pos, float) + np.asarray(path(rf, 'm_elbowOffset', 'm_xyz') or [0, 0, 0], float))
             toward = eb if eb is not None else None
