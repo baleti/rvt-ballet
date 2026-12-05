@@ -1,0 +1,13 @@
+{
+ "Conflict": 4,
+ "DiskError": 6,
+ "Exists": 3,
+ "GateClosed": 3,
+ "Locked": 4,
+ "OverwriteDisabled": 3,
+ "ReadOnlyTarget": 3,
+ "SaveError": 1,
+ "UnsupportedVersion": 3,
+ "VerifyFailed": 5,
+ "none": 0
+}
