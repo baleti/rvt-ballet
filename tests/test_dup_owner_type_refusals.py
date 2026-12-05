@@ -110,3 +110,10 @@ def test_2023_multipartition_refused():
     only; the partition gate itself has no reachable sample"""
     o = tempfile.mktemp(suffix='.rvt'); r = run(B38, o, {'RVTBALLET_DUP_OWNER_TYPE': '1', 'RVTBALLET_DUP_OWNER_TYPE_2023': '1'}, eid='1', name='X t23')
     assert r.returncode and 'REFUSED' in r.stderr and not os.path.exists(o), r.stderr
+A31 = os.path.expanduser('~/rvt-research/corpus/2022/31_rst_advanced_sample_project.rvt')
+@pytest.mark.skipif(not os.path.exists(A31), reason='sample absent')
+def test_2022_needs_its_own_optin():
+    """c3x-opusdiag 12-05: Revit 2022 uses the 2023 new-partition layout (Revit twin q113; product case112 VM PASS on one sample); the 2023
+    opt-in alone must not enable 2022"""
+    o = tempfile.mktemp(suffix='.rvt'); r = run(A31, o, {'RVTBALLET_DUP_OWNER_TYPE': '1', 'RVTBALLET_DUP_OWNER_TYPE_2023': '1'}, eid='59331', name='X t22')
+    assert r.returncode and 'RVTBALLET_DUP_OWNER_TYPE_2022' in r.stderr and not os.path.exists(o), r.stderr

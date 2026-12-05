@@ -49,7 +49,7 @@ _fp0 = _seed_fp(a.seed)
 import cfb as _cfb
 try: yr = int(re.search(r'(20[12]\d)', bytes(_cfb.CFB(open(a.seed, 'rb').read()).streams()['BasicFileInfo'].data).decode('utf-16le', 'ignore')).group(1))
 except Exception: refuse('cannot read the Revit version of the file')
-if yr not in (2023, 2024, 2025, 2026): refuse('owner-type duplicate is VM-proven on Revit 2024, 2025 and 2026 (single partition) only (this file is %d)' % yr)
+if yr not in (2022, 2023, 2024, 2025, 2026): refuse('owner-type duplicate is modelled on Revit 2022-2026 only (this file is %d)' % yr)
 from rvtballet import save as _sv, edit as _ed
 _ws = _sv.worksharing_state(open(a.seed, 'rb').read())
 if not (_ws or '').startswith('Not enabled'): refuse('workshared model (%r)' % (_ws,))
@@ -86,9 +86,11 @@ ren26 = yr == 2026 and not inplace
 # copies) + a new save episode (Revit twins q106/q107i, 2 samples). The in-place 2024 layout on 2023 is UNSAFE (VM cases106 p37: title block type
 # 2295 lost its bbox, every offline gate passed). Lab e37b = this layout, VM cases108 PASS (0 of 10019 untouched differ). Extra opt-in until the
 # product build itself has VM PASSes on several samples.
-new23 = yr == 2023
-if new23 and os.environ.get('RVTBALLET_DUP_OWNER_TYPE_2023') != '1': refuse('Revit 2023 owner-type duplicate is experimental (set RVTBALLET_DUP_OWNER_TYPE_2023=1 as well)')
-if new23 and not inplace: refuse('Revit 2023 file with %d element partitions: only the single-partition 2023 new-partition layout is modelled' % len(R.header_partitions(a.seed)))
+# c3x-opusdiag 12-05 (queue 124): Revit 2022 Duplicate writes the same new-partition layout (twin q113: /8 untouched, new /9 = 4 new ids + 13
+# superseding copies); 2022 is enabled by its OWN opt-in until product outputs pass the VM there too.
+new23 = yr in (2022, 2023)
+if new23 and os.environ.get('RVTBALLET_DUP_OWNER_TYPE_%d' % yr) != '1': refuse('Revit %d owner-type duplicate is experimental (set RVTBALLET_DUP_OWNER_TYPE_%d=1 as well)' % (yr, yr))
+if new23 and not inplace: refuse('Revit %d file with %d element partitions: only the single-partition new-partition layout is modelled' % (yr, len(R.header_partitions(a.seed))))
 # c3x-opusdiag 11-29: SUSPENDED. VM cases97: the product output on the 2026 Facades sample (2 partitions, type 1391442) passed every offline
 # gate but Revit opened it with 107 'Some families have become unusable' warnings (control 0). Only a lab escape hatch remains.
 if ren26 and os.environ.get('RVTBALLET_DUP_OWNER_TYPE_2026MP') != 'lab-unsafe': refuse('Revit 2026 file with %d element partitions: the rename-up layout is suspended (VM cases97: families became unusable on the Facades sample)' % len(R.header_partitions(a.seed)))
@@ -131,7 +133,7 @@ try:
     # family+src+members copies them (VM cases86 new-partition + cases88 this layout: 100 percent untouched identical); vcheck now FAILs a
     # Family copy without its members (family_members_missing), so the 2025 with-Family mode is re-enabled behind that gate.
     vargs = []
-    if new23 and nofam: refuse('family-less type on Revit 2023: no Revit twin yet')
+    if new23 and nofam: refuse('family-less type on Revit %d: no Revit twin yet' % yr)
     if inplace and not new23:
         # 2024 in place: the Family absorbed-set record is patched in its only copy (VM cases69b tc24n); declare exactly that id as edited
         # so vcheck still compares every OTHER seed record byte for byte (without it the gate refused the VM-proven layout)
