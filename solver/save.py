@@ -72,7 +72,8 @@ def rename_stream(entry, new_name):
     raw[0:64] = nb + b'\0' * (64 - len(nb)); raw[64:66] = struct.pack('<H', len(nb)); entry.raw = bytes(raw); entry.name = new_name
 
 
-def noop(base_path, out_path, shape='saveas', now=None, user='User'):
+def noop(base_path, out_path, shape='saveas', now=None, user='User', only=None):
+    """only: LAB ablation, the set of stream names to rewrite (others keep the base bytes); 'rename' in it = partition rename"""
     import cfb
     if os.path.exists(out_path): raise Refuse('output exists')
     base = Container(base_path); y = base.year()
@@ -99,10 +100,12 @@ def noop(base_path, out_path, shape='saveas', now=None, user='User'):
     if ct is None: raise Refuse('Contents: %s' % why)
     changes['Contents'] = ('plain', ct)
     changes['ProjectInformation'] = ('plain', projinfo_next(base.raw['ProjectInformation'], when))
+    if only is not None: changes = {k: v for k, v in changes.items() if k in only}
     c = cfb.CFB(open(base_path, 'rb').read()); S = c.streams()
     for n, (kind, v) in changes.items():
         S[n].data = encode_global(S[n].data, v, n, y) if kind == 'global' else v
     parts = base.layers()
+    if only is not None and 'rename' not in only: shape = 'inplace'
     if shape == 'saveas':
         if len(parts) != 1: raise Refuse('Save As of a %d-layer file merges the layers (not implemented)' % len(parts))
         new = 'Partitions/%d' % (int(parts[0].split('/')[1]) + 1)
