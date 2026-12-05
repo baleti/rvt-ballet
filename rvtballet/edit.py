@@ -29,6 +29,27 @@ def _pid_for(name):
 DERIVED_NUM = frozenset(['Unit weight'] + [a + ' ' + b for a in ('Young modulus', 'Poisson ratio', 'Shear modulus', 'Thermal expansion coefficient') for b in 'XYZ'])   # rvt_params.py: placeholder 0.0 on materials, Unit weight derived from Density on property sets (measured 2024/2026 e1_level: 23/23 such edits accepted then refused VerifyFailed)
 
 
+PID_UNEXPOSED = frozenset((-1014001, -1014002, -1014003, -1014004))      # c3x-opusjudge 294: span direction symbol extents Top/Bottom/Left/Right. Revit 2026 census 244 shows them 'parameter missing' (CLASS_UNEXPOSED 'SpanDirectionSymbol'), but the reader classes the symbol as FamilyInstance (Autodesk Structural 2026 887760), so that class key never matched and set_num accepted all 4
+
+
+def _canon_builtin_name(op):
+    """set_num / set_string addressed by a built-in pid (negative id): every name-based guard (CLASS_UNEXPOSED, DERIVED_NUM, ranges, ...) keys on op['param'], so a pid
+    without a name, or with another parameter's name, used to bypass them (c3x-opusjudge 294, Autodesk Structural 2026 BeamSystemTag 870669 Left/Right: refused by name,
+    ACCEPTED by pid). The name is taken from the reader's table when absent, and a name that is not this pid's is refused. Unknown built-in ids keep their old handling."""
+    pid = op.get('pid')
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid >= 0: return op
+    if pid in PID_UNEXPOSED: raise EditError('parameter id %d is a span direction symbol extent: Revit does not show this stored value (Revit 2026 readback census), so the edit would be accepted yet have no effect; nothing was changed' % pid)
+    rr = os.path.expanduser('~/rvt-research')
+    if rr not in sys.path: sys.path.insert(0, rr)
+    try: import rvt_params
+    except ImportError as e: raise EditError('editing by parameter id needs the reader (rvt_params from ~/rvt-research) to name the parameter: %s' % e)
+    nm = rvt_params.PNAMES.get(pid, rvt_params.PNAMES.get(str(pid)))
+    if nm is None: return op
+    if op.get('param') is None: return dict(op, param=nm)
+    if op['param'] != nm: raise EditError('parameter id %d is %r, not %r: the name and the id disagree, so it is unclear which parameter is meant; nothing was changed' % (pid, nm, op['param']))
+    return op
+
+
 def _param_spec(op):
     """(pid, candidate pids) of a parameter addressed by id or by NAME (resolved against the element when the op is applied)"""
     pid = op.get('pid')
@@ -95,6 +116,7 @@ def validate_op(op):
     _ok = _OP_KEYS.get(op['op'])
     if _ok is not None and set(op) - _ok: raise EditError('unknown key(s) %s for %s (a misspelt guard such as match would be silently dropped): nothing was changed' % (sorted(set(op) - _ok), op['op']))
     if not 0 <= op['eid'] < 2 ** 63: raise EditError('eid (element id) is out of range')
+    if op['op'] in ('set_num', 'set_string'): op = _canon_builtin_name(op)
     if op['op'] == 'move':
         if BACKEND() != 'rvtedit': raise EditError('move needs the rvtedit backend (RVTBALLET_EDIT_BACKEND=rvtedit)')
         d = [op.get(k, 0.0) for k in ('dx', 'dy', 'dz')]
@@ -2247,6 +2269,7 @@ def _set_num_by_pid(ed, o):
     """overwrite the stored Double/Int value of ONE parameter (exact entry, not rvtedit.set_num's 'previous value within 8 entries', which edits the neighbouring Int for every Int but the first)"""
     import struct
     pid = _resolve_pid(ed, o); log = ed.g.e.trace(o['eid'])[3]
+    if pid in PID_UNEXPOSED: raise EditError('parameter %r (id %d) on element %d is a span direction symbol extent: Revit does not show this stored value (Revit 2026 readback census), so the edit would be accepted yet have no effect; nothing was changed' % (o.get('param'), pid, o['eid']))      # c3x-opusjudge 294 (by-name path)
     _check_wall_height_pid(o, pid, log)
     if isinstance(pid, int) and pid > 0:      # c4x-opusyears 175: family (positive-id) parameter on an instance: refuse formula-driven / reporting ones
         rr = os.path.expanduser('~/rvt-research')
