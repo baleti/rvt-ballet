@@ -536,7 +536,7 @@ def family_members_missing(fpath,spath,legal):
         try: _cls=gens[q].template(i)['cls']
         except Exception: _cls=None      # unknown class: keep the (slow) full check
         if _cls is not None and _cls!='Family': continue      # c3x-opusdiag 11-28: the rule is about superseded FAMILIES; the per-copy record scan below ran 19 min on a Revit twin with 2734 legal copies
-        pb=struct.pack('<q',i); cands=[m for m,b in ps[q]['rec'].items() if m!=i and any(pb in x for x in b)]
+        pb=i.to_bytes(getattr(gens[q],'W',8),'little',signed=True); cands=[m for m,b in ps[q]['rec'].items() if m!=i and any(pb in x for x in b)]      # c3x-opusdiag 12-05: W-byte ids (was '<q': 2020-2023 W=4 files never found a member, the rule could not fire)
         if not cands: continue      # c3x-opusdiag 11-28: one Gen per partition (was one per legal copy: a Revit twin with
         g=gens[q]; mem=[]                                          # hundreds of superseding copies ran 30+ min on one 1 MB file)
         for m in cands:
