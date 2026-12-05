@@ -1191,6 +1191,8 @@ def _room_member_refuse(ed, o, verb):
     stored m_idRoom 159931 -> 159925. The writer does not know room geometry, so a byte move would leave the old room (room schedules and
     'Room' parameter wrong, file opens clean). Refused when either id names an element; fail closed when the field cannot be read."""
     if os.environ.get('RVTBALLET_MOVE_ROOMMEMBER') == '1': return      # research bypass only
+    if verb == 'move' and 'dx' in o and os.environ.get('RVTBALLET_SOLVER_MEMBERSHIP') == '1':      # c5x-opussolvergeom: solver rule G1/G1B (opt-in until the VM judge passes)
+        _solver_membership(ed, o); return
     try:
         T = ed.g.e.trace(o['eid'])
         if T[2].get('class') != 'FamilyInstance': return
@@ -1204,6 +1206,40 @@ def _room_member_refuse(ed, o, verb):
     except Exception as x:
         raise EditError('element %d: cannot read its stored room/space membership (%s): %s refused, nothing was changed' % (o['eid'], str(x)[:80], verb))
     if hit: raise EditError('element %d stores its room/space (%s): Revit reassigns it when the instance is %s into another room, the writer cannot (no room geometry), so the stored room would go stale; %s refused, nothing was changed; %s it in Revit' % (o['eid'], ', '.join(hit), 'moved' if verb == 'move' else 'rotated', verb, verb))
+
+
+G0_FI_ZONE_TRANSLATE = ('GRep.m_bBox', 'GRep.m_tightbBox', 'Trf.m_or')      # solver rule G0 (learned): Revit move twins c7firm20, dmv26b, gm589763_mv translate these zone fields by d (3 of 3)
+
+
+def _solver_membership(ed, o):
+    """c5x-opussolvergeom: room/space membership of a moved FamilyInstance computed as Revit regenerates it (solver/spatial.py rule G1:
+    stored last-phase plan topology, 3D room extents, per-instance self-check; G1B: header deletion list). Same room -> nothing to change;
+    room -> other room -> the record m_idRoom/m_idSpace and the header deletion entry go into the move's change-set (rvtedit _derived);
+    anything the solver cannot decide -> EditError with its reason (nothing changed)."""
+    import struct, sys as _s
+    _sd = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'solver')
+    if _sd not in _s.path: _s.path.insert(0, _sd)
+    import spatial, rvt_xcache
+    eid = o['eid']
+    try:
+        T = ed.g.e.trace(eid)
+        if T[2].get('class') != 'FamilyInstance': return
+        S = ed.__dict__.get('_spatial')
+        if S is None: S = ed.__dict__['_spatial'] = spatial.Spatial(ed.src, X=rvt_xcache.get_x_ro(ed.src))
+        p = S.fi_point(eid)
+        ch = spatial.membership_change(S, eid, (p[0] + float(o['dx']), p[1] + float(o['dy']), p[2] + float(o.get('dz') or 0.0)))
+        if os.environ.get('RVTBALLET_SOLVER_G0') == '1': ed.__dict__.setdefault('_g0zone', {})[eid] = G0_FI_ZONE_TRANSLATE
+        if not ch: return
+        G = ed.g.template(eid)
+        dl = [bytes(G['hdr'][a:b]) for n, a, b, v in G['hlog'] if n == 'ElementParents.m_deletion']
+        rl = [b - a for n, a, b, v in G['log'] if n == 'FamInstDesignPropertyManager.m_idRoom']
+        if len(dl) != 1 or len(rl) != 1: raise spatial.Refusal('header deletion list / m_idRoom field not found exactly once')
+        ed.__dict__.setdefault('_derived', {})[eid] = spatial.membership_patches(S, eid, ch, rl[0], dl[0])
+    except spatial.Refusal as x:
+        raise EditError('element %d: %s; move refused, nothing was changed' % (eid, x))
+    except EditError: raise
+    except Exception as x:
+        raise EditError('element %d: room/space membership solver failed (%s): move refused, nothing was changed' % (eid, str(x)[:120]))
 
 
 def _col_attach_refuse(ed, o, verb):

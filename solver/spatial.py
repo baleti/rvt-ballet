@@ -42,6 +42,15 @@ def _obj(o):
     return o['obj'] if isinstance(o, dict) and 'obj' in o else o
 
 
+def _lref(item):
+    """id of the element inside a linked model named by a plan-topology item (m_linkRef.m_id / m_id64), None for host elements"""
+    lr = (item or {}).get('m_linkRef') or {}
+    v = lr.get('m_id64', lr.get('m_id'))
+    try: v = int(v)
+    except Exception: return None
+    return None if v in NOID else v
+
+
 class Plan:
     """one LevelRoomPlan: level, rooms, segments, cells (shapely polygons)"""
     def __init__(self, eid, f):
@@ -53,8 +62,10 @@ class Plan:
         for s in t.get('m_segments') or []:
             pts = (s.get('m_info') or {}).get('m_points') or []
             key = s.get('m_key') or {}
-            self.segments.append(([tuple(map(float, p[:2])) for p in pts], _eid((key.get('m_item') or {}).get('m_linkInstOrHostId')), key.get('m_subIndex'), int(key.get('m_majorIndex') or 0)))
-        self.seg = {(e, mj, si): p for p, e, si, mj in self.segments}
+            it = key.get('m_item') or {}
+            self.segments.append(([tuple(map(float, p[:2])) for p in pts], _eid(it.get('m_linkInstOrHostId')), key.get('m_subIndex'), int(key.get('m_majorIndex') or 0), _lref(it)))
+        # key = (host element or link instance, element inside the link (m_linkRef: 2024 Snowdon MEP files are bounded by a linked model), major, sub)
+        self.seg = {(e, lr, mj, si): p for p, e, si, mj, lr in self.segments}
         self.circuits = [(c.get('m_area'), c.get('m_envelope'), c.get('m_sides'), _eid(c.get('m_id'))) for c in t.get('m_circuits') or []]
         self._cells = None; self.max_gap = 0.0
 
@@ -64,9 +75,9 @@ class Plan:
         by nearest endpoint, each gap closed by a straight join and recorded (self.max_gap); a gap above GAP_MAX_FT refuses."""
         pieces = []
         for s in sides:
-            e = _eid((s.get('m_item') or {}).get('m_linkInstOrHostId')); si = int(s.get('m_subIndex')); mj = int(s.get('m_majorIndex') or 0)
+            it = s.get('m_item') or {}; e = _eid(it.get('m_linkInstOrHostId')); si = int(s.get('m_subIndex')); mj = int(s.get('m_majorIndex') or 0)
             if si >= 1 << 31: si -= 1 << 32
-            p = self.seg.get((e, mj, si if si >= 0 else -si - 1))
+            p = self.seg.get((e, _lref(it), mj, si if si >= 0 else -si - 1))
             if p is None: raise Refusal('plan %d: circuit side (%s, %d, %d) names no stored segment' % (self.eid, e, mj, si))
             pieces.append(list(p) if si >= 0 else list(p)[::-1])
         d = lambda u, v: max(abs(u[0] - v[0]), abs(u[1] - v[1]))
@@ -129,15 +140,16 @@ class Plan:
 
 class Spatial:
     """room/space membership model of one file, from the decoded records (rvt_xcache)"""
-    def __init__(self, path, recs=None):
+    def __init__(self, path, recs=None, X=None):
         eh = {}
+        if X is not None: recs = X['recs']; eh = X.get('eh') or {}
         if recs is None:
             import rvt_xcache
             X = rvt_xcache.get_x(path); recs = X['recs']; eh = X.get('eh') or {}
         self.cat = {}
         for k, h in eh.items():      # element header: BuiltInCategory as 2**32 + negative id (OST_Furniture -2000080, OST_Doors -2000023)
             c = _eid((h or {}).get('m_categroryId'))
-            if c is not None: self.cat[int(k[0] if isinstance(k, tuple) else k)] = c - (1 << 32) if c >= 1 << 31 else c
+            if c is not None: self.cat[int(k[0] if isinstance(k, tuple) else k)] = c - (1 << 64) if c >= 1 << 63 else (c - (1 << 32) if c >= 1 << 31 else c)      # 4-byte ids (<=2023) / 8-byte ids (2024+)
         self.path = path
         self.cls = {}; self.f = {}
         for k, r in recs.items():
@@ -193,7 +205,7 @@ class Spatial:
         from shapely.geometry import Point, LineString
         P = Point(pt[:2])
         if True:
-            for p, e, si, mj in pl.segments:
+            for p, e, si, mj, lr in pl.segments:
                 if len(p) < 2: continue
                 b = self.band(e)
                 if LineString(p).distance(P) <= b + 1e-6: raise Refusal('point %r is within %.3f ft of bounding element %s (%s): inside its thickness band, room boundary there is at a face the plan does not store' % (pt[:2], b, e, self.cls.get(e)))
@@ -235,6 +247,7 @@ class Spatial:
         inplan = {r for pl in self.plans for r in pl.rooms}
         for r, c in self.cls.items():      # a placed room/space of the last phase that no decoded plan lists: its region is unknown
             if c != 'RoomElem' or r in inplan or self.room_seed(r) is None or _eid(self.f[r].get('m_areaSchemeId')) is not None: continue
+            if _eid(self.f[r].get('m_levelId')) is None: continue      # unplaced room (no level, seed 0,0: rme_basic 2017 576008/576021): no region
             if _eid(self.f[r].get('m_phaseId')) not in (None, self.last_phase): continue
             try: lo, hi = self.zrange(r)
             except Refusal: lo, hi = float('-inf'), float('inf')
@@ -246,7 +259,7 @@ class Spatial:
                 if _eid((self.f.get(r) or {}).get('m_areaSchemeId')) is not None: raise Refusal('area %d listed in a phase topology (not witnessed)' % r)
                 lo, hi = self.zrange(r)
                 # lower limit inclusive: 2020 Residential plumbing at z 0.0 on a room [0, 10] stores that room (6 of 6); upper limit not witnessed
-                if abs(pt[2] - hi) <= ZTOL: raise Refusal('element %d: z %.6f is on the upper limit of room/space %d [%.6f, %.6f]' % (eid, pt[2], r, lo, hi))
+                if abs(pt[2] - hi) <= ZTOL and os.environ.get('SPATIAL_UPPER_EXCLUSIVE') != '1': raise Refusal('element %d: z %.6f is on the upper limit of room/space %d [%.6f, %.6f]' % (eid, pt[2], r, lo, hi))
                 if lo - ZTOL <= pt[2] < hi: live.append(r)
             if not live: continue
             self.band_check_plan(pl, pt)
@@ -277,4 +290,32 @@ def membership_change(S, eid, new_point):
         if st[i] is None: raise Refusal('element %d stores no %s but its new point is in %d: whether Revit tracks this category (furniture stores none in 2020 Residential) and the header deletion-list growth are not witnessed' % (eid, nm, new[i]))
         if new[i] is None: raise Refusal('element %d leaves %s %d for no room/space: header deletion-list shrink not witnessed' % (eid, nm, st[i]))
         out[nm] = (st[i], new[i])
+    return out
+
+
+def deletion_list_rewrite(raw, old, new):
+    """header ElementParents.m_deletion bytes [u32 count][count ids of width W] with id old replaced by new, ids re-sorted ascending
+    (G1B: 2020 Residential 194/194 lists sorted; c7firm20 Revit rewrote the room entry in place). Refusal unless old occurs exactly once."""
+    import struct
+    if len(raw) < 4: raise Refusal('deletion list too short')
+    n = struct.unpack_from('<I', raw, 0)[0]
+    if n == 0 or (len(raw) - 4) % n: raise Refusal('deletion list layout not understood (len %d, count %d)' % (len(raw), n))
+    W = (len(raw) - 4) // n
+    if W not in (4, 8): raise Refusal('deletion list id width %d not understood' % W)
+    fmt = '<%d%s' % (n, 'I' if W == 4 else 'Q')
+    ids = list(struct.unpack_from(fmt, raw, 4))
+    if ids != sorted(ids): raise Refusal('deletion list is not sorted (G1B not witnessed for unsorted lists)')
+    if ids.count(old) != 1 or new in ids: raise Refusal('deletion list does not hold room/space %d exactly once (or already holds %d)' % (old, new))
+    ids[ids.index(old)] = new
+    return raw[:4] + struct.pack(fmt, *sorted(ids))
+
+
+def membership_patches(S, eid, change, id_width, hdr_deletion_raw):
+    """change-set entries for rvtedit (part, field name, occurrence, bytes): record m_idRoom/m_idSpace and the header deletion list"""
+    import struct
+    out = []; raw = hdr_deletion_raw
+    for nm, (old, new) in sorted(change.items()):
+        out.append(('rec', 'FamInstDesignPropertyManager.' + nm, 0, struct.pack('<I' if id_width == 4 else '<Q', new)))
+        raw = deletion_list_rewrite(raw, old, new)
+    if change: out.append(('hdr', 'ElementParents.m_deletion', 0, raw))
     return out

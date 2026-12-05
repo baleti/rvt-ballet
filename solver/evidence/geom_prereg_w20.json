@@ -1,0 +1,3 @@
+{"registered": "2026-12-05 before VM run", "base": "corpus/2020/20_Residential_Sample_Project.rvt", "cases": [
+ {"tag": "g1w20a", "op": "move:152823:3.00605:-6.272307:0", "eid": 152823, "stored": [159921, null], "predicted": [159923, null], "g1b": "header m_deletion 159921 -> 159923 (sorted)"},
+ {"tag": "g1w20b", "op": "move:152615:-15.566766:-4.116251:0", "eid": 152615, "stored": [159925, null], "predicted": [159913, null], "g1b": "header m_deletion 159925 -> 159913 (sorted; 159913 < others? re-sort)"}]}
