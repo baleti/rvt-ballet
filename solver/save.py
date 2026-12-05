@@ -27,7 +27,7 @@ class Refuse(Exception):
     pass
 
 
-def encode_global(data, new_raw, name):
+def encode_global(data, new_raw, name, year=None):
     """re-store a gzip-framed Global stream with NEW inflated content (stored header bytes before the member kept)"""
     import rvtw, ecc
     from upbuild import gz_revit, NOPARTIAL
@@ -35,7 +35,7 @@ def encode_global(data, new_raw, name):
     st = rvtw.Stream(data); P = bytes(st.payload); i = P.find(rvtw.GZ)
     raw, end = rvtw.read_member(P, i)
     if P.find(rvtw.GZ, end) >= 0: raise Refuse('%s holds more than one gzip member' % name)
-    payload = P[:i] + gz_revit(bytes(new_raw), partial=name not in NOPARTIAL)
+    payload = P[:i] + (R.revit_member(bytes(new_raw), year, name) if year else gz_revit(bytes(new_raw), partial=name not in NOPARTIAL))      # core.gz_member
     r = len(payload) % rvtw.PAGE_PAYLOAD
     if not r: return st.build(payload, N_last=None, keep_spare=False)
     N = revit_last_page(r)
@@ -101,7 +101,7 @@ def noop(base_path, out_path, shape='saveas', now=None, user='User'):
     changes['ProjectInformation'] = ('plain', projinfo_next(base.raw['ProjectInformation'], when))
     c = cfb.CFB(open(base_path, 'rb').read()); S = c.streams()
     for n, (kind, v) in changes.items():
-        S[n].data = encode_global(S[n].data, v, n) if kind == 'global' else v
+        S[n].data = encode_global(S[n].data, v, n, y) if kind == 'global' else v
     parts = base.layers()
     if shape == 'saveas':
         if len(parts) != 1: raise Refuse('Save As of a %d-layer file merges the layers (not implemented)' % len(parts))

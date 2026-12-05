@@ -238,8 +238,7 @@ def pred_contents_c6(base, fr, edit=None):
     struct.pack_into('<I', hdr, o, struct.unpack_from('<I', hdr, o)[0] + 1)
     _up = os.path.join(_T, 'rvt_upgrade_lab')
     if _up not in sys.path: sys.path.insert(0, _up)
-    from upbuild import gz_revit      # level 3 + sync + fixed final block (VM-passed fr2024/fr2026); a level-9 compact member left 63 slot bytes (gate max 57)
-    gz = x[i:i + 10] + gz_revit(bytes(raw), partial=False)[10:]
+    gz = x[i:i + 10] + revit_member(bytes(raw), base.year(), 'Contents')[10:]      # core.gz_member: Revit's own bytes per year
     if len(gz) > len(x) - i: return None, 'Contents member does not fit the slot'
     return bytes(hdr) + gz + x[i + len(gz):], 'contents c6 (%s)' % how
 
@@ -274,3 +273,23 @@ def pred_history_full(base, fr, edit):
 
 register(Rule(id='core.dit_resave', lane=LANE, edit_class='noop', derives=['Global/DocumentIncrementTable', 'Global/History'], formula=pred_dit_full,
               level=1, note='no committed transaction: no new episode (epA/epB kept, History unchanged), save+1, counters per dit_c6'))
+
+
+# ------------------------------------------------------------------ Revit's gzip member per year
+def revit_member(raw, year, name):
+    """core.gz_member (c3x-opussolvercore 2026-12-05, byte-exact vs Revit-written after files in ~/c2x-diff, 25 files per year):
+    2024-2026: zlib level 3, NO partial flush, Z_SYNC_FLUSH, then two empty fixed blocks (02 0c 00): every Global stream and Contents
+    (2024 175/175, 2025 167/175 [the misses are 8 large Global/Latest], 2026 175/175).
+    2020-2023: level 3 [+ Z_PARTIAL_FLUSH for ElemTable/History/ContentDocuments], Z_SYNC_FLUSH, three empty fixed blocks (02 08 30 00)
+    (upbuild.gz_revit; Latest and some History are chunked by Revit and not byte-exact). Returns the full gzip member (Revit header)."""
+    co = zlib.compressobj(3, zlib.DEFLATED, -15)
+    if year and year >= 2024:
+        z = co.compress(raw) + co.flush(zlib.Z_SYNC_FLUSH) + b'\x02\x0c\x00'
+    else:
+        part = name not in ('Contents', 'Global/DocumentIncrementTable', 'Global/PartitionTable')
+        z = co.compress(raw) + (co.flush(zlib.Z_PARTIAL_FLUSH) if part else b'') + co.flush(zlib.Z_SYNC_FLUSH) + b'\x02\x08\x30\x00'
+    return b'\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x0b' + z + struct.pack('<II', zlib.crc32(raw) & 0xffffffff, len(raw) & 0xffffffff)
+
+
+register(Rule(id='core.gz_member', lane=LANE, edit_class='encode', derives=['gzip member of Global/* and Contents'], formula=revit_member, level=1,
+              note='2024+: level 3 + sync + 02 0c 00 (byte-exact 517/525); 2020-2023: gz_revit'))
