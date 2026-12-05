@@ -26,6 +26,7 @@ def _pid_for(name):
     return ids          # several categories can share a name: the one stored on the element is chosen when the op is applied
 
 
+STRING_READONLY = frozenset(['Construction Type Id', 'Analytic Construction'])      # c3x-opusjudge 297 (Revit 2026 VM, 2026 template panel type 5290: our write opened clean but the Revit-made twin refused 'twin parameter unusable Construction Type Id'; Analytic Construction is the library choice it derives from, unmeasured)
 ROUNDING_NUM = frozenset(['Structural Framing Length Roundoff', 'Rounding Overrides'])      # c3x-opusjudge 295: dependents re-rounded by Revit (judge1 FAIL 379 differ)
 DERIVED_NUM = frozenset(['Unit weight'] + [a + ' ' + b for a in ('Young modulus', 'Poisson ratio', 'Shear modulus', 'Thermal expansion coefficient') for b in 'XYZ'])   # rvt_params.py: placeholder 0.0 on materials, Unit weight derived from Density on property sets (measured 2024/2026 e1_level: 23/23 such edits accepted then refused VerifyFailed)
 
@@ -1842,6 +1843,7 @@ def _rvtedit_pass(a, b, ops):
                 ed._str_edit(sid, 'FamilySurrogateBase.m_name', o['value'], old_n)
                 COPAIR_DONE.append((sid, o['eid'], o['value'])); FAMRENAME_DONE.append((o['eid'], old_n, o['value']))
             elif o['op'] == 'set_string' and o.get('kind') == 'AString': _set_string_by_pid(ed, o)
+            elif o['field'] == 'ParamValueAString.m_value' and _text_match_route(ed, o): pass
             elif o['field'] == 'ParamValueAString.m_value': ed.set_string(o['eid'], o['match'], o['value'])
             else:
                 if o['field'] in ('DatumPlane.m_text', 'DBView.m_viewName', 'SymbolInfo.m_name', LINKNAME_FIELD): _check_element_name(o['value'])
@@ -2555,13 +2557,26 @@ def _create_astring(ed, o):
     ed._rec_edit(o['eid'], [(ptr[0][2], 4, b'\xff\xff\xff\xff' + struct.pack('<H', next(iter(c)))), (max(l[3] for l in before), 0, body)])
 
 
-def _set_string_by_pid(ed, o):
-    """overwrite the string value that belongs to ONE parameter id (exact log entry), not 'the first value with this text'"""
-    import struct
-    try: pid = _resolve_pid(ed, o)
-    except EditError:
-        if os.environ.get('RVTBALLET_CREATE_ASTRING') == '1' and o.get('pid') is None and o.get('param') in _CREATE_BIP and not o.get('expect'): _create_astring(ed, o); return      # opt-in, default stays a refusal
-        raise
+def _text_match_route(ed, o):
+    """c3x-opusjudge 297: a set_string addressed by OLD TEXT only (no param/pid) skipped every name-keyed guard (STRING_CLASS_UNEXPOSED, formula/nested family checks,
+    read-only values): Autodesk 2026 template curtain panel type 5290 'Construction Type Id' (read-only in Revit's API) was accepted by text. GUARD ONLY: the entry the
+    text path writes (rvtedit _str_edit: the FIRST ParamValueAString.m_value whose trace text equals match) is mapped to the parameter id whose entry is byte-contiguous
+    with it, and that parameter's guards run (_string_guards, with the reader's name). The write itself stays on the old path, so accepted outputs are byte-identical.
+    Always returns False (the caller then writes)."""
+    if o.get('match') is None: return False
+    log = ed.g.e.trace(o['eid'])[3]
+    ent = next((l for l in log if l[1] == 'ParamValueAString.m_value' and l[4] == o['match']), None)
+    if ent is None: return False
+    idn = next((l for l in log if l[1] == 'ParamValueAString.m_paramId' and (l[3] == ent[2] or l[2] == ent[3]) and _value_entry(log, 'AString', l) is ent), None)
+    p = _eid_val(idn[4]) if idn is not None else None
+    if p is None: return False      # not a parameter value (no id entry owns it): nothing name-keyed to check
+    o2 = _canon_builtin_name({'op': 'set_string', 'eid': o['eid'], 'pid': p, 'value': o['value']})
+    _string_guards(ed, o2, p)
+    return False
+
+
+def _string_guards(ed, o, pid):
+    """name/id guards of a string parameter edit (shared by the by-parameter path and the text path, c3x-opusjudge 297)"""
     if isinstance(pid, int) and pid > 0:      # c4x-opusyears 180: family text parameter: formula-driven / reporting / nested-associated ones are refused like set_num
         rr = os.path.expanduser('~/rvt-research')
         if rr not in sys.path: sys.path.insert(0, rr)
@@ -2570,9 +2585,20 @@ def _set_string_by_pid(ed, o):
         except Exception as x: raise EditError('could not read the family parameter definitions (%s) to check parameter %d for a formula: refused, nothing was changed' % (type(x).__name__, pid))
         _refuse_formula_param(_recs, pid, o.get('param'))
         if os.environ.get('RVTBALLET_SETNUM_NESTED') != '1': _refuse_nested_family_param(_recs, o['eid'], pid)
-    log = ed.g.e.trace(o['eid'])[3]
+    if o.get('param') in STRING_READONLY: raise EditError('parameter %r on element %d is read-only in Revit (derived from the analytic construction chosen from Revit\'s library; Revit\'s own API refuses to set it), so a bare write would make it disagree with that choice; nothing was changed. Choose the construction in Revit.' % (o.get('param'), o['eid']))      # c3x-opusjudge 297
     _scls = ed.g.e.trace(o['eid'])[2].get('class') or ''; _scu = STRING_CLASS_UNEXPOSED.get(_scls, ())
     if _scu is None or o.get('param') in _scu or o.get('param') in STRING_NAME_DERIVED: raise EditError('parameter %r is stored on element %d (%s) but Revit does not show this stored text (it is hidden on that kind of element or derived, measured in Revit 2026): the edit would be accepted yet have no effect; nothing was changed' % (o.get('param') or pid, o['eid'], _scls))
+
+
+def _set_string_by_pid(ed, o):
+    """overwrite the string value that belongs to ONE parameter id (exact log entry), not 'the first value with this text'"""
+    import struct
+    try: pid = _resolve_pid(ed, o)
+    except EditError:
+        if os.environ.get('RVTBALLET_CREATE_ASTRING') == '1' and o.get('pid') is None and o.get('param') in _CREATE_BIP and not o.get('expect'): _create_astring(ed, o); return      # opt-in, default stays a refusal
+        raise
+    _string_guards(ed, o, pid)
+    log = ed.g.e.trace(o['eid'])[3]
     for k, l in enumerate(log):
         if l[1] == 'ParamValueAString.m_paramId' and _eid_val(l[4]) == pid:
             # the value entry is the one whose bytes are CONTIGUOUS with this id entry (directly after, else directly before): never 'the nearest value' (that picked the neighbouring parameter)
