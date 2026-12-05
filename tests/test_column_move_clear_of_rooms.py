@@ -2,7 +2,7 @@
 import os, sys
 S = os.path.expanduser('~/rvt-research/write-lab/scenes/classtests/2024_writer_cols2.rte')
 if not os.path.exists(S): print('skipped'); sys.exit(0)
-os.environ['RVT_CORE_NOCACHE'] = '1'
+os.environ['RVT_CORE_NOCACHE'] = '1'; os.environ['RVTBALLET_COLUMN_CLEAR_OF_ROOMS'] = '1'
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import rvtballet.edit as E
 class _Ed: src = S
@@ -16,4 +16,7 @@ def test_clear():
     assert not E._column_clear_of_rooms(_Ed, {'op': 'rotate', 'eid': 301592, 'deg': 30.0})   # inside the room
     assert not E._column_clear_of_rooms(_Ed, mv(999999999, 1.0))   # unknown id: refuse
     print('ok')
-if __name__ == '__main__': test_clear()
+if __name__ == '__main__': test_clear(); test_default_off(); print('ok2')
+
+def test_default_off():
+    os.environ.pop('RVTBALLET_COLUMN_CLEAR_OF_ROOMS'); assert not E._column_clear_of_rooms(_Ed, mv(301598, 1.0)); os.environ['RVTBALLET_COLUMN_CLEAR_OF_ROOMS'] = '1'

@@ -1208,6 +1208,7 @@ def _column_clear_of_rooms(ed, o):
     XY) is disjoint from the bbox of every Room/Space/Area element by ROOMCLEAR_MARGIN_FT; a room with an unreadable bbox counts as near.
     Move and rotate (rotate: box grown by its diagonal). Any doubt returns False and the caller refuses as before."""
     try:
+        if os.environ.get('RVTBALLET_COLUMN_CLEAR_OF_ROOMS') != '1': return False      # opt-in until a Revit VM PASS exists (2024 cols2 judge FAIL: that lab scene's cached column geometry is stale, control already differs from its stored origin)
         if o.get('op') not in ('move', 'rotate'): return False
         import numpy as np
         from . import fastquery as _fq
