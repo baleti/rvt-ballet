@@ -708,10 +708,18 @@ def source_damage(buf):
         if WL not in sys.path: sys.path.insert(0, WL)
         import cfb, rvtw
         from .gzcheck import member_report
-        try: _streams = cfb.CFB(bytes(buf)).streams()
+        try: _cf = cfb.CFB(bytes(buf)); _streams = _cf.streams()
         except Exception:      # c7x-rvtread 101: a FAT chain loop/flip made the walk raise and source_damage reported [] (clean); an unparseable container is damage
             if bytes(buf[:8]) == bytes.fromhex('d0cf11e0a1b11ae1'): out.append(('CFB (FAT chain unreadable)', 0))
             return out
+        # c5x-opusupgrade 104c: two directory entries with the same name in one storage (invalid MS-CFB; 0 of 79 corpus/sample files) are read
+        # differently by different readers (write-lab cfb takes the last, olefile the first): the edit could verify one copy while Revit reads the other
+        _seen = {}
+        for _e in _cf.entries:
+            if _e is None or _e.type not in (1, 2): continue
+            _key = (_cf.path(_e).rsplit('/', 1)[0] if '/' in _cf.path(_e).lstrip('/') else '', _e.name.upper())
+            if _key in _seen: out.append(('CFB directory (duplicate name %s)' % _e.name, 0))
+            _seen[_key] = 1
         for k, v in _streams.items():
             if k.startswith('Partitions/'):
                 out.extend((k, i) for i in member_report(bytes(rvtw.Stream(v.data).payload))[1])
