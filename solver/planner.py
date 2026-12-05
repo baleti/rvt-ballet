@@ -67,6 +67,14 @@ def plan_change_type(ed, eid, new_type):
             cs.derived.setdefault(my, ('master type of a joined instance', 'CT-DERIVED-SET'))
         if sy > 0 and sy != my and sy < (1 << 62):
             cs.may_remove.add(sy); cs.may_add_derived_of.add(my)
+    from .refindex import RefIndex      # v3 (ct24fac_593281): elements whose records reference the instance or its host (dimension / spot witness refs)
+    R = getattr(ed, '_solver_refindex', None) or RefIndex(ed.g); ed._solver_refindex = R
+    hosts = ([host] if host is not None else []) + [int(h) for k_ in ('m_extraHostIds', 'm_explicitHostIds') for h in (f.get(k_) or []) if int(h) < (1 << 62)]
+    for h in hosts: cs.derived.setdefault(h, ('host', 'CT-DERIVED-SET'))
+    for x in [eid] + hosts:
+        for y in R.owners(x):
+            if y in (master, sym, new_type): continue
+            cs.derived.setdefault(y, ('references %d' % x, 'CT-DERIVED-SET'))
     if host is not None:
         cs.derived.setdefault(host, ('host', 'CT-DERIVED-SET'))
         for y, c in partners(host):
