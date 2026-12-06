@@ -126,7 +126,7 @@ Excluded (listed in the reader's footers): type/symbol definitions, curtain/stac
 
 Per year, FamilyInstance is 96-99% reader-accurate (2025/2026: 2% box-only = nested pile/void families); every class with a meaningful population is >= 96% in total. Residuals named by the reader: 2 rooms with zero-width slits, Facades 'Flex' columns 3% low, 3 Residential fascias carry a solid Revit's export lacks, family profile polygons are not stored, texture bitmaps are not in the .rvt (library paths only). Rebar is outside the table (no Volume-bearing graphics): centre-lines vs Revit's GetCenterlineCurves are exact for 346/346 sets (2020 rst_basic), 11/11 (rst_advanced), 12/14 (2024/2026 Structural).
 
-What the viewer adds on top: it draws exactly these reader meshes (per body, per face material), falls back to `param` / `bbox` only where the reader has nothing, and reports its own per-file shares (true / matched / approximate / box) for all 78 corpus files 2017-2026 in docs/SWEEP.md. The older viewer-side acceptance run (docs/ACCEPTANCE-STATUS.md, tools/accept_eval.py) predates the reader's final table and is superseded by it.
+What the viewer adds on top: it draws exactly these reader meshes (per body, per face material), falls back to `param` / `bbox` only where the reader has nothing, and reports its own per-file shares (true / matched / approximate / box) for all 89 corpus files 2017-2026 in docs/SWEEP.md. The older viewer-side acceptance run (docs/ACCEPTANCE-STATUS.md, tools/accept_eval.py) predates the reader's final table and is superseded by it.
 
 ### Provisional constants
 `OPENING_SHRINK` (0.2 ft trimmed from door/window bounding boxes to approximate the real hole) and `ROOF_ATTACH_FRACTION` are tuning for the parametric wall fallback only; walls normally come from the reader's mesh, which already carries the real cut.
@@ -135,7 +135,7 @@ What the viewer adds on top: it draws exactly these reader meshes (per body, per
 Every conversion runs under `systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0` with nice (cli does it for `open`/`convert`; `tools/capped.sh CMD...` for scripts; RVT_MEM_CAP overrides, RVT_NO_CAP disables). Evaluations stream results to disk one file at a time under a cap.
 
 ### Corpus table
-All 78 corpus files 2017-2026 convert and pass the functional test: docs/SWEEP.md (tools/sweep.py + tools/sweep_table.py), summary in DEMO.md.
+All 89 corpus files 2017-2026 convert and pass the functional test: docs/SWEEP.md (tools/sweep.py + tools/sweep_table.py), summary in DEMO.md.
 
 ### Conversion pipeline and timings (remote-host, 2026-10-12; tools/timings.py: each model in its own capped process)
 Stages (progress.json, shown in the UI): reading -> tables (+sqlite) -> preview (boxes, usable immediately) -> geometry (saved-graphics meshes decoded in forked workers, then the remaining builders in forked workers; disk-cached by reader stamp + geometry source) -> packing (meshes + materials).
