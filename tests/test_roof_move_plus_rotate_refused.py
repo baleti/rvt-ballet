@@ -4,8 +4,8 @@ unchanged), in both orders, and rotate alone too. Product CLI path. Base: Revit-
 (local twin c2rfy24, kept local); skips when absent. RVT_TEST_TIMEOUT=3600."""
 import os, sys, hashlib, subprocess, tempfile
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-B = os.path.expanduser('~/c2x-diff/c2rfy24/after.rte')
-ROOF = '743455'
+B = os.path.expanduser(os.environ.get('Q175_BASE', '~/c2x-diff/c2rfy24/after.rte'))      # queue 190: Q175_BASE/Q175_ROOF for 2025 (c2rfh25 759531) and 2026 (c2rfy26 754300)
+ROOF = os.environ.get('Q175_ROOF', '743455')
 if not os.path.isfile(B): print('skip'); sys.exit(0)
 env = dict(os.environ, RVT_CORE_NOCACHE='1', RVTPLAT_MEM_GB=os.environ.get('RVTPLAT_MEM_GB', '3.6'))
 for k in ('RVTBALLET_ROOF_COMOVE', 'RVTBALLET_MOVE_ANY', 'RVTBALLET_EDIT_BACKEND'): env.pop(k, None)
