@@ -443,6 +443,7 @@ def _cfb_tail(b):
         if b[:8] != bytes.fromhex('d0cf11e0a1b11ae1'): return ''
         ss = 1 << struct.unpack_from('<H', b, 30)[0]; hdr = ss if ss == 4096 else 512
         if (len(b) - hdr) % ss: return 'the file has %d byte(s) after its last whole sector (appended data would be lost by a rewrite)' % ((len(b) - hdr) % ss)
+        if ss == 4096 and any(b[512:4096]): return 'the v4 header sector has nonzero bytes after the 512-byte header (the spec says zero; 0 of 1051 genuine local files; c4x-rvtgap: a 1-byte flip there was ACCEPTED)'
         nf = struct.unpack_from('<I', b, 44)[0]; difat = list(struct.unpack_from('<109I', b, 76))
         dsec = struct.unpack_from('<I', b, 68)[0]; nd = struct.unpack_from('<I', b, 72)[0]
         sec = lambda i: b[hdr + i * ss: hdr + (i + 1) * ss]
@@ -452,6 +453,7 @@ def _cfb_tail(b):
         for x in difat[:nf]: fat += struct.unpack('<%dI' % (ss // 4), sec(x))
         used = max((i for i, v in enumerate(fat) if v != 0xFFFFFFFF), default=-1) + 1
         extra = (len(b) - hdr) // ss - used
+        if extra < 0: return 'the FAT marks %d sector(s) beyond the end of the file as used (a flipped FREESECT entry; c4x-rvtgap: a 1-byte flip there was ACCEPTED)' % (-extra)
         if extra > 0: return 'the file has %d unused sector(s) (%d bytes) after the last used one (appended data would be lost by a rewrite)' % (extra, extra * ss)
     except Exception: return ''
     return ''
@@ -1795,6 +1797,17 @@ class RvtAdapter:
         _t = _cfb_tail(bytes(buf))      # c2x-crossplat: a writer output with whole unused sectors after the last used one (a short/long write) is not a file the writer meant to produce; 534 of 534 clean writer outputs checked have none
         if _t: raise VerifyFailed('output: ' + _t)
         import struct
+        try:      # c4x-rvtgap 2026-12-06 (t_flip seed 3 ESCAPE): a flipped byte in the slack after the end of a regular stream's last sector was ACCEPTED. The writer zero-fills that slack in every output (2024 + 2026 family, no edit and edit), so any nonzero slack byte in an output is damage.
+            _hdr = c.ss if c.ss == 4096 else 512
+            for _n, _e in s.items():
+                if _e.size < 4096: continue
+                _ch = []; _x = _e.start
+                while _x < 0xFFFFFFF0 and len(_ch) <= len(c.fat): _ch.append(_x); _x = c.fat[_x]
+                if not _ch: continue
+                _end = _hdr + _ch[-1] * c.ss; _used = _e.size - (len(_ch) - 1) * c.ss
+                if 0 < _used < c.ss and any(buf[_end + _used:_end + c.ss]): raise VerifyFailed('stream %s: nonzero bytes in the slack after its last byte (the writer zero-fills it)' % _n)
+        except VerifyFailed: raise
+        except Exception: pass
         nfat = struct.unpack('<I', c.header[44:48])[0]       # c4x-rvtwrite2: Revit 2024 VM rejects ('docfile has been corrupted') a flipped byte in an UNUSED header DIFAT entry
         for i in range(min(nfat, 109), 109):
             if struct.unpack('<I', c.header[76 + 4 * i:80 + 4 * i])[0] != 0xFFFFFFFF: raise VerifyFailed('header DIFAT entry %d is not free although only %d FAT sectors are used' % (i, nfat))
