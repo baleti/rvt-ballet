@@ -1,7 +1,7 @@
 """one-shot: python vg3d_worker.py FILE.rvt VIEWID  (run with the rvt-sheets python) -> JSON on stdout: the resolved graphics of a view, compact, for the 3D hidden-line style.
 {view, kind, hidden: [element ids not drawn in the view], els: {eid: [fillR, fillG, fillB, opacity 0..1, lineR, lineG, lineB, line weight mm, halftone, pattern id or -1]}}  (only elements with a non-default value)"""
 import sys, os, json
-sys.path.insert(0, os.path.expanduser('~/src/rvt-sheets'))
+sys.path.insert(0, (__import__('plat').paths.sheets_dir(os.path.dirname(os.path.abspath(__file__))) or os.path.expanduser('~/src/rvt-sheets')))
 from rvtsheets.decode import Decoder
 from rvtsheets.vg.resolve import resolve_view
 

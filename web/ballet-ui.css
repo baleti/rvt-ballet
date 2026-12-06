@@ -11,3 +11,138 @@
 .b-input{background:var(--b-bg);color:var(--b-fg);border:1px solid var(--b-line);border-radius:6px;padding:4px 8px;font:inherit}.b-input:focus{outline:1px solid var(--b-accent)}
 .b-card{background:var(--b-surface);border:1px solid var(--b-line);border-radius:var(--b-radius);padding:14px}
 .b-cmd{display:flex;align-items:center;gap:8px;background:var(--b-surface);border-top:1px solid var(--b-line);padding:4px 10px;font-family:var(--b-mono)}.b-cmd input{flex:1;background:none;border:0;color:var(--b-fg);font:inherit;outline:none}.b-cmd .prompt{color:var(--b-accent)}
+
+/* ui-199: top toolbar row hidden (kept in DOM so app.js bindings and keyboard shortcuts keep working) */
+#top{display:none!important}
+main{height:100%!important}
+
+/* ui-199: Revit-like left column: Properties on top, Project Browser below */
+#side{width:340px;flex:none;display:flex;flex-direction:column;background:var(--panel);border-right:1px solid var(--line);min-height:0}
+#side #right{width:auto;flex:0 0 52%;min-height:120px;border:0;border-bottom:3px solid var(--bg);display:flex;flex-direction:column;overflow:hidden}
+#side #left{width:auto;flex:1;min-height:0;border:0}
+.ptitle{flex:none;padding:4px 8px;font-size:11px;font-weight:600;letter-spacing:.3px;color:var(--dim);background:var(--panel2);border-bottom:1px solid var(--line)}
+#insp{flex:1;overflow:auto;padding:0!important;font-size:12px}
+#insp>p{padding:8px}
+#insp h2{margin:0;padding:6px 8px 0;font-size:13px;font-weight:600}
+#insp>.dim:first-of-type,#insp>div.dim{padding:0 8px 4px}
+#insp>div{padding-left:8px;padding-right:8px}
+#insp h3{margin:6px 0 0;padding:3px 8px;font-size:11px;text-transform:none;letter-spacing:0;font-weight:600;color:var(--fg);background:var(--panel2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+#insp h3 .dim{display:none}
+#insp table.kv{table-layout:fixed;font-size:12px}
+#insp table.kv td{padding:2px 8px;border:1px solid var(--line);border-left:0;border-right:0;vertical-align:middle}
+#insp table.kv td:first-child{width:46%;color:var(--fg);opacity:.75;border-right:1px solid var(--line)}
+#insp table.kv td.mono{font-size:11.5px}
+#insp #pf{width:calc(100% - 16px)!important;margin:4px 8px!important}
+#tabs button{font-size:12px}
+
+/* ui-199: Properties alone on the left, Project Browser on the right */
+#side #right{flex:1;border-bottom:0}
+main>#left{width:340px;flex:none;border-right:0;border-left:1px solid var(--line);min-height:0}
+
+/* ui-199: command line centred at the bottom of the viewport, AutoCAD style */
+#cmdbar{left:50%!important;right:auto!important;transform:translateX(-50%)}
+
+/* ui-199: Revit shortcuts (shortcuts.js): typed-sequence hint and dialogs */
+#kbuf{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:9;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 10px;font:600 14px ui-monospace,monospace;letter-spacing:2px}
+#kdlg{position:fixed;inset:0;z-index:50;background:#0007;display:flex;align-items:center;justify-content:center}
+#kdlg .kbox{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 16px;max-width:560px;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 8px 30px #0008}
+#kdlg .kx{position:absolute;right:8px;top:6px;border:0;background:none;font-size:18px}
+#kdlg .kbody{overflow:auto;margin-top:4px}#kdlg td:first-child{width:70px}
+
+/* ui-199: window / crossing selection rectangle (winselect.js): blue solid = window, green dashed = crossing */
+#winsel{position:fixed;z-index:8;pointer-events:none;box-sizing:border-box}
+#winsel.win{border:1px solid #4aa3ff;background:#4aa3ff22}
+#winsel.cross{border:1px dashed #5fd36a;background:#5fd36a22}
+
+/* ui-199: global menu (appmenu.js): kept in the accessibility tree for mod+a, not shown on screen */
+#appmenu{position:fixed;left:-10000px;top:0;width:1px;height:1px;overflow:hidden}
+
+/* ui-199: Open Recent dialog (recent.js) reuses the shortcuts dialog box */
+#recentdlg{position:fixed;inset:0;z-index:50;background:#0007;display:flex;align-items:center;justify-content:center}
+#recentdlg .kbox{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 16px;width:620px;max-width:92vw;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 8px 30px #0008}
+#recentdlg .kx{position:absolute;right:8px;top:6px;border:0;background:none;font-size:18px}
+#recentdlg .kbody{overflow:auto;margin-top:4px}#recentdlg td:first-child{width:28px}
+
+/* ui-199: undo tree panel (undo.js), modeless */
+
+/* ui-199: undo tree tiles into a side column by default */
+/* DataGrid + filter dialog (datagrid.js) */
+#dgdlg{position:fixed;inset:0;z-index:60;background:#0007;display:flex;align-items:center;justify-content:center}
+#dgdlg .dgbox{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:min(980px,94vw);height:min(640px,84vh);display:flex;flex-direction:column;box-shadow:0 8px 30px #0008;gap:6px}
+#dgdlg .dghead{display:flex;gap:10px;align-items:baseline}#dgdlg .kx{margin-left:auto;border:0;background:none;font-size:18px}
+#dgdlg .dgq{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg,#111);color:inherit}
+#dgdlg .dgcols{display:flex;overflow:hidden;white-space:nowrap;border-bottom:1px solid var(--line);flex:none;min-height:22px}
+#dgdlg .dgh{flex:none;box-sizing:border-box;padding:2px 6px;font-weight:600;cursor:pointer;overflow:hidden;text-overflow:ellipsis;user-select:none}
+#dgdlg .dgscroll{flex:1;overflow:auto;position:relative;min-height:0}
+#dgdlg .dgspacer{position:relative}#dgdlg .dgrows{position:absolute;inset:0}
+#dgdlg .dgr{position:absolute;left:0;height:22px;display:flex;white-space:nowrap;cursor:default}
+#dgdlg .dgr>div{flex:none;box-sizing:border-box;padding:2px 6px;overflow:hidden;text-overflow:ellipsis}
+#dgdlg .dgr:hover{background:#ffffff0d}#dgdlg .dgr.sel{background:#3b6fb866}#dgdlg .dgr.cur{outline:1px solid #7aa7e0;outline-offset:-1px}
+#dgdlg .dgfoot{display:flex;gap:8px;align-items:center}#dgdlg .dgacts{margin-left:auto;display:flex;gap:6px}
+#dgdlg .dgh{position:relative}#dgdlg .dgrz{position:absolute;right:0;top:0;bottom:0;width:6px;cursor:col-resize}#dgdlg .dgrz:hover{background:#7aa7e0}
+
+/* ui-199: command line completion list, expands upward from the command bar */
+#cmdbar{overflow:visible!important}
+#cmdcomp{position:absolute;left:0;right:0;bottom:calc(100% + 4px);max-height:min(52vh,440px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 -6px 24px #0007;font-size:12px;z-index:9}
+#cmdcomp .cc{display:flex;gap:10px;align-items:baseline;padding:3px 10px;cursor:pointer;white-space:nowrap}
+#cmdcomp .cc:hover,#cmdcomp .cc.on{background:var(--panel2)}#cmdcomp .cc.on{outline:1px solid var(--acc);outline-offset:-1px}
+#cmdcomp .cct{flex:none;min-width:74px;font-family:ui-monospace,monospace;font-weight:600;color:var(--acc)}
+#cmdcomp .ccn{flex:1;overflow:hidden;text-overflow:ellipsis;color:var(--fg)}#cmdcomp .ccn i{color:var(--dim);font-style:normal;margin-left:6px;font-size:11px}
+#cmdcomp .ccio{flex:none;color:var(--dim);font-size:11px}#cmdcomp .ccx{flex:none;font-size:10px;color:var(--dim);border:1px solid var(--line);border-radius:3px;padding:0 4px}
+#cmdcomp .cc.todo .cct{opacity:.55}
+.dgpanel{display:flex;flex-direction:column;gap:5px;padding:6px 8px;min-height:0;background:var(--panel);outline:0;font-size:12px}
+.dgpanel .dghead{display:flex;gap:10px;align-items:baseline}.dgpanel .kx{margin-left:auto;border:0;background:none;font-size:18px}
+.dgpanel .dgq{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg,#111);color:inherit}
+.dgpanel .dgcols{display:flex;overflow:hidden;white-space:nowrap;border-bottom:1px solid var(--line);flex:none;min-height:22px}
+.dgpanel .dgh{flex:none;box-sizing:border-box;padding:2px 6px;font-weight:600;cursor:pointer;overflow:hidden;text-overflow:ellipsis;user-select:none}
+.dgpanel .dgscroll{flex:1;overflow:auto;position:relative;min-height:0}
+.dgpanel .dgspacer{position:relative}.dgpanel .dgrows{position:absolute;inset:0}
+.dgpanel .dgr{position:absolute;left:0;height:22px;display:flex;white-space:nowrap;cursor:default}
+.dgpanel .dgr>div{flex:none;box-sizing:border-box;padding:2px 6px;overflow:hidden;text-overflow:ellipsis}
+.dgpanel .dgr:hover{background:#ffffff0d}.dgpanel .dgr.sel{background:#3b6fb866}.dgpanel .dgr.cur{outline:1px solid #7aa7e0;outline-offset:-1px}
+.dgpanel .dgfoot{display:flex;gap:8px;align-items:center}.dgpanel .dgacts{margin-left:auto;display:flex;gap:6px}
+.dgpanel .dgh{position:relative}.dgpanel .dgrz{position:absolute;right:0;top:0;bottom:0;width:6px;cursor:col-resize}.dgpanel .dgrz:hover{background:#7aa7e0}
+.dgpanel .dgr>div.ed{box-shadow:inset 0 -1px 0 #7aa7e055}
+.dgpanel .dged{position:absolute;z-index:3;box-sizing:border-box;height:22px;padding:0 5px;font:inherit;border:1px solid #7aa7e0;background:var(--bg,#111);color:inherit;outline:0;margin:0}
+.dgpanel .dged.bad{border-color:var(--b-error,#e55)}
+.dgpanel .dgr.live{}
+.dgpanel .dgerr{color:var(--b-error,#e55)}
+
+/* dock manager (dockpanel.js) */
+#side,#left{position:relative}
+#left{width:340px}
+.dk-tile{display:flex;flex-direction:column;min-height:60px;min-width:0;overflow:hidden;background:var(--panel)}
+.dk-head{display:flex;align-items:center;gap:2px;flex:none;background:var(--panel2);border-bottom:1px solid var(--line);padding:0 2px;min-height:24px;overflow:hidden}
+.dk-head .sp,.dk-popbar .sp,.dk-fhead .sp{flex:1}
+.dk-tab{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;font-size:11px;font-weight:600;letter-spacing:.3px;color:var(--dim);cursor:grab;border-radius:4px 4px 0 0;user-select:none;max-width:160px;touch-action:none}
+.dk-tab.on{color:var(--fg);background:var(--panel);box-shadow:inset 0 2px 0 var(--acc)}
+.dk-tl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dk-tab .x{font-style:normal;font-size:14px;line-height:1;opacity:.6;cursor:pointer}.dk-tab .x:hover{opacity:1}
+.dk-head button{padding:0 6px;font-size:11px;border:0;background:none;color:var(--dim);cursor:pointer}.dk-head button:hover{color:var(--fg)}
+.dk-body{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+.dk-body>*{flex:1;min-height:0}
+.dk-body .ptitle{display:none}
+.dk-body>aside{width:auto!important;border:0!important}
+.dk-off{display:none!important}
+.dk-split{flex:none;height:5px;margin:-2px 0;position:relative;z-index:3;cursor:ns-resize;background:var(--bg);opacity:1}.dk-split:hover{background:var(--acc)}
+.dk-colrz{position:absolute;top:0;bottom:0;width:5px;z-index:4;cursor:ew-resize}.dk-colrz:hover{background:var(--acc);opacity:.5}
+.dk-colrz-side{right:-2px}.dk-colrz-left{left:-2px}
+#pbpanel{display:flex;flex-direction:column;min-height:0}#pbpanel #tabbody{flex:1;min-height:0;overflow:auto}
+#side.dock-target,#left.dock-target{outline:2px dashed var(--acc);outline-offset:-3px;background-image:linear-gradient(#ffb02022,#ffb02022)}
+.dk-tile.dock-tab{outline:2px solid var(--acc);outline-offset:-2px;background-image:linear-gradient(#ffb02033,#ffb02033)}
+#view.dock-pop{outline:2px dotted var(--acc);outline-offset:-3px}
+.dk-ins{display:none;position:fixed;height:4px;background:var(--acc);z-index:90;pointer-events:none;border-radius:2px}
+.dk-ghost{position:fixed;z-index:95;pointer-events:none;padding:2px 8px;font-size:11px;background:var(--panel2);border:1px solid var(--acc);border-radius:4px;opacity:.9}
+.dk-float{position:fixed;z-index:7;width:520px;height:340px;min-width:260px;min-height:140px;resize:both;overflow:hidden;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px #0007}
+.dk-fhead,.dk-popbar{display:flex;gap:6px;align-items:center;padding:4px 8px;background:var(--panel2);border-bottom:1px solid var(--line);font-size:12px;flex:none}.dk-fhead{cursor:move}
+.dk-fhead button,.dk-popbar button{padding:1px 7px;font-size:11px}.dk-fx{border:0;background:none;font-size:16px}
+.dk-fbody,.dk-popbody{flex:1;min-height:0;display:flex;flex-direction:column}.dk-fbody>*,.dk-popbody>*{flex:1;min-height:0}
+.dk-popwin{display:flex;flex-direction:column;height:100vh}
+.dk-toast{position:fixed;left:12px;bottom:60px;z-index:80;background:var(--panel2);border:1px solid var(--acc);border-radius:6px;padding:6px 10px;font-size:12px}
+/* undo tree content (panel body) */
+#undotree{display:flex;flex-direction:column;font-size:12px;background:var(--panel)}
+#undotree .utbody{flex:1;min-height:0;overflow:auto;padding:4px 6px;font-family:ui-monospace,monospace;font-size:11.5px;white-space:pre}
+#undotree .utrow{cursor:pointer;padding:0 2px;border-radius:3px}#undotree .utrow:hover{background:var(--panel2)}
+#undotree .utrow.on{color:var(--fg)}#undotree .utrow:not(.on){opacity:.65}#undotree .utrow.cur{background:#ffb02033;outline:1px solid var(--acc)}
+#undotree .utpre{color:var(--dim)}#undotree .utinfo{padding:4px 8px;border-top:1px solid var(--line);font-size:10.5px;white-space:normal;flex:none}
+.uttools{display:inline-flex;gap:4px}

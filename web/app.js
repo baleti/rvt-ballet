@@ -31,12 +31,17 @@ camera.position.set(30, 25, 30);
 const controls = new OrbitControls(camera, canvas);
 // Revit navigation fallbacks, set per press before OrbitControls sees the event (capture phase): Alt+left = orbit, Alt+Shift+left = pan (touchpads without a middle button);
 // double middle-click = zoom to fit (Revit's zoom-extents gesture)
-let lastMid = 0;
+let lastMid = {ok: false};
 canvas.addEventListener('pointerdown', e => {
   if (!controls.mouseButtons || (document.getElementById('navSel') || {}).value === 'orbit') return;
   if (e.button === 0) controls.mouseButtons.LEFT = e.altKey ? THREE.MOUSE.ROTATE : -1;
-  if (e.button === 1) { const t = performance.now(); if (t - lastMid < 450) { e.preventDefault(); window.fitAll && window.fitAll(); } lastMid = t; }
+  if (e.button === 1) {      // double middle CLICK = fit: both presses must be plain clicks (no drag, no Shift/Ctrl/Alt), else pan then Shift+middle orbit within 450 ms was read as a double click and jumped to fit-all
+    const t = performance.now(), plain = !e.shiftKey && !e.ctrlKey && !e.altKey;
+    if (plain && lastMid.ok && t - lastMid.t < 450 && Math.hypot(e.clientX - lastMid.x, e.clientY - lastMid.y) < 6) { e.preventDefault(); window.fitAll && window.fitAll(); lastMid = {ok: false}; }
+    else lastMid = {t, x: e.clientX, y: e.clientY, ok: plain};
+  }
 }, true);
+addEventListener('pointermove', e => { if ((e.buttons & 4) && lastMid.ok && Math.hypot(e.clientX - lastMid.x, e.clientY - lastMid.y) > 4) lastMid.ok = false; }, true);
 canvas.addEventListener('auxclick', e => e.preventDefault());
 function setNav(mode) {
   const M = THREE.MOUSE;
@@ -637,7 +642,7 @@ function renderLevels(tb) {
     const name = d.dataset.l;
     d.querySelector('input').onchange = e => { e.target.checked ? S.lvlHidden.delete(name) : S.lvlHidden.add(name); refreshState(); };
     d.querySelector('.only').onclick = ev => { ev.stopPropagation(); S.lvlHidden = new Set([...L.map(x => x.name), ''].filter(n => n !== name)); refreshState(); renderTab(); };
-    d.onclick = ev => { if (ev.target.tagName === 'INPUT') return; const l = L.find(x => x.name === name); setSection('Y', l.elev + 1.2); };
+    d.onclick = ev => { if (ev.target.tagName === 'INPUT') return; const l = L.find(x => x.name === name); const li = S.meta.elements.findIndex(x => x[0] === l.id); if (li >= 0) setSelection([li]); setSection('Y', l.elev + 1.2); };      // also selects the Level element (Properties)
     d.title = 'click: horizontal section 1.2 m above the level';
   });
 }
@@ -966,6 +971,7 @@ window.__renderer = renderer; window.__scene = scene; window.__camera = camera;
 
 $('#bHelp').onclick = () => { $('#help').hidden = !$('#help').hidden; };
 window.__controls = controls; window.__pickAt = (x, y) => { const h = pickAt(x, y); return h && {id: h.id, d: h.d, p: h.p && h.p.toArray()}; };
+window.__winsel = {setSelection: ids => setSelection(ids), state: () => stateData, ranges: () => S.elRanges};      // hooks for winselect.js (window / crossing drag selection)
 window.fitAll = fitAll; window.THREE = THREE;
 window.toVd = toV; window.fitBox = fitBox;
 

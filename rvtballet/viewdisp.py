@@ -1,17 +1,18 @@
 """per-view display options (visual style, sky / ground colours, silhouettes) of a converted model, computed AFTER the model is usable: the reader pass (rvt_viewdisp) is a second extraction
 on cold files, so convert does not do it. Writes <model dir>/viewdisp.json = {view id: display}; the server merges it into meta.json views[].display (next load of the page)."""
 import os, sys, json, subprocess
+from . import plat
 VS = {1: 'wireframe', 2: 'hiddenline', 7: 'consistent', 3: 'shaded', 4: 'shaded', 5: 'shaded', 6: 'shaded'}
 _started = set()
 def compute(src, out):
-    sys.path.insert(0, os.path.expanduser('~/rvt-research'))
+    from . import reader; sys.path.insert(0, reader.READER_DIR)
     import rvt_viewdisp
     d = {}
     for eid, r in rvt_viewdisp.view_display(src).items():
         if r.get('surfaces') is None: continue
         d[str(eid)] = {'surfaces': r['surfaces'], 'vstyle': VS.get(r['surfaces']), 'silhouettes': r.get('silhouettes'), 'bg': r.get('background_type'), 'sky': r.get('sky_color'), 'ground': r.get('ground_color'),
                        'shadows': r.get('cast_shadows'), 'hidden_lines': r.get('hidden_lines')}
-    tmp = out + '.tmp'; json.dump(d, open(tmp, 'w')); os.replace(tmp, out)
+    tmp = out + '.tmp'; json.dump(d, open(tmp, 'w')); plat.fsio.replace_retry(tmp, out)
 def kick(mdir, src):
     """start the computation once per model dir in a niced subprocess (never blocks the server)"""
     out = os.path.join(mdir, 'viewdisp.json')

@@ -1,0 +1,257 @@
+# Revit shortcuts not yet implemented in rvt-ballet
+
+Generated from revit-ballet installer/KeyboardShortcuts (2026 defaults + custom). Typed as letter sequences (shortcuts.js); unimplemented ones show a "not implemented yet" dialog.
+
+Implemented now: BB DI EH EU FF Fn3 HH HI HL HR ID KS MD PP RE SA SD SSD SSV SU SV VP VU WF ZA ZE ZF ZX
+
+## Viewer-relevant (please look at these first)
+
+- `32` navbar 3dcontroller 2d
+- `3F` navbar 3dcontroller fly
+- `3O` navbar 3dcontroller object
+- `3W` navbar 3dcontroller walk
+- `AV` viewport activate (custom)
+- `BX` view apply selection box
+- `CA` canvas theme switch
+- `CX` toggle reveal constraints
+- `DV` viewport activate base (custom)
+- `DW` export dwg (custom)
+- `DWV` duplicate sheet with views (custom)
+- `EOD` view override elements
+- `EOH` view override elements halftone
+- `ER` workset editing requests
+- `EX` exclude group members; objects extrusion (custom)
+- `FR` find replace
+- `GD` graphic display options
+- `GR` objects grid
+- `HC` temphide hidecat
+- `IC` temphide isolatecat
+- `LL` objects level; objects curve line (custom)
+- `LM` snap override coordination models
+- `LS` add-ins > revit lookup > revitlookupbutton > revitlookup.commands.snoopselectioncommand (custom)
+- `PB` toggle fabpart browser
+- `PC` rbs check pipe systems; snap override point clouds
+- `PDF` export pdf (custom)
+- `PI` rbs pipe pipe; railing set host; pick host ind tag (+11 more) (custom)
+- `PS` rbs view panel schedule
+- `RA` restore all excluded
+- `RB` elem group excluded member
+- `RH` view frame revealhidden
+- `RL` worksets reload latest
+- `RR` photo rendering view; radio rect; objects curve rect (custom)
+- `RT` objects room tag
+- `RW` worksets reload latest
+- `S2` snap midbetween2points
+- `SC` snap override center
+- `SE` snap override end
+- `SG` toggle snap to sse points lines
+- `SH` select host; bending detail select host; reinforcement select host (custom)
+- `SI` snap override intersect
+- `SM` snap override mid
+- `SN` snap override interior
+- `SO` snap override no snap
+- `SP` snap override perp
+- `SQ` snap override quadrant
+- `SR` snap override remote
+- `SS` settings snaps nooverride
+- `ST` snap override tangent
+- `SW` snap override sketch grid
+- `SX` snap override point
+- `SZ` mep system zone by sketch; snap override close
+- `TA` button tag all (custom)
+- `TG` button tag
+- `TL` thin lines
+- `TW` view tab
+- `VAV` edit paste aligned views by name (custom)
+- `VF` settings filters (custom)
+- `VG` view category visibility
+- `VH` view hide category
+- `VL` edit paste aligned level by name (custom)
+- `VOH` view override category halftone
+- `VR` edit view range
+- `VV` view category visibility
+- `XL` retrieve filters (custom)
+- `XS` filters selection save (custom)
+- `ZC` view zoomandpan previousview
+- `ZO` zoom out x2
+- `ZP` view zoomandpan previousview
+- `ZR` zoom in
+- `ZS` zoom sheet; revit-ballet custom command 5c8e2a7f (custom)
+- `ZV` zoom out x2
+- `ZZ` zoom in; edit select previous (custom)
+
+## Authoring / MEP / structural (probably out of scope for a viewer)
+
+- `//` objects divided surface
+- `AAB` add-ins > align > alignbottombutton (custom)
+- `AAC` add-ins > align > aligncenterbutton (custom)
+- `AAL` add-ins > align > alignleftbutton (custom)
+- `AAM` add-ins > align > alignmiddlebutton (custom)
+- `AAR` add-ins > align > alignrightbutton (custom)
+- `AAT` add-ins > align > aligntopbutton (custom)
+- `AC` toggle activate controls
+- `AD` editgroup attach to group
+- `AF` toggle rebar aligned set orientation keyshortcut
+- `AG` add light to group; editgroup add to group; editgroup attach elem to group (custom)
+- `AL` align
+- `AP` editgroup add to group (custom)
+- `AR` edit create pattern
+- `AT` rbs mechanical diffuser
+- `AW` rbs electrical wire
+- `BF` revit bringtofront (custom)
+- `BM` objects beam
+- `BP` site boolean perturbation ui
+- `BR` objects brace
+- `BS` objects joist system
+- `BT` rbs buildingspace type settings
+- `CC` edit move copy
+- `CD` toggle rebar constraint clear spacing keyshortcut
+- `CF` toggle rebar cover check uncheck keyshortcut
+- `CFG` panelconfiguration > configuration
+- `CG` cancel group edit mode
+- `CL` objects structural column; objects cloud (custom)
+- `CM` objects famsym
+- `CN` rbs conduit
+- `CO` edit move copy
+- `CP` coping; add parameter (custom)
+- `CS` edit create similar
+- `CT` rbs cable tray
+- `CU` cut host (custom)
+- `CV` rbs mechanical converttoflex
+- `DA` rbs mechanical accessory
+- `DC` rbs check duct systems; objects famdetail (custom)
+- `DD` revit-ballet custom command 2a7e4f9b (custom)
+- `DE` button delete
+- `DF` rbs mechanical fitting
+- `DL` objects detail curves
+- `DM` edit mirror line
+- `DR` objects door
+- `DS` revit-ballet custom command b4f2a9e1 (custom)
+- `DT` rbs mechanical duct
+- `EA` revit-ballet custom command 9f3a7e2b (custom)
+- `EC` rbs check circuits
+- `EE` rbs electrical equipment
+- `EG` editgroup group edit
+- `EL` spot elevation
+- `EP` fabrication part takeoff dialog
+- `ES` rbs electrical settings; revit-ballet custom command 7c2e4a9f (custom)
+- `ET` edit type (custom)
+- `EW` edit witness refs (custom)
+- `FD` rbs mechanical flex
+- `FE` flip rebar ends
+- `FG` finish group edit mode (custom)
+- `FI` objects filled region (custom)
+- `FL` flip rebar set
+- `FP` rbs pipe flex
+- `FS` mep fabrication settings; end inplace family; end inplace mass (+50 more) (custom)
+- `FT` objects continuous footing; family type (custom)
+- `Fn11` parallel indicator
+- `Fn9` rbs system navigator
+- `GL` settings global parameters
+- `GP` edit group
+- `HT` fabrication part show tooltip
+- `JO` join elements editor (custom)
+- `JP` struct just dbar cardinal
+- `JY` struct just dbar offset y
+- `JZ` struct just dbar offset z
+- `KK` settings keynoting (custom)
+- `LC` toggle rebar constraint close loop keyshortcut
+- `LF` rbs lighting fixture
+- `LH` toggle rebar toggle bi directional keyshortcut
+- `LI` objects curve; objects project curve
+- `LW` edit linework
+- `MA` edit match type
+- `ME` rbs mechanical equipment
+- `ML` linked dwg (custom)
+- `MM` edit mirror
+- `MP` move group member to project
+- `MR` fabrication part start mpr
+- `MS` rbs mechanical settings
+- `MV` edit move
+- `NF` rbs conduit fitting
+- `NW` navwheel full wheel (custom)
+- `OF` offset
+- `PA` rbs pipe accessory
+- `PE` rbs plumbing equipment
+- `PF` rbs pipe fitting
+- `PK` pick workplane
+- `PL` panelparts > split; objects curve pick lines; radio copy curve (custom)
+- `PM` settings forge parameters
+- `PN` lock elements
+- `PT` edit paint
+- `PV` sse points visibility
+- `PX` rbs plumbing fixture
+- `P[` revit-ballet custom command 7c2e91a4 (custom)
+- `QQ`` revit-ballet custom command 3f7a2e9d (custom)
+- `Q`` revit-ballet custom command 1d9f3a6e (custom)
+- `R3` define rotation center
+- `RC` uncoping; repeat lastcommand
+- `RD` photo render in cloud
+- `RDC` objects repeating detail (custom)
+- `RF` panelreinforcement > reinforcement
+- `RG` photo render gallery; editgroup remove from group
+- `RI` buildingsystems circuitsrenumber
+- `RM` objects room
+- `RN` numbering reinf partitions
+- `RO` edit rotate
+- `RP` objects cline
+- `RS` objects area separation (custom)
+- `RV` settings revisions (custom)
+- `SB` objects slab; revit sendtoback (custom)
+- `SCD` revit-ballet custom command 1e8a3f7b (custom)
+- `SCV` revit-ballet custom command 7f3a9d2c (custom)
+- `SF` split face; split face in new families
+- `SFD` revit-ballet custom command 2d913236 (custom)
+- `SFV` revit-ballet custom command 6f3e9a2b (custom)
+- `SGD` revit-ballet custom command 656068a0 (custom)
+- `SGV` revit-ballet custom command 98b59470 (custom)
+- `SK` rbs sprinkler
+- `SL` split
+- `SMD` revit-ballet custom command 2bc78efb (custom)
+- `SMS` revit-ballet custom command 0acb0b6b (custom)
+- `SMV` revit-ballet custom command 1665ca00 (custom)
+- `STD` revit-ballet custom command 69e4bd0f (custom)
+- `STS` revit-ballet custom command 1122f53e (custom)
+- `STV` revit-ballet custom command 67484003 (custom)
+- `SWD` revit-ballet custom command 9bf19ae6 (custom)
+- `SWV` revit-ballet custom command 82941f8e (custom)
+- `SY` file save to central shortcut (custom)
+- `S[` revit-ballet custom command 8a9f2e3b (custom)
+- `TF` rbs cabletray fitting
+- `TR` trim extend corner
+- `TS` toggle smooth toposolid
+- `TT` trim extend single (custom)
+- `TV` toggle rebar visibility
+- `TX` objects text note
+- `UG` editgroup ungroup
+- `UN` settings units
+- `UP` unlock elements
+- `VE` objects extrusion cut (custom)
+- `VS` revit-ballet custom command 9a6f3e7b (custom)
+- `VSD` revit-ballet custom command f3a7b2c9 (custom)
+- `VSS` revit-ballet custom command a2c4e6f8 (custom)
+- `VSX` revit-ballet custom command e9a3c7d1 (custom)
+- `VT` revit-ballet custom command cd8c8f66 (custom)
+- `WA` objects wall
+- `WC` revit-ballet custom command 9a4f7c2e (custom)
+- `WDS` revit-ballet custom command 4a9e7c2d (custom)
+- `WDX` revit-ballet custom command 138931d6 (custom)
+- `WE` revit-ballet custom command 8b3f7e2a (custom)
+- `WJ` edit wall joins (custom)
+- `WL` edit witness refs (custom)
+- `WN` objects window
+- `WQD` revit-ballet custom command 3c7e9a2d (custom)
+- `WQS` revit-ballet custom command db3fb0d8 (custom)
+- `WRD` revit-ballet custom command 2f6a9d3e (custom)
+- `WRS` revit-ballet custom command 0b343b93 (custom)
+- `WSD` revit-ballet custom command 3e7a9d4f (custom)
+- `WSS` revit-ballet custom command 6b4e9a2c (custom)
+- `WSX` revit-ballet custom command b4d6e8a2 (custom)
+- `WT` window tile vert
+- `WVD` revit-ballet custom command f3a7b2c9 (custom)
+- `WVS` revit-ballet custom command a2c4e6f8 (custom)
+- `WVX` revit-ballet custom command e9a3c7d1 (custom)
+- `WW` path of travel add waypoint (custom)
+- `WWD` revit-ballet custom command 5e8b2f7a (custom)
+- `WWS` revit-ballet custom command 7a900755 (custom)
+- ``` revit-ballet custom command 6a3e9f7b (custom)

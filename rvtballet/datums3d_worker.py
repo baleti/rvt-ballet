@@ -1,7 +1,7 @@
 """one-shot: python datums3d_worker.py FILE.rvt (rvt-sheets python) -> JSON {levels: {eid: {o, x, y, env}}, grids: {...}}: the datum planes (origin, in-plane axes, envelope rectangle in plane coordinates, feet)
 that Revit draws in 3D views as dashed lines along the envelope edges."""
 import sys, os, json
-sys.path.insert(0, os.path.expanduser('~/src/rvt-sheets'))
+sys.path.insert(0, (__import__('plat').paths.sheets_dir(os.path.dirname(os.path.abspath(__file__))) or os.path.expanduser('~/src/rvt-sheets')))
 from rvtsheets.reader import File, ob, path, INVALID
 
 f = File(sys.argv[1]); out = {'levels': {}, 'grids': {}}

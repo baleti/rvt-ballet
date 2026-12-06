@@ -29,10 +29,9 @@
 <div id="parsebar" hidden></div>
 <main>
   <div id="sheetspane" hidden><div class="shbar"><button id="shModel" title="Back to the 3D model">&#9664; Model (3D)</button><b>Sheets &amp; views</b><span id="shInfo" class="dim"></span><span class="sp"></span><a id="shNew" target="_blank" class="drawlink">open in a new tab</a></div><iframe id="shFrame" title="Sheets and views"></iframe></div>
-  <aside id="left">
-    <nav id="tabs"><button data-t="tree" class="on">Model</button><button data-t="levels">Levels</button><button data-t="views">Views</button><button data-t="rooms">Rooms</button><button data-t="search">Results</button><button data-t="cov">Coverage</button><button data-t="mat">Materials</button></nav>
-    <div id="tabbody"></div>
-  </aside>
+  <div id="side">
+  <aside id="right"><div class="ptitle">Properties</div><div id="insp"><p class="dim">Click an element to inspect it.</p></div></aside>
+  </div>
   <div id="view"><canvas id="gl"></canvas><div id="labels"></div><div id="tip"></div>
     <div id="secui" hidden><b>Section</b>
       <select id="secMode"><option value="plane">plane</option><option value="box">box</option></select>
@@ -52,9 +51,23 @@
     <div id="legend" hidden></div>
     <div id="help" hidden><b>Controls</b> <span class="dim">(? toggles)</span><br><b>Revit nav</b>: middle-drag pan &middot; Shift+middle-drag orbit &middot; wheel zoom at cursor &middot; double middle-click zoom to fit &middot; ViewCube click snaps views &middot; left click select. <b>Touchpad</b>: Alt+left-drag orbit &middot; Alt+Shift+left-drag pan &middot; two-finger scroll / pinch zoom &middot; F fits. <b>Orbit nav</b>: left-drag orbit &middot; right-drag pan<br>click select (Ctrl/Shift adds) &middot; double-click zoom to element<br>Edit (command bar, ':' or '/'): MV/MOVE dx dy dz [ft|m|mm] &middot; RO/ROTATE deg &middot; DE/DELETE &middot; SET param value &middot; UNDO &middot; PENDING &middot; SAVE &middot; SAVEAS path; Ctrl+Z undo &middot; Ctrl+S save &middot; Ctrl+Shift+S save as<br>F fit &middot; H hide &middot; I isolate &middot; M measure &middot; L sun shadows &middot; Esc clear<br>tree: checkbox = category visibility, dot = element visibility<br>measure: M, click two points (snaps to vertices/edges, Alt = free) &middot; section: plane or box<br>views tab: click a plan/section/3D view to open it &middot; Link button copies camera+selection+filters<br>level 'only' / category &#9678; isolate &middot; phases: click to isolate &middot; O model picker<br><b>Annotations</b> button: tags, text, dimensions, grids of a plan/section in model space, per category/element controls (docs/VIEW-CONTROL.md)<br>fidelity tags: solid / matched / param / approx / bbox / line (see Coverage tab)</div>
   </div>
-  <aside id="right"><div id="insp"><p class="dim">Click an element to inspect it.</p></div></aside>
+  <aside id="left"><div class="ptitle">Project Browser</div>
+    <nav id="tabs"><button data-t="tree" class="on">Model</button><button data-t="levels">Levels</button><button data-t="views">Views</button><button data-t="rooms">Rooms</button><button data-t="search">Results</button><button data-t="cov">Coverage</button><button data-t="mat">Materials</button></nav>
+    <div id="tabbody"></div>
+  </aside>
 </main>
 <script type="module" src="/app.js"></script>
+<script type="module" src="/shortcuts.js"></script>
+<script type="module" src="/winselect.js"></script>
+<script type="module" src="/appmenu.js"></script>
+<script type="module" src="/defaultortho.js"></script>
+<script type="module" src="/levelpick.js"></script>
+<script type="module" src="/recent.js"></script>
+<script type="module" src="/keys.js"></script>
+<script type="module" src="/camclip.js"></script>
+<script type="module" src="/undo.js"></script>
+<script type="module" src="/cmdcomplete.js"></script>
+<script type="module" src="/cmdmode.js"></script>
 <script>/* first-contact safety net: if the app module has not started after 6 s (server still warming up), reload once */
 setTimeout(()=>{try{if(!window.S&&!sessionStorage.rvtRetry){sessionStorage.rvtRetry=1;location.reload()}}catch(e){}},6000)</script>
 </body></html>

@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>rvt-ballet - panel</title>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/ballet-ui.css"></head>
+<body style="background:var(--bg,#1b1b1b);color:var(--fg,#ddd);margin:0">
+<div id="dkwait" style="padding:12px;font:13px sans-serif">connecting to the main window ...</div>
+<script>
+/* Native panel window (opened by dockpanel.js popout). The panel element is adopted from the opener, so all its handlers keep running in the main window. */
+(function () {
+  var id = new URLSearchParams(location.search).get('panel'), ok = false;
+  try { ok = !!(window.opener && window.opener.__dock && window.opener.__dock.attach(id, window)); } catch (e) {}
+  if (!ok) document.getElementById('dkwait').textContent = 'The main rvt-ballet window is not available (reloaded or closed). You can close this window.';
+})();
+</script></body></html>

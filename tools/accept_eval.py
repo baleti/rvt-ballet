@@ -10,7 +10,7 @@ OUT = os.path.join(reader.CACHE_DIR, 'accept')
 
 def _vol(V, F):
     try:
-        sys.path.insert(0, os.path.expanduser('~/rvt-research')); import rvt_mesh
+        sys.path.insert(0, os.environ.get('RVT_READER_DIR') or os.path.expanduser('~/rvt-research')); import rvt_mesh
         return float(rvt_mesh.mesh_volume([tuple(map(tuple, V[f])) for f in F])[0])
     except Exception: return abs(np.einsum('ij,ij->i', V[F[:, 0]], np.cross(V[F[:, 1]], V[F[:, 2]])).sum() / 6)
 

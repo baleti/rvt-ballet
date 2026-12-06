@@ -1,0 +1,120 @@
+"""Headless test of the revit-ballet commands (web/commands.js) on an Autodesk sample: tools/commands_test.py MODEL.rvt  (own server on a free port, killed afterwards)."""
+import asyncio, sys, os, json, subprocess, urllib.request, time
+sys.path.insert(0, os.path.dirname(__file__)); import cdp
+D = os.path.dirname(os.path.abspath(__file__)) + '/..'
+async def main(f):
+    port = 9600 + os.getpid() % 300
+    # per-view sets need the rvt-sheets plug-in (shapely): run the server with RB_PY (default: the rvt-sheets venv python when present)
+    py = os.environ.get('RB_PY') or os.path.expanduser('~/src/rvt-sheets/.venv/bin/python')
+    argv = [py, '-c', "import sys; sys.path.insert(0,%r); from rvtballet.cli import main; main()" % os.path.abspath(D), 'open', f, '--no-browser', '--port', str(port)] if os.path.exists(py) else [D + '/bin/rvt-view', f, '--no-browser', '--port', str(port)]
+    srv = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=os.setsid)
+    base = 'http://127.0.0.1:%d' % port; b = None; fails = []
+    def chk(n, ok, x=''):
+        print(('PASS ' if ok else 'FAIL ') + n, x); (None if ok else fails.append(n))
+    try:
+        cdp.wait_http(base + '/api/models', 600)
+        mid = [m for m in json.load(urllib.request.urlopen(base + '/api/models')) if m['name'] == os.path.basename(f)][0]['id']
+        while json.load(urllib.request.urlopen('%s/m/%s/meta.json' % (base, mid))).get('phase') != 'done': time.sleep(2)
+        b = cdp.Browser(port=9400 + os.getpid() % 90, size=(1300, 800)); await b.start(); await b.goto(base + '/#' + mid); await b.wait('window.__loaded===true', 300)
+        await b.ev("window.__errs=[];addEventListener('error',e=>__errs.push(String(e.message)));0")
+        rows = lambda: b.ev("document.querySelectorAll('.dgpanel .dgr').length")
+        async def cmd(line, keep=False):
+            if not keep: await b.ev("[...__dock.panels.keys()].filter(k=>k.startsWith('grid:')).forEach(k=>__dock.close(k));0")      # grids are modeless and stay open: start each command from a clean dock
+            await b.ev("(()=>{const i=document.getElementById('cmdIn');i.focus();i.value=%s;i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()" % json.dumps(line)); await asyncio.sleep(0.9)
+        try: await b.wait('window.__rbcommands!==undefined && !!document.getElementById("cmdIn")', 60)
+        except TimeoutError: print('startup failed; console:', b.logs[-8:], await b.ev('JSON.stringify([typeof window.__rbcommands, !!window.__dock, window.__errs])'), await b.ev("import('/commands.js').then(()=>'ok',e=>'ERR '+e.message+' '+(e.stack||'').slice(0,300))")); raise
+        nel = await b.ev('S.meta.elements.length')
+        # ---- modeless dock panels (real app: real undo.js, real command line, real canvas)
+        box = lambda sel: b.ev("(()=>{const r=document.querySelector(%s).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()" % json.dumps(sel))
+        await cmd('SCV'); await b.wait("document.querySelectorAll('.dgpanel .dgr').length>3", 30)
+        chk('grid is a docked panel (tab in a side column), not a dialog', await b.ev("(()=>{const id=[...__dock.panels.keys()].find(k=>k.startsWith('grid:'));return __dock.state(id)==='dock' && !!document.querySelector('#side .dgpanel, #left .dgpanel')})()"))
+        cx, cy = await box('#gl'); chk('no backdrop: the canvas is the element under its own centre', await b.ev("document.elementFromPoint(%f,%f).id" % (cx, cy)) == 'gl')
+        r0 = await box('.dgpanel .dgr[data-i="1"]'); await b.click(r0[0], r0[1]); await asyncio.sleep(0.4)
+        chk('selecting a grid row selects its elements in the viewer live (no Enter)', await b.ev('S.sel.size') > 0, '%d selected' % await b.ev('S.sel.size'))
+        await b.click(cx, cy - 100); await asyncio.sleep(0.5); k1 = await b.ev('S.sel.size')
+        await b.ev("__winsel.setSelection([...S.meta.elements.keys()].slice(0,5));0"); await asyncio.sleep(0.4)
+        await b.ev("(()=>{const c=document.getElementById('cmdIn');c.focus();0})()"); await b.key('x'); chk('command line accepts typing with a grid open', await b.ev("document.getElementById('cmdIn').value") == 'x')
+        await b.ev("document.getElementById('cmdIn').value='';0")
+        await cmd('SCD', keep=True); await asyncio.sleep(0.5); chk('a second grid opens as a tab next to the first (multiple grids at once)', await b.ev("[...__dock.panels.keys()].filter(k=>k.startsWith('grid:')).length") == 2)
+        await cmd('UT', keep=True); await asyncio.sleep(0.4); chk('UT opens the undo tree as a docked panel', await b.ev("__dock.state('undotree')") == 'dock' and await b.ev("!!document.querySelector('#undotree .utrow')"))
+        chk('selection steps appear in the tree', 'select' in await b.ev("document.querySelector('#undotree .utbody').textContent"))
+        lay = await b.ev('JSON.stringify(__dock.layout)'); chk('layout JSON lists Properties, Project Browser, grids and the tree', all(x in lay for x in ('properties', 'browser', 'undotree', 'grid:')))
+        # popup (real mouse click for the user gesture): selection made in the main window highlights the row in the popup grid
+        await b.ev("__dock.activate([...__dock.panels.keys()].find(k=>k.startsWith('grid:Select by categories')||k.startsWith('grid:')));0")
+        gid = await b.ev("[...__dock.panels.keys()].find(k=>k.startsWith('grid:'))"); await b.ev("__dock.close('grid:'+__dock.panels.get('%s').title.replace(/^/,'')===undefined?'':'');0" % gid) if False else None
+        for k in await b.ev("[...__dock.panels.keys()].filter(k=>k.startsWith('grid:'))"): await b.ev("__dock.close(%s);0" % json.dumps(k))
+        await cmd('SCV'); await b.wait("document.querySelectorAll('.dgpanel .dgr').length>3", 30); gid = await b.ev("[...__dock.panels.keys()].find(k=>k.startsWith('grid:'))")
+        pb = await b.ev("(()=>{const t=__dock.tileOf(%s);return t.head.querySelector('.dk-pop').getBoundingClientRect().toJSON()})()" % json.dumps(gid)); await b.click(pb['x'] + pb['width'] / 2, pb['y'] + pb['height'] / 2)
+        await b.wait("__dock.panels.get(%s).attached" % json.dumps(gid), 15); await b.ev("document.getElementById('cmdIn').blur();0")
+        await b.ev("(()=>{const w=__dock.panels.get(%s).win;window.__pw=w;const row=[...w.document.querySelectorAll('.dgr')][0];return 0})()" % json.dumps(gid))
+        await b.ev("(()=>{const g=window.__dg;const r=g.state.rows[g.state.vis[0]];__winsel.setSelection(r._ix);0})()"); await asyncio.sleep(0.8)
+        chk('popout: viewer selection highlights the row inside the popup window', await b.ev("__pw.document.querySelectorAll('.dgr.sel').length") >= 1)
+        await b.ev("__pw.close();0"); await asyncio.sleep(1); chk('closing the popup re-docks the grid', await b.ev("__dock.state(%s)" % json.dumps(gid)) == 'dock')
+        await b.ev("__dock.close(%s);0" % json.dumps(gid))
+        # edits: without the pending-edit endpoints the columns are read-only; with them (mocked here) a commit POSTs set_string and lands in the undo tree
+        await cmd('SelectViews'); await b.wait("document.querySelectorAll('.dgpanel .dgr').length>0", 30)
+        chk('no edit backend on this server: view Name cells are read-only', await b.ev("document.querySelectorAll('.dgpanel .dgr div.ed').length") == 0); await b.ev("__dock.close([...__dock.panels.keys()].find(k=>k.startsWith('grid:')));0")
+        await b.ev("""window.__posts=[];window.__of=window.fetch;window.fetch=function(u,o){const s=String(u);if(/\\/edits$/.test(s))return Promise.resolve(new Response('{"ops":[]}'));if(/saveinfo/.test(s))return Promise.resolve(new Response('{"name_edit":true}'));
+          if(/\\/edit$/.test(s)&&o&&o.method==='POST'){__posts.push(JSON.parse(o.body));return Promise.resolve(new Response('{"ok":true}'))}return __of.apply(this,arguments)};0""")
+        await cmd('SelectViews'); await b.wait("document.querySelectorAll('.dgpanel .dgr div.ed').length>0", 30)
+        c = await box('.dgpanel .dgr[data-i="0"] div:nth-child(1)'); old = await b.ev("document.querySelector('.dgpanel .dgr[data-i=\"0\"] div').textContent")
+        await b.click(c[0], c[1]); await b.click(c[0], c[1], count=2); await b.ev("document.querySelector('.dged').value='Renamed by test';0"); await b.key('Enter'); await asyncio.sleep(0.5)
+        chk('edit commit POSTs set_string DBView.m_viewName', await b.ev('JSON.stringify(__posts)') != '[]' and (await b.ev('__posts[0].field')) == 'DBView.m_viewName' and await b.ev('__posts[0].value') == 'Renamed by test', await b.ev('JSON.stringify(__posts)'))
+        chk('edit appears in the undo tree', await b.ev("__undo.current.label") == 'edit Name: %s -> Renamed by test' % old, await b.ev("__undo.current.label"))
+        chk('tree panel shows the edit step', 'edit Name' in await b.ev("document.querySelector('#undotree .utbody').textContent"))
+        await b.ev("__undo.undo();0"); await asyncio.sleep(0.5); chk('undo sends the inverse set_string', await b.ev('__posts.length') == 2 and await b.ev('__posts[1].value') == old)
+        await b.ev("window.fetch=__of;0"); await b.ev("__dock.close([...__dock.panels.keys()].find(k=>k.startsWith('grid:')));__dock.close('undotree');0")
+        await cmd('SCV'); n = await rows(); chk('SCV opens grid with category rows', n > 3, '%d rows' % n)
+        await b.ev("document.querySelector('.dgq').value='wall';document.querySelector('.dgq').dispatchEvent(new Event('input'))"); await b.key('Enter'); await asyncio.sleep(0.5)
+        k = await b.ev("S.sel.size"); chk('SCV wall -> selection', k > 0 and await b.ev("[...S.sel].every(i=>/wall/i.test(S.meta.elements[i][2]||''))"), '%d selected' % k)
+        await cmd('selectlevels'); chk('SelectLevels grid', await rows() == await b.ev('S.meta.levels.length')); await b.key('Enter'); await asyncio.sleep(0.3)
+        chk('level selected', await b.ev('S.sel.size') == 1)
+        await cmd('STV'); chk('STV (family types) grid', await rows() > 3); await b.key('Escape')
+        await cmd('SCD'); await b.key('Escape'); await cmd('SelectAllInCurrentView'); k = await b.ev('S.sel.size'); chk('SelectAllInCurrentView selects visible', k > 100, '%d of %d' % (k, nel))
+        await cmd('WWD'); chk('WWD views grid', await rows() > 3); await b.key('Escape')
+        await cmd('SelectSheets'); chk('sheets grid', await rows() == await b.ev('S.meta.sheets.length')); await b.key('Escape')
+        await cmd('rbcmds'); chk('RBCMDS list', await rows() >= 10); await b.key('Escape')
+        await cmd('SelectLast300Created'); chk('SelectLast300Created', await b.ev('S.sel.size') == 300)
+        await cmd('DeselectRandomly'); chk('DeselectRandomly halves', await b.ev('S.sel.size') == 150)
+        await b.ev("window.prompt=()=>'t1';0"); await cmd('SaveSelectionSet'); await b.ev("__winsel.setSelection([]);0"); await cmd('SS'); chk('selection set grid', await rows() == 1)
+        await b.key('Enter'); await asyncio.sleep(0.3); chk('selection set restores 150', await b.ev('S.sel.size') == 150)
+        await cmd('SelectSchedules'); n = await rows(); chk('SelectSchedules grid', n > 0, '%d rows' % n); await b.key('Escape')
+        await cmd('FilterDoors'); n = await rows(); chk('FilterDoors grid', n > 0, '%d rows' % n); await b.key('Escape')
+        await cmd('SelectLinkedModels'); await asyncio.sleep(0.2); chk('SelectLinkedModels ran', True); await b.key('Escape')
+        await cmd('SelectByCategoriesInSession'); chk('InSession alias opens grid', await rows() > 3); await b.key('Escape')
+        await cmd('SelectGrids'); chk('SelectGrids', await rows() == await b.ev('S.meta.grids.length')); await b.key('Escape')
+        # ---- per-view sets (needs the sheets plug-in; skipped with a note when the server cannot draw views)
+        await b.ev("window.__undoLog=[];window.__undo={current:{id:0,label:''},push(e){__undoLog.push(e.label)}};0")
+        north = await b.ev("(S.meta.views.find(v=>v.name==='North'&&/section/i.test(v.kind))||{}).id")
+        await b.ev("openView(S.meta.views.find(v=>v.name==='North'));0"); await asyncio.sleep(1.5)
+        await b.ev("document.getElementById('cmdIn').blur();0")
+        await cmd('SCV'); await b.wait("document.querySelectorAll('.dgpanel .dgr').length>0", 120); nv = await rows(); title = await b.ev("document.querySelector('.dgpanel .dghead b').textContent")
+        view_ok = 'view "North"' in title; chk('SCV in a section view uses the per-view set', view_ok, title)
+        if view_ok:
+            await b.key('Escape'); await cmd('SCD'); nd = await rows(); await b.key('Escape'); chk('SCV has fewer categories than SCD', nv < nd, '%d < %d' % (nv, nd))
+            await cmd('SelectAllInViews'); await b.ev("document.querySelector('.dgq').value='North';document.querySelector('.dgq').dispatchEvent(new Event('input'))"); await asyncio.sleep(0.3)
+            await b.key('Enter'); await b.wait("S.sel.size>50", 60); k = await b.ev('S.sel.size'); chk('SelectAllInViews North -> its elements', 50 < k < nel / 2, '%d of %d' % (k, nel))
+            await cmd('SelectWithGraphicOverridesInCurrentView'); chk('graphic overrides command answers', 'overrides' in await b.ev("document.getElementById('cmdOut').textContent") or await b.ev('S.sel.size') > 0)
+            await cmd('SelectViewFilterOnViewOrViewTemplate'); await asyncio.sleep(1); chk('view filters command answers', await b.ev("document.getElementById('cmdOut').textContent.length>3 || !!document.querySelector('.dgpanel')")); await b.key('Escape')
+        await cmd('SelectViewOfViewport'); await b.wait("document.querySelectorAll('.dgpanel .dgr').length>0", 120); n = await rows(); chk('SelectViewOfViewport grid', n > 3, '%d rows' % n)
+        await b.key('Enter'); await asyncio.sleep(0.4); chk('viewport -> view element selected', await b.ev('S.sel.size') >= 1)
+        await cmd('SelectViewportOfView'); await b.wait("document.querySelectorAll('.dgpanel .dgr').length>0", 120); n = await rows(); chk('SelectViewportOfView grid', n > 3, '%d rows' % n); await b.key('Escape')
+        has_t = await b.ev("fetch('/api/m/'+S.mid+'/vc/views').then(r=>r.json()).then(j=>(j.views||[]).some(v=>v.template>0&&v.template<4e9))")      # data dependent: this model's reader sometimes reports no view templates
+        await cmd('SelectViewsByViewTemplates'); n = await rows(); chk('views by view template grid' + ('' if has_t else ' (skipped: reader reports no templates)'), n > 0 or not has_t, '%d rows' % n); await b.key('Escape')
+        await cmd('SelectViewTemplateOfView'); n = await rows(); chk('view template of view grid', n > 0 or not has_t, '%d rows' % n); await b.key('Escape')
+        await cmd('ListSheetsWithAllParameters'); chk('sheets all parameters grid', await rows() == await b.ev('S.meta.sheets.length')); await b.key('Escape')
+        await cmd('SelectLastCreatedSection'); await asyncio.sleep(0.6); chk('SelectLastCreatedSection opens a view + undo step', await b.ev("S.openView&&/section/i.test(S.openView.kind)") and any('open view' in x for x in json.loads(await b.ev('JSON.stringify(__undoLog)'))))
+        await b.ev("__winsel.setSelection([5,6,7]);0"); await cmd('ListBoundingBoxCoordinates'); await b.wait("document.querySelectorAll('.dgpanel .dgr').length>0", 60); chk('bounding boxes grid', await rows() == 3); await b.key('Escape')
+        await b.ev("window.prompt=()=>'t2';0"); await cmd('SaveSelectionSet'); chk('save selection set pushes an undo step', 'save selection set t2' in await b.ev('JSON.stringify(__undoLog)'))
+        if os.environ.get('RB_SLOW') and view_ok:
+            await b.ev("__winsel.setSelection([...S.meta.elements.keys()].filter(i=>S.meta.elements[i][2]==='Structural Columns').slice(0,2));0"); await cmd('SelectViewWhereElementIsVisible'); await b.wait("!!document.querySelector('.dgpanel')||/none of/.test(document.getElementById('cmdOut').textContent)", 900)
+            chk('SelectViewWhereElementIsVisible lists views', await rows() >= 1, '%d views' % await rows()); await b.key('Escape')
+        chk('shortcut IMPL registered', await b.ev("typeof __rbShortcuts.IMPL.SCV==='function'&&typeof __rbShortcuts.IMPL.WRD==='function'"))
+        chk('global menu has revit-ballet items', await b.ev("[...document.querySelectorAll('#appmenu [role=menuitem]')].some(e=>e.getAttribute('aria-label')==='revit-ballet')"))
+        errs = await b.ev('JSON.stringify(__errs)'); chk('no js errors', errs == '[]', errs)
+    finally:
+        if b: await b.close()
+        try: os.killpg(srv.pid, 15)
+        except Exception: pass
+    print('FAILED: ' + ', '.join(fails) if fails else 'ALL PASS'); sys.exit(1 if fails else 0)
+asyncio.run(main(sys.argv[1]))

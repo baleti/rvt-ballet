@@ -1,0 +1,1146 @@
+{
+"//": {
+"name": "objects divided surface",
+"src": "revit"
+},
+"32": {
+"name": "navbar 3dcontroller 2d",
+"src": "revit"
+},
+"3F": {
+"name": "navbar 3dcontroller fly",
+"src": "revit"
+},
+"3O": {
+"name": "navbar 3dcontroller object",
+"src": "revit"
+},
+"3W": {
+"name": "navbar 3dcontroller walk",
+"src": "revit"
+},
+"AAB": {
+"name": "add-ins > align > alignbottombutton",
+"src": "custom"
+},
+"AAC": {
+"name": "add-ins > align > aligncenterbutton",
+"src": "custom"
+},
+"AAL": {
+"name": "add-ins > align > alignleftbutton",
+"src": "custom"
+},
+"AAM": {
+"name": "add-ins > align > alignmiddlebutton",
+"src": "custom"
+},
+"AAR": {
+"name": "add-ins > align > alignrightbutton",
+"src": "custom"
+},
+"AAT": {
+"name": "add-ins > align > aligntopbutton",
+"src": "custom"
+},
+"AC": {
+"name": "toggle activate controls",
+"src": "revit"
+},
+"AD": {
+"name": "editgroup attach to group",
+"src": "revit"
+},
+"AF": {
+"name": "toggle rebar aligned set orientation keyshortcut",
+"src": "revit"
+},
+"AG": {
+"name": "add light to group; editgroup add to group; editgroup attach elem to group",
+"src": "custom"
+},
+"AL": {
+"name": "align",
+"src": "revit"
+},
+"AP": {
+"name": "editgroup add to group",
+"src": "custom"
+},
+"AR": {
+"name": "edit create pattern",
+"src": "revit"
+},
+"AT": {
+"name": "rbs mechanical diffuser",
+"src": "revit"
+},
+"AV": {
+"name": "viewport activate",
+"src": "custom"
+},
+"AW": {
+"name": "rbs electrical wire",
+"src": "revit"
+},
+"BB": {
+"name": "view projectexplorer",
+"src": "custom"
+},
+"BF": {
+"name": "revit bringtofront",
+"src": "custom"
+},
+"BM": {
+"name": "objects beam",
+"src": "revit"
+},
+"BP": {
+"name": "site boolean perturbation ui",
+"src": "revit"
+},
+"BR": {
+"name": "objects brace",
+"src": "revit"
+},
+"BS": {
+"name": "objects joist system",
+"src": "revit"
+},
+"BT": {
+"name": "rbs buildingspace type settings",
+"src": "revit"
+},
+"BX": {
+"name": "view apply selection box",
+"src": "revit"
+},
+"CA": {
+"name": "canvas theme switch",
+"src": "revit"
+},
+"CC": {
+"name": "edit move copy",
+"src": "revit"
+},
+"CD": {
+"name": "toggle rebar constraint clear spacing keyshortcut",
+"src": "revit"
+},
+"CF": {
+"name": "toggle rebar cover check uncheck keyshortcut",
+"src": "revit"
+},
+"CFG": {
+"name": "panelconfiguration > configuration",
+"src": "revit"
+},
+"CG": {
+"name": "cancel group edit mode",
+"src": "revit"
+},
+"CL": {
+"name": "objects structural column; objects cloud",
+"src": "custom"
+},
+"CM": {
+"name": "objects famsym",
+"src": "revit"
+},
+"CN": {
+"name": "rbs conduit",
+"src": "revit"
+},
+"CO": {
+"name": "edit move copy",
+"src": "revit"
+},
+"CP": {
+"name": "coping; add parameter",
+"src": "custom"
+},
+"CS": {
+"name": "edit create similar",
+"src": "revit"
+},
+"CT": {
+"name": "rbs cable tray",
+"src": "revit"
+},
+"CU": {
+"name": "cut host",
+"src": "custom"
+},
+"CV": {
+"name": "rbs mechanical converttoflex",
+"src": "revit"
+},
+"CX": {
+"name": "toggle reveal constraints",
+"src": "revit"
+},
+"Ctrl+1": {
+"name": "toggle properties palette",
+"src": "revit"
+},
+"Ctrl+2": {
+"name": "view projectexplorer",
+"src": "custom"
+},
+"Ctrl+=": {
+"name": "text subscript; schedule view zoom in",
+"src": "revit"
+},
+"Ctrl+B": {
+"name": "text bold",
+"src": "revit"
+},
+"Ctrl+I": {
+"name": "text italic",
+"src": "revit"
+},
+"Ctrl+Q": {
+"name": "texteditor close",
+"src": "revit"
+},
+"Ctrl+Shift+=": {
+"name": "text superscript",
+"src": "revit"
+},
+"Ctrl+Shift+A": {
+"name": "text all caps",
+"src": "revit"
+},
+"Ctrl+Shift+Alt+V": {
+"name": "edit paste aligned same place",
+"src": "custom"
+},
+"Ctrl+Shift+V": {
+"name": "edit paste aligned",
+"src": "custom"
+},
+"Ctrl+U": {
+"name": "text underline",
+"src": "revit"
+},
+"Ctrl+`": {
+"name": "activate contextual tab",
+"src": "revit"
+},
+"DA": {
+"name": "rbs mechanical accessory",
+"src": "revit"
+},
+"DC": {
+"name": "rbs check duct systems; objects famdetail",
+"src": "custom"
+},
+"DD": {
+"name": "revit-ballet custom command 2a7e4f9b",
+"src": "custom"
+},
+"DE": {
+"name": "button delete",
+"src": "revit"
+},
+"DF": {
+"name": "rbs mechanical fitting",
+"src": "revit"
+},
+"DI": {
+"name": "annotations dimension aligned",
+"src": "revit"
+},
+"DL": {
+"name": "objects detail curves",
+"src": "revit"
+},
+"DM": {
+"name": "edit mirror line",
+"src": "revit"
+},
+"DR": {
+"name": "objects door",
+"src": "revit"
+},
+"DS": {
+"name": "revit-ballet custom command b4f2a9e1",
+"src": "custom"
+},
+"DT": {
+"name": "rbs mechanical duct",
+"src": "revit"
+},
+"DV": {
+"name": "viewport activate base",
+"src": "custom"
+},
+"DW": {
+"name": "export dwg",
+"src": "custom"
+},
+"DWV": {
+"name": "duplicate sheet with views",
+"src": "custom"
+},
+"EA": {
+"name": "revit-ballet custom command 9f3a7e2b",
+"src": "custom"
+},
+"EC": {
+"name": "rbs check circuits",
+"src": "revit"
+},
+"EE": {
+"name": "rbs electrical equipment",
+"src": "revit"
+},
+"EG": {
+"name": "editgroup group edit",
+"src": "revit"
+},
+"EH": {
+"name": "view hide elements",
+"src": "revit"
+},
+"EL": {
+"name": "spot elevation",
+"src": "revit"
+},
+"EOD": {
+"name": "view override elements",
+"src": "revit"
+},
+"EOH": {
+"name": "view override elements halftone",
+"src": "revit"
+},
+"EP": {
+"name": "fabrication part takeoff dialog",
+"src": "revit"
+},
+"ER": {
+"name": "workset editing requests",
+"src": "revit"
+},
+"ES": {
+"name": "rbs electrical settings; revit-ballet custom command 7c2e4a9f",
+"src": "custom"
+},
+"ET": {
+"name": "edit type",
+"src": "custom"
+},
+"EU": {
+"name": "view unhide elements",
+"src": "revit"
+},
+"EW": {
+"name": "edit witness refs",
+"src": "custom"
+},
+"EX": {
+"name": "exclude group members; objects extrusion",
+"src": "custom"
+},
+"FD": {
+"name": "rbs mechanical flex",
+"src": "revit"
+},
+"FE": {
+"name": "flip rebar ends",
+"src": "revit"
+},
+"FF": {
+"name": "find in project browser; btn filter selection",
+"src": "custom"
+},
+"FG": {
+"name": "finish group edit mode",
+"src": "custom"
+},
+"FI": {
+"name": "objects filled region",
+"src": "custom"
+},
+"FL": {
+"name": "flip rebar set",
+"src": "revit"
+},
+"FP": {
+"name": "rbs pipe flex",
+"src": "revit"
+},
+"FR": {
+"name": "find replace",
+"src": "revit"
+},
+"FS": {
+"name": "mep fabrication settings; end inplace family; end inplace mass (+50 more)",
+"src": "custom"
+},
+"FT": {
+"name": "objects continuous footing; family type",
+"src": "custom"
+},
+"Fn11": {
+"name": "parallel indicator",
+"src": "revit"
+},
+"Fn3": {
+"name": "switch arg view; view default 3dview",
+"src": "custom"
+},
+"Fn9": {
+"name": "rbs system navigator",
+"src": "revit"
+},
+"GD": {
+"name": "graphic display options",
+"src": "revit"
+},
+"GL": {
+"name": "settings global parameters",
+"src": "revit"
+},
+"GP": {
+"name": "edit group",
+"src": "revit"
+},
+"GR": {
+"name": "objects grid",
+"src": "revit"
+},
+"HC": {
+"name": "temphide hidecat",
+"src": "revit"
+},
+"HH": {
+"name": "temphide hide",
+"src": "revit"
+},
+"HI": {
+"name": "temphide isolate",
+"src": "revit"
+},
+"HL": {
+"name": "image hiddenline",
+"src": "revit"
+},
+"HR": {
+"name": "temphide reset",
+"src": "revit"
+},
+"HT": {
+"name": "fabrication part show tooltip",
+"src": "revit"
+},
+"IC": {
+"name": "temphide isolatecat",
+"src": "revit"
+},
+"ID": {
+"name": "select by id",
+"src": "custom"
+},
+"JO": {
+"name": "join elements editor",
+"src": "custom"
+},
+"JP": {
+"name": "struct just dbar cardinal",
+"src": "revit"
+},
+"JY": {
+"name": "struct just dbar offset y",
+"src": "revit"
+},
+"JZ": {
+"name": "struct just dbar offset z",
+"src": "revit"
+},
+"KK": {
+"name": "settings keynoting",
+"src": "custom"
+},
+"KS": {
+"name": "keyboard shortcut dialog",
+"src": "revit"
+},
+"LC": {
+"name": "toggle rebar constraint close loop keyshortcut",
+"src": "revit"
+},
+"LF": {
+"name": "rbs lighting fixture",
+"src": "revit"
+},
+"LH": {
+"name": "toggle rebar toggle bi directional keyshortcut",
+"src": "revit"
+},
+"LI": {
+"name": "objects curve; objects project curve",
+"src": "revit"
+},
+"LL": {
+"name": "objects level; objects curve line",
+"src": "custom"
+},
+"LM": {
+"name": "snap override coordination models",
+"src": "revit"
+},
+"LS": {
+"name": "add-ins > revit lookup > revitlookupbutton > revitlookup.commands.snoopselectioncommand",
+"src": "custom"
+},
+"LW": {
+"name": "edit linework",
+"src": "revit"
+},
+"MA": {
+"name": "edit match type",
+"src": "revit"
+},
+"MD": {
+"name": "button select",
+"src": "revit"
+},
+"ME": {
+"name": "rbs mechanical equipment",
+"src": "revit"
+},
+"ML": {
+"name": "linked dwg",
+"src": "custom"
+},
+"MM": {
+"name": "edit mirror",
+"src": "revit"
+},
+"MP": {
+"name": "move group member to project",
+"src": "revit"
+},
+"MR": {
+"name": "fabrication part start mpr",
+"src": "revit"
+},
+"MS": {
+"name": "rbs mechanical settings",
+"src": "revit"
+},
+"MV": {
+"name": "edit move",
+"src": "revit"
+},
+"NF": {
+"name": "rbs conduit fitting",
+"src": "revit"
+},
+"NW": {
+"name": "navwheel full wheel",
+"src": "custom"
+},
+"OF": {
+"name": "offset",
+"src": "revit"
+},
+"PA": {
+"name": "rbs pipe accessory",
+"src": "revit"
+},
+"PB": {
+"name": "toggle fabpart browser",
+"src": "revit"
+},
+"PC": {
+"name": "rbs check pipe systems; snap override point clouds",
+"src": "revit"
+},
+"PDF": {
+"name": "export pdf",
+"src": "custom"
+},
+"PE": {
+"name": "rbs plumbing equipment",
+"src": "revit"
+},
+"PF": {
+"name": "rbs pipe fitting",
+"src": "revit"
+},
+"PI": {
+"name": "rbs pipe pipe; railing set host; pick host ind tag (+11 more)",
+"src": "custom"
+},
+"PK": {
+"name": "pick workplane",
+"src": "revit"
+},
+"PL": {
+"name": "panelparts > split; objects curve pick lines; radio copy curve",
+"src": "custom"
+},
+"PM": {
+"name": "settings forge parameters",
+"src": "revit"
+},
+"PN": {
+"name": "lock elements",
+"src": "revit"
+},
+"PP": {
+"name": "toggle properties palette; revit-ballet custom command 4a9e6f2b",
+"src": "custom"
+},
+"PS": {
+"name": "rbs view panel schedule",
+"src": "revit"
+},
+"PT": {
+"name": "edit paint",
+"src": "revit"
+},
+"PV": {
+"name": "sse points visibility",
+"src": "revit"
+},
+"PX": {
+"name": "rbs plumbing fixture",
+"src": "revit"
+},
+"P[": {
+"name": "revit-ballet custom command 7c2e91a4",
+"src": "custom"
+},
+"QQ`": {
+"name": "revit-ballet custom command 3f7a2e9d",
+"src": "custom"
+},
+"Q`": {
+"name": "revit-ballet custom command 1d9f3a6e",
+"src": "custom"
+},
+"R3": {
+"name": "define rotation center",
+"src": "revit"
+},
+"RA": {
+"name": "restore all excluded",
+"src": "revit"
+},
+"RB": {
+"name": "elem group excluded member",
+"src": "revit"
+},
+"RC": {
+"name": "uncoping; repeat lastcommand",
+"src": "revit"
+},
+"RD": {
+"name": "photo render in cloud",
+"src": "revit"
+},
+"RDC": {
+"name": "objects repeating detail",
+"src": "custom"
+},
+"RE": {
+"name": "edit scale; image realistic",
+"src": "custom"
+},
+"RF": {
+"name": "panelreinforcement > reinforcement",
+"src": "revit"
+},
+"RG": {
+"name": "photo render gallery; editgroup remove from group",
+"src": "revit"
+},
+"RH": {
+"name": "view frame revealhidden",
+"src": "revit"
+},
+"RI": {
+"name": "buildingsystems circuitsrenumber",
+"src": "revit"
+},
+"RL": {
+"name": "worksets reload latest",
+"src": "revit"
+},
+"RM": {
+"name": "objects room",
+"src": "revit"
+},
+"RN": {
+"name": "numbering reinf partitions",
+"src": "revit"
+},
+"RO": {
+"name": "edit rotate",
+"src": "revit"
+},
+"RP": {
+"name": "objects cline",
+"src": "revit"
+},
+"RR": {
+"name": "photo rendering view; radio rect; objects curve rect",
+"src": "custom"
+},
+"RS": {
+"name": "objects area separation",
+"src": "custom"
+},
+"RT": {
+"name": "objects room tag",
+"src": "revit"
+},
+"RV": {
+"name": "settings revisions",
+"src": "custom"
+},
+"RW": {
+"name": "worksets reload latest",
+"src": "revit"
+},
+"S2": {
+"name": "snap midbetween2points",
+"src": "revit"
+},
+"SA": {
+"name": "sel all in prj",
+"src": "revit"
+},
+"SB": {
+"name": "objects slab; revit sendtoback",
+"src": "custom"
+},
+"SC": {
+"name": "snap override center",
+"src": "revit"
+},
+"SCD": {
+"name": "revit-ballet custom command 1e8a3f7b",
+"src": "custom"
+},
+"SCV": {
+"name": "revit-ballet custom command 7f3a9d2c",
+"src": "custom"
+},
+"SD": {
+"name": "image shading with edges",
+"src": "revit"
+},
+"SE": {
+"name": "snap override end",
+"src": "revit"
+},
+"SF": {
+"name": "split face; split face in new families",
+"src": "revit"
+},
+"SFD": {
+"name": "revit-ballet custom command 2d913236",
+"src": "custom"
+},
+"SFV": {
+"name": "revit-ballet custom command 6f3e9a2b",
+"src": "custom"
+},
+"SG": {
+"name": "toggle snap to sse points lines",
+"src": "revit"
+},
+"SGD": {
+"name": "revit-ballet custom command 656068a0",
+"src": "custom"
+},
+"SGV": {
+"name": "revit-ballet custom command 98b59470",
+"src": "custom"
+},
+"SH": {
+"name": "select host; bending detail select host; reinforcement select host",
+"src": "custom"
+},
+"SI": {
+"name": "snap override intersect",
+"src": "revit"
+},
+"SK": {
+"name": "rbs sprinkler",
+"src": "revit"
+},
+"SL": {
+"name": "split",
+"src": "revit"
+},
+"SM": {
+"name": "snap override mid",
+"src": "revit"
+},
+"SMD": {
+"name": "revit-ballet custom command 2bc78efb",
+"src": "custom"
+},
+"SMS": {
+"name": "revit-ballet custom command 0acb0b6b",
+"src": "custom"
+},
+"SMV": {
+"name": "revit-ballet custom command 1665ca00",
+"src": "custom"
+},
+"SN": {
+"name": "snap override interior",
+"src": "revit"
+},
+"SO": {
+"name": "snap override no snap",
+"src": "revit"
+},
+"SP": {
+"name": "snap override perp",
+"src": "revit"
+},
+"SQ": {
+"name": "snap override quadrant",
+"src": "revit"
+},
+"SR": {
+"name": "snap override remote",
+"src": "revit"
+},
+"SS": {
+"name": "settings snaps nooverride",
+"src": "revit"
+},
+"SSD": {
+"name": "sel all in prj",
+"src": "custom"
+},
+"SSV": {
+"name": "sel all in view",
+"src": "custom"
+},
+"ST": {
+"name": "snap override tangent",
+"src": "revit"
+},
+"STD": {
+"name": "revit-ballet custom command 69e4bd0f",
+"src": "custom"
+},
+"STS": {
+"name": "revit-ballet custom command 1122f53e",
+"src": "custom"
+},
+"STV": {
+"name": "revit-ballet custom command 67484003",
+"src": "custom"
+},
+"SU": {
+"name": "settings sunandshadowssettings",
+"src": "revit"
+},
+"SV": {
+"name": "sel all in view",
+"src": "custom"
+},
+"SW": {
+"name": "snap override sketch grid",
+"src": "revit"
+},
+"SWD": {
+"name": "revit-ballet custom command 9bf19ae6",
+"src": "custom"
+},
+"SWV": {
+"name": "revit-ballet custom command 82941f8e",
+"src": "custom"
+},
+"SX": {
+"name": "snap override point",
+"src": "revit"
+},
+"SY": {
+"name": "file save to central shortcut",
+"src": "custom"
+},
+"SZ": {
+"name": "mep system zone by sketch; snap override close",
+"src": "revit"
+},
+"S[": {
+"name": "revit-ballet custom command 8a9f2e3b",
+"src": "custom"
+},
+"TA": {
+"name": "button tag all",
+"src": "custom"
+},
+"TF": {
+"name": "rbs cabletray fitting",
+"src": "revit"
+},
+"TG": {
+"name": "button tag",
+"src": "revit"
+},
+"TL": {
+"name": "thin lines",
+"src": "revit"
+},
+"TR": {
+"name": "trim extend corner",
+"src": "revit"
+},
+"TS": {
+"name": "toggle smooth toposolid",
+"src": "revit"
+},
+"TT": {
+"name": "trim extend single",
+"src": "custom"
+},
+"TV": {
+"name": "toggle rebar visibility",
+"src": "revit"
+},
+"TW": {
+"name": "view tab",
+"src": "revit"
+},
+"TX": {
+"name": "objects text note",
+"src": "revit"
+},
+"UG": {
+"name": "editgroup ungroup",
+"src": "revit"
+},
+"UN": {
+"name": "settings units",
+"src": "revit"
+},
+"UP": {
+"name": "unlock elements",
+"src": "revit"
+},
+"VAV": {
+"name": "edit paste aligned views by name",
+"src": "custom"
+},
+"VE": {
+"name": "objects extrusion cut",
+"src": "custom"
+},
+"VF": {
+"name": "settings filters",
+"src": "custom"
+},
+"VG": {
+"name": "view category visibility",
+"src": "revit"
+},
+"VH": {
+"name": "view hide category",
+"src": "revit"
+},
+"VL": {
+"name": "edit paste aligned level by name",
+"src": "custom"
+},
+"VOH": {
+"name": "view override category halftone",
+"src": "revit"
+},
+"VP": {
+"name": "toggle properties palette",
+"src": "revit"
+},
+"VR": {
+"name": "edit view range",
+"src": "revit"
+},
+"VS": {
+"name": "revit-ballet custom command 9a6f3e7b",
+"src": "custom"
+},
+"VSD": {
+"name": "revit-ballet custom command f3a7b2c9",
+"src": "custom"
+},
+"VSS": {
+"name": "revit-ballet custom command a2c4e6f8",
+"src": "custom"
+},
+"VSX": {
+"name": "revit-ballet custom command e9a3c7d1",
+"src": "custom"
+},
+"VT": {
+"name": "revit-ballet custom command cd8c8f66",
+"src": "custom"
+},
+"VU": {
+"name": "view unhide by category",
+"src": "revit"
+},
+"VV": {
+"name": "view category visibility",
+"src": "revit"
+},
+"WA": {
+"name": "objects wall",
+"src": "revit"
+},
+"WC": {
+"name": "revit-ballet custom command 9a4f7c2e",
+"src": "custom"
+},
+"WDS": {
+"name": "revit-ballet custom command 4a9e7c2d",
+"src": "custom"
+},
+"WDX": {
+"name": "revit-ballet custom command 138931d6",
+"src": "custom"
+},
+"WE": {
+"name": "revit-ballet custom command 8b3f7e2a",
+"src": "custom"
+},
+"WF": {
+"name": "image wireframe",
+"src": "revit"
+},
+"WJ": {
+"name": "edit wall joins",
+"src": "custom"
+},
+"WL": {
+"name": "edit witness refs",
+"src": "custom"
+},
+"WN": {
+"name": "objects window",
+"src": "revit"
+},
+"WQD": {
+"name": "revit-ballet custom command 3c7e9a2d",
+"src": "custom"
+},
+"WQS": {
+"name": "revit-ballet custom command db3fb0d8",
+"src": "custom"
+},
+"WRD": {
+"name": "revit-ballet custom command 2f6a9d3e",
+"src": "custom"
+},
+"WRS": {
+"name": "revit-ballet custom command 0b343b93",
+"src": "custom"
+},
+"WSD": {
+"name": "revit-ballet custom command 3e7a9d4f",
+"src": "custom"
+},
+"WSS": {
+"name": "revit-ballet custom command 6b4e9a2c",
+"src": "custom"
+},
+"WSX": {
+"name": "revit-ballet custom command b4d6e8a2",
+"src": "custom"
+},
+"WT": {
+"name": "window tile vert",
+"src": "revit"
+},
+"WVD": {
+"name": "revit-ballet custom command f3a7b2c9",
+"src": "custom"
+},
+"WVS": {
+"name": "revit-ballet custom command a2c4e6f8",
+"src": "custom"
+},
+"WVX": {
+"name": "revit-ballet custom command e9a3c7d1",
+"src": "custom"
+},
+"WW": {
+"name": "path of travel add waypoint",
+"src": "custom"
+},
+"WWD": {
+"name": "revit-ballet custom command 5e8b2f7a",
+"src": "custom"
+},
+"WWS": {
+"name": "revit-ballet custom command 7a900755",
+"src": "custom"
+},
+"XL": {
+"name": "retrieve filters",
+"src": "custom"
+},
+"XS": {
+"name": "filters selection save",
+"src": "custom"
+},
+"ZA": {
+"name": "zoom all all",
+"src": "revit"
+},
+"ZC": {
+"name": "view zoomandpan previousview",
+"src": "revit"
+},
+"ZE": {
+"name": "zoom fit",
+"src": "revit"
+},
+"ZF": {
+"name": "zoom fit",
+"src": "revit"
+},
+"ZO": {
+"name": "zoom out x2",
+"src": "revit"
+},
+"ZP": {
+"name": "view zoomandpan previousview",
+"src": "revit"
+},
+"ZR": {
+"name": "zoom in",
+"src": "revit"
+},
+"ZS": {
+"name": "zoom sheet; revit-ballet custom command 5c8e2a7f",
+"src": "custom"
+},
+"ZV": {
+"name": "zoom out x2",
+"src": "revit"
+},
+"ZX": {
+"name": "zoom fit",
+"src": "revit"
+},
+"ZZ": {
+"name": "zoom in; edit select previous",
+"src": "custom"
+},
+"`": {
+"name": "revit-ballet custom command 6a3e9f7b",
+"src": "custom"
+}
+}

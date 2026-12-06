@@ -60,7 +60,7 @@ def register(app, ctx):
             if old: return open(old, 'rb').read(), True
         line = await asyncio.get_running_loop().run_in_executor(None, pr.call, req)
         if fn and '"error"' not in line[:20]:
-            os.makedirs(CACHE, exist_ok=True); tmp = fn + '.tmp%d' % os.getpid(); open(tmp, 'w').write(line); os.replace(tmp, fn)
+            os.makedirs(CACHE, exist_ok=True); tmp = fn + '.tmp%d' % os.getpid(); open(tmp, 'w').write(line); plat.fsio.replace_retry(tmp, fn)
         return line.encode(), False
 
     async def sheets_get(req, path):
@@ -114,7 +114,7 @@ def register(app, ctx):
 
     async def presets_put(req):
         d = await req.json()
-        os.makedirs(os.path.dirname(PRESETS), exist_ok=True); tmp = PRESETS + '.tmp'; json.dump(d, open(tmp, 'w'), indent=1); os.replace(tmp, PRESETS)
+        os.makedirs(os.path.dirname(PRESETS), exist_ok=True); tmp = PRESETS + '.tmp'; json.dump(d, open(tmp, 'w'), indent=1); plat.fsio.replace_retry(tmp, PRESETS)
         return web.json_response({'ok': True})
 
     async def vg(req):

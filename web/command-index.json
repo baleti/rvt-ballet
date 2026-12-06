@@ -1,0 +1,1742 @@
+[
+{
+"name": "AddTextNote",
+"desc": "Add text note",
+"in": "Any",
+"out": "TextNote",
+"codes": []
+},
+{
+"name": "AddTextNoteToDoor",
+"desc": "Add text note to door",
+"in": "Any",
+"out": "TextNote",
+"codes": []
+},
+{
+"name": "AlignSectionBox3DTopToWorkplane",
+"desc": "Align section box3 d top to workplane",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "AssignViewTemplate",
+"desc": "Assign view template",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "BooleanDifferenceFilledRegionWithElement",
+"desc": "Boolean difference filled region with element",
+"in": "Filled Region",
+"out": "Filled Region",
+"codes": []
+},
+{
+"name": "CeilingPlanFromFloorPlan",
+"desc": "Ceiling plan from floor plan",
+"in": "",
+"out": "View",
+"codes": []
+},
+{
+"name": "ChangeLevel",
+"desc": "Change level",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "ChangeLineStyleOfFilledRegion",
+"desc": "Change line style of filled region",
+"in": "Filled Region",
+"out": "",
+"codes": []
+},
+{
+"name": "ChangeWorkset",
+"desc": "Change workset",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "ClashDetection",
+"desc": "Clash detection",
+"in": "Any",
+"out": "DirectShape",
+"codes": []
+},
+{
+"name": "CloseCurrentView",
+"desc": "Close current view",
+"in": "",
+"out": "",
+"codes": [
+"WC"
+]
+},
+{
+"name": "CloseViewsInDocument",
+"desc": "Close views in document",
+"in": "View",
+"out": "",
+"codes": [
+"WQD"
+]
+},
+{
+"name": "CloseViewsInSession",
+"desc": "Close views in session",
+"in": "View",
+"out": "",
+"codes": [
+"WQS"
+]
+},
+{
+"name": "CloseWorksets",
+"desc": "Close worksets",
+"in": "View, Link",
+"out": "",
+"codes": []
+},
+{
+"name": "OpenWorksets",
+"desc": "Open worksets",
+"in": "View, Link",
+"out": "",
+"codes": []
+},
+{
+"name": "CombineElementContainingModelGroup",
+"desc": "Combine element containing model group",
+"in": "Any",
+"out": "Model Group",
+"codes": []
+},
+{
+"name": "CombineElementWithModelGroup",
+"desc": "Combine element with model group",
+"in": "Any",
+"out": "Model Group",
+"codes": []
+},
+{
+"name": "CombineFilledRegion",
+"desc": "Combine filled region",
+"in": "Filled Region",
+"out": "Filled Region",
+"codes": []
+},
+{
+"name": "CombineSelectionSetsIntoANewSet",
+"desc": "Combine selection sets into a new set",
+"in": "Selection Set",
+"out": "Selection Set",
+"codes": []
+},
+{
+"name": "CombineViewSetsIntoANewSet",
+"desc": "Combine view sets into a new set",
+"in": "View Set",
+"out": "View Set",
+"codes": []
+},
+{
+"name": "CopyCropRegion",
+"desc": "Copy crop region",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "CopyCrossSession",
+"desc": "Copy cross session",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "CopyElementAlongContainingGroupByRoom",
+"desc": "Copy element along containing group by room",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "CopyElementToViewsInDocument",
+"desc": "Copy element to views in document",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "CopyRevisionCloudToSheetAndInheritRevision",
+"desc": "Copy revision cloud to sheet and inherit revision",
+"in": "Revision Cloud",
+"out": "",
+"codes": []
+},
+{
+"name": "CopyToClipboardTypeNameOfElementInLinkedModel",
+"desc": "Copy to clipboard type name of element in linked model",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "CopyTypeParametersInNetwork",
+"desc": "Copy type parameters in network",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "CopyTypeParametersInSession",
+"desc": "Copy type parameters in session",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "CreateDirectShape",
+"desc": "Create direct shape",
+"in": "Area, Room",
+"out": "DirectShape",
+"codes": []
+},
+{
+"name": "CreateDraftingViewsFromSheetNames",
+"desc": "Create drafting views from sheet names",
+"in": "Sheet",
+"out": "View",
+"codes": []
+},
+{
+"name": "CreateFilledRegion",
+"desc": "Create filled region",
+"in": "Area",
+"out": "Filled Region",
+"codes": []
+},
+{
+"name": "CreateFilledRegionsOfSelectedElementsInSelectedViews",
+"desc": "Create filled regions of selected elements in selected views",
+"in": "Any",
+"out": "Filled Region",
+"codes": []
+},
+{
+"name": "CreateReferenceCalloutToElement",
+"desc": "Create reference callout to element",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "CreateSectionThroughElement",
+"desc": "Create section through element",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "CreateViewSetFromView",
+"desc": "Create view set from view",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "CutGeometryWithGroup",
+"desc": "Cut geometry with group",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "testCutWithIntersectingElements",
+"desc": "Test cut with intersecting elements",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "SwitchDataGridDetailLevel",
+"desc": "Switch data grid detail level",
+"in": "",
+"out": "",
+"codes": [
+"DS"
+]
+},
+{
+"name": "DeselectOccluded",
+"desc": "Deselect occluded",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "DeselectRandomly",
+"desc": "Deselect randomly",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "DeselectRandomlySimplex",
+"desc": "Deselect randomly simplex",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "DirectShapeBoundingBoxFrom3DElement",
+"desc": "Direct shape bounding box from3 d element",
+"in": "Any",
+"out": "DirectShape",
+"codes": []
+},
+{
+"name": "DirectShapeBoundingBoxFromElement",
+"desc": "Direct shape bounding box from element",
+"in": "Any",
+"out": "DirectShape",
+"codes": []
+},
+{
+"name": "DrawCircleAtOrigin",
+"desc": "Draw circle at origin",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "DrawCropRegion",
+"desc": "Draw crop region",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "DrawRevisionCloudAroundElementInSheet",
+"desc": "Draw revision cloud around element in sheet",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "DrawRevisionCloudAroundElementInSheetAndInheritRevision",
+"desc": "Draw revision cloud around element in sheet and inherit revision",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "DuplicateSheet",
+"desc": "Duplicate sheet",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "DuplicateSheetWithViewsAsDraftingView",
+"desc": "Duplicate sheet with views as drafting view",
+"in": "Sheet",
+"out": "Sheet",
+"codes": []
+},
+{
+"name": "DuplicateView",
+"desc": "Command that duplicates views from selection or active view.",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "DuplicateViewAndPlaceOnSheet",
+"desc": "Command that duplicates views and places them on sheets. Uses views from selection or active view. If sheets are selected, uses them; otherwise shows DataGrid to select target sheets. Number of duplicates = number of selected sheets.",
+"in": "View",
+"out": "View",
+"codes": []
+},
+{
+"name": "DuplicateViewAndSectionBox3DFromLinkedModel",
+"desc": "Duplicate view and section box3 d from linked model",
+"in": "View",
+"out": "View",
+"codes": []
+},
+{
+"name": "DuplicateViewAsDraftingView",
+"desc": "Duplicate view as drafting view",
+"in": "View",
+"out": "View",
+"codes": []
+},
+{
+"name": "DuplicateViewToSheet",
+"desc": "Duplicate view to sheet",
+"in": "View",
+"out": "View",
+"codes": []
+},
+{
+"name": "DwgToDetailFamily",
+"desc": "DWG to detail-item family. Imports a DWG into a scratch Detail Item family document, rebuilds its linework as detail curves and its hatches as filled regions, maps DWG layers to real line-style subcategories, saves the .rfa and optionally loads it into the active project. Nothing is written into the active project besides the load. Text is not recoverable from import geometry (Revit turns DWG text into outlines); it is counted in the report.",
+"in": "ImportInstance",
+"out": "",
+"codes": []
+},
+{
+"name": "ExportSchedule",
+"desc": "Export schedule",
+"in": "Schedule",
+"out": "",
+"codes": []
+},
+{
+"name": "ExportScheduleToKeynoteFile",
+"desc": "Export schedule to keynote file",
+"in": "Schedule",
+"out": "",
+"codes": []
+},
+{
+"name": "ExportToDWG",
+"desc": "Export to dwg",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "ExportToPDF",
+"desc": "Export to pdf",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "ExportToRvtFile",
+"desc": "Export to rvt file",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "ExportViewTemplatesToRvt",
+"desc": "Export view templates to rvt",
+"in": "View Template",
+"out": "",
+"codes": []
+},
+{
+"name": "Extend",
+"desc": "Extend",
+"in": "Grid, Level",
+"out": "",
+"codes": []
+},
+{
+"name": "FaceFlipDoor",
+"desc": "Face flip door",
+"in": "Door",
+"out": "",
+"codes": []
+},
+{
+"name": "FilterDimensions",
+"desc": "Filter dimensions",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "FilterDoors",
+"desc": "Filter doors",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "FilterDoorsWithWallOffsets",
+"desc": "Filter doors with wall offsets",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "FilterFilledRegions",
+"desc": "Filter filled regions (and other selected elements) with sheet information and improved scope box detection",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "FilterPosition",
+"desc": "Filter position",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "FilterPositionOnAreas",
+"desc": "Filter position on areas",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "FilterPositionOnRooms",
+"desc": "Filter position on rooms",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "FilterRevisionClouds",
+"desc": "Filter revision clouds",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "FilterSheets",
+"desc": "Filter sheets",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "FilterTags",
+"desc": "Filter tags",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "HandFlipSelectedDoors",
+"desc": "Hand flip selected doors",
+"in": "Door",
+"out": "",
+"codes": []
+},
+{
+"name": "HideInView",
+"desc": "Hide in view",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "HideWorksetsInViews",
+"desc": "Hide worksets in views",
+"in": "Workset",
+"out": "",
+"codes": []
+},
+{
+"name": "ImportFromRvtFile",
+"desc": "Import from rvt file",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "ImportViewTemplatesFromRvt",
+"desc": "Import view templates from rvt",
+"in": "View Template",
+"out": "",
+"codes": []
+},
+{
+"name": "InvokeAddinCommand",
+"desc": "Invoke addin command",
+"in": "",
+"out": "",
+"codes": [
+"Q`"
+]
+},
+{
+"name": "InvokeLastAddinCommand",
+"desc": "Invoke last addin command",
+"in": "",
+"out": "",
+"codes": [
+"QQ`"
+]
+},
+{
+"name": "InvokeRevitCommand",
+"desc": "Invoke revit command",
+"in": "",
+"out": "",
+"codes": [
+"`"
+]
+},
+{
+"name": "Isolate",
+"desc": "Isolate",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "IsolateElementsInViews",
+"desc": "Isolate elements in views",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "ListBoundingBoxCoordinates",
+"desc": "List bounding box coordinates",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "ListChildViewsCommand",
+"desc": "List child views command",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "ListDetailItemsByKeynote",
+"desc": "List detail items by keynote",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "ListSelectedByContainingGroupsWithRooms",
+"desc": "List selected by containing groups with rooms",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "ListSheetByDetailItem",
+"desc": "List sheet by detail item",
+"in": "Sheet",
+"out": "",
+"codes": []
+},
+{
+"name": "ListSheetWithLegend",
+"desc": "List sheet with legend",
+"in": "Sheet",
+"out": "",
+"codes": []
+},
+{
+"name": "ListSheetsByRevisionsWhereRevisionIsByCloud",
+"desc": "List sheets by revisions where revision is by cloud",
+"in": "Sheet",
+"out": "",
+"codes": []
+},
+{
+"name": "ListSheetsWithAllParameters",
+"desc": "List sheets with all parameters",
+"in": "Sheet",
+"out": "",
+"codes": []
+},
+{
+"name": "ListSheetsWithRevisions",
+"desc": "List sheets with revisions",
+"in": "Sheet",
+"out": "",
+"codes": []
+},
+{
+"name": "ListAllTypesInDocument",
+"desc": "List all types in document",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "ListViewByDetailItem",
+"desc": "List view by detail item",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "AddViewFilterToViewOrViewTemplate",
+"desc": "Add view filter to view or view template",
+"in": "View Filter",
+"out": "",
+"codes": []
+},
+{
+"name": "SetViewFilterOnViewOrViewTemplate",
+"desc": "Set view filter on view or view template",
+"in": "View Filter",
+"out": "",
+"codes": []
+},
+{
+"name": "MoveToCentroid",
+"desc": "Move to centroid",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "MoveSelectedViewsToSheet",
+"desc": "Move selected views to sheet",
+"in": "View",
+"out": "Viewport",
+"codes": []
+},
+{
+"name": "OffsetCropRegionOfView",
+"desc": "Offset crop region of view",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "OffsetLinesFromTheirWorkplane",
+"desc": "Offset lines from their workplane",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "OffsetWorkplane",
+"desc": "Offset workplane",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "OpenPreviousViewsInDocument",
+"desc": "Open previous views in document",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "OpenPreviousViewsInSession",
+"desc": "Open previous views in session",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "OpenRvtDocumentInNewSession",
+"desc": "Open rvt document in new session",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "OpenRvtFilesInNewSessions",
+"desc": "Open rvt files in new sessions",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "OpenSavedViews",
+"desc": "Open saved views",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "OpenSheetInDocument",
+"desc": "Open sheet in document",
+"in": "",
+"out": "",
+"codes": [
+"WSD"
+]
+},
+{
+"name": "OpenSheetInNetwork",
+"desc": "Open sheet in network",
+"in": "",
+"out": "",
+"codes": [
+"WSX"
+]
+},
+{
+"name": "OpenSheetInSession",
+"desc": "Open sheet in session",
+"in": "",
+"out": "",
+"codes": [
+"WSS"
+]
+},
+{
+"name": "OpenSheetsInDocument",
+"desc": "Open sheets in document",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "OpenViewInDocument",
+"desc": "Open view in document",
+"in": "View",
+"out": "",
+"codes": [
+"VSD",
+"WVD"
+]
+},
+{
+"name": "OpenViewInNetwork",
+"desc": "Open view in network",
+"in": "",
+"out": "",
+"codes": [
+"VSX",
+"WVX"
+]
+},
+{
+"name": "OpenViewInSession",
+"desc": "Open view in session",
+"in": "",
+"out": "",
+"codes": [
+"VSS",
+"WVS"
+]
+},
+{
+"name": "OutlineElementInViewWithDetailLines",
+"desc": "Outline element in view with detail lines",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "PasteCrossSession",
+"desc": "Paste cross session",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "PlaceViewOnSheet",
+"desc": "Prompts the user to map views to sheets using an editable DataGrid with two columns. Validates that mappings are 1:1 (except for legends) and that all names exist. Places each view at the centre of the title\u2011block on its target sheet.",
+"in": "View",
+"out": "Viewport",
+"codes": []
+},
+{
+"name": "RehostToJoinedWalls",
+"desc": "Rehost to joined walls",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "RenameGroups",
+"desc": "Rename groups",
+"in": "Model Group",
+"out": "",
+"codes": []
+},
+{
+"name": "ResetTitleOfViewport",
+"desc": "Reset title of viewport",
+"in": "Viewport",
+"out": "",
+"codes": []
+},
+{
+"name": "Resize3DSectionBox",
+"desc": "Resize3 d section box",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "Resize3DSectionBoxHorizontally",
+"desc": "Resize3 d section box horizontally",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "Resize3DSectionBoxVertically",
+"desc": "Resize3 d section box vertically",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "SaveSelection",
+"desc": "Save selection",
+"in": "Any",
+"out": "Selection Set",
+"codes": []
+},
+{
+"name": "LoadSelection",
+"desc": "Load selection",
+"in": "Selection Set",
+"out": "",
+"codes": []
+},
+{
+"name": "SectionBox3DAroundElement",
+"desc": "Section box3 d around element",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SectionBox3DFromSelectedView",
+"desc": "Section box3 d from selected view",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "SectionBox3DFromView",
+"desc": "Section box3 d from view",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "SectionBox3DFromViewInLinkedModel",
+"desc": "Section box3 d from view in linked model",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "SectionBox3DFromViewsInLinkedModels",
+"desc": "Section box3 d from views in linked models",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectAllInViews",
+"desc": "Select all in views",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectAllInViewsAndInGroups",
+"desc": "Select all in views and in groups",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectAllRevisionCloudsInDocument",
+"desc": "External command that adds every revision cloud in the entire project (including those whose corresponding revision is set to \"Show: None\" in the Sheets Issues/Revision dialog) to the current user selection. Target framework: .NET 4.8; Language version: C# 7.3; Revit API 2024.",
+"in": "Revision Cloud",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectAllVisibleRevisionCloudsInDocument",
+"desc": "Adds every *visible* revision cloud in the project to the current selection. A revision cloud is considered visible when its parent Revision\u2019s Sheet Issues/Revisions \u201cShow\u201d setting is not \u201cNone\u201d (i.e. RevisionVisibility.CloudAndTagVisible). Target framework: .NET 4.8 \u00b7 C# 7.3 \u00b7 Revit API 2024.",
+"in": "Revision Cloud",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectArrayMembersOfElement",
+"desc": "Select array members of element",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectArrayOfElement",
+"desc": "Select array of element",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectAssociated",
+"desc": "Select associated",
+"in": "Dimension",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectAssociatedDimensions",
+"desc": "Select associated dimensions",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectAssociatedTagOfElement",
+"desc": "Select associated tag of element",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectByAssociatedLevelsInDocument",
+"desc": "Select by associated levels in document",
+"in": "Level",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectByCategoriesInDocument",
+"desc": "Select by categories in document",
+"in": "",
+"out": "",
+"codes": [
+"SCD"
+]
+},
+{
+"name": "SelectByCategoriesInNetwork",
+"desc": "Select by categories in network",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectByCategoriesInSession",
+"desc": "Select by categories in session",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectByCategoriesInView",
+"desc": "Select by categories in view",
+"in": "",
+"out": "",
+"codes": [
+"SCV"
+]
+},
+{
+"name": "SelectByFamilyTypesInDocument",
+"desc": "Select by family types in document",
+"in": "",
+"out": "",
+"codes": [
+"SFD"
+]
+},
+{
+"name": "SelectByFamilyTypesInNetwork",
+"desc": "Select by family types in network",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectByFamilyTypesInView",
+"desc": "Select by family types in view",
+"in": "",
+"out": "",
+"codes": [
+"SFV"
+]
+},
+{
+"name": "SelectByMaterialInDocument",
+"desc": "Select by material in document",
+"in": "",
+"out": "",
+"codes": [
+"SMD"
+]
+},
+{
+"name": "SelectByMaterialInSession",
+"desc": "Select by material in session",
+"in": "",
+"out": "",
+"codes": [
+"SMS"
+]
+},
+{
+"name": "SelectByMaterialInView",
+"desc": "Select by material in view",
+"in": "",
+"out": "",
+"codes": [
+"SMV"
+]
+},
+{
+"name": "SelectByModelGroupsInDocument",
+"desc": "Select by model groups in document",
+"in": "",
+"out": "",
+"codes": [
+"SGD"
+]
+},
+{
+"name": "SelectByModelGroupsInView",
+"desc": "Select by model groups in view",
+"in": "",
+"out": "",
+"codes": [
+"SGV"
+]
+},
+{
+"name": "SelectBySameTypeInLinkedModelsInDocument",
+"desc": "Select by same type in linked models in document",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectBySameTypeInLinkedModelsInViews",
+"desc": "Select by same type in linked models in views",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectByViewFilterInViews",
+"desc": "Select by view filter in views",
+"in": "View Filter",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectByWorksetsInDocument",
+"desc": "Select by worksets in document",
+"in": "",
+"out": "",
+"codes": [
+"SWD"
+]
+},
+{
+"name": "SelectByWorksetsInNetwork",
+"desc": "Select by worksets in network",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectByWorksetsInView",
+"desc": "Select by worksets in view",
+"in": "",
+"out": "",
+"codes": [
+"SWV"
+]
+},
+{
+"name": "SelectDetailGroups",
+"desc": "Select detail groups",
+"in": "Detail Group",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectDetailGroupsInCurrentView",
+"desc": "Select detail groups in current view",
+"in": "Detail Group",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectDetailItemsWithKeynote",
+"desc": "Select detail items with keynote",
+"in": "Detail Item",
+"out": "",
+"codes": []
+},
+{
+"name": "HighlightDoubleSwitchedSocketOutletInLink",
+"desc": "Highlight double switched socket outlet in link",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectDuplicateOfElement",
+"desc": "Select duplicate of element",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectFamilyTypeInstancesInLinkedModels",
+"desc": "Select family type instances in linked models",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectFamilyTypeOfElement",
+"desc": "Select family type of element",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectFamilyTypesInDocument",
+"desc": "Select family types in document",
+"in": "Family Type",
+"out": "",
+"codes": [
+"STD"
+]
+},
+{
+"name": "SelectFamilyTypesInDocumentByCategory",
+"desc": "Select family types in document by category",
+"in": "Family Type",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectFamilyTypesInView",
+"desc": "Select family types in view",
+"in": "Family Type",
+"out": "",
+"codes": [
+"STV"
+]
+},
+{
+"name": "SelectHostOfElement",
+"desc": "Select host of element",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectHostedByTag",
+"desc": "Select hosted by tag",
+"in": "Tag",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectInGroup",
+"desc": "Select in group",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectLast300Created",
+"desc": "Presents the 50 elements with the highest ElementId values (i.e. assumed \u201cmost recently created\u201d), lets the user pick any subset in a CustomGUIs.DataGrid, and ADDS the chosen elements to the current Revit selection.",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectLastCreatedSection",
+"desc": "Select last created section",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectLevels",
+"desc": "Select levels",
+"in": "Level",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectLinkedModels",
+"desc": "Select linked models",
+"in": "Linked Model",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectModelGroupsWithParameters",
+"desc": "Select model groups with parameters",
+"in": "Model Group",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectOpenedViews",
+"desc": "Select opened views",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectRevisionCloudOfSheet",
+"desc": "Select revision cloud of sheet",
+"in": "Sheet",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectSameInstancesInGroups",
+"desc": "Select same instances in groups",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectSchedules",
+"desc": "Select schedules",
+"in": "Schedule",
+"out": "",
+"codes": []
+},
+{
+"name": "Select3DSectionBoxInCurrentView",
+"desc": "Select3 d section box in current view",
+"in": "3D View",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectSheetByTitleBlock",
+"desc": "Select sheet by title block",
+"in": "Sheet",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectSheetsOrCloudsByRevisions",
+"desc": "Select sheets or clouds by revisions",
+"in": "Sheet",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectViewFilterMatchingElement",
+"desc": "Select view filter matching element",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectViewFilterOnViewOrViewTemplate",
+"desc": "Command to select view filters from selected views or view templates Falls back to active view if no selection",
+"in": "View Filter",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectViewOfViewport",
+"desc": "Select view of viewport",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectViewTemplateOfView",
+"desc": "Select view template of view",
+"in": "",
+"out": "",
+"codes": [
+"VT"
+]
+},
+{
+"name": "SelectViewTemplates",
+"desc": "Select view templates",
+"in": "View Template",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectViewWhereElementIsVisible",
+"desc": "Select view where element is visible",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectViewportOfSheet",
+"desc": "Select viewport of sheet",
+"in": "Sheet",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectViewportOfView",
+"desc": "Select viewport of view",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectViews",
+"desc": "Select views",
+"in": "View",
+"out": "",
+"codes": [
+"VS"
+]
+},
+{
+"name": "SelectViewsByViewTemplates",
+"desc": "Select views by view templates",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectViewsFromSets",
+"desc": "Select views from sets",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "SelectWithGraphicOverridesInCurrentView",
+"desc": "Select with graphic overrides in current view",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "SwitchSelectionMode",
+"desc": "Switch selection mode",
+"in": "",
+"out": "",
+"codes": [
+"S["
+]
+},
+{
+"name": "SelectionSetsInDocument",
+"desc": "Selection sets in document",
+"in": "Selection Set",
+"out": "",
+"codes": [
+"ES"
+]
+},
+{
+"name": "Set2D",
+"desc": "Set2 d",
+"in": "Grid, Level",
+"out": "",
+"codes": []
+},
+{
+"name": "SetCustomScaleParameterForSheets",
+"desc": "Set custom scale parameter for sheets",
+"in": "Sheet",
+"out": "",
+"codes": []
+},
+{
+"name": "SetFocalLength",
+"desc": "Set focal length",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "SetInstanceParameterToNumberSequenceAlongX",
+"desc": "Set instance parameter to number sequence along x",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SetInstanceParameterToNumberSequenceAlongXWithPadding",
+"desc": "Set instance parameter to number sequence along x with padding",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SetInstanceParameterToNumberSequenceClockwise",
+"desc": "Set instance parameter to number sequence clockwise",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SetParameterValueOfFamilyTypeInCurrentFamily",
+"desc": "Set parameter value of family type in current family",
+"in": "Family Type",
+"out": "",
+"codes": []
+},
+{
+"name": "SetParametersOfFamilyTypes",
+"desc": "Set parameters of family types",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SetParametersOfInstance",
+"desc": "Set parameters of instance",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SetRevisionToSheetOrCloud",
+"desc": "Set revision to sheet or cloud",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "SetRevisionsToSheetsWhereRevisionIsByCloud",
+"desc": "Set revisions to sheets where revision is by cloud",
+"in": "Sheet",
+"out": "",
+"codes": []
+},
+{
+"name": "SetRevisionsToSheetsWhereRevisionIsByCloudOrBySheet",
+"desc": "Set revisions to sheets where revision is by cloud or by sheet",
+"in": "Sheet",
+"out": "",
+"codes": []
+},
+{
+"name": "ShowWorksetsInCurrentView",
+"desc": "Show worksets in current view",
+"in": "Workset",
+"out": "",
+"codes": []
+},
+{
+"name": "IsolateWorksetsInCurrentView",
+"desc": "Isolate worksets in current view",
+"in": "Workset",
+"out": "",
+"codes": []
+},
+{
+"name": "Split",
+"desc": "Split",
+"in": "Floor, Filled Region",
+"out": "Floor, Filled Region",
+"codes": []
+},
+{
+"name": "SplitFilledRegions",
+"desc": "Split filled regions",
+"in": "Filled Region",
+"out": "",
+"codes": []
+},
+{
+"name": "StretchLevelsToCropRegionCommand",
+"desc": "Stretch levels to crop region command",
+"in": "Level",
+"out": "",
+"codes": []
+},
+{
+"name": "SwapModelGroup",
+"desc": "Swap model group",
+"in": "Model Group",
+"out": "",
+"codes": []
+},
+{
+"name": "SwitchDocument",
+"desc": "Switch document",
+"in": "Document",
+"out": "",
+"codes": [
+"WDS"
+]
+},
+{
+"name": "SwitchDocumentInNetwork",
+"desc": "Switch document in network",
+"in": "Document",
+"out": "",
+"codes": [
+"WDX"
+]
+},
+{
+"name": "SwitchPhase",
+"desc": "Switch phase",
+"in": "",
+"out": "",
+"codes": [
+"P["
+]
+},
+{
+"name": "SwitchToLastPhase",
+"desc": "Switch to last phase",
+"in": "",
+"out": "",
+"codes": [
+"PP"
+]
+},
+{
+"name": "SwitchToLastView",
+"desc": "Switch to last view",
+"in": "",
+"out": "",
+"codes": [
+"WE"
+]
+},
+{
+"name": "SwitchViewByHistoryInDocument",
+"desc": "Switch view by history in document",
+"in": "View",
+"out": "",
+"codes": [
+"WRD"
+]
+},
+{
+"name": "SwitchViewByHistoryInSession",
+"desc": "Switch view by history in session",
+"in": "View",
+"out": "",
+"codes": [
+"WRS"
+]
+},
+{
+"name": "SwitchViewInDocument",
+"desc": "Switch view in document",
+"in": "View",
+"out": "",
+"codes": [
+"WWD"
+]
+},
+{
+"name": "SwitchViewInSession",
+"desc": "Switch view in session",
+"in": "View",
+"out": "",
+"codes": []
+},
+{
+"name": "SynchronizeDocumentsInNetwork",
+"desc": "Synchronize documents in network",
+"in": "Document",
+"out": "",
+"codes": []
+},
+{
+"name": "SynchronizeDocumentsInSession",
+"desc": "Synchronize documents in session",
+"in": "Document",
+"out": "",
+"codes": []
+},
+{
+"name": "Tag",
+"desc": "Tag",
+"in": "Any",
+"out": "Tag",
+"codes": []
+},
+{
+"name": "TagElementsInViews",
+"desc": "Tag elements in views",
+"in": "Any",
+"out": "Tag",
+"codes": []
+},
+{
+"name": "TagNotTaggedElementsInView",
+"desc": "Tag not tagged elements in view",
+"in": "",
+"out": "Tag",
+"codes": []
+},
+{
+"name": "ToggleBubbles",
+"desc": "Toggle bubbles",
+"in": "Grid, Level",
+"out": "",
+"codes": []
+},
+{
+"name": "ToggleSelectInLinksMode",
+"desc": "Toggle select in links mode",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "ToggleWallsLocationLineFromFinishFaceExteriorToFinishFaceInterior",
+"desc": "Toggle walls location line from finish face exterior to finish face interior",
+"in": "Wall",
+"out": "",
+"codes": []
+},
+{
+"name": "TraceAllLines",
+"desc": "Trace all lines",
+"in": "",
+"out": "",
+"codes": []
+},
+{
+"name": "TraceRooms",
+"desc": "Trace rooms",
+"in": "Room",
+"out": "",
+"codes": []
+},
+{
+"name": "TransformSelected",
+"desc": "Transform selected",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "Unhide",
+"desc": "Unhide",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "Unpin",
+"desc": "Unpin",
+"in": "Any",
+"out": "",
+"codes": []
+},
+{
+"name": "ZoomSelected",
+"desc": "Zoom selected",
+"in": "Any",
+"out": "",
+"codes": [
+"ZS"
+]
+}
+]

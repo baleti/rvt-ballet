@@ -2,7 +2,11 @@
 import os, sys, math
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from rvtballet import occsurf
+try:
+    from rvtballet import occsurf
+except ImportError:  # OCP is optional
+    import pytest
+    pytest.skip('OCP not installed', allow_module_level=True)
 
 X, Y = [1, 0, 0], [0, 1, 0]
 

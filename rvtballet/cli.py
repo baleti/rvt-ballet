@@ -89,7 +89,7 @@ def dir_size(d):
 def prepare(files):
     """--prepare: fully convert + cache each model (Rust fast path, own capped process), ask the sheets session to pre-render all sheets/views (`rvt-sheets warm FILE`, see ~/src/rvt-sheets/HOOKS.md),
     then print READY with the exact demo command and what is cached"""
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sheets_cli = os.path.expanduser('~/src/rvt-sheets/rvt-sheets'); summary = []
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sheets_cli = os.path.join(plat.paths.sheets_dir(here) or os.path.expanduser('~/src/rvt-sheets'), 'rvt-sheets'); summary = []
     for f in files:
         f = os.path.abspath(f)
         if not os.path.isfile(f): print('not a file: ' + f); continue
@@ -118,10 +118,10 @@ def prepare(files):
             else: line['sheets'] = 'warm failed (exit %d)' % r.returncode; print('[sheets] ' + line['sheets'] + '\n' + out.strip()[-400:])
         else: line['sheets'] = 'rvt-sheets not installed'; print('[sheets] not installed (%s)' % sheets_cli)
         summary.append(line)
-    sc = os.path.expanduser('~/.cache/rvt-sheets'); nsc = len(os.listdir(sc)) if os.path.isdir(sc) else 0
+    sc = plat.dirs.cache_dir('rvt-sheets'); nsc = len(os.listdir(sc)) if os.path.isdir(sc) else 0
     print('\nCached:')
     for l in summary: print('  %s: model %s (%s MB, %s elements) | sheets: %s' % (os.path.basename(l['file']), l.get('model'), l.get('size_mb'), l.get('elements'), l.get('sheets')))
-    print('  sheets cache directory ~/.cache/rvt-sheets: %d entries' % nsc)
+    print('  sheets cache directory %s: %d entries' % (sc, nsc))
     for l in summary:
         if l.get('model') != 'FAILED': print('\nREADY: %s %s --sheets' % (os.path.join(here, 'bin', 'rvt-ballet'), l['file']))
 
@@ -258,6 +258,8 @@ def main(argv=None):
                 except OSError: pass
         threading.Thread(target=job, daemon=True).start(); return mid
     def open_path(f, fresh=False):
+        try: __import__('rvtballet.recent', fromlist=['x']).add(f)      # Open Recent list
+        except Exception: pass
         d = model_dir(f); mid = os.path.basename(d)
         if os.path.exists(os.path.join(d, 'meta.json')) and json.load(open(os.path.join(d, 'meta.json'))).get('phase') == 'done':
             models.add(mid, d, os.path.basename(f)); models.m[mid]['src'] = f; return mid
@@ -283,7 +285,10 @@ def main(argv=None):
         qs = '&'.join(x for x in ['sheets=1' if getattr(a, 'sheets', False) else '', 'hide=' + urllib.parse.quote(a.hide) if getattr(a, 'hide', '') else ''] if x)
         url = 'http://127.0.0.1:%d/%s#%s' % (port, '?' + qs if qs else '', first)
         print('serving', url, flush=True)
-        if a.cmd == 'open' and not a.no_browser: open_browser(url, a.workspace)
+        if a.cmd == 'open' and not a.no_browser:
+            open_browser(url, a.workspace)
+            try: __import__('rvtballet.winplace', fromlist=['x']).start()     # remembers popped-out panel windows (Hyprland)
+            except Exception: pass
     server.serve(models, port=a.port, ready=ready)
 
 if __name__ == '__main__': main()

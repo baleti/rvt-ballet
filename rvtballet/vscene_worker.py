@@ -5,7 +5,7 @@ Protocol: one JSON request per stdin line, one JSON reply per stdout line.
   {"op": "element", "id": EID}                                        -> {"props": {...}}
 Scene = {view: frame/crop/range, prims: [...], elements: {eid: {...}}, options: {...}, stats}. Coordinates: view (u, v) in model feet, frame vectors in world feet."""
 import sys, os, json, time
-R = os.path.expanduser(os.environ.get('RVTSHEETS', '~/src/rvt-sheets'))
+R = (__import__('plat').paths.sheets_dir(os.path.dirname(os.path.abspath(__file__))) or os.path.expanduser('~/src/rvt-sheets'))
 sys.path.insert(0, R)
 import numpy as np
 
@@ -93,7 +93,7 @@ class Worker:
 def warm(path, kinds=('plan', 'section', 'drafting', 'legend')):
     """pre-generate the default scene of every drawable view into the cache (run on remote-host: tools/vc_warm.sh); prints one line per view"""
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from rvtballet import vcache
+    from rvtballet import vcache, plat
     w = Worker(path); n = 0
     for v in w.views()['views']:
         if v['kind'] not in kinds or not v['drawable']: continue
@@ -102,7 +102,7 @@ def warm(path, kinds=('plan', 'section', 'drafting', 'legend')):
         t0 = time.time()
         try: js = json.dumps(w.scene(req), default=_j, separators=(',', ':'))
         except Exception as ex: print('FAIL', v['id'], v['name'], repr(ex)[:120], flush=True); continue
-        os.makedirs(vcache.CACHE, exist_ok=True); open(fn + '.tmp', 'w').write(js); os.replace(fn + '.tmp', fn); n += 1
+        os.makedirs(vcache.CACHE, exist_ok=True); open(fn + '.tmp', 'w').write(js); plat.fsio.replace_retry(fn + '.tmp', fn); n += 1
         print('ok', v['id'], v['kind'], v['name'], '%.1fs %dKB' % (time.time() - t0, len(js) // 1024), flush=True)
     print('warmed %d scenes' % n)
 

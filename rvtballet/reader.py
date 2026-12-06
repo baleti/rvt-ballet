@@ -67,7 +67,7 @@ def cached_load(path, log=print):
         except Exception as ex:                                  # truncated by a killed run: drop it and decode again
             log('raw cache unreadable (%r): rebuilding' % ex); os.remove(fn)
     d = load(path, log)
-    pickle.dump(d, open(fn + '.%d.tmp' % os.getpid(), 'wb'), protocol=pickle.HIGHEST_PROTOCOL); os.replace(fn + '.%d.tmp' % os.getpid(), fn)       # atomic: a killed run never leaves a half-written cache
+    pickle.dump(d, open(fn + '.%d.tmp' % os.getpid(), 'wb'), protocol=pickle.HIGHEST_PROTOCOL); plat.fsio.replace_retry(fn + '.%d.tmp' % os.getpid(), fn)       # atomic: a killed run never leaves a half-written cache
     return d
 
 def category_names():

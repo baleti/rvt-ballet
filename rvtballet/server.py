@@ -58,7 +58,8 @@ def load_plugins(app, models):
     if os.path.exists(f):
         try: cfg += json.load(open(f)).get('plugins', [])
         except Exception as ex: print('plugins.json unreadable:', ex)
-    if not cfg and os.path.isdir(os.path.expanduser('~/src/rvt-sheets/rvtsheets')): cfg.append({'module': 'rvtsheets.server', 'path': '~/src/rvt-sheets', 'mount': '/sheets/', 'title': 'Sheets'})
+    sd = plat.paths.sheets_dir(os.path.dirname(os.path.abspath(__file__)))
+    if not cfg and sd and os.path.isdir(os.path.join(sd, 'rvtsheets')): cfg.append({'module': 'rvtsheets.server', 'path': sd, 'mount': '/sheets/', 'title': 'Sheets'})
     ctx = PluginContext(models); loaded = []
     for c in cfg:
         try:
@@ -330,6 +331,10 @@ def make_app(models):
         from . import aliases
         return web.json_response(aliases.load())
     app.router.add_get('/api/aliases', alias_list)
+    async def recent_list(req):
+        from . import recent
+        return web.json_response(recent.listing())
+    app.router.add_get('/api/recent', recent_list)
     app.router.add_get('/api/browse', browse)
     app.router.add_get('/api/library', library); app.router.add_post('/api/open', open_path); app.router.add_post('/api/load', load_id)
     app.router.add_get('/api/reader', reader_info)

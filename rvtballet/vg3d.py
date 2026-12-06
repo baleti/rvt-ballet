@@ -25,7 +25,7 @@ def register(app, ctx):
                     p = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
                     out, err = await p.communicate()
                     if p.returncode != 0: return web.json_response({'error': err.decode()[-400:]}, status=500)
-                    os.makedirs(vcache.CACHE, exist_ok=True); tmp = fn + '.tmp%d' % os.getpid(); open(tmp, 'wb').write(out); os.replace(tmp, fn)
+                    os.makedirs(vcache.CACHE, exist_ok=True); tmp = fn + '.tmp%d' % os.getpid(); open(tmp, 'wb').write(out); plat.fsio.replace_retry(tmp, fn)
         return web.Response(body=open(fn, 'rb').read(), content_type='application/json')
 
     async def datums3d(req):
@@ -41,7 +41,7 @@ def register(app, ctx):
                     p = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
                     out, err = await p.communicate()
                     if p.returncode != 0: return web.json_response({'error': err.decode()[-400:]}, status=500)
-                    os.makedirs(vcache.CACHE, exist_ok=True); tmp = fn + '.tmp%d' % os.getpid(); open(tmp, 'wb').write(out); os.replace(tmp, fn)
+                    os.makedirs(vcache.CACHE, exist_ok=True); tmp = fn + '.tmp%d' % os.getpid(); open(tmp, 'wb').write(out); plat.fsio.replace_retry(tmp, fn)
         return web.Response(body=open(fn, 'rb').read(), content_type='application/json')
     app.router.add_get('/api/m/{mid}/datums3d', datums3d)
     app.router.add_get('/api/m/{mid}/vg3d/{vid}', vg3d)

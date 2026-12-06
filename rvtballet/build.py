@@ -848,7 +848,7 @@ def _dump_refined_fail(a, ex):
     import traceback, pickle
     traceback.print_exc()
     try:
-        d = os.path.expanduser('~/rvt-research/ana_c5'); os.makedirs(d, exist_ok=True)
+        d = os.environ.get('RVT_FAIL_DIR') or (os.path.expanduser('~/rvt-research/ana_c5') if os.path.isdir(os.path.expanduser('~/rvt-research/ana_c5')) else os.path.join(plat.dirs.cache_dir('rvt-ballet'), 'failures')); os.makedirs(d, exist_ok=True)
         eid = a.get('eid', a.get('id', a.get('nid', 'x')))
         if len([f for f in os.listdir(d) if f.startswith('ri_fail_')]) < 20:
             pickle.dump({'tris_raw': a.get('tris_raw'), 'meta_raw': a.get('meta_raw'), 'fid': a.get('fid'), 'keys': sorted(a), 'error': repr(ex), 'tb': traceback.format_exc()}, open(os.path.join(d, 'ri_fail_%s.pkl' % eid), 'wb'))
@@ -886,7 +886,7 @@ def _doc(GG, src):
     import rvt_elemmesh as EM
     if os.environ.get('RVT_FASTDOC', '1') != '0' and not os.environ.get('RVT_NOFAST'):          # default since rvt-core fixed the fork deadlock (2026-10-13); RVT_FASTDOC=0 selects the Python Doc
         try:
-            sys.path.append(os.path.expanduser('~/src/rvt-core/python')); import rvt_fast as F
+            sys.path.append((__import__('plat').paths.core_py_dir(os.path.dirname(os.path.abspath(__file__))) or os.path.expanduser('~/src/rvt-core/python'))); import rvt_fast as F
             if F.on(): d = F.Doc(src)
         except Exception as ex: print('rvt_fast.Doc unavailable (%r): using the Python reader' % ex)
     if d is None: d = EM.Doc(src)
@@ -1332,7 +1332,7 @@ def write_quick_preview(outdir, q, path):
             'stamps': {'reader': reader.reader_stamp(), 'viewer': reader.viewer_stamp()}, 'phase': 'preview', 'quick': True, 'batches': pm, 'bbox': model_bbox(els), 'coverage': {k: dict(v) for k, v in pcovg.items()}, 'coverageByClass': {}, 'bboxAgreement': {},
             'elements': [[e['id'], e['cls'], e['cat'], e['name'], e['type'], e['level'], e['fid'], e['isType'], e['family'], e['phase']] for e in els], 'built': time.time(), 'buildSecs': 0}
     json.dump(meta, open(os.path.join(outdir, 'meta.json.tmp'), 'w'), separators=(',', ':'))
-    os.replace(os.path.join(outdir, 'preview.glb.tmp'), os.path.join(outdir, 'preview.glb')); os.replace(os.path.join(outdir, 'meta.json.tmp'), os.path.join(outdir, 'meta.json'))
+    plat.fsio.replace_retry(os.path.join(outdir, 'preview.glb.tmp'), os.path.join(outdir, 'preview.glb')); plat.fsio.replace_retry(os.path.join(outdir, 'meta.json.tmp'), os.path.join(outdir, 'meta.json'))
     return len(els)
 
 STAGES = ['reading', 'tables', 'preview', 'geometry', 'packing', 'done']
@@ -1367,7 +1367,7 @@ class Progress:
         rp = self.reader_progress()
         if rp: d['reader_progress'] = rp
         try:
-            fn = os.path.join(self.dir, 'progress.json'); open(fn + '.tmp', 'w').write(json.dumps(d)); os.replace(fn + '.tmp', fn)
+            fn = os.path.join(self.dir, 'progress.json'); open(fn + '.tmp', 'w').write(json.dumps(d)); plat.fsio.replace_retry(fn + '.tmp', fn)
         except OSError: pass
         if msg: self.log('[%s] %s%s' % (stage, msg, _rss_note()))
     def reader_progress(self):
@@ -1444,7 +1444,7 @@ def run_geometry(ctx, els, prog, workers=None, on_partial=None):
                 prog.set('geometry', 0.4 + 0.6 * (k + 1) / len(chunks), 'geometry %d/%d chunks (%d workers)' % (k + 1, len(chunks), nw) if k % 10 == 0 else '', done=done_el, total=n, sub='Building meshes (%d workers)' % nw)
                 if on_partial and k + 1 < len(chunks) and time.time() - last_partial > float(os.environ.get('RVT_PARTIAL_SECS', '12')): on_partial(res, done_el, n); last_partial = time.time()
     res.sort(key=lambda t: t[0])
-    try: pickle.dump(res, open(fn + '.tmp', 'wb'), protocol=5); os.replace(fn + '.tmp', fn)
+    try: pickle.dump(res, open(fn + '.tmp', 'wb'), protocol=5); plat.fsio.replace_retry(fn + '.tmp', fn)
     except Exception: pass
     return res
 
@@ -1650,7 +1650,7 @@ def _convert(path, outdir, log=print, workers=None):
         mt = dict(base_meta); mt.update({'phase': 'preview', 'batches': m_, 'bbox': model_bbox(pe), 'coverage': {k: dict(v) for k, v in cg_.items()}, 'coverageByClass': {}, 'bboxAgreement': {}, 'pending': sum(1 for i in prev_by_i if i not in got),
                                          'elements': [[e['id'], e['cls'], e['cat'], e['name'], e['type'], e['level'], e['fid'], e['isType'], e['family'], e['phase']] for e in pe], 'built': time.time(), 'buildSecs': 0})
         json.dump(mt, open(os.path.join(outdir, 'meta.json.tmp'), 'w'), separators=(',', ':'))
-        os.replace(os.path.join(outdir, 'preview.glb.tmp'), os.path.join(outdir, 'preview.glb')); os.replace(os.path.join(outdir, 'meta.json.tmp'), os.path.join(outdir, 'meta.json'))
+        plat.fsio.replace_retry(os.path.join(outdir, 'preview.glb.tmp'), os.path.join(outdir, 'preview.glb')); plat.fsio.replace_retry(os.path.join(outdir, 'meta.json.tmp'), os.path.join(outdir, 'meta.json'))
         rev[0] += 1; prog.set('geometry', prog.last[1], prog.last[2], partial_rev=rev[0], pending=mt['pending'])
     pre.is_alive() and pre.join()                       # no import may be in flight when the geometry stage forks its workers
     t = time.time(); res = run_geometry(ctx, els, prog, workers, on_partial); T['geometry'] = round(time.time() - t, 2)
