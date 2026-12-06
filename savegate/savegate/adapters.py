@@ -1811,6 +1811,7 @@ class RvtAdapter:
             while _x < 0xFFFFFFF0 and len(_mfs) <= len(c.fat) * (c.ss // 4): _mfs += struct.unpack_from('<%dI' % (c.ss // 4), buf, _hdr + _x * c.ss); _x = c.fat[_x]
             _root = c.entries[0]; _rch = []; _x = _root.start
             while _x < 0xFFFFFFF0 and len(_rch) <= len(c.fat): _rch.append(_x); _x = c.fat[_x]
+            if _root.size % 64 or _root.size > len(_rch) * c.ss or _root.size < (len(_rch) - 1) * c.ss: raise VerifyFailed('root entry size %d does not match its mini-stream chain of %d sector(s) (t_flip seed 83: a flipped high byte of the root size was ACCEPTED; 1042 of 1042 genuine local files satisfy size %% 64 == 0 and (chain-1)*ss <= size <= chain*ss)' % (_root.size, len(_rch)))
             if _mfs and _rch:
                 _mini = lambda m: _hdr + _rch[(m * 64) // c.ss] * c.ss + (m * 64) % c.ss
                 _nm = -(-_root.size // 64)

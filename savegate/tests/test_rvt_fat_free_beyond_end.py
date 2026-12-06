@@ -65,3 +65,15 @@ def test_mini_stream_slack_and_minifat_tail_refused(tmp_path):
         o2 = hdr + rch[(mc[-1] * 64) // c.ss] * c.ss + (mc[-1] * 64) % c.ss
         b = bytearray(good); b[o2 + u + 1] = 0x58
         with pytest.raises(VerifyFailed): ad.validate(bytes(b))
+
+@pytest.mark.skipif(not os.path.exists(S), reason='sample absent')
+def test_root_entry_size_high_byte_refused(tmp_path):
+    import sys, struct
+    sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); sys.path.insert(0, os.path.expanduser('~/rvt-research'))
+    import wledit, cfb
+    from savegate.errors import VerifyFailed
+    ed = wledit.Editor(S); ed.set_strings([(7, 'FillPattern.m_name', 'root size')]); o = str(tmp_path / 'o'); ed.save(o)
+    good = open(o, 'rb').read(); ad = adapters.RvtAdapter(); ad.validate(good)
+    c = cfb.CFB(good); hdr = c.ss if c.ss == 4096 else 512
+    d0 = struct.unpack_from('<I', good, 48)[0]; b = bytearray(good); b[hdr + d0 * c.ss + 125] ^= 0x41
+    with pytest.raises(VerifyFailed): ad.validate(bytes(b))
