@@ -80,7 +80,7 @@ const overlay = new THREE.Group(); scene.add(overlay);
 let selBoxDummy;
 let stateTex, stateData;
 try { for (const f of ['400 16px', '700 16px', 'italic 400 16px', 'italic 700 16px']) document.fonts.load(f + ' "Liberation Sans"'); } catch (e) {}      // text overlays draw to canvas: have the local Arial twin ready before the first view opens
-const U = {tCutG: {value: null}, tState: {value: null}, uMode: {value: 0}, tMat: {value: null}, tPat: {value: null}, tImg: {value: null}, tBump: {value: null}, uTex: {value: 1}, uBot: {value: -1e9}, uStyle: {value: 0}, tOvr: {value: null}};
+const U = {tCutG: {value: null}, tState: {value: null}, uMode: {value: 0}, tMat: {value: null}, tPat: {value: null}, tImg: {value: null}, tBump: {value: null}, uTex: {value: 1}, uBot: {value: -1e9}, uStyle: {value: 0}, tOvr: {value: null}, tCol: {value: null}};
 window.__U = U; setTimeout(() => { window.__lbls = lbls; }, 0); setTimeout(() => { window.__applySection = applySection; }, 0); setTimeout(() => { window.__refreshState = refreshState; }, 0);
 setTimeout(() => { window.__patch = patch; }, 0);
 
@@ -98,9 +98,9 @@ let DEPTH_MAT = null;
 function patch(mat) {
   mat.flatShading = true;
   mat.onBeforeCompile = sh => {
-    sh.uniforms.tState = U.tState; sh.uniforms.uMode = U.uMode; sh.uniforms.tMat = U.tMat; sh.uniforms.tPat = U.tPat; sh.uniforms.tImg = U.tImg; sh.uniforms.tBump = U.tBump; sh.uniforms.uTex = U.uTex; sh.uniforms.uBot = U.uBot; sh.uniforms.uStyle = U.uStyle; sh.uniforms.tOvr = U.tOvr; sh.uniforms.uPassT = (mat.userData.pt = mat.userData.pt || {value: 0});
+    sh.uniforms.tCol = U.tCol; sh.uniforms.tState = U.tState; sh.uniforms.uMode = U.uMode; sh.uniforms.tMat = U.tMat; sh.uniforms.tPat = U.tPat; sh.uniforms.tImg = U.tImg; sh.uniforms.tBump = U.tBump; sh.uniforms.uTex = U.uTex; sh.uniforms.uBot = U.uBot; sh.uniforms.uStyle = U.uStyle; sh.uniforms.tOvr = U.tOvr; sh.uniforms.uPassT = (mat.userData.pt = mat.userData.pt || {value: 0});
     sh.vertexShader = 'attribute float _eidx; attribute float _mat; varying vec3 vNs; varying float vE; varying float vM; varying vec3 vWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvNs=normalMatrix*normal; vE=_eidx; vM=_mat; vWP=(modelMatrix*vec4(transformed,1.)).xyz;');
-    sh.fragmentShader = `uniform float uBot; varying vec3 vNs; varying float vE; varying float vM; varying vec3 vWP; uniform sampler2D tState; uniform sampler2D tMat; uniform highp sampler2DArray tPat; uniform highp sampler2DArray tImg; uniform highp sampler2DArray tBump; uniform float uMode; uniform float uTex; uniform float uStyle; uniform float uPassT; uniform sampler2D tOvr;
+    sh.fragmentShader = `uniform sampler2D tCol; uniform float uBot; varying vec3 vNs; varying float vE; varying float vM; varying vec3 vWP; uniform sampler2D tState; uniform sampler2D tMat; uniform highp sampler2DArray tPat; uniform highp sampler2DArray tImg; uniform highp sampler2DArray tBump; uniform float uMode; uniform float uTex; uniform float uStyle; uniform float uPassT; uniform sampler2D tOvr;
 vec4 fidCol(float f){ if(f<.5) return vec4(.18,.62,.36,1.); if(f<1.5) return vec4(.12,.56,.44,1.); if(f<2.5) return vec4(.42,.76,.29,1.); if(f<3.5) return vec4(.23,.48,.84,1.); if(f<4.5) return vec4(.12,.65,.69,1.); if(f<5.5) return vec4(.82,.54,.16,1.); if(f<6.5) return vec4(.54,.37,.82,1.); return vec4(.5,.5,.5,1.);}
 ` + sh.fragmentShader
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -140,6 +140,7 @@ if(uStyle>.5 && uStyle<1.5 && uMode<.5){ // surface pattern hatch (model pattern
       hk = max(hk, on*(1.-smoothstep(.5,1.5,d))*smoothstep(2.,5.,a.g/px)); } }
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.), hk*.85); } }
 if(uMode>1.5 && uMode<2.5){ float dv=floor(stt.b*255.+.5); diffuseColor.rgb = dv<.5?vec3(.55):dv<1.5?vec3(.18,.7,.3):dv<2.5?vec3(.9,.8,.2):dv<3.5?vec3(.95,.55,.15):vec3(.9,.2,.2); } else if(uMode>.5 && uMode<1.5) diffuseColor.rgb = fidCol(floor(stt.g*255.+.5)).rgb;
+{ vec4 oc = texelFetch(tCol, ivec2(int(mod(eI,${TW}.)), int(eI/${TW}.)), 0); if(oc.a>.5) diffuseColor.rgb = oc.rgb; }      // EOD colour override
 if(mod(floor(fl/8.),2.)>.5){ if(mod(floor(gl_FragCoord.x)+2.*floor(gl_FragCoord.y),5.)>.5) discard; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.6), .5); }
 if(mod(floor(fl/2.),2.)>.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.,.69,.1), .75);
 else if(mod(floor(fl/4.),2.)>.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.3,.7,1.), .5);`)
@@ -194,7 +195,7 @@ function initState(N) {
   const h = Math.max(1, Math.ceil(N / TW)); stateData = new Uint8Array(TW * h * 4);
   stateTex = new THREE.DataTexture(stateData, TW, h, THREE.RGBAFormat, THREE.UnsignedByteType);
   stateTex.minFilter = stateTex.magFilter = THREE.NearestFilter; stateTex.needsUpdate = true; U.tState.value = stateTex;
-  const od = new Uint8Array(TW * h * 4).fill(255); const ot = new THREE.DataTexture(od, TW, h, THREE.RGBAFormat, THREE.UnsignedByteType); ot.minFilter = ot.magFilter = THREE.NearestFilter; ot.needsUpdate = true; U.tOvr.value = ot; S.ovrData = od; S.ovrTex = ot;      // hidden-line style: per element surface colour (rgb) + opacity (a); see hl.js
+  const od = new Uint8Array(TW * h * 4).fill(255); const ot = new THREE.DataTexture(od, TW, h, THREE.RGBAFormat, THREE.UnsignedByteType); ot.minFilter = ot.magFilter = THREE.NearestFilter; ot.needsUpdate = true; U.tOvr.value = ot; { const cd = new Uint8Array(TW * h * 4); const ct = new THREE.DataTexture(cd, TW, h, THREE.RGBAFormat, THREE.UnsignedByteType); ct.minFilter = ct.magFilter = THREE.NearestFilter; ct.needsUpdate = true; U.tCol.value = ct; S.colData = cd; S.colTex = ct; }  S.ovrData = od; S.ovrTex = ot;      // hidden-line style: per element surface colour (rgb) + opacity (a); see hl.js
 }
 const NOCAP_CATS = new Set(['Topography', 'Planting', 'Entourage', 'Detail Items', 'Rooms', 'Areas', 'Spaces', 'Mass', 'Site', 'Property Lines']);
 function refreshState() {
@@ -204,6 +205,7 @@ function refreshState() {
     const cat = el[2];
     if (S.hidden[i] || (cat && S.catHidden.has(cat)) || (S.lvlHidden.size && S.lvlHidden.has(el[5] || '')) ) f |= 1;
     else if (S.isolate && !S.isolate.has(i)) f |= S.isoGhost ? 8 : 1;
+    else if (S.half && S.half.has(i)) f |= 8;      // halftone override (EOH / VOH in shortcuts-viewer.js): drawn like an isolate ghost
     if (S.sel.has(i)) f |= 2; else if (i === S.hoverI) f |= 4;
     stateData[i * 4] = f; stateData[i * 4 + 1] = FID.indexOf(el[6]); stateData[i * 4 + 2] = S.devCode ? S.devCode[i] : 0;
     stateData[i * 4 + 3] = (S.noCap && S.noCap.has(i)) || NOCAP_CATS.has(cat) ? 255 : 0;          // open shells / sheets: excluded from the section-cap parity
@@ -449,6 +451,7 @@ async function updateSelBox() {
   if (box.isEmpty()) return;
   const h = new THREE.Box3Helper(box, 0xffb020); h.material.depthTest = false; h.renderOrder = 5; selBox = h; overlay.add(h); dirty = true;
 }
+window.bbOf = i => bbOf(i); window.modelBox = () => modelBox();      // for shortcuts-viewer.js (BX)
 async function bbOf(i) {
   let b = S.bbCache?.get(i);
   if (!b) { const info = await elInfo(i); if (info && info.el && info.el.bb) { const bb = JSON.parse(info.el.bb).map(p => p.map(x => x * 0.3048)); b = new THREE.Box3().setFromPoints([toV(bb[0]), toV(bb[1])]); (S.bbCache ||= new Map()).set(i, b); } }
@@ -872,7 +875,7 @@ $('#secOff').onclick = () => { secOn = false; $('#secui').hidden = true; applySe
 function setIsolate(set) { S.isolate = set; S.isoGhost = true; refreshState(); $('#bIsolate').classList.toggle('on', !!set); }
 $('#bIsolate').onclick = () => { if (S.isolate) setIsolate(null); else if (S.sel.size) setIsolate(new Set(S.sel)); };
 $('#bHide').onclick = () => { S.sel.forEach(i => S.hidden[i] = 1); S.sel.clear(); refreshState(); showInspector(); renderIfTree(); };
-$('#bShowAll').onclick = () => { S.hidden.fill(0); S.catHidden.clear(); S.lvlHidden.clear(); S.isolate = null; $('#bIsolate').classList.remove('on'); secOn = false; $('#secui').hidden = true; applySection(); refreshState(); renderTab(); };
+$('#bShowAll').onclick = () => { if (S.half) S.half.clear(); if (S.colData) { S.colData.fill(0); S.colTex.needsUpdate = true; } S.hidden.fill(0); S.catHidden.clear(); S.lvlHidden.clear(); S.isolate = null; $('#bIsolate').classList.remove('on'); secOn = false; $('#secui').hidden = true; applySection(); refreshState(); renderTab(); };
 function renderIfTree() { if (S.tab === 'tree') renderTab(); }
 $('#bMat').onclick = () => { S.matMode = !S.matMode; if (S.matMode) { S.fidMode = 0; $('#bFid').classList.remove('on'); $('#legend').hidden = true; } U.uMode.value = S.matMode ? 3 : (S.fidMode || 0); $('#bMat').classList.toggle('on', S.matMode); dirty = true; };
 $('#bShadow').onclick = () => { setShadows(!shadowsOn); if (!shadowsOn) dirty = true; };
@@ -1131,19 +1134,25 @@ function buildElRanges() {
 }
 function snapTo(i, p, tol = 0.3) {
   const rs = S.elRanges?.get(i); if (!rs) return null;
-  let best = null, bd = tol; const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), t = new THREE.Vector3();
+  const mode = window.__snapMode || 'all';      // Revit snap overrides (shortcuts-viewer.js): end = vertices, mid = edge midpoints, near = anywhere on edges, center = element box centre, none, all (default)
+  let best = null, bd = tol, cb = mode === 'center' ? new THREE.Box3() : null; const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), t = new THREE.Vector3();
   for (const r of rs) {
     const pos = r.mesh.geometry.attributes.position, ix = r.mesh.geometry.index;
     for (let k = r.start; k < r.start + r.count; k++) {
       a.fromBufferAttribute(pos, ix.getX(3 * k)); b.fromBufferAttribute(pos, ix.getX(3 * k + 1)); c.fromBufferAttribute(pos, ix.getX(3 * k + 2));
-      for (const q of [a, b, c]) { const d = q.distanceTo(p); if (d < bd) { bd = d - 0.001; best = {pt: q.clone(), kind: 'vertex'}; } }
+      if (cb) { cb.expandByPoint(a); cb.expandByPoint(b); cb.expandByPoint(c); continue; }
+      if (mode !== 'mid' && mode !== 'near' && mode !== 'perp') for (const q of [a, b, c]) { const d = q.distanceTo(p); if (d < bd) { bd = d - 0.001; best = {pt: q.clone(), kind: 'vertex'}; } }
+      if (mode === 'end') continue;
       for (const [u, w] of [[a, b], [b, c], [c, a]]) {
         const e = w.clone().sub(u), L2 = e.lengthSq(); if (L2 < 1e-12) continue;
+        if (mode === 'mid') { t.copy(u).add(w).multiplyScalar(0.5); const d = t.distanceTo(p); if (d < bd) { bd = d; best = {pt: t.clone(), kind: 'midpoint'}; } continue; }
+        if (mode === 'perp' && S.mpts.length) { const sp = THREE.MathUtils.clamp(S.mpts[0].clone().sub(u).dot(e) / L2, 0, 1); t.copy(u).addScaledVector(e, sp); const d = t.distanceTo(p); if (d < bd) { bd = d; best = {pt: t.clone(), kind: 'perpendicular'}; } continue; }      // SP: foot of the perpendicular from the first measure point
         const s = THREE.MathUtils.clamp(p.clone().sub(u).dot(e) / L2, 0, 1); t.copy(u).addScaledVector(e, s); const d = t.distanceTo(p);
         if (d < bd - 0.05) { bd = d; best = {pt: t.clone(), kind: 'edge'}; }
       }
     }
   }
+  if (cb) return cb.isEmpty() ? null : {pt: cb.getCenter(new THREE.Vector3()), kind: 'center'};
   return best;
 }
 window.snapTo = snapTo;
