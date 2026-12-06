@@ -71,5 +71,6 @@ for k in range(int(os.environ.get('KILL_FROM', '1')), min(total, int(os.environ.
         if not ok: st += ' (clean re-save failed)'; print('RESAVE-OUT', r.stdout[-400:].replace(chr(10), ' | '), 'ERR', r.stderr[-300:].replace(chr(10), ' | '), flush=True)
     res[st] = res.get(st, 0) + 1
     if not ok: bad += 1; print('FAIL kill at call', k, calls[-1] if calls else '?', st)
+    print('point', k, calls[-1] if calls else '?', st, flush=True)      # one line per kill point: progress survives a timeout (rerun with KILL_FROM)
     shutil.rmtree(w, True)
 print(os.path.basename(f)[-14:], res, 'bad', bad); sys.exit(1 if bad else 0)

@@ -2,8 +2,8 @@
   - floor +1 then -1 ft: the output equals the input byte for byte (or nothing is written);
   - floor +1 then +1 ft: the output equals a single +2 ft move byte for byte.
 Product CLI path (savegate SAVE AS). Base: a Revit-made floor on an Autodesk 2024 template (local twin c2fl24, kept local); skips
-when absent. RVT_TEST_TIMEOUT=3600."""
-import os, sys, hashlib, subprocess, tempfile
+when absent. Q177_KEEP (dir) keeps the +1+1 output (== +2) for the Revit VM judge. RVT_TEST_TIMEOUT=3600."""
+import os, sys, shutil, hashlib, subprocess, tempfile
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 B = os.path.expanduser(os.environ.get('Q177_BASE', '~/c2x-diff/c2fl24/after.rte'))
 FL = os.environ.get('Q177_EID', '301555')
@@ -29,6 +29,8 @@ try:
     assert o is None or sha(o) == h0, ('+1/-1 does not restore the input bytes', log[-300:]); print('+1/-1:', 'refused' if o is None else '== input')
     o2, log = edit(['--move', FL, '1', '0', '0', '--move', FL, '1', '0', '0'])
     assert o2 and sha(o2) == sha(o1), ('+1 +1 differs from +2', log[-300:]); print('+1 +1 == +2')
+    if os.environ.get('Q177_KEEP'):
+        os.makedirs(os.environ['Q177_KEEP'], exist_ok=True); shutil.copy(o2, os.path.join(os.environ['Q177_KEEP'], 'q177_%s_%s.rte' % (os.path.basename(os.path.dirname(B)), FL)))
     print('pass')
 finally:
     for o in outs:

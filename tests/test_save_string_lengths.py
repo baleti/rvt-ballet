@@ -14,7 +14,7 @@ from rvtballet import server, save
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 async def run():
     from aiohttp.test_utils import TestClient, TestServer
-    vals = ['y' * n for n in (1, 126, 127, 128, 129, 254, 255, 256, 257, 511, 512, 1000, 4095, 4096, 4097, 20000)]
+    vals = ['y' * n for n in (tuple(int(x) for x in os.environ['STRLEN_LENS'].split(',')) if os.environ.get('STRLEN_LENS') else (1, 126, 127, 128, 129, 254, 255, 256, 257, 511, 512, 1000, 4095, 4096, 4097, 20000))]      # STRLEN_LENS=32767,32768,... (c7x-opusmoves 199: 16-bit length edges)
     done = 0; refused = 0
     pr0 = save._read_params(open(SRC, 'rb').read()); old = pr0[1246]['params']['Mark']
     for i, v in enumerate(vals):
@@ -31,6 +31,6 @@ async def run():
                 assert j['verify']['n_unexpected'] == 0 and sha(src) != h0 and sha(j['backup']) == h0; done += 1
                 assert save._read_params(open(src, 'rb').read())[1246]['params']['Mark'] == v, 'readback differs'
             else: assert sha(src) == h0, 'refused save changed the source'; assert len(v) >= 4095, 'short string refused'; refused += 1
-    assert done + refused == len(vals) and done >= 12, (done, refused); print('OK accepted', done, 'refused', refused)
+    assert done + refused == len(vals) and done >= (0 if os.environ.get('STRLEN_LENS') else 12), (done, refused); print('OK accepted', done, 'refused', refused)
 if not os.path.exists(SRC) or not save.SaveSessions().available: print('skip')
 else: asyncio.run(run())
