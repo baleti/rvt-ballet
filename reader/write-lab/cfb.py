@@ -69,6 +69,7 @@ class CFB:
             while st:
                 i=st.pop()
                 if i==NOSTREAM: continue
+                if i in pp: raise ValueError('directory tree loops (damaged directory sector)')      # a zeroed directory sector makes left/right/child 0, not NOSTREAM: endless walk, memory blowup
                 e=self.entries[i]; p=prefix+'/'+e.name; pp[i]=p
                 st.append(e.left); st.append(e.right)
                 if e.type==1 and e.child!=NOSTREAM: walk(e.child,p)
