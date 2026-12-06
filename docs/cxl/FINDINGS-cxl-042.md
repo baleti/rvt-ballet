@@ -1,0 +1,19 @@
+# cxl-042 rvtfile type and value robustness
+
+| Severity | Function and synthetic input | Expected | Observed |
+| --- | --- | --- | --- |
+| 1 | `project_information` with scalar names `"OtherProjectInformationSuffix"` and a valid in-memory ZIP | Reject the malformed names argument or return no project metadata. | The substring check treats the scalar as a match and returns the ZIP's author. |
+| 1 | `_plausible(1.5, 8)` | Reject a fractional ID or return `False`. | `_sc` truncates the input to `1`, so the validator returns `True`. |
+| 1 | `_reduce("Level", ...)` with a text or bytes `m_origin` | Reject or omit a malformed origin. | The returned record contains a list of characters or byte values as coordinates. |
+| 1 | `elements_from_index` with an index containing one ID and no category entries | Reject the inconsistent index or report a cache miss. | The wrapper returns mismatched per-element arrays as a normal result. |
+| 1 | `elements_from_index` with a cache miss and a truthy non-boolean `build`, such as `-7`, NaN, or nonempty text | Require explicit boolean opt-in before calling the persistent index builder. | The wrapper calls the builder. The stub records the invocation and performs no disk writes. |
+| 2 | `basic_info` with a non-stream container or a non-bytes read result | Return an empty result or raise a consistent input/stream error such as `ValueError` or `OSError`. | `AttributeError` or `TypeError` escapes from stream access or byte parsing. |
+| 2 | `project_information` with names such as `None`, NaN, or bytes | Return empty metadata or reject the invalid argument with a consistent input error. | `TypeError` escapes from the membership check, which runs before the parser's exception handler. |
+| 2 | `_sc` and `_plausible` with values such as `None` or a list, or widths such as NaN or bytes | Reject inputs with a consistent conversion error. The implementation already surfaces `ValueError` for unparseable integer text or a negative shift, and `OverflowError` for infinity or a shift beyond the integer limit. | `TypeError` escapes from `int()`, shift arithmetic, or the shift itself. |
+| 2 | `_reduce` with invalid class names, non-mapping records or fields, or non-iterable origins | Reject malformed structures with a consistent input error. A missing required mapping key can raise `KeyError`. | Field extraction or origin conversion leaks `AttributeError` or `TypeError`. |
+| 2 | `file_info` with `None`, empty paths or collections, or non-path numerics such as NaN | Report a path/input error such as `OSError` or `ValueError`. | With the installed `olefile`, falsy inputs reach `listdir` on an unopened container and leak `AttributeError`. Other non-path inputs can leak `TypeError` from the backend. |
+| 2 | `elements_from_index` with a loaded payload missing `tag` | Report an invalid index or a cache miss. | The wrapper leaks `KeyError` while assembling the result. |
+
+The inline docstrings do not specify an exception contract. The tests use the source's explicit handlers, required mapping keys, and applicable conversion and I/O errors to define acceptable outcomes. Expected failures are strict. Malformed stream reads in `saves` and `editors` returned empty lists with the synthetic decoder.
+
+The real `olefile` dependency was exercised on synthetic invalid paths and seeded bytes. The `rvtfmt` decoder and `elemindex` backend are absent in this checkout. Their in-memory substitutes exercise the wrapper's handling of returned values and exceptions. The index findings show wrapper behavior if a malformed payload reaches it or a build is dispatched. They do not establish which malformed indexes the real backend can load or whether it would write for those calls. A two-second alarm guards each call, and an audit hook rejects filesystem mutations during calls.
