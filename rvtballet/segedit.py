@@ -107,7 +107,7 @@ class SegPart:
     def member_raw(self, k, check=True):
         pos, end, isize, sl = self.mem[k]; z = self.payload(pos, end - pos)
         if z[:10] != bytes.fromhex('1f8b080000000000000b') and check: raise Refused('member %d has an unexpected gzip header' % k)
-        d = zlib.decompressobj(-15); raw = d.decompress(z[10:-8])
+        d = zlib.decompressobj(-15); raw = d.decompress(z[10:-8], isize + 1) if check else d.decompress(z[10:-8])      # bounded by the member's own ISIZE: a stream that inflates past it is damaged, and must not be allocated in full first
         if check:
             crc, isz = struct.unpack_from('<II', z, len(z) - 8)
             if not d.eof or d.unused_data or (zlib.crc32(raw) & 0xffffffff) != crc or len(raw) != isz: raise Refused('member %d of %s is damaged (CRC/ISIZE/length)' % (k, self.name))
