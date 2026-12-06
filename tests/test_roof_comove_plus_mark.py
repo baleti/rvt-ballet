@@ -35,7 +35,7 @@ try:
     for args in ((['--move', ROOF, '1', '0', '0', '--set-string', PANEL, 'Mark', MARK]), (['--set-string', PANEL, 'Mark', MARK, '--move', ROOF, '1', '0', '0'])):
         o, log = edit(args)
         if o is None:
-            assert 'refused' in log or 'Refused' in log, (args, 'no output and no refusal text', log[-300:]); print('refused cleanly:', ' '.join(args)); continue
+            assert 'refused' in log or 'Refused' in log, (args, 'no output and no refusal text', log[-300:]); assert 'too_big' not in log and 'memory' not in log.lower(), ('INCONCLUSIVE: refused for memory, raise RVTPLAT_MEM_GB', args, log[-300:]); print('refused cleanly:', ' '.join(args), '|', [l for l in log.splitlines() if 'refused' in l.lower()][-1][:200]); continue
         s = A().snapshot(open(o, 'rb').read())
         diff = sorted(k for k in set(sm) | set(s) if sm.get(k) != s.get(k))
         assert diff == pk, ('ESCAPE: multi-op output differs from co-move-only output beyond the panel', args, diff[:10])
