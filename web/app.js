@@ -1,10 +1,7 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/controls/OrbitControls.js';
+import {initVStyle} from '/vstyle.js';
 import {GLTFLoader} from 'three/loaders/GLTFLoader.js';
-import {fitDistance, boxFrame} from '/viewframe.js';
-import {cropExtent} from '/cropextent.js';
-import {soilQuads} from '/soilquads.js';
-import {buildCutGroups as buildCutGroups0, scaleGrid, viewScaleN, MAX_GRIDS} from '/cutpattern.js';
 import {patternTexture, paletteTexture, imageTextures, CLASSES as TEXCLASSES} from '/materials.js';
 import {cutSegments as cutSegs} from '/cutsegs.js';
 import {initSave} from '/save.js';
@@ -24,8 +21,8 @@ const canvas = $('#gl');
 const renderer = new THREE.WebGLRenderer({canvas, antialias: true, preserveDrawingBuffer: true, stencil: true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
-const isDark = new URLSearchParams(location.search).get('light') !== '1';      // black 3D canvas by default (ballet-ui)
-scene.background = new THREE.Color(isDark ? 0x000000 : 0xdfe4ea);
+const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+scene.background = new THREE.Color(isDark ? 0x1a1e25 : 0xdfe4ea);
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
 camera.position.set(30, 25, 30);
 const controls = new OrbitControls(camera, canvas);
@@ -79,6 +76,7 @@ const world = new THREE.Group(); world.renderOrder = 100; scene.add(world);     
 const overlay = new THREE.Group(); scene.add(overlay);
 let selBoxDummy;
 let stateTex, stateData;
+const U = {tState: {value: null}, uMode: {value: 0}, tMat: {value: null}, tPat: {value: null}, tImg: {value: null}, tBump: {value: null}, uTex: {value: 1}, uBot: {value: -1e9}, uHL: {value: 0}, uFace: {value: new THREE.Color(1, 1, 1)}};      // uHL: visual style (0 realistic, 1 hidden line, 2 shaded, 3 consistent colours), see vstyle.js
 try { for (const f of ['400 16px', '700 16px', 'italic 400 16px', 'italic 700 16px']) document.fonts.load(f + ' "Liberation Sans"'); } catch (e) {}      // text overlays draw to canvas: have the local Arial twin ready before the first view opens
 const U = {tCutG: {value: null}, tState: {value: null}, uMode: {value: 0}, tMat: {value: null}, tPat: {value: null}, tImg: {value: null}, tBump: {value: null}, uTex: {value: 1}, uBot: {value: -1e9}, uStyle: {value: 0}, tOvr: {value: null}, tCol: {value: null}};
 window.__U = U; setTimeout(() => { window.__lbls = lbls; }, 0); setTimeout(() => { window.__applySection = applySection; }, 0); setTimeout(() => { window.__refreshState = refreshState; }, 0);
@@ -105,10 +103,11 @@ vec4 fidCol(float f){ if(f<.5) return vec4(.18,.62,.36,1.); if(f<1.5) return vec
 ` + sh.fragmentShader
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 float eI = floor(vE+.5); vec4 stt = texelFetch(tState, ivec2(int(mod(eI,${TW}.)), int(eI/${TW}.)), 0);
-float fl = floor(stt.r*255.+.5); if(mod(fl,2.)>.5 || vWP.y < uBot) discard;
-vec4 ovr = texelFetch(tOvr, ivec2(int(mod(eI,${TW}.)), int(eI/${TW}.)), 0);
-if(uStyle>1.5 && uStyle<2.5) discard;
-if(uStyle>.5 && uStyle<1.5){ if(uPassT<.5 && ovr.a<.99) discard; if(uPassT>.5 && ovr.a>=.99) discard; }`)
+float fl = floor(stt.r*255.+.5); if(mod(fl,2.)>.5 || vWP.y < uBot) discard;`)
+      .replace('#include <opaque_fragment>', `#ifdef FLAT_SHADED
+if(uHL>.5 && uHL<1.5 && uMode<.5) outgoingLight = diffuseColor.rgb; else if(uHL>2.5 && uMode<.5) outgoingLight = diffuseColor.rgb*(.45+.55*abs(dot(normal, normalize(vViewPosition))));
+#endif
+#include <opaque_fragment>`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
 { float hl = length(vNs); if (hl > .5) { vec3 ns = vNs / hl; normal = dot(ns, normal) < 0. ? -ns : ns; nonPerturbedNormal = normal; } }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -129,24 +128,16 @@ if(uStyle>.5 && uStyle<1.5){ if(uPassT<.5 && ovr.a<.99) discard; if(uPassT>.5 &&
   if(mI>-.5){ if(uMode>2.5 && uMode<3.5) diffuseColor.rgb = texelFetch(tMat, ivec2(mi,2), 0).rgb;
     else if(uTex>.5 && uMode<.5 && mq.r>.5){ float L = mq.r-1.; vec3 tc = texture(tImg, vec3(u1, L)).rgb*ww.x + texture(tImg, vec3(u2, L)).rgb*ww.y + texture(tImg, vec3(u3, L)).rgb*ww.z; diffuseColor.rgb = tc; }
     else if(uTex>.5 && uMode<.5 && cls>.5){ float tt = texture(tPat, vec3(u1, cls)).r*ww.x + texture(tPat, vec3(u2, cls)).r*ww.y + texture(tPat, vec3(u3, cls)).r*ww.z; diffuseColor.rgb *= clamp(2.*tt,.3,1.6); } } }
-if(uStyle>.5 && uStyle<1.5){ diffuseColor.rgb = ovr.rgb; diffuseColor.a *= ovr.a; }
-if(uStyle>.5 && uStyle<1.5 && uMode<.5){ // surface pattern hatch (model patterns, Revit feet) in hidden line: black lines per pattern grid, faded out when the spacing falls below ~4 px
-  float mI = floor(vM+.5); if(mI>-.5){ int mi = int(mI); vec3 nn = normalize(cross(dFdx(vWP), dFdy(vWP))); vec3 an = abs(nn);
-    vec2 pl = an.y>an.x && an.y>an.z ? vWP.xz : (an.x>an.z ? vWP.zy : vWP.xy); float hk = 0.;
-    for(int g=0; g<2; g++){ vec4 a = texelFetch(tMat, ivec2(mi,6+2*g), 0); if(a.a>.5){ vec4 b = texelFetch(tMat, ivec2(mi,7+2*g), 0);
-      float ca = cos(a.r), sa = sin(a.r); vec2 q = vec2(ca*(pl.x-b.b)+sa*(pl.y-b.a), -sa*(pl.x-b.b)+ca*(pl.y-b.a));
-      float px = max(fwidth(q.y), 1e-6), kk = floor(q.y/a.g+.5), d = abs(q.y-kk*a.g)/px; float on = 1.;
-      if(b.r>0.){ float per = b.r+b.g, s = mod(q.x-kk*a.b, per); on = s<b.r ? 1. : 0.; }
-      hk = max(hk, on*(1.-smoothstep(.5,1.5,d))*smoothstep(2.,5.,a.g/px)); } }
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.), hk*.85); } }
+#ifdef FLAT_SHADED
+if(uHL>.5 && uHL<1.5 && uMode<.5) diffuseColor.rgb = uFace;
+#endif
 if(uMode>1.5 && uMode<2.5){ float dv=floor(stt.b*255.+.5); diffuseColor.rgb = dv<.5?vec3(.55):dv<1.5?vec3(.18,.7,.3):dv<2.5?vec3(.9,.8,.2):dv<3.5?vec3(.95,.55,.15):vec3(.9,.2,.2); } else if(uMode>.5 && uMode<1.5) diffuseColor.rgb = fidCol(floor(stt.g*255.+.5)).rgb;
 { vec4 oc = texelFetch(tCol, ivec2(int(mod(eI,${TW}.)), int(eI/${TW}.)), 0); if(oc.a>.5) diffuseColor.rgb = oc.rgb; }      // EOD colour override
 if(mod(floor(fl/8.),2.)>.5){ if(mod(floor(gl_FragCoord.x)+2.*floor(gl_FragCoord.y),5.)>.5) discard; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.6), .5); }
 if(mod(floor(fl/2.),2.)>.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.,.69,.1), .75);
-else if(mod(floor(fl/4.),2.)>.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.3,.7,1.), .5);`)
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif(uStyle>.5 && uStyle<1.5) gl_FragColor = vec4(diffuseColor.rgb, diffuseColor.a);\n#ifdef FLAT_SHADED\nif(uStyle>3.5){ float ndl = abs(dot(normalize(normal), normalize(vViewPosition))); gl_FragColor = vec4(diffuseColor.rgb*(.55+.45*ndl), diffuseColor.a); }\n#endif');
+else if(mod(floor(fl/4.),2.)>.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.3,.7,1.), .5);`);
   };
-  mat.customProgramCacheKey = () => 'rvtpatch6';
+  mat.customProgramCacheKey = () => 'rvtpatch5';
   return mat;
 }
 
@@ -173,9 +164,9 @@ function pickAt(cx, cy) {
   const r = canvas.getBoundingClientRect(); const W = r.width, H = r.height, x = cx - r.left, y = cy - r.top;
   if (x < 0 || y < 0 || x >= W || y >= H) return null;
   const buf = new Uint8Array(4), out = {};
-  const wasWorld = world.visible; world.visible = true; overlay.visible = false; capGroup.visible = false;
+  const wasWorld = world.visible; world.visible = true; overlay.visible = false; capGroup.visible = false; const eg = vstyle._state.edgeGroup, egv = eg && eg.visible; if (eg) eg.visible = false;
   const prevBg = scene.background; scene.background = null;
-  scene.overrideMaterial = pickMat; const hg = window.__hlGroup, hgv = hg && hg.visible; if (hg) hg.visible = false;
+  scene.overrideMaterial = pickMat;
   renderer.setClearColor(0x000000, 0); renderer.setRenderTarget(pickRT);
   camera.setViewOffset(W, H, Math.floor(x), Math.floor(y), 1, 1);
   for (const pass of [0, 1]) {
@@ -183,7 +174,7 @@ function pickAt(cx, cy) {
     renderer.readRenderTargetPixels(pickRT, 0, 0, 1, 1, buf);
     if (pass === 0) out.id = buf[0] + buf[1] * 256 + buf[2] * 65536 - 1; else out.d = (buf[0] + buf[1] * 256 + buf[2] * 65536) / 16777215;
   }
-  camera.clearViewOffset(); renderer.setRenderTarget(null); scene.overrideMaterial = null; if (hg) hg.visible = hgv; scene.background = prevBg; overlay.visible = true; capGroup.visible = true; world.visible = wasWorld;
+  camera.clearViewOffset(); renderer.setRenderTarget(null); scene.overrideMaterial = null; scene.background = prevBg; overlay.visible = true; capGroup.visible = true; world.visible = wasWorld; if (eg) eg.visible = egv;
   if (out.id < 0 || out.id >= S.N) return null;
   const ndc = new THREE.Vector3((x + .5) / W * 2 - 1, -((y + .5) / H) * 2 + 1, out.d * 2 - 1);
   camera.updateMatrixWorld(); camera.updateProjectionMatrix();
@@ -324,7 +315,6 @@ async function loadModel(mid, opts = {}) {
   world.clear(); overlay.clear(); S.bbCache = null;
   try { S.matData = await (await fetch(`/m/${mid}/materials.json`)).json(); } catch (e) { S.matData = null; }
   S.mats = (S.matData && S.matData.materials) || []; U.tMat.value = paletteTexture(S.mats.length ? S.mats : [{rgb: [.7, .7, .7], alpha: 1, tex_class: 'none'}]); U.tPat.value = patternTexture();
-  buildCutGroups();
   if (!U.tImg.value) { U.tImg.value = new THREE.DataArrayTexture(new Uint8Array(4).fill(128), 1, 1, 1); U.tImg.value.needsUpdate = true; }
   if (!U.tBump.value) { U.tBump.value = new THREE.DataArrayTexture(new Uint8Array(4).fill(128), 1, 1, 1); U.tBump.value.needsUpdate = true; }
   if (S.mats.some(m => m.tex_img || m.bump_img)) Promise.all([S.mats.some(m => m.tex_img) ? imageTextures(mid, S.mats) : null, S.mats.some(m => m.bump_img) ? imageTextures(mid, S.mats, 'bump') : null]).then(([r, rb]) => {
@@ -345,7 +335,7 @@ async function loadModel(mid, opts = {}) {
     o.frustumCulled = false; o.renderOrder = 10; o.userData.bi = o.userData.batch ?? o.parent?.userData?.batch ?? 0;
   });
   S.tris = tris; gltf.scene.renderOrder = 100; world.add(gltf.scene); buildElRanges(); if (renderer.clippingPlanes.length) updateCaps(renderer.clippingPlanes.filter(p => !(S.viewCrop || []).includes(p)));      // groupOrder 100: the model draws after the section caps (groups 1..6)
-  buildOverlays(); fitShadow(); if (!opts.keepCamera) fitAll(); buildTabs(); setupLegend(); refreshState();
+  buildOverlays(); fitShadow(); vstyle.modelLoaded(); if (!opts.keepCamera) fitAll(); buildTabs(); setupLegend(); refreshState();
   $('#status').textContent = `${S.N.toLocaleString()} elements, ${tris.toLocaleString()} triangles - ${((performance.now() - t0) / 1000).toFixed(1)}s` + ((S.meta.phase || 'done') === 'done' ? '' : ' (box preview)');
   if (!opts.keepCamera && !S.hashRestored) { S.hashRestored = true; restoreHash(); }
   dirty = true; window.__loaded = true; window.dispatchEvent(new Event('rvt-model-loaded'));
@@ -381,21 +371,6 @@ function fitBox(box, dir) {
 function fitAll(dir) { fitBox(modelBox(), dir); }
 function elBox(i) { const bb = S.bb?.[i]; return bb; }
 
-// grids in sections / elevations: grids running along the view direction are seen edge-on as vertical dashed lines from the lowest level to above the highest (Revit); the flat plan lines are hidden meanwhile
-function elevGrids(v) {
-  if (S.elevGrp) { overlay.remove(S.elevGrp); S.elevGrp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); S.elevGrp = null; }
-  const flat = on => { if (S.gridGroup) S.gridGroup.children.forEach(o => { if (o.isLine) o.visible = on; }); if (window.__hl && window.__hl.ovl) window.__hl.ovl.children.forEach(o => { if (o.userData.src) o.visible = on; }); };
-  if (!drawsGridsAsVertical(v)) { flat(true); return; }
-  const lines = elevGridLines(S.meta.grids, {dir: v.dir, origin: v.origin || v.cut.origin}, (S.meta.levels || []).map(l => l.elev), modelBox().min.y);
-  S.elevGrp = new THREE.Group(); const col = window.__hl && window.__hl.style !== 'realistic' && window.__hl.style !== 'consistent' ? 0xd020d0 : 0x1f8f4f;
-  const mt = new THREE.LineDashedMaterial({color: col, dashSize: 2.4, gapSize: 1, transparent: true, opacity: .9});
-  for (const g of lines) {
-    const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(g.x, g.y0, g.z), new THREE.Vector3(g.x, g.y1, g.z)]), mt); ln.computeLineDistances(); S.elevGrp.add(ln);
-    addLabel(g.name, new THREE.Vector3(g.x, g.y1, g.z), 'grid', S.elevGrp);
-  }
-  flat(!lines.length); if (lines.length) overlay.add(S.elevGrp); else S.elevGrp = null; dirty = true;
-}
-window.__elevGrids = elevGrids;
 // ------------------------------------------------------------------ overlays: levels, grids, rooms
 const lbls = []; let showLvl = true, showGrid = true;
 function buildOverlays() {
@@ -454,7 +429,7 @@ async function updateSelBox() {
 window.bbOf = i => bbOf(i); window.modelBox = () => modelBox();      // for shortcuts-viewer.js (BX)
 async function bbOf(i) {
   let b = S.bbCache?.get(i);
-  if (!b) { const info = await elInfo(i); if (info && info.el && info.el.bb) { const bb = JSON.parse(info.el.bb).map(p => p.map(x => x * 0.3048)); b = new THREE.Box3().setFromPoints([toV(bb[0]), toV(bb[1])]); (S.bbCache ||= new Map()).set(i, b); } }
+  if (!b) { const info = await elInfo(i); if (info.el.bb) { const bb = JSON.parse(info.el.bb).map(p => p.map(x => x * 0.3048)); b = new THREE.Box3().setFromPoints([toV(bb[0]), toV(bb[1])]); (S.bbCache ||= new Map()).set(i, b); } }
   return b;
 }
 async function select(i, add = false) {
@@ -463,7 +438,7 @@ async function select(i, add = false) {
   refreshState(); markTree(); updateSelBox(); await showInspector();
 }
 function setSelection(ids) { S.sel = new Set(ids); refreshState(); markTree(); updateSelBox(); showInspector(); }
-async function elInfo(i) { try { return await (await fetch(`/api/m/${S.mid}/el/${i}`)).json(); } catch (e) { return null; } }      // a failed request (page tearing down, server busy) is not an uncaught rejection
+async function elInfo(i) { return await (await fetch(`/api/m/${S.mid}/el/${i}`)).json(); }
 const LEN_RE = /length|width|height|offset|elevation|thickness|diameter|depth|radius|distance|extension|size|top|bottom|base/i;
 function fmtVal(k, v) {
   if (v === '' || v == null) return '<span class="dim">-</span>';
@@ -500,7 +475,7 @@ async function showInspector() {
     el.innerHTML = `<h2>${ids.length} elements selected</h2><table class="kv">${Object.entries(cats).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('')}</table>`; return;
   }
   const i = ids[0], m = S.meta.elements[i];
-  const info = await elInfo(i); if (!info || S.sel.size !== 1 || !S.sel.has(i)) return;
+  const info = await elInfo(i); if (S.sel.size !== 1 || !S.sel.has(i)) return;
   const e = info.el, bb = e.bb ? JSON.parse(e.bb) : null;
   const dims = bb ? bb[0].map((_, k) => ((bb[1][k] - bb[0][k]) * 0.3048).toFixed(3)).join(' x ') + ' m (x,y,z)' : null;
   const fidLabel = S.meta.fidLabels[e.fid] || e.fid;
@@ -543,7 +518,7 @@ const chip = (m, k, px) => m.swatch ? `<img src="/m/${S.mid}/swatch/${k}.png" wi
 function matLine(m, k) {
   if (k == null) k = S.mats.indexOf(m);
   return `<div style="margin:3px 0;display:flex;align-items:flex-start">${chip(m, k, 40)}<div><b>${esc(m.name)}</b> <span class="dim">${esc(m.class || '')}${m.alpha < 0.97 ? ' &middot; transparency ' + Math.round((1 - m.alpha) * 100) + '%' : ''}${m.shin != null ? ' &middot; shininess ' + m.shin : ''}${m.smooth != null ? ' &middot; smoothness ' + m.smooth : ''}${m.metal ? ' &middot; metal' : ''}</span><br>` +
-    `<span class="dim" style="font-size:11px">colour: ${esc(m.color_source)}<br>swatch: ${m.swatch ? "Revit's swatch image from the file" : 'none stored'}<br>texture: ${esc(m.texture_source)}${m.tex_class !== 'none' && !m.tex_img ? ' [' + esc(m.tex_class) + ']' : ''}${m.schema ? '<br>appearance: ' + esc(m.schema) + (m.asset ? ' / ' + esc(m.asset) : '') : ''}${m.surface_pattern ? '<br>surface pattern: ' + esc(m.surface_pattern.name || m.surface_pattern.id) : ''}${m.cut_pattern ? '<br>cut pattern: ' + esc(m.cut_pattern.name || m.cut_pattern.id) : ''}</span></div></div>`;
+    `<span class="dim" style="font-size:11px">colour: ${esc(m.color_source)}<br>swatch: ${m.swatch ? "Revit's swatch image from the file" : 'none stored'}<br>texture: ${esc(m.texture_source)}${m.tex_class !== 'none' && !m.tex_img ? ' [' + esc(m.tex_class) + ']' : ''}${m.schema ? '<br>appearance: ' + esc(m.schema) + (m.asset ? ' / ' + esc(m.asset) : '') : ''}</span></div></div>`;
 }
 function renderMaterials(tb) {
   const M = S.mats || []; if (!M.length) { tb.innerHTML = '<p class="dim">No material table in this model (convert again to extract materials).</p>'; return; }
@@ -743,97 +718,26 @@ function applySection() {
     });
   }
   if (S.viewClip) planes.push(S.viewClip);
-  renderer.clippingPlanes = planes.concat(S.viewCrop || []); updateCaps(planes.concat(S.openView && S.openView.kind === '3d' && window.__hl && window.__hl.style === 'hidden' ? S.viewCrop || [] : []));      // a 3D view's section box cuts the model: capped in hidden line like Revit's cut faces dirty = true; shadowDirty = true; scheduleHash();      // the crop region of an open view clips the model but is not capped (Revit crops a plan, it does not cut it)
+  renderer.clippingPlanes = planes.concat(S.viewCrop || []); updateCaps(planes); dirty = true; shadowDirty = true; scheduleHash();      // the crop region of an open view clips the model but is not capped (Revit crops a plan, it does not cut it)
 }
 // ------------------------------------------------------------------ section caps (poche): where a clip plane cuts a closed solid, fill the cut with a flat dark surface.
 // Stencil technique: every opaque batch is drawn once more into the stencil only (both sides, each face crossing inverts bit 0, clipped like the scene): a ray through
 // the cut opening of a closed solid crosses an odd number of faces, so a large plane drawn on each clip plane with (stencil & 1) != 0 shows exactly the cut areas.
 // Parity, not front/back counting, because the reader's triangle winding is not consistent. Hidden / ghosted elements are discarded in the stencil pass too.
 const capGroup = new THREE.Group(); scene.add(capGroup); let capsOn = true;
-// cut patterns (Revit drafting patterns of the material's 'Cut Pattern'): one group per distinct pattern; tCutG maps a material to its group; paper feet are scaled by an assumed view scale
-const cutScale = () => viewScaleN(S.openView);      // view scale 1:N (paper feet -> model feet)
-const cutV4 = (q, N) => { const r = scaleGrid(q, N); return {a: new THREE.Vector4(...r.a), b: new THREE.Vector4(...r.b)}; };
-const cutGroups = [];      // [{name, grids: [{a: [angle, spacing m, shift m, 1], b: [dash m, gap m, ox m, oy m]}]}]
-function buildCutGroups() {
-  const r = buildCutGroups0(S.mats); cutGroups.length = 0; cutGroups.push(...r.groups);
-  const n = Math.max(1, S.mats.length), D = new Float32Array(n * 4); r.matGroup.forEach((g, i) => { D[i * 4] = g; });
-  const t = new THREE.DataTexture(D, n, 1, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; U.tCutG.value = t;
-}
-const isElevView = () => !!(S.openView && S.openView.family === 'elevation');      // Revit elevations are not cuts: no cut patterns / poche
-const stencilCache = new Map();
-function stencilMat(grp) { if (!grp) return stencilMat0(0); if (!stencilCache.has(grp)) stencilCache.set(grp, stencilMat0(grp)); return stencilCache.get(grp); }
-function stencilMat0(grp) {
+function stencilMat() {
   const op = THREE.InvertStencilOp, m = new THREE.MeshBasicMaterial({side: THREE.DoubleSide, colorWrite: false, depthWrite: false, depthTest: false, stencilWrite: true, stencilWriteMask: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilFail: op, stencilZFail: op, stencilZPass: op});
   m.onBeforeCompile = sh => {
-    sh.uniforms.tState = U.tState; sh.uniforms.tCutG = U.tCutG; sh.uniforms.uG = {value: grp || 0};
-    sh.vertexShader = 'attribute float _eidx; attribute float _mat; varying float vE; varying float vM;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvE=_eidx; vM=_mat;');
-    sh.fragmentShader = 'varying float vE; varying float vM; uniform sampler2D tState; uniform sampler2D tCutG; uniform float uG;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-if(uG > .5){ float mI = floor(vM+.5); float gid = mI < -.5 ? 0. : texelFetch(tCutG, ivec2(int(mI),0), 0).r; if(abs(gid-uG) > .5) discard; }
+    sh.uniforms.tState = U.tState;
+    sh.vertexShader = 'attribute float _eidx; varying float vE;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvE=_eidx;');
+    sh.fragmentShader = 'varying float vE; uniform sampler2D tState;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 { float eI = floor(vE+.5); vec4 stt = texelFetch(tState, ivec2(int(mod(eI,${TW}.)), int(eI/${TW}.)), 0); float fl = floor(stt.r*255.+.5); if(mod(fl,2.)>.5 || mod(floor(fl/8.),2.)>.5 || stt.a>.5) discard; }`);
   };
-  m.customProgramCacheKey = () => 'rvtstencil' + (grp ? 'g' : ''); return m;
+  m.customProgramCacheKey = () => 'rvtstencil'; return m;
 }
 let STM = null;
-// section outline: the segments where a clip plane cuts the model's triangles (world space), drawn over the caps in hidden line like Revit's heavy cut outline
-function cutSegments(pl, onlyTopo) {
-  const others = renderer.clippingPlanes.filter(q => q !== pl && !(Math.abs(q.constant - pl.constant) < 1e-9 && q.normal.distanceToSquared(pl.normal) < 1e-12)).map(q => ({nx: q.normal.x, ny: q.normal.y, nz: q.normal.z, c: q.constant}));
-  const meshes = [];
-  world.traverse(o => {
-    if (!o.isMesh || o.material.transparent || !o.visible || !o.geometry.attributes.position) return;
-    const pa = o.geometry.attributes.position, ix = o.geometry.index, ea = o.geometry.attributes._eidx;
-    const pos = pa.isInterleavedBufferAttribute || pa.normalized ? Float32Array.from({length: pa.count * 3}, (_, k) => [pa.getX, pa.getY, pa.getZ][k % 3].call(pa, (k / 3) | 0)) : pa.array;
-    meshes.push({pos, index: ix ? ix.array : null, matrix: o.matrixWorld.elements,
-      accept: ea ? (t, a) => { const ei = Math.round(ea.getX(a)) * 4; const topo = (S.meta.elements[ei / 4][2] || '') === 'Topography'; if (onlyTopo) return topo && !(stateData[ei] & 9); return !((stateData[ei] & 9) || (stateData[ei + 3] === 255 && !topo)); } : null});      // hidden / ghosted elements and the no-cap categories (terrain stays) get no outline
-  });
-  return cutSegs(meshes, {nx: pl.normal.x, ny: pl.normal.y, nz: pl.normal.z, c: pl.constant}, others);
-}
-// hatch material for a cut pattern group (up to MAX_GRIDS line grids, view-scaled): lines in plane coordinates (uU, uV), off-line pixels discarded; extra = material options (stencil / clipping)
-const FRAG_GRID = `float grid(vec4 a, vec4 b, vec2 pl){ if(a.a < .5) return 0.; float ca = cos(a.r), sa = sin(a.r); vec2 q = vec2(ca*(pl.x-b.b)+sa*(pl.y-b.a), -sa*(pl.x-b.b)+ca*(pl.y-b.a));
-  float px = max(fwidth(q.y), 1e-6), kk = floor(q.y/a.g+.5), d = abs(q.y-kk*a.g)/px; float on = 1.;
-  if(b.r > 0.){ float per = b.r+b.g, s = mod(q.x-kk*a.b, per); on = s < b.r ? 1. : 0.; }
-  return on*(1.-smoothstep(.15,.85,d))*smoothstep(2.,5.,a.g/px); }`;
-function cutHatchMat(cg, U1, V1, extra, clipping) {
-  const N = cutScale(), uA = [], uB = []; for (let i = 0; i < MAX_GRIDS; i++) { const q = cg.grids[i], v = q ? cutV4(q, N) : {a: new THREE.Vector4(0, 1, 0, 0), b: new THREE.Vector4()}; uA.push(v.a); uB.push(v.b); }
-  const cl = clipping ? ['#include <clipping_planes_pars_vertex>', '#include <clipping_planes_vertex>', '#include <clipping_planes_pars_fragment>', '#include <clipping_planes_fragment>'] : ['', '', '', ''];
-  return new THREE.ShaderMaterial(Object.assign({uniforms: {uU: {value: U1}, uV: {value: V1}, uA: {value: uA}, uB: {value: uB}, uN: {value: Math.min(cg.grids.length, MAX_GRIDS)}}, side: THREE.DoubleSide, clipping: !!clipping,
-    vertexShader: `#include <common>
-${cl[0]}
-varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
-${cl[1]}
-}`,
-    fragmentShader: `${cl[2]}
-varying vec3 vW; uniform vec3 uU; uniform vec3 uV; uniform vec4 uA[${MAX_GRIDS}]; uniform vec4 uB[${MAX_GRIDS}]; uniform float uN;
-${FRAG_GRID}
-void main(){
-${cl[3]}
-  vec2 pl = vec2(dot(vW, uU), dot(vW, uV)); float h = 0.; for(int i = 0; i < ${MAX_GRIDS}; i++){ if(float(i) >= uN) break; h = max(h, grid(uA[i], uB[i], pl)); } if(h < .05) discard; gl_FragColor = vec4(vec3(.1), 1.); }`}, extra));
-}
-// earth poche: the terrain's cut line (section plane x terrain triangles) extruded down to below the model, hatched with the earth cut pattern; drawn under the caps and the model, clipped by the view crop
-function soilPoche(pl, mb) {
-  const seg = cutSegments(pl, true); if (!seg.length) return null;
-  const cg = cutGroups.find(c => /earth|soil/i.test(c.name || '')) || cutGroups[0]; if (!cg) return null;
-  const pos = soilQuads(seg, mb.min.y - 3); if (!pos.length) return null;
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const nrm = pl.normal.clone().normalize(), U1 = new THREE.Vector3(0, 1, 0).cross(nrm).normalize(), V1 = nrm.clone().cross(U1).normalize();
-  const mt = cutHatchMat(cg, U1, V1, {depthTest: false, depthWrite: false}, true);
-  const m = new THREE.Mesh(g, mt); m.frustumCulled = false; m.renderOrder = .5; return m;
-}
-const outlineUPx = {value: new THREE.Vector2(.001, .001)};
-function outlineLines(seg) {
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(seg, 3)); const grp = new THREE.Group(); grp.renderOrder = 200;      // after the model (group order 100)
-  [[0, 0], [.7, .7], [-.7, .7]].forEach(([ox, oy], i) => {
-    const mt = new THREE.ShaderMaterial({uniforms: {uPx: outlineUPx}, depthTest: false, depthWrite: false,
-      vertexShader: 'uniform vec2 uPx; void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.xy += vec2(' + ox.toFixed(1) + ',' + oy.toFixed(1) + ') * uPx * gl_Position.w; }',
-      fragmentShader: 'void main(){ gl_FragColor = vec4(.07, .07, .07, 1.); }'});
-    const l = new THREE.LineSegments(g, mt); l.frustumCulled = false; l.renderOrder = 20 + i; l.userData.capOutline = true;
-    if (i === 0) l.onBeforeRender = r => { r.getDrawingBufferSize(_cv2); outlineUPx.value.set(2 / _cv2.x, 2 / _cv2.y); };
-    grp.add(l);
-  });
-  return grp;
-}
-const _cv2 = new THREE.Vector2();
 function updateCaps(planes) {
-  capGroup.traverse(o => { if ((o.isMesh && o.userData.capPlane) || o.userData.capOutline) { o.geometry.dispose(); o.material.dispose(); } }); capGroup.clear();
+  capGroup.traverse(o => { if (o.isMesh && o.userData.capPlane) { o.geometry.dispose(); o.material.dispose(); } }); capGroup.clear();
   if (!capsOn || !planes.length || !S.meta || (planes.length > 1 && (S.tris || 0) > 1.5e6)) return;      // a box re-draws the model up to 6 times into the stencil: skipped on very large models
   STM = STM || stencilMat();
   const mb = modelBox(), size = mb.getSize(new THREE.Vector3()).length() * 2 + 10, c = mb.getCenter(new THREE.Vector3());
@@ -843,24 +747,13 @@ function updateCaps(planes) {
       if (!o.isMesh || o.material.transparent || !o.visible) return;
       const m = new THREE.Mesh(o.geometry, STM); m.matrixAutoUpdate = false; m.matrix.copy(o.matrixWorld); m.renderOrder = k + 1; m.frustumCulled = false; g.add(m);
     });
-    const pm = new THREE.MeshBasicMaterial({color: window.__hl && window.__hl.style === 'hidden' ? 0xffffff : isDark ? 0x6a6f78 : 0x2a2c30, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0, stencilFuncMask: 1,
+    const pm = new THREE.MeshBasicMaterial({color: isDark ? 0x6a6f78 : 0x2a2c30, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0, stencilFuncMask: 1,
       stencilFunc: THREE.NotEqualStencilFunc, stencilFail: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, stencilZPass: THREE.ReplaceStencilOp,
       clippingPlanes: [], polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1});
     const cap = new THREE.Mesh(new THREE.PlaneGeometry(size, size), pm); cap.userData.capPlane = true; cap.renderOrder = k + 1.1; cap.frustumCulled = false;
     pl.coplanarPoint(cap.position); cap.position.add(pl.normal.clone().multiplyScalar(1e-4)); cap.position.add(c.clone().sub(cap.position).projectOnPlane(pl.normal));
     cap.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), pl.normal.clone().normalize()); cap.onAfterRender = r => r.clearStencil();
-    g.add(cap);
-    if (window.__hl && window.__hl.style === 'hidden' && cutGroups.length && !isElevView() && (S.tris || 0) <= 8e5) cutGroups.slice(0, 6).forEach((cg, j) => {      // per-material cut pattern: parity of only that group's faces, drawn as hatch over the white cap
-      const gi = j + 1, sm = stencilMat(gi), ro = k + 1.12 + .02 * j;
-      world.traverse(o => { if (!o.isMesh || o.material.transparent || !o.visible) return;
-        const m = new THREE.Mesh(o.geometry, sm); m.matrixAutoUpdate = false; m.matrix.copy(o.matrixWorld); m.renderOrder = ro; m.frustumCulled = false; g.add(m); });
-      const nrm = pl.normal.clone().normalize(), ax = Math.abs(nrm.y) > .9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0), U1 = ax.clone().cross(nrm).normalize(), V1 = nrm.clone().cross(U1).normalize();
-      const pmat = cutHatchMat(cg, U1, V1, {stencilWrite: true, stencilRef: 0, stencilFuncMask: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilFail: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, stencilZPass: THREE.ReplaceStencilOp, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2}, false);
-      const pc = new THREE.Mesh(cap.geometry, pmat); pc.userData.capPlane = true; pc.userData.noDispose = true; pc.renderOrder = ro + .01; pc.frustumCulled = false; pc.position.copy(cap.position); pc.quaternion.copy(cap.quaternion);
-      pc.onAfterRender = r => r.clearStencil(); g.add(pc); });
-    if (window.__hl && window.__hl.style === 'hidden' && (S.tris || 0) <= 1.5e6 && Math.abs(pl.normal.y) < .1 && !isElevView()) { const soil = soilPoche(pl, mb); if (soil) g.add(soil); }      // earth poche under the terrain cut line
-    if (window.__hl && window.__hl.style === 'hidden' && (S.tris || 0) <= 1.5e6) { const seg = cutSegments(pl);      // CPU pass over all vertices: skipped on very large models
-      if (seg.length) g.add(outlineLines(seg)); } capGroup.add(g);
+    g.add(cap); capGroup.add(g);
   });
 }
 $('#bSection').onclick = () => { secOn ? (secOn = false, $('#secui').hidden = true, applySection()) : setSection('Y', (modelBox().min.y + modelBox().max.y) / 2); };
@@ -989,7 +882,7 @@ setInterval(async () => {
     if (S.staleDismissed === S.mid) return;
     b.hidden = false; b.innerHTML = `<span title="the reader or converter changed after this model was converted; the model shown is complete">newer reader available</span> <button id="reconv">Update model</button> <button id="staleX" title="hide">&times;</button>`;
     $('#staleX').onclick = () => { S.staleDismissed = S.mid; b.hidden = true; };
-    $('#reconv').onclick = async () => { b.hidden = true; const j = await (await fetch(`/api/m/${S.mid}/reconvert`, {method: 'POST'})).json(); if (j.ok) { window.__loaded = false; const sel = $('#modelSel'); if (![...sel.options].some(o => o.value === j.id)) sel.add(new Option(S.meta.file, j.id)); sel.value = j.id; await loadModel(j.id); } else b.innerHTML = 'No source file known for this model: reopen the .rvt with rvt-ballet open.'; };
+    $('#reconv').onclick = async () => { b.hidden = true; const j = await (await fetch(`/api/m/${S.mid}/reconvert`, {method: 'POST'})).json(); if (j.ok) { window.__loaded = false; const sel = $('#modelSel'); if (![...sel.options].some(o => o.value === j.id)) sel.add(new Option(S.meta.file, j.id)); sel.value = j.id; await loadModel(j.id); } else b.innerHTML = 'No source file known for this model: reopen the .rvt with rvt-viewer open.'; };
   } catch (e) {}
 }, 20000);
 
@@ -999,24 +892,10 @@ async function openPicker() {
   const lib = await (await fetch('/api/library')).json();
   const f = x => (x * 100).toFixed(0) + '%';
   el.innerHTML = `<div class="pk"><div style="display:flex;justify-content:space-between"><h3>Models</h3><button id="pkClose">close</button></div>
-  <div style="display:flex;gap:6px;margin-bottom:8px"><input id="pkPath" type="text" placeholder="open another file: /path/to/model.rvt" style="flex:1"><button id="pkOpen">Open</button><button id="pkBrowse">Open .rvt file...</button></div><div id="pkErr" class="dim"></div><div id="pkBrowser" style="display:none;margin-bottom:8px"><div id="pkCrumbs" class="dim" style="margin-bottom:4px;word-break:break-all"></div><div id="pkList" style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:5px"></div></div>
+  <div style="display:flex;gap:6px;margin-bottom:8px"><input id="pkPath" type="text" placeholder="open another file: /path/to/model.rvt" style="flex:1"><button id="pkOpen">Open</button></div><div id="pkErr" class="dim"></div>
   <table class="cov"><tr><th>model</th><th>MB</th><th>elements</th><th title="decoded saved-graphics mesh / B-rep plus parametric rebuilds whose extents match the stored box; NOT a claim of Revit accuracy (see ACCEPTANCE-STATUS.md for the accurate share per class)">true + matched</th><th>approx</th><th>box</th><th>converted</th><th></th></tr>` +
   lib.map(m => `<tr class="covrow" data-id="${esc(m.id)}"><td>${esc(m.file)}${m.id === S.mid ? ' <b>(open)</b>' : ''}</td><td>${m.size ? (m.size / 1e6).toFixed(0) : ''}</td><td>${m.elements}</td><td>${f(m.exact)}</td><td>${f(m.approx)}</td><td>${f(m.box)}</td><td>${m.built ? new Date(m.built * 1000).toLocaleString() : ''}</td><td>${m.stale ? '<span class="fid f-bbox" title="reader/converter changed since">stale</span>' : ''}</td></tr>`).join('') + '</table></div>';
   $('#pkClose').onclick = () => el.hidden = true;
-  const pkOpenPath = async p => { const j = await (await fetch('/api/open', {method: 'POST', body: JSON.stringify({path: p})})).json(); if (!j.ok) { $('#pkErr').textContent = j.error || 'could not open'; return; } el.hidden = true; await switchModel(j.id, j.name); };
-  const pkBrowse = async p => {
-    const j = await (await fetch('/api/browse?path=' + encodeURIComponent(p || ''))).json(), L = $('#pkList'); $('#pkBrowser').style.display = '';
-    if (j.error) { $('#pkErr').textContent = j.error; return; }
-    $('#pkErr').textContent = ''; L.innerHTML = ''; $('#pkCrumbs').textContent = j.path || 'choose a location';
-    const row = (t, fn) => { const d = document.createElement('div'); d.style.cssText = 'padding:3px 8px;cursor:pointer'; d.textContent = t; d.onmouseenter = () => d.style.background = 'var(--panel2)'; d.onmouseleave = () => d.style.background = ''; d.onclick = fn; L.append(d); };
-    if (!j.path) { for (const r of j.roots) row(r, () => pkBrowse(r)); return; }
-    row('..', () => pkBrowse(j.parent || ''));
-    const base = j.path.replace(/\/$/, '');
-    for (const d of j.dirs) row(d + '/', () => pkBrowse(base + '/' + d));
-    for (const f of j.files) row(f.name + '   ' + (f.size / 1e6).toFixed(1) + ' MB', () => pkOpenPath(base + '/' + f.name));
-    if (!j.dirs.length && !j.files.length) row('(no folders or .rvt files)', () => {});
-  };
-  $('#pkBrowse').onclick = async () => { const rs = await (await fetch('/api/browse?path=')).json(); pkBrowse(rs.roots[0]); };
   $('#pkOpen').onclick = async () => { const j = await (await fetch('/api/open', {method: 'POST', body: JSON.stringify({path: $('#pkPath').value.trim()})})).json(); if (!j.ok) { $('#pkErr').textContent = j.error || 'could not open'; return; } el.hidden = true; await switchModel(j.id, j.name); };
   el.querySelectorAll('.covrow').forEach(tr => tr.onclick = async () => { const j = await (await fetch('/api/load', {method: 'POST', body: JSON.stringify({id: tr.dataset.id})})).json(); if (j.ok) { el.hidden = true; await switchModel(j.id); } });
 }
@@ -1029,41 +908,30 @@ addEventListener('keydown', e => { if (e.target.tagName !== 'INPUT' && (e.key ==
 
 // ------------------------------------------------------------------ opening a Revit view (3D camera / plan cut / section-elevation plane) from its stored frame
 const dirV = d => new THREE.Vector3(d[0], d[2], -d[1]).normalize();
-// parallel-projection look for plan / section / elevation views: fov 2 deg, camera pushed back so the framing at the target is unchanged (real ortho would break the section-cap / pick code that
-// reads camera.fov); closing the view restores the perspective fov
-const PERSP_FOV = 45;
-function orthoLook(on) {
-  const f = on ? 2 : PERSP_FOV; if (Math.abs(camera.fov - f) < 1e-6) return;
-  const dist = camera.position.distanceTo(controls.target), k = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(f / 2));
-  const dir = camera.position.clone().sub(controls.target).normalize(); camera.fov = f; camera.position.copy(controls.target).addScaledVector(dir, dist * k);
-  const sz = (S.meta && S.meta.bbox) ? new THREE.Vector3(...S.meta.bbox[1]).distanceTo(new THREE.Vector3(...S.meta.bbox[0])) : 200;
-  camera.near = Math.max(.05, dist * k - sz * 2); camera.far = dist * k + sz * 2 + 500; camera.updateProjectionMatrix(); controls.update(); dirty = true;
-}
-window.orthoLook = orthoLook;
-const vpAspect = () => canvas.clientWidth > 0 && canvas.clientHeight > 0 ? canvas.clientWidth / canvas.clientHeight : camera.aspect;      // live canvas shape: camera.aspect is refreshed only in the next frame after a resize
 function cropFrame(crop, axis) {
   // crop rectangle (4 corners, revit metres) of a plan/section/elevation -> 4 clip planes around it (normals inward, 5 cm slack), its centre, and the camera
   // distance along axis (the view direction) that fits it on screen
   const pts = crop.map(toV), c = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(0.25);
   S.viewCrop = pts.map((p, i) => { const q = pts[(i + 1) % 4], n = new THREE.Vector3().subVectors(q, p).cross(axis).normalize();
     if (n.dot(new THREE.Vector3().subVectors(c, p)) < 0) n.negate(); return new THREE.Plane(n, -n.dot(p) + 0.05); });
-  const ex = cropExtent(pts.map(p => p.toArray()), axis.toArray()), w = ex.w, h = ex.h;      // w / h: crop edge lengths across / up the screen
-  return {c, dist: fitDistance(w, h, vpAspect(), camera.fov)};
+  const e1 = pts[1].distanceTo(pts[0]), e2 = pts[2].distanceTo(pts[1]);
+  const horiz1 = Math.abs(axis.y) > 0.9 ? Math.abs(pts[1].x - pts[0].x) >= Math.abs(pts[1].z - pts[0].z) : Math.abs(pts[1].y - pts[0].y) < 0.5 * e1;      // which edge runs across the screen
+  const w = horiz1 ? e1 : e2, h = horiz1 ? e2 : e1;
+  return {c, dist: Math.max(w / camera.aspect, h) / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.08 + 1};
 }
 function openView(v) {
   if (!v || !v.origin) { $('#status').textContent = 'this view stores no camera/cut plane'; return; }
   const o = toV(v.origin), mb = modelBox(), c = mb.getCenter(new THREE.Vector3()), size = mb.getSize(new THREE.Vector3()).length();
   S.viewClip = null; S.viewCrop = null; S.openView = v; U.uBot.value = -1e9;
-  if (camera.fov !== PERSP_FOV) { camera.fov = PERSP_FOV; camera.updateProjectionMatrix(); }      // framing below assumes the perspective fov (orthoLook re-applies the telephoto at the end)
   if (v.kind === '3d') {
-    const d = dirV(v.dir); camera.position.copy(o); controls.target.copy(o).addScaledVector(d, -Math.max(5, size / 4));      // the stored view direction points from the target towards the eye (Revit's ViewDirection): the camera looks along -dir
+    const d = dirV(v.dir); camera.position.copy(o); controls.target.copy(o).addScaledVector(d, Math.max(5, size / 4));
     if (v.section_box) {      // the view's stored section box: six clip planes (box basis in revit axes -> three y-up), not capped
       const sb = v.section_box, O = new THREE.Vector3(...sb.origin);
       S.viewCrop = []; sb.ranges.forEach((rg, k) => { const ax = new THREE.Vector3(...sb.basis[k]).normalize(), n = new THREE.Vector3(ax.x, ax.z, -ax.y), p0 = toV(sb.origin), d0 = n.dot(p0);
         S.viewCrop.push(new THREE.Plane(n.clone(), -(d0 + rg[0])), new THREE.Plane(n.clone().negate(), d0 + rg[1])); });
       const bb = new THREE.Box3(); for (const i of [0, 1]) for (const j of [0, 1]) for (const k of [0, 1]) {      // frame the box corners (box basis axes)
         const q = O.clone(); [i, j, k].forEach((w, ax) => q.addScaledVector(new THREE.Vector3(...sb.basis[ax]), sb.ranges[ax][w])); bb.expandByPoint(toV([q.x, q.y, q.z])); }
-      const mb2 = bb.clone().intersect(modelBox()); fitBox(mb2.isEmpty() ? bb : mb2, d.clone().add(new THREE.Vector3(0, .5, 0)));
+      const mb2 = bb.clone().intersect(modelBox()); fitBox(mb2.isEmpty() ? bb : mb2, d.clone().negate().add(new THREE.Vector3(0, .5, 0)));
     }
   } else if (v.kind === 'Plan' && v.cut) {
     const z = v.cut.origin[2]; S.viewClip = new THREE.Plane(new THREE.Vector3(0, -1, 0), z);
@@ -1072,22 +940,16 @@ function openView(v) {
     if (v.range && v.range.bottom != null && v.range.bottom < z) U.uBot.value = v.range.bottom - 0.05;      // view depth: nothing below it is drawn (5 cm slack for slab tops at the level); a shader discard, not a clip plane, so the section caps' stencil parity stays right
     controls.target.set(cx, z, cz); camera.position.set(cx, z + h, cz + 0.001);
   } else if (v.dir) {
-    const d = dirV(v.dir); S.viewClip = new THREE.Plane(d.clone().negate(), d.dot(o));      // keep what lies beyond the cut plane, away from the eye (dir points to the eye)
+    const d = dirV(v.dir); S.viewClip = new THREE.Plane(d.clone(), -d.dot(o));
     const cr = v.crop && cropFrame(v.crop, d);
-    if (v.depth > 0) S.viewCrop = (S.viewCrop || []).concat(new THREE.Plane(d.clone(), -d.dot(o) + v.depth));      // view depth (far clip, metres beyond the cut plane) when the reader supplies views[].depth
-    if (cr) { const t = cr.c.clone().addScaledVector(d, -d.dot(cr.c) + d.dot(o)); controls.target.copy(t); camera.position.copy(t).addScaledVector(d, cr.dist); }
-    else {      // crop off: frame the whole model on the cut plane (Revit shows the model extents), not the section line's origin, which can lie at the model's edge
-      const f = boxFrame(mb.min.toArray(), mb.max.toArray(), d.toArray(), o.toArray(), vpAspect(), camera.fov); controls.target.fromArray(f.target); camera.position.fromArray(f.eye);
-    }
+    if (cr) { const t = cr.c.clone().addScaledVector(d, -d.dot(cr.c) + d.dot(o)); controls.target.copy(t); camera.position.copy(t).addScaledVector(d, -cr.dist); }
+    else { controls.target.copy(o); camera.position.copy(o).addScaledVector(d, -size * 0.8); }
   }
   camera.near = 0.05; camera.far = size * 20 + 500; camera.updateProjectionMatrix(); controls.update();
-  if (v.kind !== '3d' && (v.dir || v.cut)) orthoLook(true);      // Revit plans / sections / elevations are parallel projections: telephoto look, same framing
   if (S.lvlGroup) S.lvlGroup.visible = showLvl && v.kind !== 'Plan';          // level outlines seen from above are just lines across a plan
-  elevGrids(v);
   if (S.gridMat) { S.gridMat.depthTest = v.kind !== 'Plan'; S.gridMat.needsUpdate = true; S.gridGroup.renderOrder = v.kind === 'Plan' ? 200 : 0; }      // plans draw grids on top, as Revit does
-  const vb = $('#viewbar'); vb.hidden = false; vb.innerHTML = `<b>${esc(v.name)}</b> <span class="dim">${esc(v.kind)}${S.viewClip ? ' (cut plane active' + (S.viewCrop ? ', cropped' : '') + ')' : ''}</span> <button id="vbProj" title="parallel (orthographic-looking) or perspective projection for this view">${camera.fov < 10 ? 'perspective' : 'parallel'}</button> <button id="vbOff">close view</button>`;
-  const vp = $('#vbProj'); if (vp) vp.onclick = () => { orthoLook(camera.fov > 10); vp.textContent = camera.fov < 10 ? 'perspective' : 'parallel'; };
-  $('#vbOff').onclick = () => { orthoLook(false); elevGrids(null); S.viewClip = null; S.viewCrop = null; U.uBot.value = -1e9; vb.hidden = true; S.openView = null; if (S.lvlGroup) S.lvlGroup.visible = showLvl; if (S.gridMat) { S.gridMat.depthTest = true; S.gridMat.needsUpdate = true; } applySection(); fitAll(); };
+  const vb = $('#viewbar'); vb.hidden = false; vb.innerHTML = `<b>${esc(v.name)}</b> <span class="dim">${esc(v.kind)}${S.viewClip ? ' (cut plane active' + (S.viewCrop ? ', cropped' : '') + ')' : ''}</span> <button id="vbOff">close view</button>`;
+  $('#vbOff').onclick = () => { S.viewClip = null; S.viewCrop = null; U.uBot.value = -1e9; vb.hidden = true; S.openView = null; if (S.lvlGroup) S.lvlGroup.visible = showLvl; if (S.gridMat) { S.gridMat.depthTest = true; S.gridMat.needsUpdate = true; } applySection(); fitAll(); };
   applySection(); dirty = true;
 }
 window.openView = openView;
@@ -1207,8 +1069,6 @@ $('#bCmp').onclick = async () => {
   controls.addEventListener('change', drawCube); setInterval(drawCube, 400); drawCube(); window.drawCube = drawCube;
 }
 
-// 3D visual styles (hidden line / shaded / realistic / wireframe): web/hl.js
-(async () => { for (let k = 0; k < 4; k++) { try { await import('/hl.js' + (k ? '?r=' + k : '')); return; } catch (e) { console.warn('hl load attempt ' + k, e); await new Promise(r => setTimeout(r, 600)); } } })();
 // view control (annotations panel, overlay of view-dependent elements): web/viewctl.js
 window.__dirty = () => { dirty = true; }; window.__world = world; window.__overlay = overlay; window.__caps = capGroup;
 (async () => { for (let k = 0; k < 4; k++) { try { await import('/viewctl.js' + (k ? '?r=' + k : '')); return; } catch (e) { console.warn('viewctl load attempt ' + k, e); await new Promise(r => setTimeout(r, 600)); } } })();      // retried: a dropped first fetch must not lose the panel
