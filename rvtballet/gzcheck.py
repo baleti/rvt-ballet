@@ -15,7 +15,7 @@ def member_report(payload, start=None):
     seen = 0; bad = []; stop = None
     while pos >= 0 and pos + 18 <= len(payload) and payload[pos:pos + 4] == GZ:
         do = zlib.decompressobj(-15)
-        try: raw = do.decompress(payload[pos + 10:])
+        try: raw = do.decompress(payload[pos + 10:], 1 << 28)      # same 256 MB ceiling as elemindex: a bomb member stops the report (not eof) instead of being allocated whole
         except zlib.error: stop = seen; break          # cannot find the member end: stop, the rest is unreachable
         if not do.eof: stop = seen; break
         end = len(payload) - len(do.unused_data) + 8
