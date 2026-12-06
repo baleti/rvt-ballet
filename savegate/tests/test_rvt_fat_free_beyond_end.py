@@ -36,3 +36,32 @@ def test_nonzero_stream_slack_in_output_refused_and_clean_output_accepted(tmp_pa
     pos = hdr + ch[-1] * c.ss + (e.size - (len(ch) - 1) * c.ss) + 3
     b = bytearray(good); b[pos] ^= 0x0c
     with pytest.raises(VerifyFailed): ad.validate(bytes(b))
+
+@pytest.mark.skipif(not os.path.exists(S), reason='sample absent')
+def test_mini_stream_slack_and_minifat_tail_refused(tmp_path):
+    import sys, struct
+    sys.path.insert(0, os.path.expanduser('~/rvt-research/write-lab')); sys.path.insert(0, os.path.expanduser('~/rvt-research'))
+    import wledit, cfb
+    from savegate.errors import VerifyFailed
+    ed = wledit.Editor(S); ed.set_strings([(7, 'FillPattern.m_name', 'slack test')]); o = str(tmp_path / 'o'); ed.save(o)
+    good = open(o, 'rb').read(); ad = adapters.RvtAdapter(); ad.validate(good)
+    c = cfb.CFB(good); hdr = c.ss if c.ss == 4096 else 512
+    def chain(s):
+        r = []
+        while s < 0xFFFFFFF0: r.append(s); s = c.fat[s]
+        return r
+    mfc = chain(struct.unpack_from('<I', good, 60)[0]); mf = []
+    for x in mfc: mf += struct.unpack_from('<%dI' % (c.ss // 4), good, hdr + x * c.ss)
+    nm = -(-c.entries[0].size // 64); rch = chain(c.entries[0].start)
+    # (1) a miniFAT entry past the mini stream
+    b = bytearray(good); i = nm + 5; assert mf[i] in (0, 0xFFFFFFFF)
+    p = hdr + mfc[(i * 4) // c.ss] * c.ss + (i * 4) % c.ss; b[p] = 0x75
+    with pytest.raises(VerifyFailed): ad.validate(bytes(b))
+    # (2) slack of Global/History
+    e = c.streams()['Global/History']; mc = []; x = e.start
+    while x < 0xFFFFFFF0: mc.append(x); x = mf[x]
+    u = e.size - (len(mc) - 1) * 64
+    if 0 < u < 64:
+        o2 = hdr + rch[(mc[-1] * 64) // c.ss] * c.ss + (mc[-1] * 64) % c.ss
+        b = bytearray(good); b[o2 + u + 1] = 0x58
+        with pytest.raises(VerifyFailed): ad.validate(bytes(b))

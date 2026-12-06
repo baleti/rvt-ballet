@@ -1806,6 +1806,24 @@ class RvtAdapter:
                 if not _ch: continue
                 _end = _hdr + _ch[-1] * c.ss; _used = _e.size - (len(_ch) - 1) * c.ss
                 if 0 < _used < c.ss and any(buf[_end + _used:_end + c.ss]): raise VerifyFailed('stream %s: nonzero bytes in the slack after its last byte (the writer zero-fills it)' % _n)
+            _mfs = []      # same for the MINI stream: slack of each small stream's last 64-byte mini sector, and miniFAT entries past the mini stream's end (the writer fills them with 0 or FREESECT; t_flip seed 5 ESCAPES: a flip in Global/History slack and in miniFAT entry 810 were ACCEPTED)
+            _x = struct.unpack('<I', c.header[60:64])[0]
+            while _x < 0xFFFFFFF0 and len(_mfs) <= len(c.fat) * (c.ss // 4): _mfs += struct.unpack_from('<%dI' % (c.ss // 4), buf, _hdr + _x * c.ss); _x = c.fat[_x]
+            _root = c.entries[0]; _rch = []; _x = _root.start
+            while _x < 0xFFFFFFF0 and len(_rch) <= len(c.fat): _rch.append(_x); _x = c.fat[_x]
+            if _mfs and _rch:
+                _mini = lambda m: _hdr + _rch[(m * 64) // c.ss] * c.ss + (m * 64) % c.ss
+                _nm = -(-_root.size // 64)
+                for _i in range(_nm, len(_mfs)):
+                    if _mfs[_i] not in (0, 0xFFFFFFFF): raise VerifyFailed('miniFAT entry %d lies past the end of the mini stream but is neither 0 nor free (%#x)' % (_i, _mfs[_i]))
+                for _n, _e in s.items():
+                    if _e.size >= 4096 or _e.size == 0: continue
+                    _mc = []; _x = _e.start
+                    while _x < 0xFFFFFFF0 and len(_mc) <= len(_mfs): _mc.append(_x); _x = _mfs[_x] if _x < len(_mfs) else 0xFFFFFFFE
+                    _u = _e.size - (len(_mc) - 1) * 64
+                    if _mc and 0 < _u < 64 and _mc[-1] < _nm:
+                        _o = _mini(_mc[-1])
+                        if any(buf[_o + _u:_o + 64]): raise VerifyFailed('stream %s: nonzero bytes in the mini-sector slack after its last byte (the writer zero-fills it)' % _n)
         except VerifyFailed: raise
         except Exception: pass
         nfat = struct.unpack('<I', c.header[44:48])[0]       # c4x-rvtwrite2: Revit 2024 VM rejects ('docfile has been corrupted') a flipped byte in an UNUSED header DIFAT entry
