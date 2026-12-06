@@ -31,6 +31,12 @@ def edit(B, args):
 def dk(a, b): return sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
 
 
+def dk_el(a, b, allowed_streams):
+    """element-level difference; a raw stream hash may differ only for streams the move itself changed (the partition that holds
+    the edited record: writing the record again re-deflates its container). Any other stream or meta key differing is returned."""
+    return [k for k in dk(a, b) if not (k.startswith('stream:Partitions/') and k in allowed_streams)]
+
+
 try:
     from rvtballet import save
     A = save._cached_adapter()
@@ -54,11 +60,11 @@ try:
             o, log = edit(B, args)
             if o is None:
                 assert 'refused' in log or 'Refused' in log, (args, 'no output and no refusal text', log[-300:]); assert 'too_big' not in log and 'memory' not in log.lower(), ('INCONCLUSIVE: refused for memory, raise RVTPLAT_MEM_GB', args, log[-300:]); print(B[-20:], 'refused cleanly:', ' '.join(args), '|', [l for l in log.splitlines() if 'refused' in l.lower()][-1][:200]); continue
-            s = snap(o); os.unlink(o)
-            assert dk(sm, s) == ck, ('ESCAPE: move+Mark differs from move-only beyond the ceiling', B, args, dk(sm, s)[:10])
-            assert MARK in str(s[ck[0]]), ('ESCAPE: Mark lost', B, args)
-            assert dk(sk, s) == moved, ('ESCAPE: move lost or widened vs Mark-only', B, args, dk(sk, s)[:10], moved[:10])
-            print(B[-20:], 'exact:', ' '.join(args))
+            s = snap(o)
+            assert dk_el(sm, s, moved) == ck, ('ESCAPE: move+Mark differs from move-only beyond the ceiling', B, args, dk_el(sm, s, moved)[:10])
+            assert save._read_params(open(o, 'rb').read())[int(CE)]['params'].get('Mark') == MARK, ('ESCAPE: Mark does not read back', B, args)
+            assert dk_el(sk, s, moved) == dk_el(s0, sm, moved), ('ESCAPE: move lost or widened vs Mark-only', B, args, dk_el(sk, s, moved)[:10], moved[:10])
+            os.unlink(o); print(B[-20:], 'exact:', ' '.join(args))
 finally:
     for o in outs:
         if os.path.isfile(o): os.unlink(o)

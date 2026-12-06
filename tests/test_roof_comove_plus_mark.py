@@ -30,6 +30,7 @@ try:
     om, logm = edit(['--move', ROOF, '1', '0', '0'])
     assert om, ('control: default roof co-move not written', logm[-300:])
     sm = A().snapshot(open(om, 'rb').read())
+    s0 = A().snapshot(open(B, 'rb').read()); allowed = {k for k in set(s0) | set(sm) if k.startswith('stream:Partitions/') and s0.get(k) != sm.get(k)}      # raw hash of a partition the co-move already rewrote: writing the panel record there again re-deflates it
     pk = [k for k in sm if k.startswith('el:') and k.split(':')[1].split('/')[0].split('#')[0] == PANEL]
     assert len(pk) == 1, ('panel key not found in snapshot', pk)
     for args in ((['--move', ROOF, '1', '0', '0', '--set-string', PANEL, 'Mark', MARK]), (['--set-string', PANEL, 'Mark', MARK, '--move', ROOF, '1', '0', '0'])):
@@ -37,9 +38,9 @@ try:
         if o is None:
             assert 'refused' in log or 'Refused' in log, (args, 'no output and no refusal text', log[-300:]); assert 'too_big' not in log and 'memory' not in log.lower(), ('INCONCLUSIVE: refused for memory, raise RVTPLAT_MEM_GB', args, log[-300:]); print('refused cleanly:', ' '.join(args), '|', [l for l in log.splitlines() if 'refused' in l.lower()][-1][:200]); continue
         s = A().snapshot(open(o, 'rb').read())
-        diff = sorted(k for k in set(sm) | set(s) if sm.get(k) != s.get(k))
+        diff = sorted(k for k in set(sm) | set(s) if sm.get(k) != s.get(k) and k not in allowed)
         assert diff == pk, ('ESCAPE: multi-op output differs from co-move-only output beyond the panel', args, diff[:10])
-        assert MARK in str(s[pk[0]]), ('ESCAPE: Mark lost', args)
+        assert save._read_params(open(o, 'rb').read())[int(PANEL)]['params'].get('Mark') == MARK, ('ESCAPE: Mark does not read back', args)
         print('exact:', ' '.join(args))
 finally:
     for o in outs:
