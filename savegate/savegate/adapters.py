@@ -813,10 +813,8 @@ def _ecc_last_shape_ok(N):
     import ecc, rvtw
     f = getattr(rvtw, 'last_shape_ok', None)
     if f is not None: return f(N)
-    p = ecc.params(N)      # older rvt-research: the coarser shape rule
-    if not p: return False
-    d, u, L = p
-    return u == 65 or (u % 2 == 1 and u > 65 and L == (1 << d) - 1)
+    # c4x-rvtgap 2026-12-06: NO weaker fallback. The old coarse rule (u == 65 accepted) ACCEPTS sizes Revit refuses as CorruptModel (N=5030, N=4160), so a write-lab library without last_shape_ok must make the gate refuse, not guess.
+    raise RuntimeError('write-lab rvtw has no last_shape_ok (library too old): refusing to judge the last ECC page shape')
 
 def _rvt_contents_damage(h):
     """damage in the Contents stream header/blocks; h = stream bytes. Same rules as before the 2026-11-11 extraction plus the two constant blocks (11338 of 11338 genuine local files)."""
